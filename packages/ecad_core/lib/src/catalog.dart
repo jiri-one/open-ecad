@@ -267,8 +267,11 @@ Vec2 sideDirection(PortSide side) => switch (side) {
   PortSide.bottom => const Vec2(0, 1),
 };
 
+final _blockGeometry = Expando<SymbolGeometry>();
+
 SymbolGeometry geometryFor(Device device) {
-  switch (device.symbol) {
+  final symbol = device.symbol;
+  switch (symbol) {
     case TerminalSymbolSpec(:final sides):
       final geometry = TerminalSymbolGeometry(sides: sides);
       return SymbolGeometry(
@@ -287,7 +290,7 @@ SymbolGeometry geometryFor(Device device) {
     case BuiltinSymbolSpec(:final kind):
       return definitionFor(kind);
     case PortBlockSpec(:final width, :final height, :final ports):
-      return SymbolGeometry(
+      return _blockGeometry[symbol] ??= SymbolGeometry(
         width: width,
         height: height,
         ports: [

@@ -88,66 +88,74 @@ bool _candidate(ProjectResolver resolver, Sheet sheet, Device device) {
 }
 
 final class SingleLineIndex {
-  SingleLineIndex(this.project) : _resolver = ProjectResolver(project) {
+  SingleLineIndex._(this.project) : _resolver = ProjectResolver(project);
+
+  factory SingleLineIndex(EcadProject project) => prepare(project).last!;
+
+  static Iterable<SingleLineIndex?> prepare(EcadProject project) sync* {
+    final index = SingleLineIndex._(project);
+    for (final _ in index._build()) {
+      yield null;
+    }
+    yield index;
+  }
+
+  final EcadProject project;
+  final ProjectResolver _resolver;
+  final _single = _Circuit(), _multi = _Circuit();
+  late final List<LineView> rows;
+  late final List<LineViewIssue> differences;
+  late final List<LineConductor> conductors;
+
+  Iterable<void> _build() sync* {
     final pages = project.pages.where(project.analyses).toList();
-    final selected = {
-      for (final page in pages)
-        for (final d in page.devices)
-          if (_candidate(_resolver, page, d)) _key(d),
-    };
-    final occurrences = <_FunctionKey, Map<SheetType, DeviceOccurrence>>{};
-    final represented = <SheetType, Set<ElectricalNode>>{};
-    final issues = <LineViewIssue>[];
+    final selected = <_FunctionKey>{};
+    final occurrences =
+        <_FunctionKey, Map<SheetType, List<DeviceOccurrence>>>{};
     for (final sheet in pages) {
       for (final d in sheet.devices) {
-        if (!selected.contains(_key(d))) continue;
-        final byType = occurrences.putIfAbsent(_key(d), () => {});
-        final previous = byType[sheet.type];
-        if (previous == null ||
-            previous.device.mode == OccurrenceMode.reference &&
-                d.mode == OccurrenceMode.wiring) {
-          byType[sheet.type] = (device: d, sheet: sheet);
-        }
-        if (d.mode == OccurrenceMode.wiring) {
-          (represented[sheet.type] ??= {}).addAll(
-            _resolver.ports(d).map((p) => p.node),
-          );
-        }
+        final key = _key(d);
+        if (_candidate(_resolver, sheet, d)) selected.add(key);
+        final byType = occurrences.putIfAbsent(key, () => {});
+        (byType[sheet.type] ??= []).add((device: d, sheet: sheet));
+        yield null;
       }
     }
-
     final entries = <LineView>[];
     for (final e in occurrences.entries) {
-      final s = e.value[SheetType.singleLine], m = e.value[SheetType.multiLine];
-      final name = _resolver.fullDesignation(_resolver.components[e.key.$1]!);
-      final status =
-          s == null
-              ? LineViewStatus.multiOnly
-              : m == null
-              ? LineViewStatus.planned
-              : _matches(s.device, m.device)
-              ? LineViewStatus.paired
-              : LineViewStatus.mismatch;
-      entries.add(LineView._(name, status, s, m));
+      if (!selected.contains(e.key)) continue;
+      entries.add(
+        _view(
+          _resolver.fullDesignation(_resolver.components[e.key.$1]!),
+          e.value[SheetType.singleLine] ?? [],
+          e.value[SheetType.multiLine] ?? [],
+        ),
+      );
+      yield null;
     }
     rows = List.unmodifiable(entries);
-    final single = _Circuit(
+    yield* _single.build(
       _resolver,
       pages.where((s) => s.type == SheetType.singleLine),
+      selected,
     );
-    final multi = _Circuit(
+    yield* _multi.build(
       _resolver,
       pages.where((s) => s.type == SheetType.multiLine),
+      selected,
     );
-    conductors = List.unmodifiable(single.conductors);
-    issues.addAll(single.issues);
-    final common = (represented[SheetType.multiLine] ?? <ElectricalNode>{})
-        .intersection(represented[SheetType.singleLine] ?? {});
+    conductors = List.unmodifiable(_single.conductors);
+    final issues = [..._single.issues];
     // A reference drawing carries no electrical evidence in either direction.
-    void compare(_Circuit source, _Circuit target, bool missingMulti) {
+    Iterable<void> compare(
+      _Circuit source,
+      _Circuit target,
+      bool missingMulti,
+    ) sync* {
       final seen = <ElectricalNode, ResolvedPort>{};
       for (final entry in source.pins.entries) {
-        if (!common.contains(entry.key)) continue;
+        yield null;
+        if (!target.pins.containsKey(entry.key)) continue;
         final first = seen.putIfAbsent(
           source.nets.root(entry.key),
           () => entry.value,
@@ -169,16 +177,44 @@ final class SingleLineIndex {
       }
     }
 
-    compare(single, multi, true);
-    compare(multi, single, false);
+    yield* compare(_single, _multi, true);
+    yield* compare(_multi, _single, false);
     differences = List.unmodifiable(issues);
   }
 
-  final EcadProject project;
-  final ProjectResolver _resolver;
-  late final List<LineView> rows;
-  late final List<LineViewIssue> differences;
-  late final List<LineConductor> conductors;
+  LineView _view(
+    String name,
+    List<DeviceOccurrence> single,
+    List<DeviceOccurrence> multi,
+  ) {
+    int order(DeviceOccurrence a, DeviceOccurrence b) {
+      if (a.device.mode != b.device.mode) {
+        return a.device.mode == OccurrenceMode.wiring ? -1 : 1;
+      }
+      return a.device.id.compareTo(b.device.id);
+    }
+
+    single.sort(order);
+    multi.sort(order);
+    if (single.isEmpty) {
+      return LineView._(name, LineViewStatus.multiOnly, null, multi.first);
+    }
+    if (multi.isEmpty) {
+      return LineView._(name, LineViewStatus.planned, single.first, null);
+    }
+    // Keep the conflicting pair navigable even when a matching view comes first.
+    for (final m in multi) {
+      if (!_matches(single.first.device, m.device)) {
+        return LineView._(name, LineViewStatus.mismatch, single.first, m);
+      }
+    }
+    for (final s in single.skip(1)) {
+      if (!_matches(s.device, multi.first.device)) {
+        return LineView._(name, LineViewStatus.mismatch, s, multi.first);
+      }
+    }
+    return LineView._(name, LineViewStatus.paired, single.first, multi.first);
+  }
 
   bool _matches(Device s, Device m) {
     final a = _kind(_resolver, s), b = _kind(_resolver, m);
@@ -225,8 +261,13 @@ class _Circuit {
   final owners = <String, String>{};
   final conductors = <LineConductor>[];
   final issues = <LineViewIssue>[];
+  final issuesBySheet = <String, List<LineViewIssue>>{};
 
-  _Circuit(ProjectResolver resolver, Iterable<Sheet> sheets) {
+  Iterable<void> build(
+    ProjectResolver resolver,
+    Iterable<Sheet> sheets,
+    Set<_FunctionKey> selected,
+  ) sync* {
     final drawing = _Sets<Object>();
     final endpoints = <WireEndpoint, Object>{};
     final points = <Object, List<ResolvedPort>>{};
@@ -234,6 +275,7 @@ class _Circuit {
       for (final d in sheet.devices) {
         if (d.mode != OccurrenceMode.wiring) continue;
         owners[d.id] = sheet.id;
+        final compare = selected.contains(_key(d));
         for (final p in resolver.ports(d)) {
           final point =
               sheet.type == SheetType.singleLine
@@ -244,8 +286,9 @@ class _Circuit {
                   : p.ref;
           endpoints[p.ref] = point;
           (points[point] ??= []).add(p);
-          pins[p.node] = p;
+          if (compare) pins[p.node] = p;
         }
+        yield null;
       }
       for (final c in sheet.corners) {
         for (final port in c.arms) {
@@ -263,28 +306,34 @@ class _Circuit {
       for (final w in resolver.wires(sheet)) {
         drawing.join(endpoints[w.from]!, endpoints[w.to]!);
       }
+      yield null;
     }
     final groups = <Object, List<List<ResolvedPort>>>{};
     for (final entry in points.entries) {
       (groups[drawing.root(entry.key)] ??= []).add(entry.value);
+      yield null;
     }
     for (final group in groups.values) {
+      yield null;
       final a = group.first;
       final mismatch = group.where((b) => b.length != a.length).firstOrNull;
       if (mismatch != null) {
-        issues.add(
-          LineViewIssue._(
-            'pole_count',
-            Msg.linePoleCount(
-              _name(resolver, a.first),
-              a.length,
-              _name(resolver, mismatch.first),
-              mismatch.length,
-            ),
-            owners[a.first.ref.deviceId]!,
-            a.first.ref.deviceId,
+        final issue = LineViewIssue._(
+          'pole_count',
+          Msg.linePoleCount(
+            _name(resolver, a.first),
+            a.length,
+            _name(resolver, mismatch.first),
+            mismatch.length,
           ),
+          owners[a.first.ref.deviceId]!,
+          a.first.ref.deviceId,
         );
+        issues.add(issue);
+        for (final id
+            in group.map((p) => owners[p.first.ref.deviceId]!).toSet()) {
+          (issuesBySheet[id] ??= []).add(issue);
+        }
         continue;
       }
       for (final b in group.skip(1)) {

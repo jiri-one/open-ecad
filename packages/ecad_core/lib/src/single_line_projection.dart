@@ -48,15 +48,8 @@ BuiltinSymbolSpec? _powerSymbol(ProjectResolver resolver, Device device) {
   }
   if (device.symbol case final BuiltinSymbolSpec symbol) return symbol;
   final named = {for (final p in actual) p.ref.portId: p.node.terminalId!};
-  return BuiltinSymbolSpec(
-    kind: kind,
-    bindings:
-        ports.every((p) => named.containsKey(p.id))
-            ? named
-            : {
-              for (final (i, p) in ports.indexed) p.id: function.terminalIds[i],
-            },
-  );
+  if (!ports.every((p) => named.containsKey(p.id))) return null;
+  return BuiltinSymbolSpec(kind: kind, bindings: named);
 }
 
 PortBlockSpec _overview(BuiltinSymbolSpec symbol) {
@@ -110,8 +103,8 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
       (groups[_key(d)] ??= []).add(d);
     }
   }
-  final circuit = _Circuit(resolver, [source]);
-  final issues = [...circuit.issues];
+  final circuit = single ? index._multi : index._single;
+  final issues = <LineViewIssue>[...?circuit.issuesBySheet[source.id]];
   final devices = <Device>[];
   final origins = <String, Device>{};
   for (final group in groups.values) {

@@ -8,6 +8,148 @@ import 'single_line_fixture.dart';
 import 'wire_insertion_test.dart' show failsWith;
 
 void main() {
+  test('unknown port names never infer phase order from the function', () {
+    final p = feederViews(multi: false);
+    final s = p.pages.single, q = s.devices.first;
+    final block = q.symbol as PortBlockSpec;
+    final ports = [
+      for (final (i, port) in block.ports.indexed)
+        if (i < 2)
+          port.copyWith(id: 'user$i', terminalId: block.ports[1 - i].terminalId)
+        else
+          port,
+    ];
+    final custom = q.copyWith(
+      symbol: block.copyWith(ports: ports),
+      manualPorts: ManualPorts(ports.map((p) => p.id)),
+    );
+    final project = p.copyWith(
+      pages: [
+        s.copyWith(devices: [custom, ...s.devices.skip(1)]),
+      ],
+    );
+    requireValidProject(project);
+    final preview = SingleLineIndex(project).preview(s.id);
+    expect(preview.issues.single.code, 'ambiguous_mapping');
+    expect(preview.issues.single.deviceId, q.id);
+    expect(preview.sheet.devices.map((d) => d.componentId), ['K1', 'M1']);
+  });
+
+  test('the conflicting occurrence stays reachable after a sheet reorder', () {
+    final p = feederViews();
+    final m = p.pages.last, s = p.pages.first;
+    final q = m.devices.first;
+    final other = Sheet(
+      id: 'extra',
+      name: 'Extra',
+      number: '3',
+      devices: [
+        q.copyWith(
+          id: 'wrong',
+          symbol: BuiltinSymbolSpec(
+            kind: DeviceKind.fuse3,
+            bindings: (q.symbol as BuiltinSymbolSpec).bindings,
+          ),
+        ),
+      ],
+    );
+    for (final pages in [
+      [s, m, other],
+      [other, m, s],
+    ]) {
+      final project = p.copyWith(pages: pages);
+      requireValidProject(project);
+      final row = SingleLineIndex(
+        project,
+      ).rows.singleWhere((r) => r.device.componentId == q.componentId);
+      expect(row.status, LineViewStatus.mismatch);
+      expect(row.single!.device.id, 's_Q1');
+      expect(row.multi!.device.id, 'wrong');
+    }
+  });
+
+  for (final single in [true, false]) {
+    test(
+      'a connection via a remote sheet returns to the local ${single ? "single" : "multi"}-line feeder',
+      () {
+        final project = feederViews(single: single, multi: !single);
+        final source = project.pages.single;
+        final count = single ? 1 : 3;
+        final links = <ContinuationLink>[];
+        final local = <ContinuationMarker>[], remote = <ContinuationMarker>[];
+        final ends = <Wire>[], returns = <Wire>[];
+        for (final (i, wire) in source.wires.take(count).indexed) {
+          ContinuationRef end(String id, PortSide direction, double y) {
+            final link = '${id}_$i';
+            links.add(ContinuationLink(id: link, label: link));
+            final marker = ContinuationMarker(
+              id: 'local_$link',
+              linkId: link,
+              position: Vec2(170 + 25.0 * i, y),
+              direction: direction,
+              manualOnly: true,
+            );
+            local.add(marker);
+            remote.add(
+              marker.copyWith(
+                id: 'remote_$link',
+                direction:
+                    direction == PortSide.top ? PortSide.bottom : PortSide.top,
+              ),
+            );
+            return ContinuationRef(markerId: marker.id);
+          }
+
+          ends.add(wire.copyWith(to: end('a', PortSide.top, 195)));
+          ends.add(
+            Wire(
+              id: 'end_$i',
+              from: end('b', PortSide.bottom, 230),
+              to: wire.to,
+            ),
+          );
+          returns.add(
+            Wire(
+              id: 'return_$i',
+              from: ContinuationRef(markerId: 'remote_a_$i'),
+              to: ContinuationRef(markerId: 'remote_b_$i'),
+            ),
+          );
+        }
+        final p = project.copyWith(
+          continuationLinks: links,
+          pages: [
+            source.copyWith(
+              wires: [...ends, ...source.wires.skip(count)],
+              continuations: local,
+            ),
+            Sheet(
+              id: 'remote',
+              name: 'Return',
+              number: '3',
+              type: source.type,
+              wires: returns,
+              continuations: remote,
+            ),
+          ],
+        );
+        requireValidProject(p);
+        final iterator = SingleLineIndex.prepare(p).iterator;
+        expect(iterator.moveNext(), isTrue);
+        expect(iterator.current, isNull);
+        SingleLineIndex? result;
+        while (iterator.moveNext()) {
+          result = iterator.current;
+        }
+        final view = result!.preview(source.id);
+        expect(view.sheet.devices, hasLength(3));
+        expect(view.sheet.graphics, hasLength(single ? 6 : 2));
+        expect(view.issues, isEmpty);
+        expect(view.result.pages.last, same(p.pages.last));
+      },
+    );
+  }
+
   test('stacked points expand by physical pole without joining phases', () {
     final p = feederViews();
     requireValidProject(p);
