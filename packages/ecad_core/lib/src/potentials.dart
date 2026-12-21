@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'catalog.dart';
+import 'link_index.dart';
 import 'model.dart';
 import 'resolver.dart';
 
@@ -56,6 +57,9 @@ void reuseWirePotentials(
 ) {
   final index = PotentialIndex._cache[before];
   if (index == null ||
+      !identical(before.electricalLinks, after.electricalLinks) ||
+      !before.electricalLinks.isEmpty &&
+          !identical(before.components, after.components) ||
       !identical(before.continuationLinks, after.continuationLinks) ||
       !identical(before.sheetProfiles, after.sheetProfiles) ||
       a.id != b.id ||
@@ -88,7 +92,13 @@ final class PotentialIndex {
   factory PotentialIndex(EcadProject project) =>
       _cache[project] ??= PotentialIndex._(ProjectResolver(project));
 
-  PotentialIndex._(this._resolver);
+  PotentialIndex._(this._resolver, [ContactGraph? contacts])
+    : _contacts =
+          contacts ??
+          (_resolver.project.electricalLinks.isEmpty
+              ? ContactGraph.empty
+              : LinkIndex(_resolver.project).contacts);
+  final ContactGraph _contacts;
   final ProjectResolver _resolver;
   late final _hasSources = _resolver.project.pages.any(
     (sheet) =>
@@ -151,7 +161,7 @@ final class PotentialIndex {
   _Region _resolve(String id) {
     final known = _known[id];
     if (known != null) return known;
-    final previous = _points(id).first.last;
+    final previous = _points(id).firstOrNull?.last;
     final result =
         previous != null && previous.matches(this)
             ? previous
@@ -184,6 +194,15 @@ final class PotentialIndex {
   NetPotential? at(WireEndpoint endpoint) {
     final id = _member(endpoint);
     if (id == null) return null;
+    final region = _resolve(id);
+    return region.byNet[region.netOf[id]];
+  }
+
+  NetPotential? atTerminal(String id) {
+    for (final _ in _register()) {}
+    if (!_hasSources ||
+        !_locations.containsKey(id) && _contacts.neighbors(id).isEmpty)
+      return null;
     final region = _resolve(id);
     return region.byNet[region.netOf[id]];
   }
@@ -273,7 +292,9 @@ class _Region {
   final sources = <String, PotentialSource>{};
   final conflicts = <PotentialConflict>[];
 
+  final ContactGraph contacts;
   bool matches(PotentialIndex index) {
+    if (!identical(contacts, index._contacts)) return false;
     // A shared terminal or link can acquire or lose a remote occurrence.
     var count = 0;
     for (final id in ids) {
@@ -290,12 +311,15 @@ class _Region {
     return true;
   }
 
-  _Region.build(PotentialIndex index, String start) {
+  _Region.build(PotentialIndex index, String start)
+    : contacts = index._contacts {
     final pending = [start];
     final points = <_Point>[];
     while (pending.isNotEmpty) {
       final id = pending.removeLast();
       if (!ids.add(id)) continue;
+      if (!identical(contacts, ContactGraph.empty))
+        pending.addAll(contacts.neighbors(id));
       for (final p in index._points(id)) {
         points.add(p);
         pending.addAll(p.neighbors);
@@ -316,6 +340,18 @@ class _Region {
       for (final p in points) {
         if (graph.netId(p.node) case final id?) netOf[p.node.id] = id;
       }
+      final physical = <String, String>{};
+      if (!identical(contacts, ContactGraph.empty)) {
+        // Contacts conduct without a pole, but do not merge wiring runs.
+        final groups = contacts.groups(netOf, ids);
+        for (final id in ids) {
+          if (!netOf.containsKey(id) && contacts.neighbors(id).isEmpty)
+            continue;
+          final wire = netOf[id] ?? id;
+          physical[id] = wire;
+          netOf[id] = groups[wire] ?? wire;
+        }
+      }
       final layer = <String, NetPotential>{};
       final neighbors = <String, Set<String>>{};
       for (final p in points) {
@@ -328,7 +364,7 @@ class _Region {
         for (final marker in p.sources) {
           final link = resolver.links[marker.linkId]!;
           final source = (
-            netId: net,
+            netId: physical[p.node.id] ?? net,
             sheetId: p.sheetId,
             markerId: marker.id,
             linkId: link.id,
@@ -344,6 +380,10 @@ class _Region {
       }
       _propagate(layer, neighbors);
       _locateConflicts(points);
+      for (final entry in physical.entries) {
+        if (byNet[netOf[entry.key]] case final value?)
+          byNet[entry.value] = value;
+      }
     }
     for (final point in points) {
       point.last = this;
@@ -423,5 +463,98 @@ class _Region {
             .where((c) => c.name.toLowerCase() != first.name.toLowerCase())
             .firstOrNull;
     layer[net] = (source: first, conflict: second, distance: distance);
+  }
+}
+
+final class ContactChecks {
+  static final _cache = Expando<ContactChecks>();
+  factory ContactChecks(EcadProject project) =>
+      _cache[project] ??= ContactChecks._(project);
+  ContactChecks._(EcadProject project)
+    : index = LinkIndex(project),
+      potentials = PotentialIndex(project) {
+    if (index.terminals.isEmpty) return;
+    final graph = ConnectivityIndex.build(project);
+    final wires = <String, String>{};
+    for (final id in index.terminals) {
+      final end = index.end(id);
+      wires[id] =
+          graph.netId(ElectricalNode.terminal(end.componentId, id)) ?? id;
+    }
+    final roots = index.contacts.groups(wires, wires.keys);
+    void inspect(String group, String componentId, String id) {
+      final model = index.resolver.components[componentId]!.electrical!;
+      final t = model.terminalById(id)!;
+      final kind =
+          model.functions
+              .where((f) => f.terminalIds.singleOrNull == id)
+              .firstOrNull
+              ?.symbolKind;
+      const protection = {'pe', 'pen'};
+      if (kind == DeviceKind.termPe ||
+          protection.contains(referenceKey(t.signal)) ||
+          protection.contains(referenceKey(t.designation)))
+        _protective.add(group);
+      if (kind == DeviceKind.termN) _ordinary.add(group);
+    }
+
+    for (final id in wires.keys) {
+      final group = roots[wires[id]] ?? wires[id]!;
+      _group[id] = group;
+      inspect(group, index.end(id).componentId, id);
+      final p = potentials.atTerminal(id);
+      if (p != null) (p.source.protective ? _protective : _ordinary).add(group);
+    }
+    final groups = _group.values.toSet();
+    for (final node in graph.wiredNodes) {
+      if (node.componentId == null || wires.containsKey(node.id)) continue;
+      final net = graph.netId(node)!;
+      final group = roots[net] ?? net;
+      if (groups.contains(group)) inspect(group, node.componentId!, node.id);
+    }
+  }
+  final LinkIndex index;
+  final PotentialIndex potentials;
+  final _group = <String, String>{};
+  final _protective = <String>{}, _ordinary = <String>{};
+  bool protective(String id) => _protective.contains(_group[id]);
+  bool incompatible(String id) =>
+      protective(id) && _ordinary.contains(_group[id]);
+}
+
+void requireCompatibleLinks(EcadProject before, EcadProject candidate) {
+  if (candidate.electricalLinks.isEmpty) return;
+  final next = LinkIndex(candidate).contacts;
+  final old =
+      before.electricalLinks.isEmpty
+          ? ContactGraph.empty
+          : LinkIndex(before).contacts;
+  final added = {
+    for (final id in next.terminals)
+      if (next.neighbors(id).any((b) => !old.joins(id, b))) id,
+  };
+  if (added.isEmpty) return;
+  final checks = ContactChecks(candidate);
+  final changed = added.map((id) => checks._group[id]!).toSet();
+  // Compare supplies after removing former mates and before closing any new contacts.
+  final baseline = PotentialIndex._(
+    checks.index.resolver,
+    next.retainedIn(old),
+  );
+  final names = <String, String>{};
+  for (final id in next.terminals) {
+    final group = checks._group[id]!;
+    if (!changed.contains(group)) continue;
+    final p = baseline.atTerminal(id);
+    final name = p?.source.name.toLowerCase();
+    if (checks.incompatible(id) ||
+        checks.potentials.atTerminal(id)?.conflict != null ||
+        p?.conflict != null ||
+        name != null && names.putIfAbsent(group, () => name) != name) {
+      throw const EcadException(
+        Msg.linkPotentialConflict,
+        code: 'link_potential_conflict',
+      );
+    }
   }
 }

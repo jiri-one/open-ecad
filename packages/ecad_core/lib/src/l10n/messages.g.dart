@@ -3,6 +3,21 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const schemaBridgeEnd = CoreText._('schemaBridgeEnd');
+  static const schemaTerminalBridge = CoreText._('schemaTerminalBridge');
+  static const schemaConnectorPair = CoreText._('schemaConnectorPair');
+  static const schemaElectricalLinks = CoreText._('schemaElectricalLinks');
+  static const invalidBridgeEnds = CoreText._('invalidBridgeEnds');
+  static const repeatedBridge = CoreText._('repeatedBridge');
+  static const branchingBridge = CoreText._('branchingBridge');
+  static const bridgeCycle = CoreText._('bridgeCycle');
+  static const invalidBypass = CoreText._('invalidBypass');
+  static const invalidConnector = CoreText._('invalidConnector');
+  static CoreText missingConnectorPin(String name) =>
+      CoreText._('missingConnectorPin', {'name': name});
+  static const linkPotentialConflict = CoreText._('linkPotentialConflict');
+  static CoreText verifyProtectiveContact(String name) =>
+      CoreText._('verifyProtectiveContact', {'name': name});
   static const terminalReserveLimit = CoreText._('terminalReserveLimit');
   static const invalidStripTerminal = CoreText._('invalidStripTerminal');
   static const invalidTerminalLevel = CoreText._('invalidTerminalLevel');
@@ -1250,6 +1265,25 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'schemaBridgeEnd': "konec můstku",
+    'schemaTerminalBridge': "můstek svorek",
+    'schemaConnectorPair': "pár konektorů",
+    'schemaElectricalLinks': "můstky a páry konektorů",
+    'invalidBridgeEnds':
+        "Spojte různá tělesa na jedné svorkovnici. Zkontrolujte obě patra.",
+    'repeatedBridge': "Tato patra už spojuje můstek.",
+    'branchingBridge': "Řetězec můstků nelze rozvětvit.",
+    'bridgeCycle': "Můstky nesmějí vytvořit uzavřenou smyčku.",
+    'invalidBypass':
+        "Vynechat lze pouze vnitřní člen se dvěma můstky stejného typu.",
+    'invalidConnector':
+        "Vyberte vidlici a zásuvku s jednoznačnými kontakty. Každý konektor smí mít jediný protikus.",
+    'missingConnectorPin':
+        "Na protikusu chybí kontakt odpovídající vývodu {name}.",
+    'linkPotentialConflict':
+        "Zde nelze spojit různé potenciály. Zkontrolujte napájení a ochranné kontakty.",
+    'verifyProtectiveContact':
+        "Ověřte ochranný kontakt {name}, pospojení a kompatibilitu dílů.",
     'terminalReserveLimit':
         "Svorkovnice smí mít nejvýše 1000 osazených rezerv.",
     'invalidStripTerminal':
@@ -2115,6 +2149,24 @@ const _messages = {
     'partCount': "Potřeba v kusech",
   },
   'en': {
+    'schemaBridgeEnd': "bridge endpoint",
+    'schemaTerminalBridge': "terminal bridge",
+    'schemaConnectorPair': "connector pair",
+    'schemaElectricalLinks': "bridges and connector pairs",
+    'invalidBridgeEnds':
+        "Connect distinct terminal bodies on one strip. Check both levels.",
+    'repeatedBridge': "These levels are already bridged.",
+    'branchingBridge': "A bridge chain cannot branch.",
+    'bridgeCycle': "Bridge connections cannot form a loop.",
+    'invalidBypass':
+        "Only an inner member with two bridges of the same kind can be bypassed.",
+    'invalidConnector':
+        "Choose one plug and one socket with distinct pins. Each connector can have only one counterpart.",
+    'missingConnectorPin': "No matching contact for {name} on the counterpart.",
+    'linkPotentialConflict':
+        "Different potentials cannot be joined here. Check the supplies and protective contacts.",
+    'verifyProtectiveContact':
+        "Check protective contact {name}, bonding and part compatibility.",
     'terminalReserveLimit': "A strip can have at most 1000 installed reserves.",
     'invalidStripTerminal':
         "Each terminal level needs its own conductive node and function, a valid strip and number, and distinct connection point labels.",

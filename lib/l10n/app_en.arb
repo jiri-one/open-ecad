@@ -1,5 +1,52 @@
 {
   "@@locale": "en",
+  "electricalLinksTitle": "Bridges and connectors",
+  "terminalBridges": "Terminal bridges",
+  "connectorPairs": "Connectors",
+  "firstBridgeEnd": "First level",
+  "secondBridgeEnd": "Second level",
+  "bridgeKind": "Bridge type",
+  "bridgePlugIn": "Plug-in",
+  "bridgeSaddle": "Saddle",
+  "bridgeBusbar": "Busbar",
+  "bridgeWire": "Wire",
+  "addBridge": "Connect levels",
+  "breakBridge": "Disconnect these levels",
+  "skipBridgeEnd": "Bypass {name} and join its neighbours",
+  "@skipBridgeEnd": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "bridgeGuidance": "Choose levels on different bodies of the same strip. Check pitch, ratings and part compatibility separately.",
+  "bridgeChain": "Chain {number}",
+  "@bridgeChain": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "selectPlug": "Plug",
+  "selectSocket": "Socket",
+  "joinConnectors": "Pair connectors",
+  "releaseConnector": "Disconnect pair",
+  "connectorGuidance": "Pairing replaces former counterparts. Only matching pin labels conduct.",
+  "noConnectorPins": "No connector components in the project.",
+  "sortConnectorPins": "Sort by contact designation",
+  "pinEarlier": "Move contact earlier",
+  "pinLater": "Move contact later",
+  "pinEnds": "Wire ends: {count}",
+  "@pinEnds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "linksSaved": "Electrical links updated",
   "terminalStrips": "Terminal strips",
   "terminalLevelLabel": "Level",
   "terminalLevelName": "Level {level}",

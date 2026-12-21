@@ -7,6 +7,7 @@ import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'potentials.dart';
+import 'link_index.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
@@ -330,6 +331,9 @@ class _Validation {
     yield null;
     if (terminalRefs > ProjectLimits.maxTerminalReferences ||
         project.articles.length > ProjectLimits.maxArticles ||
+        project.electricalLinks.bridges.length > ProjectLimits.maxTerminals ||
+        project.electricalLinks.pairs.length >
+            ProjectLimits.maxComponents ~/ 2 ||
         project.components.length > ProjectLimits.maxComponents ||
         project.mountingLayouts.length > ProjectLimits.maxPages ||
         project.continuationLinks.length > ProjectLimits.maxDevices ||
@@ -465,6 +469,21 @@ class _Validation {
           ),
           componentId: component.id,
         );
+    }
+    if (!project.electricalLinks.isEmpty) {
+      try {
+        final links = LinkIndex(project);
+        for (final pin in links.missing) {
+          add(
+            'missing_connector_pin',
+            Msg.missingConnectorPin(pin.name),
+            componentId: pin.componentId,
+            warning: true,
+          );
+        }
+      } on EcadException catch (e) {
+        add(e.code, e.text);
+      }
     }
     final visited = <String>{};
     for (final component in project.components) {
@@ -1381,6 +1400,42 @@ class _Validation {
     }
     final potentials = PotentialIndex(project);
     yield* potentials.prepareConflicts();
+    final bridgedReserves = <String>{};
+    if (!project.electricalLinks.isEmpty) {
+      final checks = ContactChecks(project);
+      final links = checks.index;
+
+      for (final id in links.terminals) {
+        final end = links.end(id);
+        final c = resolver.components[end.componentId]!;
+        if (c.terminal?.installedReserve == true && bridgedReserves.add(c.id)) {
+          add(
+            'connected_terminal_reserve',
+            Msg.connectedReserve(resolver.fullDesignation(c)),
+            componentId: c.id,
+            warning: true,
+          );
+        }
+        if (!checks.protective(id)) continue;
+        final name =
+            c.terminal != null
+                ? links.address(end)
+                : '${resolver.fullDesignation(c)}:${c.electrical!.terminalById(id)!.designation}';
+        add(
+          'check_protective_contact',
+          Msg.verifyProtectiveContact(name),
+          warning: true,
+          componentId: c.id,
+        );
+        if (checks.incompatible(id))
+          add(
+            'incompatible_protective_contact',
+            Msg.linkPotentialConflict,
+            warning: true,
+            componentId: c.id,
+          );
+      }
+    }
     for (final issue in potentials.conflicts) {
       final p = issue.potential;
       add(
@@ -1440,7 +1495,8 @@ class _Validation {
         if (!repeated) {
           final component = data.parts[port.node.componentId]!;
           if (component.terminal?.installedReserve == true) {
-            if (wired.contains(terminal)) {
+            if (wired.contains(terminal) &&
+                !bridgedReserves.contains(component.id)) {
               add(
                 'connected_terminal_reserve',
                 Msg.connectedReserve(resolver.fullDesignation(component)),

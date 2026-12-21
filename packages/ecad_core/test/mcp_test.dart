@@ -26,6 +26,8 @@ const _component = {'componentId': 'component_relay'};
 const _net = {'netId': 'link_signal'};
 const _reads = <String, Json>{
   'list_findings': {},
+  'list_terminal_bridges': {},
+  'list_connector_pins': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
   'list_components': {},
@@ -409,7 +411,12 @@ void main() {
         final rows = await client.pages(name, _reads[name]!);
         expect(
           rows,
-          const {'list_terminal_strips', 'list_terminal_levels'}.contains(name)
+          const {
+                'list_terminal_strips',
+                'list_terminal_levels',
+                'list_terminal_bridges',
+                'list_connector_pins',
+              }.contains(name)
               ? isEmpty
               : isNotEmpty,
           reason: name,
@@ -1323,6 +1330,39 @@ void main() {
   });
 
   test(
+    'bridge ends and connector counterparts have stable identities',
+    () async {
+      final p = contactProject(
+        linked: true,
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final edge =
+          (await client.pages('list_terminal_bridges', {
+            'stripId': 'strip',
+          })).single;
+      expect(edge['chain'], 1);
+      expect(edge['a']['componentId'], 'component_a');
+      expect(
+        edge['b']['terminalId'],
+        p.components[1].electrical!.terminals.single.id,
+      );
+      final pins = await client.pages('list_connector_pins', {});
+      expect(pins.map((row) => row['counterpartId']), ['F', 'M']);
+      final socket =
+          (await client.pages('list_connector_pins', {
+            'componentId': 'F',
+          })).single;
+      expect(socket['counterpartTerminalId'], pins.first['terminalId']);
+      expect(socket['wiringOccurrences'], 1);
+      await client.call('list_connector_pins', {
+        'componentId': 'missing',
+      }, 'missing_component');
+      await client.close();
+    },
+  );
+
+  test(
     'through terminals expose two wiring ports and automatic wires',
     () async {
       final strip = terminalProject(const {
@@ -1338,6 +1378,14 @@ void main() {
       final levels = await client.pages('list_terminal_levels', {
         'stripId': 'strip',
       });
+      final paths = await client.pages('list_physical_connections', {
+        'terminalId': levels.first['terminalId'],
+      });
+      expect(paths, hasLength(1));
+      expect([
+        paths.single['fromNode']['terminalId'],
+        paths.single['toNode']['terminalId'],
+      ], contains(levels.first['terminalId']));
       expect(levels.map((l) => l['level']), [1, 1, 1]);
       expect(levels.map((l) => l['occupied']), [1, 2, 1]);
       await client.call('list_terminal_levels', {

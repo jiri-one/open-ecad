@@ -32,6 +32,16 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test('strip report includes bridge ends and paired pins', () async {
+    final p = contactProject(linked: true);
+    await projectFile.writeAsString(jsonEncode(p));
+    final output = await run(['terminal-strips', projectFile.path]);
+    expect(output.exitCode, 0, reason: output.stderr.toString());
+    final doc = jsonDecode(output.stdout as String);
+    expect(doc['bridges'].single['b']['componentId'], 'component_b');
+    expect(doc['connectorPins'].first['counterpartId'], 'F');
+  });
+
   test('terminal strips show physical bodies and per-level contacts', () async {
     final p = terminalProject(const {'a': Vec2(300, 150), 'b': Vec2(300, 350)});
     await projectFile.writeAsString(jsonEncode(p));

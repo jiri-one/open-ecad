@@ -11,6 +11,7 @@ import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
 import 'model.dart';
+import 'link_report.dart';
 import 'potentials.dart';
 import 'project_queries.dart';
 import 'resolver.dart';
@@ -40,6 +41,7 @@ class ProjectReadTools {
     ProjectEngine(project, prepareIndex: false).project,
   );
   late final _queries = ProjectQueries(project);
+  late final _linkReport = LinkReport(_resolver.project);
   late final _strips = TerminalStripIndex(_resolver.project);
   late final _wireNumbering = WireNumbering(_resolver.project);
   late final _lineViews = SingleLineIndex(_resolver.project);
@@ -314,6 +316,10 @@ class ProjectReadTools {
           ),
           _finding,
         );
+      case 'list_terminal_bridges':
+        rows = _linkReport.bridges(stripId: args['stripId'] as String?);
+      case 'list_connector_pins':
+        rows = _linkReport.pins(componentId: componentId);
       case 'list_terminal_strips':
         rows = _strips.layouts.map((s) => s.summary);
       case 'list_terminal_levels':
@@ -535,6 +541,7 @@ class ProjectReadTools {
       case 'list_physical_connections':
         return page(
           _queries.physicalConnections(
+            terminalId: args['terminalId'] as String?,
             sheetId: sheetId,
             netId: netId,
             wireId: args['wireId'] as String?,

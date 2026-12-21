@@ -1,5 +1,32 @@
 {
   "@@locale": "en",
+  "schemaBridgeEnd": "bridge endpoint",
+  "schemaTerminalBridge": "terminal bridge",
+  "schemaConnectorPair": "connector pair",
+  "schemaElectricalLinks": "bridges and connector pairs",
+  "invalidBridgeEnds": "Connect distinct terminal bodies on one strip. Check both levels.",
+  "repeatedBridge": "These levels are already bridged.",
+  "branchingBridge": "A bridge chain cannot branch.",
+  "bridgeCycle": "Bridge connections cannot form a loop.",
+  "invalidBypass": "Only an inner member with two bridges of the same kind can be bypassed.",
+  "invalidConnector": "Choose one plug and one socket with distinct pins. Each connector can have only one counterpart.",
+  "missingConnectorPin": "No matching contact for {name} on the counterpart.",
+  "@missingConnectorPin": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPotentialConflict": "Different potentials cannot be joined here. Check the supplies and protective contacts.",
+  "verifyProtectiveContact": "Check protective contact {name}, bonding and part compatibility.",
+  "@verifyProtectiveContact": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "terminalReserveLimit": "A strip can have at most 1000 installed reserves.",
   "invalidStripTerminal": "Each terminal level needs its own conductive node and function, a valid strip and number, and distinct connection point labels.",
   "invalidTerminalLevel": "A terminal level must be between 1 and 9 and belong to a strip terminal.",
