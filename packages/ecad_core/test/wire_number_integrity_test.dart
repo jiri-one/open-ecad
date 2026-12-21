@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'address_scene.dart';
 import 'numbered_scene.dart';
 import 'support.dart';
 
@@ -19,6 +20,65 @@ WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
 }
 
 void main() {
+  test(
+    'a reused registry keeps contextual labels bound to the current revision',
+    () {
+      final p = printedForms('en');
+      final engine = ProjectEngine(p)
+        ..execute([WireNumbering(p).preview().command]);
+      final before = engine.project;
+      final original = ProjectResolver(before);
+      final tier = original.requireSheet('right');
+      final strip = before.terminalStripById('strip_b')!;
+      final label = original.addresses.stripLabel(strip);
+      final mark = original.requireSheet('page1').wires.single.from;
+      final csv = csvCellText(original.addresses.endpoint(mark)!);
+      void check() {
+        final current = engine.project;
+        final now = ProjectResolver(current);
+        expect(now.addressesReady, isTrue);
+        final tools = ProjectReadTools(current);
+        final refs = now.addresses.occurrences('1').toList();
+        expect(refs, hasLength(5));
+        for (final hit in [
+          ...refs,
+          ...now.addresses.occurrences(csv),
+          ...now.addresses.occurrences(label),
+        ]) {
+          expect(hit.sheet, same(current.sheetById(hit.sheet.id)));
+        }
+        expect(now.endpointByDesignation(null, csv, forNet: true), mark);
+        expect(
+          () => tools.call('get_net', {'designation': '1'}),
+          throwsA(isA<AmbiguousPort>()),
+        );
+        final expected =
+            tools.call('get_net', {
+              'endpoint': tier.wires.single.to.toJson(),
+            })['items'];
+        for (final lookup in [
+          {'designation': csvCellText(label)},
+          {'stripId': strip.id, 'designation': '1'},
+          {'designation': '$label:1'},
+        ]) {
+          expect(tools.call('get_net', lookup)['items'], expected);
+        }
+      }
+
+      check();
+      for (final sheet in [tier, original.requireSheet('page1')]) {
+        engine.execute([
+          UpdateWire(sheet.id, sheet.wires.single.copyWith(colorCode: 'BN')),
+        ]);
+        check();
+        engine.undo();
+        check();
+        engine.redo();
+        check();
+      }
+    },
+  );
+
   test(
     'wire-only edits reuse issued names and resolve their current sheets',
     () {
