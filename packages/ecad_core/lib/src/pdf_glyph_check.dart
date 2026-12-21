@@ -223,7 +223,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
           deviceSubtitle(
                 device,
                 part,
-                resolver.articles[part.articleId],
+                resolver.articles[part.valueArticleId],
                 project.documentLanguage,
               ) ??
               '',

@@ -119,7 +119,7 @@ EcadProject _decodeProjectBytes(Uint8List bytes) {
   }
   final EcadProject project;
   try {
-    project = EcadProject.fromJson(jsonDecode(utf8.decode(bytes)));
+    project = EcadProject.fromJson(decodeEcadJson(utf8.decode(bytes)));
   } on FormatException {
     throw LocalizedFormatException(() => Msg.invalidJson.render());
   }
@@ -231,7 +231,7 @@ SavedProjectSummary _decodeSummary((String, String) input) {
 
 WorkingCopy _decodeWorkingCopy((String, String) input) {
   final (id, source) = input;
-  final record = jsonDecode(source);
+  final record = decodeEcadJson(source);
   if (record is! Map<String, dynamic>) {
     throw LocalizedFormatException(
       () => l10n.workingCopyIsDamagedOrUnsupported,

@@ -330,6 +330,12 @@ Future<void> renameStructureBranchDialog(
   final strips =
       project.terminalStrips.where((s) => matches(s.reference.context)).length;
   final name = TextEditingController(text: prefix.last);
+  var moving = false;
+  List<(String, String)>? preview;
+  MoveStructureBranch move() => MoveStructureBranch(aspect, prefix, [
+    ...name.text.split('\n').map((v) => v.trim()).where((v) => v.isNotEmpty),
+    prefix.last,
+  ]);
   String? error;
   await showDocumentEditorDialog(
     context,
@@ -338,23 +344,94 @@ Future<void> renameStructureBranchDialog(
       builder:
           (context, refresh) => editorDialog(
             context,
-            title: l10n.renameBranch,
+            title: moving ? l10n.moveStructureBranch : l10n.renameBranch,
             error: error,
             children: [
               Text(aspect.label(prefix)),
-              formField(
-                l10n.newLevelCode,
-                name,
-                onChanged: (_) {
-                  if (error != null) refresh(() => error = null);
-                },
-              ),
+              if (moving) ...[
+                TextField(
+                  controller: name,
+                  minLines: 1,
+                  maxLines: 4,
+                  decoration: InputDecoration(labelText: l10n.branchParent),
+                  onChanged:
+                      (_) => refresh(() {
+                        preview = null;
+                        error = null;
+                      }),
+                ),
+                if (preview != null)
+                  SizedBox(
+                    height: 180,
+                    child: ListView.builder(
+                      itemCount: preview!.length,
+                      itemBuilder:
+                          (_, i) =>
+                              Text('${preview![i].$1} → ${preview![i].$2}'),
+                    ),
+                  ),
+              ] else
+                formField(
+                  l10n.newLevelCode,
+                  name,
+                  onChanged: (_) {
+                    if (error != null) refresh(() => error = null);
+                  },
+                ),
               Text(l10n.structureBranchCounts(sheets, components, strips)),
               Text(l10n.structureBranchScope),
+              TextButton(
+                onPressed:
+                    () => refresh(() {
+                      moving = !moving;
+                      name.text =
+                          moving
+                              ? prefix.take(prefix.length - 1).join('\n')
+                              : prefix.last;
+                      preview = null;
+                      error = null;
+                    }),
+                child: Text(
+                  moving ? l10n.renameBranch : l10n.moveStructureBranch,
+                ),
+              ),
             ],
+            saveLabel:
+                moving && preview == null
+                    ? '${l10n.moveStructureBranch}…'
+                    : null,
             save: () {
               if (!owner.isDocumentCurrent(generation)) {
                 refresh(() => error = l10n.originalProjectIsNoLongerOpen);
+                return;
+              }
+              if (moving) {
+                if (preview == null) {
+                  try {
+                    final draft = ProjectEngine(project, prepareIndex: false)
+                      ..execute([move()], expectedRevision: project.revision);
+                    refresh(
+                      () =>
+                          preview =
+                              structureDifferences(
+                                project,
+                                draft.project,
+                              ).toList(),
+                    );
+                  } on EcadException catch (e) {
+                    refresh(() => error = e.message);
+                  }
+                  return;
+                }
+                if (owner.executeEdit(
+                  [move()],
+                  () => l10n.branchMoved,
+                  expectedRevision: project.revision,
+                )) {
+                  Navigator.pop(context);
+                } else {
+                  refresh(() => error = owner.status);
+                }
                 return;
               }
               if (owner.renameStructureBranch(aspect, prefix, [

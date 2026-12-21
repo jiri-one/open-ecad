@@ -7,6 +7,7 @@ import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
 import 'model.dart';
+import 'property_transfer.dart';
 
 abstract final class SheetTemplates {
   static FrameChoice copyFrame(
@@ -79,6 +80,12 @@ abstract final class SheetTemplates {
     return SheetTemplate(
       EcadProject(
         id: newId('template'),
+        propertyBook: selectedProperties(
+          project,
+          components,
+          articles,
+          sheet.devices,
+        ),
         name: name.trim(),
         documentLanguage: project.documentLanguage,
         continuationFormat: project.continuationFormat,
@@ -189,7 +196,15 @@ abstract final class SheetTemplates {
     Sheet target, {
     EcadProject? origin,
     bool sameDocument = true,
+    Map<String, String> propertyMapping = const {},
   }) {
+    if (source.structureAreas.isNotEmpty)
+      target = target.copyWith(
+        structureAreas: [
+          for (final area in source.structureAreas)
+            area.copyWith(id: newId('area')),
+        ],
+      );
     if (!sameDocument && target.report?.showPrices == true) {
       target = target.copyWith(
         report: target.report!.copyWith(showPrices: false),
@@ -220,9 +235,11 @@ abstract final class SheetTemplates {
       target,
       sameDocument: sameDocument,
       wholeSheet: true,
+      propertyMapping: propertyMapping,
     );
     final drawing = copy.preview.pages.single;
     return [
+      ...copy.dependencies.whereType<SetPropertyBook>(),
       ...copy.dependencies.whereType<InstallSymbol>(),
       ...copy.dependencies.whereType<DefineBlock>(),
       ...copy.dependencies.whereType<AddMountingLayout>(),
@@ -230,6 +247,7 @@ abstract final class SheetTemplates {
         target.copyWith(
           lineSourceId: drawing.lineSourceId,
           mountingView: drawing.mountingView,
+          drawingLayers: drawing.drawingLayers,
           blocks: drawing.blocks,
           devices: drawing.devices,
           continuations: drawing.continuations,

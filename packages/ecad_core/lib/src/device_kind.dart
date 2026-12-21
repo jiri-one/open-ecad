@@ -58,7 +58,14 @@ enum SymbolFunction {
   final CoreText text;
 }
 
-enum DeviceKind {
+sealed class CaptionKind implements Enum {
+  static const portBlock = _SpecialKind.portBlock;
+  static const values = <CaptionKind>[...DeviceKind.values, portBlock];
+}
+
+enum _SpecialKind implements CaptionKind { portBlock }
+
+enum DeviceKind implements CaptionKind {
   actuator('actuator', SymbolFunction.actuator),
   ahMeter('ah_meter', SymbolFunction.meter),
   ammeter('ammeter', SymbolFunction.meter),

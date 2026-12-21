@@ -40,6 +40,7 @@ typedef LabelLine =
       double size,
       bool bold,
       PrintedFieldKind? field,
+      int? captionNumber,
     });
 
 class LabelLayout {
@@ -55,6 +56,7 @@ class LabelLayout {
       lines.add((
         text: row,
         field: field,
+        captionNumber: null,
         bounds: Offset(0, top) & painter.size,
         baseline:
             top +
@@ -80,6 +82,7 @@ class LabelLayout {
     (row) => (
       text: row.text,
       field: row.field,
+      captionNumber: row.captionNumber,
       bounds: row.bounds.shift(origin),
       baseline: origin.dy + row.baseline,
       size: row.size,

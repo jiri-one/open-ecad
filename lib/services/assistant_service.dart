@@ -203,7 +203,7 @@ class AssistantService {
           final args =
               separator < 0
                   ? const <String, Object>{}
-                  : jsonDecode(argument.substring(separator));
+                  : decodeEcadJson(argument.substring(separator));
           final tools = ProjectReadTools(project, maxPageBytes: _pageBytes);
           for (final page in tools.callSteps(name, args)) {
             yield page == null

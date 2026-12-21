@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' as layout show SchematicTextLine;
 import 'package:ecad_core/print_layout.dart' show printedPinLines;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
@@ -155,8 +156,39 @@ Iterable<Rect> strokeAreas(List<Vec2> path, {double radius = 1}) sync* {
   }
 }
 
+List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
+  for (final line in lines)
+    (
+      text: line.text,
+      field: line.field,
+      captionNumber: line.captionNumber,
+      bounds: line.bounds.toRect(),
+      baseline: line.baseline,
+      size: line.size,
+      bold: line.bold,
+    ),
+];
+
 class SchematicLayout {
   static final _cache = Expando<Map<String, SchematicLayout>>();
+
+  static void reuseForProperties(
+    EcadProject before,
+    EcadProject after,
+    List<EcadCommand> commands,
+  ) {
+    final old = _cache[before];
+    if (identical(before, after) || old == null) return;
+    final changes = CaptionChanges(before, after, commands);
+    final next = _cache[after] ??= {};
+    for (final (i, page) in before.pages.indexed) {
+      if (!identical(page, after.pages[i])) continue;
+      final prior = old[page.id];
+      if (prior != null && changes.onUnchangedSheet(page).isEmpty) {
+        next[page.id] = prior;
+      }
+    }
+  }
 
   factory SchematicLayout(
     ProjectResolver resolver,
@@ -207,6 +239,13 @@ class SchematicLayout {
   final captionAreas = <String, Rect>{};
   final addressLines = <String, List<SchematicTextLine>>{};
   final captionLines = <String, List<SchematicTextLine>>{};
+  final captionWarnings = <CoreText>[];
+  final _printCounts = <String, int>{};
+  Iterable<SchematicTextLine> printableLines(String id) {
+    final lines = captionLines[id] ?? const <SchematicTextLine>[];
+    return lines.take(_printCounts[id] ?? lines.length);
+  }
+
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -406,6 +445,38 @@ class SchematicLayout {
       );
     }
 
+    // Locks and block approvals use these exact rows, including omissions at the paper edge.
+    if (devices.values.any(printed.fields.hasCustomCaption)) {
+      final annotations = printed.annotations;
+      captionWarnings.addAll(annotations.captionWarnings);
+      for (final d in devices.values) {
+        if (!printed.fields.hasCustomCaption(d)) continue;
+        final id = d.id;
+        yield null;
+        final lines = _lines(annotations.captionLines[id] ?? const []);
+        captionLines[id] = lines;
+        for (final line in lines) {
+          occupied.reserve(line.bounds);
+        }
+        if (annotations.overlays[id] case final extra?) {
+          _printCounts[id] = lines.length;
+          lines.addAll(_lines(extra));
+        }
+        if (annotations.captionAreas[id] case final area?) {
+          captionAreas[id] = area.toRect();
+        }
+        final refs = references[id] = <DeviceCrossReference>[];
+        for (final ref in annotations.references[id]!) {
+          if (ref.contactImage) continue;
+          final box = ref.bounds.toRect();
+          refs.add(
+            DeviceCrossReference(id, ref.target, ref.text, box, ref.baseline),
+          );
+          occupied.reserve(box);
+        }
+      }
+    }
+
     final metrics = <(String, PrintedFieldKind), LabelLayout>{};
     Iterable<void> placeCaption(Device d) sync* {
       final body = bodies[d.id]!.single;
@@ -512,6 +583,7 @@ class SchematicLayout {
             (
               text: line.text,
               field: line.field,
+              captionNumber: line.captionNumber,
               bounds: line.bounds.shift(offset),
               baseline: line.baseline + offset.dy,
               size: line.size,
@@ -587,7 +659,7 @@ class SchematicLayout {
             manual: _center(d.transform, d.labels.number!),
           );
         }
-      } else if (d.labels.caption != null) {
+      } else if (d.labels.caption != null && !captionLines.containsKey(d.id)) {
         yield* placeCaption(d);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
@@ -713,7 +785,7 @@ class SchematicLayout {
     }
     for (final d in devices.values) {
       yield null;
-      if (!captions.containsKey(d.id)) yield* placeCaption(d);
+      if (!captionLines.containsKey(d.id)) yield* placeCaption(d);
     }
     // Terminal numbers fit beside the actual pins inside the grid pitch.
     for (final d in devices.values.where(

@@ -13,6 +13,8 @@ import 'continuations.dart';
 import 'autoconnect.dart';
 import 'model.dart';
 import 'print_text.dart';
+import 'property_table.dart';
+import 'printed_sheet.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_properties.dart';
@@ -136,11 +138,25 @@ List<String> wrapSchematicText(String text, int width) {
   return lines;
 }
 
+Iterable<String> _wrapProperty(String text, int width) sync* {
+  for (final line in text.split(drawingLineBreak)) {
+    if (width == 0 || line.length <= width) {
+      yield line;
+    } else {
+      final chars = line.characters.toList();
+      for (var i = 0; i < chars.length; i += width) {
+        yield chars.getRange(i, math.min(i + width, chars.length)).join();
+      }
+    }
+  }
+}
+
 enum PrintedFieldKind {
   graphic,
   designation,
   subtitle,
   description,
+  caption,
   pin,
   number,
   address,
@@ -153,6 +169,7 @@ typedef PrintedFieldId =
       String? deviceId,
       String? portId,
       PrintedMountingId? mounting,
+      int? captionNumber,
     });
 typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
 
@@ -164,6 +181,7 @@ final class PrintedField {
     this.deviceId,
     this.mounting,
     this.pin,
+    this.caption,
     this.lines = const [],
   });
   final List<String> lines;
@@ -172,12 +190,14 @@ final class PrintedField {
   final String? deviceId;
   final PrintedPin? pin;
   final PrintedMountingId? mounting;
+  final CaptionRow? caption;
 
   PrintedFieldId get id => (
     kind: kind,
     deviceId: deviceId,
     portId: pin?.port.ref.portId,
     mounting: mounting,
+    captionNumber: caption?.number,
   );
 }
 
@@ -189,16 +209,29 @@ final class SchematicPrint {
   final ProjectResolver resolver;
   final Sheet sheet;
   final _devices = <Device, List<PrintedField>>{};
+  late final _properties = PropertyTable(resolver);
+  late final _omitted =
+      PrintedDocument(
+        resolver.project,
+      ).sheet(sheet).annotations.omittedCaptions;
+
+  bool hasCustomCaption(Device d) =>
+      resolver.project.propertyBook.layoutFor(d) != null;
 
   bool sameDeviceInputs(Device d, SchematicPrint other, Device next) =>
-      _deviceInputs(d) == other._deviceInputs(next);
+      _deviceInputs(d) == other._deviceInputs(next) &&
+      (identical(
+            resolver.project.drawingKey,
+            other.resolver.project.drawingKey,
+          ) ||
+          !hasCustomCaption(d) && !other.hasCustomCaption(next));
 
   _DevicePrintInputs _deviceInputs(Device d) {
     final component = resolver.components[d.componentId];
     return (
       d,
       component,
-      resolver.articles[component?.articleId],
+      resolver.articles[component?.valueArticleId],
       resolver.project.documentLanguage,
       resolver._strips[component?.terminal?.stripId],
       d.symbol is TerminalSymbolSpec ? terminals[d]?.first : null,
@@ -231,19 +264,52 @@ final class SchematicPrint {
   }
 
   PrintedField? address(Device d) =>
-      device(
+      layoutFields(
         d,
       ).where((field) => field.kind == PrintedFieldKind.address).firstOrNull;
 
-  List<PrintedField> device(Device d) =>
+  // Placement itself needs the unfiltered rows to determine which ones fit.
+  List<PrintedField> layoutFields(Device d) =>
       _devices[d] ??= List.unmodifiable(_fields(_deviceInputs(d)));
 
-  Iterable<PrintedPin> pins(Device d) =>
-      device(d).map((field) => field.pin).nonNulls;
+  List<PrintedField> device(Device d) {
+    final fields = layoutFields(d);
+    if (!fields.any((field) => field.caption != null)) return fields;
+    final omitted = _omitted[d.id];
+    if (omitted == null) return fields;
+    return List.unmodifiable(
+      fields.where((field) => !omitted.contains(field.caption?.number)),
+    );
+  }
 
-  // A new dependency must participate in both rendering and cache invalidation.
-  static Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
+  Iterable<PrintedPin> pins(Device d) =>
+      layoutFields(d).map((field) => field.pin).nonNulls;
+
+  Iterable<PrintedField> _captions(Device d, {required bool printing}) sync* {
+    for (final row in _properties.captions(sheet, d, printing: printing)) {
+      if (!printing &&
+          sheet.drawingLayer(row.entry.layerId)?.printable != false)
+        continue;
+      final lines = List<String>.unmodifiable(
+        _wrapProperty(row.text, row.entry.wrap),
+      );
+      yield PrintedField(
+        PrintedFieldKind.caption,
+        d.componentId,
+        lines.join(' '),
+        deviceId: d.id,
+        caption: row,
+        lines: lines,
+      );
+    }
+  }
+
+  Iterable<PrintedField> overlay(Device d) => _captions(d, printing: false);
+
+  Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
     final (d, c, article, language, strip, first) = inputs;
+    final custom = hasCustomCaption(d);
+    if (custom) yield* _captions(d, printing: true);
     PrintedField caption(PrintedFieldKind kind, String text) =>
         PrintedField(kind, d.componentId, text, deviceId: d.id);
     if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
@@ -260,34 +326,36 @@ final class SchematicPrint {
       );
       return;
     }
-    yield caption(
-      PrintedFieldKind.designation,
-      c == null ? '' : ProjectResolver._designation(c, strip, d.functionId),
-    );
-    final subtitle =
-        c == null
-            ? d.kind == null
-                ? Msg.genericBlock.render(language)
-                : definitionFor(d.kind!).labelFor(language)
-            : [
-              if (d.mode == OccurrenceMode.reference)
-                Msg.referenceCaption.render(language),
-              if (deviceSubtitle(d, c, article, language) case final text?)
-                text,
-            ].join(' · ');
-    for (final (kind, text) in [
-      (PrintedFieldKind.subtitle, subtitle),
-      if (c != null) (PrintedFieldKind.description, c.description),
-    ]) {
-      final lines = wrapSchematicText(text, 42);
-      if (lines.isNotEmpty)
-        yield PrintedField(
-          kind,
-          d.componentId,
-          lines.join(' '),
-          deviceId: d.id,
-          lines: List.unmodifiable(lines),
-        );
+    if (!custom) {
+      yield caption(
+        PrintedFieldKind.designation,
+        c == null ? '' : ProjectResolver._designation(c, strip, d.functionId),
+      );
+      final subtitle =
+          c == null
+              ? d.kind == null
+                  ? Msg.genericBlock.render(language)
+                  : definitionFor(d.kind!).labelFor(language)
+              : [
+                if (d.mode == OccurrenceMode.reference)
+                  Msg.referenceCaption.render(language),
+                if (deviceSubtitle(d, c, article, language) case final text?)
+                  text,
+              ].join(' · ');
+      for (final (kind, text) in [
+        (PrintedFieldKind.subtitle, subtitle),
+        if (c != null) (PrintedFieldKind.description, c.description),
+      ]) {
+        final lines = wrapSchematicText(text, 42);
+        if (lines.isNotEmpty)
+          yield PrintedField(
+            kind,
+            d.componentId,
+            lines.join(' '),
+            deviceId: d.id,
+            lines: List.unmodifiable(lines),
+          );
+      }
     }
     for (final pin in ProjectResolver._pinLabels(d, c)) {
       yield PrintedField(
@@ -685,7 +753,14 @@ class ProjectResolver {
   }
 
   static final _byProject = Expando<Map<String, List<DeviceOccurrence>>>();
-  late final _occurrences = _byProject[project] ??= _indexOccurrences();
+  static void reuseOccurrences(EcadProject before, EcadProject after) {
+    if (identical(before.pages, after.pages) && _byProject[before] != null) {
+      _byProject[after] = _byProject[before];
+    }
+  }
+
+  late final Map<String, List<DeviceOccurrence>> _occurrences =
+      _byProject[project] ??= _indexOccurrences();
 
   Map<String, List<DeviceOccurrence>> _indexOccurrences() {
     final result = <String, List<DeviceOccurrence>>{};

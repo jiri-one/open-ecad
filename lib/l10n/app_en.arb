@@ -302,48 +302,18 @@
   "exportAll": "All sheets",
   "exportActive": "Current sheet",
   "exportSection": "Section {title}",
-  "@exportSection": {
-    "placeholders": {
-      "title": {
-        "type": "String"
-      }
-    }
-  },
+  "@exportSection": {"placeholders": {"title": {"type": "String"}}},
   "exportChoose": "Selected sheets and sections",
   "exportRange": "Sheet numbers, ranges and sections",
   "exportRangeHelp": "For example 1, 3–6, =F1, +A, &D. Use quotes for designations with commas or semicolons, e.g. \"A,B\".",
   "quoteSheetSelection": "Use quotes around \"{item}\" for one sheet or around each entry for a list.",
-  "@quoteSheetSelection": {
-    "placeholders": {
-      "item": {
-        "type": "String"
-      }
-    }
-  },
+  "@quoteSheetSelection": {"placeholders": {"item": {"type": "String"}}},
   "exportCount": "Sheets selected: {count}",
-  "@exportCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "@exportCount": {"placeholders": {"count": {"type": "int"}}},
   "unknownSheetSelection": "Sheet, range or section “{item}” does not exist.",
-  "@unknownSheetSelection": {
-    "placeholders": {
-      "item": {
-        "type": "String"
-      }
-    }
-  },
+  "@unknownSheetSelection": {"placeholders": {"item": {"type": "String"}}},
   "ambiguousSheetSelection": "“{item}” is ambiguous. Use the full sheet designation.",
-  "@ambiguousSheetSelection": {
-    "placeholders": {
-      "item": {
-        "type": "String"
-      }
-    }
-  },
+  "@ambiguousSheetSelection": {"placeholders": {"item": {"type": "String"}}},
   "exportPrintMode": "Print mode",
   "exportGrayscale": "Grayscale",
   "exportMono": "Black and white",
@@ -351,13 +321,7 @@
   "exportMinWidth": "Minimum line width",
   "exportOriginalWidth": "As drawn",
   "exportWidthMm": "{width} mm",
-  "@exportWidthMm": {
-    "placeholders": {
-      "width": {
-        "type": "String"
-      }
-    }
-  },
+  "@exportWidthMm": {"placeholders": {"width": {"type": "String"}}},
   "exportConfirm": "Export",
   "exportPickSheets": "Sheets to export",
   "editDimensionLine": "Edit dimension line position",
@@ -366,13 +330,7 @@
   "drawingAngleStart": "Start angle (°)",
   "drawingAngleEnd": "End angle (°)",
   "drawingPointGrip": "Point grip {number}",
-  "@drawingPointGrip": {
-    "placeholders": {
-      "number": {
-        "type": "int"
-      }
-    }
-  },
+  "@drawingPointGrip": {"placeholders": {"number": {"type": "int"}}},
   "drawingTurnGrip": "Rotation grip",
   "drawingSizeGrip": "Resize grip",
   "drawingRadiusGrip": "Radius grip",
@@ -434,13 +392,7 @@
   "frameOwnTitle": "Frame’s title block",
   "frameNoTitle": "No title block",
   "framePitchMm": "{value} mm",
-  "@framePitchMm": {
-    "placeholders": {
-      "value": {
-        "type": "int"
-      }
-    }
-  },
+  "@framePitchMm": {"placeholders": {"value": {"type": "int"}}},
   "frameSheetCount": "Sheets in project",
   "frameSheetStructure": "Sheet structure",
   "frameFirstColumn": "First grid column",
@@ -496,7 +448,6 @@
   "chooseOverlappingObjects": "Choose an overlapping object",
   "staleGraphic": "The drawing changed. Reopen its properties.",
   "drawingLayers": "Drawing layers",
-  "drawingLayersNotApplied": "Layer changes were not applied. Reopen Drawing layers and try again.",
   "drawingLayer": "Layer",
   "baseDrawingLayer": "Base layer",
   "newDrawingLayer": "New layer",
@@ -670,20 +621,14 @@
   "potentialSource": "Source on sheet {sheet} · {marker}",
   "@potentialSource": {
     "placeholders": {
-      "sheet": {
-        "type": "String"
-      },
-      "marker": {
-        "type": "String"
-      }
+      "sheet": { "type": "String" },
+      "marker": { "type": "String" }
     }
   },
   "potentialPassages": "Poles crossed · {count}",
   "@potentialPassages": {
     "placeholders": {
-      "count": {
-        "type": "int"
-      }
+      "count": { "type": "int" }
     }
   },
   "protectiveConductor": "Protective conductor",
@@ -693,7 +638,6 @@
   "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
   "wireRemoved": "Wire removed",
   "selectionRemoved": "Selection removed",
-  "selectionRemovalNotApplied": "The selected objects were not deleted. Check the selection and try again.",
   "selectionRotated90": "Selection rotated 90°",
   "devicePropertiesUpdated": "Device properties updated",
   "mainDeviceFunctionChanged": "Main device function changed",
@@ -2462,37 +2406,13 @@
   "articleDuplicate": "Duplicate part number",
   "noMatchingArticles": "No articles match these criteria.",
   "articlePackSize": "Pack size ({unit})",
-  "@articlePackSize": {
-    "placeholders": {
-      "unit": {
-        "type": "String"
-      }
-    }
-  },
+  "@articlePackSize": {"placeholders": {"unit": {"type": "String"}}},
   "articlePack": "Pack of {amount}",
-  "@articlePack": {
-    "placeholders": {
-      "amount": {
-        "type": "String"
-      }
-    }
-  },
+  "@articlePack": {"placeholders": {"amount": {"type": "String"}}},
   "articlePackCount": "Packs to purchase: {count}",
-  "@articlePackCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "@articlePackCount": {"placeholders": {"count": {"type": "int"}}},
   "articleFileCount": "Attachments: {count}",
-  "@articleFileCount": {
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
+  "@articleFileCount": {"placeholders": {"count": {"type": "int"}}},
   "articleAttach": "Attach document…",
   "articleDetach": "Remove attachment",
   "articleChanged": "This article has changed. Close the dialog and reopen it.",
@@ -3298,13 +3218,7 @@
   "moveUnverifiedRoute": "Unverified route · Release to finish checking",
   "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark.",
   "drawnWithSymbol": "Symbol: {label}",
-  "@drawnWithSymbol": {
-    "placeholders": {
-      "label": {
-        "type": "String"
-      }
-    }
-  },
+  "@drawnWithSymbol": { "placeholders": { "label": { "type": "String" } } },
   "replaceSymbols": "Replace symbol…",
   "chooseReplacement": "Replace symbol",
   "symbolReplaced": "Symbol replacement",
@@ -3415,13 +3329,7 @@
   "sheetTemplateDeleted": "Sheet template deleted",
   "copySheetToProject": "Copy sheet to project…",
   "copiedSheetDesignations": "Sheet copied with updated designations ({changes}).",
-  "@copiedSheetDesignations": {
-    "placeholders": {
-      "changes": {
-        "type": "String"
-      }
-    }
-  },
+  "@copiedSheetDesignations": {"placeholders": {"changes": {"type": "String"}}},
   "sheetCopiedToProject": "Sheet copied from another project",
   "insertAfterSheet": "Insert after sheet {number}",
   "@insertAfterSheet": {
@@ -3789,6 +3697,96 @@
       }
     }
   },
+  "moveStructureBranch": "Move branch",
+  "branchParent": "New parent (one level per line, leave blank for root)",
+  "branchMoved": "Structure branch moved",
+  "structureAreas": "Structure areas",
+  "addStructureArea": "Add structure area",
+  "areaCoordinates": "Sheet coordinates, top left and bottom right. Outlines are visible only in the editor.",
+  "areaManual": "Keep manual path",
+  "adoptStructure": "Apply the suggested paths once…",
+  "adoptHint": "Applies to structured devices with their main wiring symbol here. Manual paths take priority over areas, then the sheet. Saving without applying keeps current designations.",
+  "noStructureTargets": "No eligible devices on this sheet.",
+  "areaManualSource": "Manual",
+  "applyAndSaveSheet": "Apply and save sheet",
+  "customProperties": "Custom properties",
+  "propertyDefinitions": "Definitions",
+  "propertyValues": "Values",
+  "propertyTechnicalKey": "Key (letters, digits, dot, underscore)",
+  "propertyDisplayName": "Display name",
+  "propertyScope": "Object class",
+  "propertyDataType": "Value type",
+  "propertyPrecision": "Decimal places",
+  "propertyUnit": "Display unit",
+  "propertyDefault": "Definition default",
+  "propertyAllowLocal": "Allow occurrence overrides",
+  "propertyVisibility": "MCP access",
+  "propertyPrivate": "Private",
+  "propertyRead": "Read",
+  "propertyPropose": "Read and propose component edits",
+  "propertyTypeText": "Text",
+  "propertyTypeBool": "Yes or no",
+  "propertyTypeInt": "Integer",
+  "propertyTypeDecimal": "Decimal quantity",
+  "propertyNotSet": "Missing",
+  "propertyEmpty": "Empty text",
+  "propertyReset": "Remove override",
+  "propertyNew": "New property",
+  "propertyDelete": "Delete definition",
+  "propertySourceHint": "A component property can take its value from the article. Saving a value pins it, even when it matches the default.",
+  "propertyFilter": "Search names, designations and values",
+  "propertyImport": "Import values",
+  "propertyImportHint": "Paste a JSON array with propertyId, objectId, scope and value. For occurrences add sheetId. Use null to reset.",
+  "propertySaved": "Property changes saved",
+  "captionSchemes": "Caption schemes",
+  "captionNew": "New caption scheme",
+  "captionRemove": "Delete scheme",
+  "captionDefaultFor": "Default for symbol type",
+  "captionLocal": "Local caption override",
+  "captionUseDefault": "Use the symbol default",
+  "captionAffected": "Affected occurrences",
+  "captionAdd": "Add field",
+  "captionField": "Caption field",
+  "captionVisible": "Show field",
+  "captionBold": "Bold",
+  "captionPrefix": "Prefix",
+  "captionSuffix": "Suffix",
+  "captionScale": "Text scale (0.5–3)",
+  "captionWidth": "Wrap after this many characters (0 keeps full lines)",
+  "captionLayer": "Layer ID (blank for base layer)",
+  "captionLocalHint": "Offsets use symbol coordinates. Leave both blank for automatic placement. Long text wraps or expands without cropping.",
+  "captionRemoveField": "Remove field",
+  "captionEarlier": "Move field up",
+  "captionLater": "Move field down",
+  "captionPreview": "Preview changes",
+  "propertyMap": "Map properties",
+  "propertyMapNew": "Create a separate definition",
+  "propertyNoDefinition": "Create a definition first.",
+  "propertyOwner": "Object",
+  "propertyValue": "Value",
+  "propertyExact": "Stored value",
+  "propertyEdit": "Edit value",
+  "captionSubtitle": "Technical subtitle",
+  "captionAdoptPosition": "Use the previous position for the first unanchored field",
+  "captionLayerConflict": "The destination layer has different settings. Source layer {layer}",
+  "@captionLayerConflict": {
+    "placeholders": {
+      "layer": {
+        "type": "String"
+      }
+    }
+  },
+  "captionNewLayer": "Create a layer with the original settings",
+  "captionLayerTarget": "Destination layer {layer}",
+  "@captionLayerTarget": {
+    "placeholders": {
+      "layer": {
+        "type": "String"
+      }
+    }
+  },
+  "drawingLayersNotApplied": "Layer changes were not applied. Reopen Drawing layers and try again.",
+  "selectionRemovalNotApplied": "The selected objects were not deleted. Check the selection and try again.",
   "projectSymbols": "Project symbols",
   "newProjectSymbol": "Copy an IEC symbol",
   "editProjectSymbol": "Edit definition",
