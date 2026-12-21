@@ -173,7 +173,7 @@ class EditorController extends ChangeNotifier {
   ProjectEngine get _engine => _session.engine;
   final ProjectPersistence persistence;
   final AssistantService assistant;
-  final ProjectExportService exporter = ProjectExportService();
+  late final exporter = ProjectExportService(persistence: persistence);
   final ProjectImportService importer;
   final SchematicViewportController viewport = SchematicViewportController();
   Future<bool>? _autosaving;
@@ -2770,23 +2770,44 @@ class EditorController extends ChangeNotifier {
   Future<void> exportProject({
     required bool pdf,
     required ExportOptions options,
-  }) async {
+  }) => _export(
+    pdf ? 'PDF' : 'SVG',
+    () => pdf ? l10n.preparingPdf : l10n.preparingSvg,
+    () =>
+        pdf
+            ? exporter.savePdf(project, options: options)
+            : exporter.saveSvg(project, options: options),
+  );
+
+  bool get canExportReport => !readOnly && !ioBusy && sheet.report != null;
+
+  Future<void> exportReportCsv() async {
+    if (!canExportReport) return;
+    final snapshot = project;
+    final sheetId = sheet.id;
+    await _export(
+      'CSV',
+      () => l10n.preparingCsv,
+      () => exporter.saveCsv(snapshot, sheetId: sheetId),
+    );
+  }
+
+  Future<void> _export(
+    String format,
+    LocalizedText preparing,
+    Future<String?> Function() save,
+  ) async {
     if (_disposed || ioBusy) return;
     final generation = _documentGeneration;
     ioBusy = true;
-    _setStatus(() => pdf ? l10n.preparingPdf : l10n.preparingSvg);
+    _setStatus(preparing);
     notifyListeners();
     try {
-      final path =
-          pdf
-              ? await exporter.savePdf(project, options: options)
-              : await exporter.saveSvg(project, options: options);
+      final path = await save();
       if (_isCurrentDocument(generation)) {
         _setStatus(
           () =>
-              path == null
-                  ? l10n.exportCancelled
-                  : l10n.exportComplete(pdf ? 'PDF' : 'SVG'),
+              path == null ? l10n.exportCancelled : l10n.exportComplete(format),
         );
       }
     } catch (error) {

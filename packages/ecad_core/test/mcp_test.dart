@@ -187,6 +187,96 @@ void main() {
   }
 
   test(
+    'a potential wider than an MCP page preserves all contacts and component IDs',
+    () async {
+      String owner(int i, int j) => 'part_${'x' * 70}_${i}_$j';
+      final source = syntheticProject(
+        id: 'project_demo',
+        name: 'Network',
+        pages: [
+          for (var i = 0; i < 300; i++)
+            Sheet(
+              id: 'diagram$i',
+              number: '$i',
+              name: 'Diagram',
+              devices: [
+                for (var j = 0; j < 12; j++)
+                  block(owner(i, j), Vec2(100 + j * 70.0, 300), PortSide.top),
+              ],
+              continuations: [
+                ContinuationMarker(
+                  id: 'm$i',
+                  linkId: 'common',
+                  glyph: ContinuationGlyph.potential,
+                  position: const Vec2(100, 100),
+                ),
+              ],
+              wires: [
+                for (var j = 0; j < 12; j++)
+                  Wire(
+                    id: 'w${i}_$j',
+                    from: ContinuationRef(markerId: 'm$i'),
+                    to: TerminalRef(deviceId: owner(i, j), portId: 'port'),
+                  ),
+              ],
+            ),
+        ],
+      );
+      final p = source.copyWith(
+        revision: 7,
+        continuationLinks: const [
+          ContinuationLink(id: 'common', label: '24 V'),
+        ],
+        components: [
+          for (final c in source.components)
+            c.copyWith(
+              designation: '-${'Ž' * 38}${c.id.substring(c.id.length - 8)}',
+            ),
+        ],
+      );
+      final row = buildWiringTable(p, BomReportKind.potentials).rows.single;
+      expect(
+        utf8.encode(jsonEncode(row.toJson())).length,
+        greaterThan(256 * 1024),
+      );
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final ids = <String>[];
+      final cells = List<String>.filled(row.cells.length, '');
+      int? cursor = 0;
+      var parts = 0;
+      do {
+        final data = await client.call('list_report_rows', {
+          'kind': 'potentials',
+          'limit': 1,
+          'partOffset': cursor,
+        });
+        expect(
+          utf8.encode(jsonEncode(data)).length,
+          lessThanOrEqualTo(256 * 1024),
+        );
+        final part = (data['items'] as List).single as Json;
+        expect(part['sourceKey'], row.sourceKey);
+        expect(part['partOffset'], cursor);
+        ids.addAll((part['componentIds'] as List).cast<String>());
+        for (var i = 0; i < cells.length; i++) {
+          cells[i] += part['cells'][i] as String;
+        }
+        cursor = part['nextPartOffset'] as int?;
+        parts++;
+      } while (cursor != null);
+      expect(parts, greaterThanOrEqualTo(3));
+      await client.call('list_report_rows', {
+        'kind': 'potentials',
+        'partOffset': 10000000,
+      }, 'invalid_schema');
+      expect(ids, row.componentIds);
+      expect(cells, row.cells);
+      await client.close();
+    },
+  );
+
+  test(
     'wiring reports page through the same cells as a standalone table',
     () async {
       final snapshot = project.copyWith(

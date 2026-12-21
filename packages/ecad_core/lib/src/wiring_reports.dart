@@ -18,6 +18,7 @@ typedef WiringAddress =
       String? designation,
       String? label,
       ContinuationLink? link,
+      int arms,
     });
 
 extension WiringAddressText on WiringAddress {
@@ -49,6 +50,27 @@ final class MarkingSource {
 
 typedef WireSection =
     ({Sheet sheet, PhysicalStep step, WireProperties properties});
+
+final class RouteProperty<T extends Object> {
+  RouteProperty._(Iterable<WireValue<T>?> sources) {
+    final distinct = <T>{};
+    var complete = true;
+    for (final item in sources) {
+      if (item == null) {
+        complete = false;
+        continue;
+      }
+      distinct.add(item.source.value);
+      if (item.conflict case final other?) distinct.add(other.value);
+    }
+    values = List.unmodifiable(distinct);
+    value = complete ? values.singleOrNull : null;
+  }
+
+  late final List<T> values;
+  late final T? value;
+  bool get conflict => values.length > 1;
+}
 
 final class WiringConnection {
   WiringConnection._(
@@ -85,24 +107,20 @@ final class WiringConnection {
             WiringEnd._(this, WireSide.to, to!, from!, sections.last),
           ]);
 
-  // A local override can mask a second value on another section.
-  T? _common<T extends Object>(WireValue<T>? Function(WireProperties) read) {
-    final first = read(sections.first.properties)?.value;
-    if (first == null) return null;
-    return sections.every((s) => read(s.properties)?.value == first)
-        ? first
-        : null;
-  }
-
-  late final double? crossSectionMm2 = _common((p) => p.crossSectionMm2);
-  late final String? colorCode = _common((p) => p.colorCode);
-  late final String? wireClass = _common((p) => p.wireClass);
-  late final bool hasPropertyConflict = sections.any(
-    (s) =>
-        s.properties.crossSectionMm2?.conflict != null ||
-        s.properties.colorCode?.conflict != null ||
-        s.properties.wireClass?.conflict != null,
+  late final sectionSizes = RouteProperty._(
+    sections.map((s) => s.properties.crossSectionMm2),
   );
+  late final colours = RouteProperty._(
+    sections.map((s) => s.properties.colorCode),
+  );
+  late final classes = RouteProperty._(
+    sections.map((s) => s.properties.wireClass),
+  );
+  double? get crossSectionMm2 => sectionSizes.value;
+  String? get colorCode => colours.value;
+  String? get wireClass => classes.value;
+  bool get hasPropertyConflict =>
+      sectionSizes.conflict || colours.conflict || classes.conflict;
 }
 
 final class WiringEnd {
@@ -121,14 +139,19 @@ final class WiringEnd {
 }
 
 final class WiringNet {
-  WiringNet._(List<WiringConnection> rows)
-    : connections = List.unmodifiable(rows);
+  WiringNet._(List<WiringConnection> rows, Iterable<WiringContact> contacts)
+    : connections = List.unmodifiable(rows),
+      linkedContacts = List.unmodifiable(contacts);
+
+  final List<WiringContact> linkedContacts;
 
   final List<WiringConnection> connections;
   String get netId => connections.first.netId;
   NetPotential? get potential => connections.first.potential;
   late final List<Sheet> sheets = List.unmodifiable({
     for (final row in connections) ...row.target.sheets,
+    for (final contact in linkedContacts)
+      for (final o in contact.occurrences) o.sheet,
   });
   late final List<WiringAddress> points = List.unmodifiable({
     for (final row in connections)
@@ -142,6 +165,8 @@ final class WiringContact {
   WiringContact._(
     this.component,
     this.designation,
+    this.terminal,
+    this.portId,
     this.netId,
     this.potential,
     List<ContactOccurrence> occurrences,
@@ -155,11 +180,13 @@ final class WiringContact {
   final NetPotential? potential;
   final List<ContactOccurrence> occurrences;
   final List<WiringEnd> ends;
-  ResolvedPort get _port => occurrences.first.port;
-  String get terminalId => _port.node.terminalId!;
-  String get portId => _port.ref.portId;
-  String get label => _port.label;
-  String get signal => _port.signal;
+  final ComponentTerminal terminal;
+  final String portId;
+  String get terminalId => terminal.id;
+  String get label =>
+      component.terminal?.connectionPoints[portId] ?? terminal.designation;
+  String get signal => terminal.signal;
+  String get address => '$designation:$label';
 }
 
 typedef WiringBridge =
@@ -182,6 +209,7 @@ typedef TerminalWiring =
       List<WiringBridge> bridges,
       NetPotential? potential,
       bool protective,
+      bool incompatible,
     });
 
 typedef PinWiring =
@@ -194,6 +222,7 @@ typedef PinWiring =
       List<WiringContact> contacts,
       NetPotential? potential,
       bool protective,
+      bool incompatible,
     });
 
 final class WiringReports {
@@ -226,6 +255,16 @@ final class WiringReports {
     functionId: device.functionId,
   );
 
+  late final _arms = () {
+    final arms = <String, Set<String>>{};
+    for (final wire in _graph.wires) {
+      for (final ref in [wire.from, wire.to]) {
+        if (ref is CornerRef) (arms[ref.cornerId] ??= {}).add(ref.portId);
+      }
+    }
+    return arms;
+  }();
+
   WiringAddress? _address(WireEndpoint? ref) {
     if (ref == null) return null;
     final node = _graph.portNodes[ref]!;
@@ -236,6 +275,7 @@ final class WiringReports {
       designation: occurrence == null ? null : _designation(occurrence.device),
       label: occurrence?.port.label,
       link: _resolver.links[node.linkId],
+      arms: ref is CornerRef ? _arms[ref.cornerId]!.length : 0,
     );
   }
 
@@ -322,11 +362,31 @@ final class WiringReports {
   late final List<WiringNet> nets = _buildNets();
 
   List<WiringNet> _buildNets() {
+    final graph = _links.contacts;
+    final wires = <String, String>{};
+    for (final id in graph.terminals) {
+      final end = _links.end(id);
+      wires[id] =
+          _graph.netId(ElectricalNode.terminal(end.componentId, id)) ?? id;
+    }
+    final roots = graph.groups(wires, graph.terminals);
     final grouped = <String, List<WiringConnection>>{};
     for (final row in connections) {
-      (grouped[row.netId] ??= []).add(row);
+      (grouped[roots[row.netId] ?? row.netId] ??= []).add(row);
     }
-    final rows = grouped.values.map(WiringNet._).toList();
+    final extra = <String, List<WiringContact>>{};
+    for (final id in graph.terminals) {
+      final net = wires[id]!;
+      final root = roots[net] ?? net;
+      if (!grouped.containsKey(root)) continue;
+      for (final contact in _contacts(id)) {
+        if (contact.netId == null) (extra[root] ??= []).add(contact);
+      }
+    }
+    final rows = [
+      for (final group in grouped.entries)
+        WiringNet._(group.value, extra[group.key] ?? const []),
+    ];
     rows.sort((a, b) {
       final left = a.potential?.name, right = b.potential?.name;
       if (left != null && right == null) return -1;
@@ -348,30 +408,56 @@ final class WiringReports {
   late final List<WiringContact> contacts = _buildContacts();
 
   List<WiringContact> _buildContacts() {
-    final grouped = <(String, String), List<ContactOccurrence>>{};
+    final grouped = <String, Map<String, List<ContactOccurrence>>>{};
     for (final occurrence in _ports.values) {
       final port = occurrence.port;
-      final key = (port.node.terminalId!, port.ref.portId);
-      (grouped[key] ??= []).add(occurrence);
+      final component = _resolver.components[occurrence.device.componentId]!;
+      // Only a feed-through terminal assigns distinct contacts to its sides.
+      final key = component.terminal == null ? '' : port.ref.portId;
+      final sides = grouped[port.node.terminalId!] ??= {};
+      (sides[key] ??= []).add(occurrence);
     }
     final byRef = <WireEndpoint, List<WiringEnd>>{};
     for (final end in ends) {
       (byRef[end.point.ref] ??= []).add(end);
     }
     final rows = <WiringContact>[];
-    for (final group in grouped.values) {
-      final first = group.first;
-      final node = first.port.node;
-      rows.add(
-        WiringContact._(
-          _resolver.components[first.device.componentId]!,
-          _designation(first.device),
-          _graph.netId(node),
-          _potentials.atTerminal(node.terminalId!),
-          group,
-          [for (final occurrence in group) ...?byRef[occurrence.port.ref]],
-        ),
-      );
+    for (final component in _project.components) {
+      final model = component.electrical;
+      if (model == null ||
+          component.usage != ComponentUsage.installed ||
+          component.kind != ComponentKind.physical ||
+          component.auxiliaryOnly)
+        continue;
+      final functions = {
+        if (component.terminal != null)
+          for (final f in model.functions) f.terminalIds.single: f.id,
+      };
+      for (final terminal in model.terminals) {
+        final node = ElectricalNode.terminal(component.id, terminal.id);
+        final designation = _resolver.fullDesignation(
+          component,
+          functionId: functions[terminal.id],
+        );
+        final sides = grouped[terminal.id] ?? const {'': <ContactOccurrence>[]};
+        for (final entry in sides.entries) {
+          rows.add(
+            WiringContact._(
+              component,
+              designation,
+              terminal,
+              entry.key,
+              _graph.netId(node),
+              _potentials.atTerminal(terminal.id),
+              entry.value,
+              [
+                for (final occurrence in entry.value)
+                  ...?byRef[occurrence.port.ref],
+              ],
+            ),
+          );
+        }
+      }
     }
     rows.sort((a, b) {
       final device = naturalCompare(a.designation, b.designation);
@@ -396,15 +482,6 @@ final class WiringReports {
 
   List<WiringContact> _contacts(String id) =>
       List.unmodifiable(_contactsByTerminal[id] ?? const <WiringContact>[]);
-
-  bool _protective(
-    ComponentFunction function,
-    ComponentTerminal terminal,
-    NetPotential? potential,
-  ) =>
-      ContactChecks.declaredProtective(function.symbolKind, terminal) ||
-      _checks.protective(terminal.id) ||
-      potential?.source.protective == true;
 
   late final List<TerminalStripLayout> strips =
       TerminalStripIndex(_project).layouts;
@@ -445,7 +522,11 @@ final class WiringReports {
             contacts: _contacts(id),
             bridges: List<WiringBridge>.unmodifiable(bridges[id] ?? const []),
             potential: potential,
-            protective: _protective(tier.function, tier.node, potential),
+            protective: ContactChecks.declaredProtective(
+              tier.function.symbolKind,
+              tier.node,
+            ),
+            incompatible: _checks.incompatible(id),
           );
         }
       }
@@ -476,7 +557,11 @@ final class WiringReports {
           mate: peer?.pin(terminal.designation),
           contacts: _contacts(terminal.id),
           potential: potential,
-          protective: _protective(pin.function, terminal, potential),
+          protective: ContactChecks.declaredProtective(
+            pin.function.symbolKind,
+            terminal,
+          ),
+          incompatible: _checks.incompatible(terminal.id),
         );
       }
     }

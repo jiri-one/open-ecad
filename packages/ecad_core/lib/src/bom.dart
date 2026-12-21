@@ -4,7 +4,6 @@ import 'model.dart';
 import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
-import 'wire_properties.dart';
 import 'wiring_reports.dart';
 
 part 'installation_reports.dart';
@@ -386,6 +385,22 @@ class ReportRow {
   };
 }
 
+String reportCsv(List<String> columns, Iterable<ReportRow> rows) {
+  final formula = RegExp(r'^[=+@\-\t\r\n]');
+  String cell(String value) {
+    final text = formula.hasMatch(value) ? "'$value" : value;
+    return '"${text.replaceAll('"', '""')}"';
+  }
+
+  String line(List<String> cells) => cells.map(cell).join(',');
+  final result = StringBuffer(line(columns))..write('\r\n');
+  for (final row in rows) {
+    result.write(line(row.cells));
+    result.write('\r\n');
+  }
+  return result.toString();
+}
+
 class ReportData {
   ReportData({
     required this.sourceRevision,
@@ -445,7 +460,7 @@ ReportData _buildReport(
   final spec = sheet.report!;
   final bom = buildBom(project);
   if (BomReportKind.wiringReports.contains(spec.kind)) {
-    final table = buildWiringTable(project, spec.kind, forCsv: forCsv);
+    final table = buildWiringTable(project, spec.kind);
     return ReportData(
       sourceRevision: project.revision,
       sheetId: sheet.id,

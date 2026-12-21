@@ -13,7 +13,8 @@ final class WireNumberTarget {
     this.position,
     this.address, [
     this._parts,
-  ]);
+    String? anchorWireId,
+  ]) : firstWireId = anchorWireId ?? path.steps.first.wire.id;
 
   final Sheet sheet;
   final PhysicalConnection path;
@@ -25,7 +26,7 @@ final class WireNumberTarget {
   late final List<Sheet> sheets = List.unmodifiable({
     for (final part in parts) part.sheet,
   });
-  String get firstWireId => path.steps.first.wire.id;
+  final String firstWireId;
 }
 
 typedef WireNumberAssignment =
@@ -189,6 +190,7 @@ final class WireNumbering {
           anchor.position,
           anchor.address,
           parts,
+          anchor.firstWireId,
         );
         for (final step in path.steps) {
           byWire[step.wire.id] = row;

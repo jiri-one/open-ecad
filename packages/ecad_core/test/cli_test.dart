@@ -42,6 +42,9 @@ void main() {
         final result = await run(['report', projectFile.path, kind.name]);
         expect(result.exitCode, 0, reason: result.stderr.toString());
         final table = buildWiringTable(p, kind);
+        final csv = await run(['report', projectFile.path, kind.name, '--csv']);
+        expect(csv.exitCode, 0, reason: csv.stderr.toString());
+        expect(csv.stdout, reportCsv(table.columns, table.rows));
         expect(jsonDecode(result.stdout as String), {
           'documentId': p.id,
           'revision': p.revision,

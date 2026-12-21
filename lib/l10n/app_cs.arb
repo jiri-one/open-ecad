@@ -1,5 +1,7 @@
 {
   "@@locale": "cs",
+  "exportReportCsv": "Exportovat aktuální výkaz do CSV…",
+  "preparingCsv": "Připravuji CSV…",
   "wiringReport": "Zapojení",
   "terminalsReport": "Svorky",
   "connectionPointsReport": "Připojovací místa",

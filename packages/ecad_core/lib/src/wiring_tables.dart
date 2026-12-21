@@ -23,22 +23,21 @@ final class WiringTable {
   };
 }
 
-final _wiringTables = Expando<Map<(BomReportKind, bool), WiringTable>>();
+final _wiringTables = Expando<Map<BomReportKind, WiringTable>>();
 
-WiringTable buildWiringTable(
-  EcadProject project,
-  BomReportKind kind, {
-  bool forCsv = false,
-}) => (_wiringTables[project] ??= {}).putIfAbsent((
-  kind,
-  forCsv,
-), () => _WiringTableBuilder(project, forCsv).build(kind));
+WiringTable buildWiringTable(EcadProject project, BomReportKind kind) =>
+    (_wiringTables[project] ??= {}).putIfAbsent(
+      kind,
+      () => _WiringTableBuilder(project).build(kind),
+    );
 
 enum _WiringValue {
   automatic(Msg.reportAutomatic),
   drawn(Msg.reportDrawn),
   mixed(Msg.reportMixed),
   junction(Msg.reportJunction),
+  openEnd(Msg.reportOpenEnd),
+  incompatible(Msg.reportContactConflict),
   loop(Msg.reportLoop),
   conflict(Msg.reportConflict),
   free(Msg.reportFree),
@@ -53,9 +52,8 @@ enum _WiringValue {
 }
 
 final class _WiringTableBuilder {
-  _WiringTableBuilder(this.project, this.csv);
+  _WiringTableBuilder(this.project);
   final EcadProject project;
-  final bool csv;
   late final resolver = ProjectResolver(project);
   late final reports = WiringReports(project);
   late final bom = buildBom(project);
@@ -63,7 +61,7 @@ final class _WiringTableBuilder {
 
   String _text(CoreText value) => value.render(language);
 
-  String _cell(_WiringValue value) => csv ? value.name : _text(value.label);
+  String _cell(_WiringValue value) => _text(value.label);
 
   WiringTable build(BomReportKind kind) {
     final (columns, rows) = switch (kind) {
@@ -177,8 +175,12 @@ final class _WiringTableBuilder {
     final link = point.link;
     if (link != null && link.scope.isNotEmpty)
       return '${link.label} [${link.scope}]';
-    return point.text ??
-        '${_cell(_WiringValue.junction)} (${point.ref.ownerId})';
+    if (point.ref case CornerRef(:final cornerId, :final portId)) {
+      final kind =
+          point.arms < 2 ? _WiringValue.openEnd : _WiringValue.junction;
+      return '${_cell(kind)} ($cornerId:$portId)';
+    }
+    return point.text!;
   }
 
   String _potential(NetPotential? potential, {bool scope = true}) {
@@ -192,28 +194,16 @@ final class _WiringTableBuilder {
     return value;
   }
 
-  String _property<T extends Object>(
-    WiringConnection row,
-    WireValue<T>? Function(WireProperties) field,
-  ) {
-    final values = <T>{};
-    for (final section in row.sections) {
-      final item = field(section.properties);
-      if (item == null) continue;
-      values.add(item.source.value);
-      if (item.conflict case final other?) values.add(other.value);
+  String _property<T extends Object>(RouteProperty<T> property) {
+    String format(T value) =>
+        value is double
+            ? Languages.decimal(value.toString(), language)
+            : value.toString();
+    if (property.conflict) {
+      return "${_cell(_WiringValue.conflict)} · ${property.values.map(format).join(' / ')}";
     }
-    final value = values
-        .map(
-          (v) =>
-              v is double && !csv
-                  ? Languages.decimal(v.toString(), language)
-                  : v.toString(),
-        )
-        .join(' / ');
-    return values.length > 1
-        ? '${_cell(_WiringValue.conflict)} · $value'
-        : value;
+    final value = property.value;
+    return value == null ? '' : format(value);
   }
 
   Iterable<ReportRow> _wiring() sync* {
@@ -232,9 +222,9 @@ final class _WiringTableBuilder {
           _address(row.to),
           _sheets(row.target.sheets),
           _potential(row.potential),
-          _property(row, (p) => p.crossSectionMm2),
-          _property(row, (p) => p.colorCode),
-          _property(row, (p) => p.wireClass),
+          _property(row.sectionSizes),
+          _property(row.colours),
+          _property(row.classes),
           _cell(origin),
         ],
       );
@@ -256,15 +246,17 @@ final class _WiringTableBuilder {
       BridgeKind.wire => Msg.reportBridgeWire,
       BridgeKind.busbar => Msg.reportBusbar,
     };
-    return '${csv ? bridge.kind.name : _text(kind)} ${bridge.chain} → ${bridge.designation}';
+    return '${_text(kind)} ${bridge.chain} → ${bridge.designation}';
   }
 
   Iterable<ReportRow> _terminals() sync* {
     for (final t in reports.terminals) {
       final status = [
         if (t.body.assignment.installedReserve) _cell(_WiringValue.reserve),
-        if (t.contacts.isEmpty) _cell(_WiringValue.unplaced),
+        if (t.contacts.every((c) => c.occurrences.isEmpty))
+          _cell(_WiringValue.unplaced),
         if (t.protective) _cell(_WiringValue.protective),
+        if (t.incompatible) _cell(_WiringValue.incompatible),
       ];
       yield _row(
         'terminal:${t.tier.node.id}',
@@ -287,8 +279,10 @@ final class _WiringTableBuilder {
       final mate = p.mate;
       final status = [
         _cell(_WiringValue.pin),
-        if (p.contacts.isEmpty) _cell(_WiringValue.unplaced),
+        if (p.contacts.every((c) => c.occurrences.isEmpty))
+          _cell(_WiringValue.unplaced),
         if (p.protective) _cell(_WiringValue.protective),
+        if (p.incompatible) _cell(_WiringValue.incompatible),
       ];
       yield _row(
         'pin:${p.pin.terminal.id}',
@@ -318,7 +312,7 @@ final class _WiringTableBuilder {
         'contact:${point.terminalId.length}:${point.terminalId}:${point.portId}',
         [point.component.id],
         [
-          '${point.designation}:${point.label}',
+          point.address,
           point.signal,
           _targets(point),
           _potential(point.potential),
@@ -337,12 +331,19 @@ final class _WiringTableBuilder {
       ];
       yield _row(
         'net:${net.netId}',
-        net.points.map((p) => p.node.componentId),
+        [
+          for (final p in net.points) p.node.componentId,
+          for (final c in net.linkedContacts) c.component.id,
+        ],
         [
           _potential(p, scope: false),
           sources.map((s) => s.scope).toSet().join(' / '),
           _sheets(sources.map((s) => resolver.sheets[s.sheetId]!)),
-          net.points.map(_address).join(', '),
+          {
+            ...net.points.map(_address),
+            for (final c in net.linkedContacts)
+              c.component.terminal == null ? c.address : c.designation,
+          }.join(', '),
           _sheets(net.sheets),
         ],
       );
@@ -375,7 +376,7 @@ final class _WiringTableBuilder {
         'label:${row.kind.name}:${end?.side.name ?? ''}:${row.sourceId}',
         [part?.component.id],
         [
-          csv ? row.kind.name : _text(type),
+          _text(type),
           row.text!,
           source,
           if (end != null)
@@ -402,11 +403,7 @@ final class _WiringTableBuilder {
       for (final row in installation.cables) row.source.component.id: row,
     };
     String unit(QuantityUnit unit) =>
-        csv
-            ? unit.name
-            : unit == QuantityUnit.piece
-            ? _text(Msg.pcs)
-            : 'm';
+        unit == QuantityUnit.piece ? _text(Msg.pcs) : 'm';
     for (final row in bom.components) {
       final c = row.component;
       if (c.kind != ComponentKind.material) continue;
@@ -420,14 +417,10 @@ final class _WiringTableBuilder {
             c.description,
           ].where((s) => s.isNotEmpty).join(' · '),
           _article(row.article),
-          csv
-              ? c.usage.name
-              : _text(
-                c.usage == ComponentUsage.installed ? Msg.installed : Msg.spare,
-              ),
-          csv
-              ? c.quantity.amount ?? ''
-              : _quantityCell(c.quantity.amount, language),
+          _text(
+            c.usage == ComponentUsage.installed ? Msg.installed : Msg.spare,
+          ),
+          _quantityCell(c.quantity.amount, language),
           unit(c.quantity.unit),
           cable?.cable.type ?? '',
           cable?.cable.coreCount.toString() ?? '',
@@ -445,12 +438,12 @@ final class _WiringTableBuilder {
       yield _row('part:${part.article.id}:${part.role.name}', const [], [
         '',
         _article(part.article),
-        csv ? part.role.name : _text(role),
+        _text(role),
         part.incomplete
             ? _partial(
               part.knownPieces == BigInt.zero ? null : pieces,
               language,
-              csv,
+              false,
             )
             : pieces,
         unit(QuantityUnit.piece),

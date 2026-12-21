@@ -758,6 +758,12 @@ Future<void> showCommandPalette(
       Icons.image_outlined,
       () => showExportDialog(context, app, pdf: false),
     ),
+    if (app.canExportReport)
+      PaletteCommand(
+        l10n.exportReportCsv,
+        Icons.table_chart_outlined,
+        app.exportReportCsv,
+      ),
     for (final kind in DeviceKind.values)
       if (kind == DeviceKind.terminal)
         PaletteCommand(

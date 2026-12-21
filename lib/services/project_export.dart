@@ -267,14 +267,7 @@ class ProjectExportService {
       throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     final data = buildReport(project, sheet, forCsv: true);
-    String cell(String value) {
-      final text =
-          RegExp(r'^[=+@\-\t\r\n]').hasMatch(value) ? "'$value" : value;
-      return '"${text.replaceAll('"', '""')}"';
-    }
-
-    String row(List<String> cells) => cells.map(cell).join(',');
-    return '${[row(data.columns), ...data.rows.map((r) => row(r.cells))].join('\r\n')}\r\n';
+    return reportCsv(data.columns, data.rows);
   }
 
   Future<String?> saveCsv(EcadProject project, {required String sheetId}) =>

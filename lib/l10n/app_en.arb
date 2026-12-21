@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "exportReportCsv": "Export current report to CSV…",
+  "preparingCsv": "Preparing CSV…",
   "wiringReport": "Wiring",
   "terminalsReport": "Terminals",
   "connectionPointsReport": "Connection points",

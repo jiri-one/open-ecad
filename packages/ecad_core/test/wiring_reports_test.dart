@@ -120,6 +120,46 @@ void main() {
     },
   );
 
+  test(
+    'a second block port is another view of the same installed terminal',
+    () {
+      final base = _parallel();
+      final device = base.pages.single.devices.first;
+      final symbol = device.symbol as PortBlockSpec;
+      final second = device.copyWith(
+        id: 'second',
+        symbol: symbol.copyWith(
+          ports: [symbol.ports.single.copyWith(id: 'other')],
+        ),
+      );
+      final p = base.copyWith(
+        pages: [
+          ...base.pages,
+          Sheet(id: 'extra', name: 'Other', number: '2', devices: [second]),
+        ],
+      );
+      final contacts = WiringReports(p).contacts;
+      final west = contacts.singleWhere(
+        (c) => c.component.id == device.componentId,
+      );
+      expect(west.occurrences.map((o) => o.port.ref.portId), ['port', 'other']);
+      expect(west.ends, hasLength(2));
+      final inventory = WiringReports(
+        base.copyWith(pages: [Sheet(id: 'empty', name: 'Empty', number: '3')]),
+      );
+      expect(inventory.contacts.map((c) => c.address), [
+        '-east:port',
+        '-west:port',
+      ]);
+      expect(
+        inventory.contacts.every(
+          (c) => c.occurrences.isEmpty && c.ends.isEmpty,
+        ),
+        isTrue,
+      );
+    },
+  );
+
   test('physical points are unique across repeated wiring views', () {
     final p = terminalProject(const {'a': Vec2(200, 200)});
     final sheet = p.pages.single;
@@ -259,7 +299,7 @@ void main() {
   );
 
   test(
-    'draft sheets contribute neither contacts nor ends nor inherited properties',
+    'draft occurrences do not connect installed contacts or pass on properties',
     () {
       final p = DemoProject.create();
       final sheet = p.pages.first;
@@ -281,7 +321,8 @@ void main() {
         ],
       );
       final rows = WiringReports(draft);
-      expect(rows.contacts.map((c) => c.label), ['13', '14']);
+      expect(rows.contacts.map((c) => c.label), ['13', '14', 'A1', 'A2']);
+      expect(rows.contacts.skip(2).every((c) => c.occurrences.isEmpty), isTrue);
       expect(rows.connections.single.id, 'wire_contact');
       expect(rows.connections.single.colorCode, isNull);
       expect(rows.ends, hasLength(2));
@@ -397,6 +438,28 @@ void main() {
     expect(rows.connections.single.to, isNull);
     expect(rows.ends, isEmpty);
     expect(rows.contacts, isEmpty);
+  });
+
+  test('an unfinished bend is an open end and a branch identifies its arm', () {
+    final p = _parallel();
+    final sheet = p.pages.single;
+    final open = p.copyWith(
+      documentLanguage: 'en',
+      pages: [
+        sheet.copyWith(
+          devices: [sheet.devices.first],
+          corners: [sheet.corners.first],
+          wires: [sheet.wires.first],
+        ),
+      ],
+    );
+    final row = buildWiringTable(open, BomReportKind.wiring).rows.single;
+    expect(row.cells, contains('Open end (a:a)'));
+    final branch = junction.obstructedBranch().copyWith(documentLanguage: 'en');
+    final arms = buildWiringTable(branch, BomReportKind.wiring).rows
+        .expand((r) => r.cells.take(2))
+        .where((c) => c.startsWith('Junction (junction:'));
+    expect(arms.toSet(), hasLength(3));
   });
 
   test(

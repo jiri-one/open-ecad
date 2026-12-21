@@ -18,6 +18,12 @@ Sheet _sheet(BomReportKind kind) => Sheet(
   report: BomTableSpec(kind: kind),
 );
 
+ReportData _csv(EcadProject project, BomReportKind kind) {
+  final sheet = _sheet(kind).copyWith(number: 'R');
+  final p = project.copyWith(pages:[...project.pages,sheet]);
+  return buildReport(p,sheet,forCsv:true);
+}
+
 void main() {
   test('six sheet kinds use the same rows as a direct read and round trip', () {
     final p = terminalProject(const {'a': Vec2(200, 150), 'b': Vec2(200, 350)});
@@ -81,9 +87,8 @@ void main() {
         allOf(contains('Rozpor'), contains('BN'), contains('BU')),
       );
       expect(row.cells.skip(6), ['Lighting', 'Ručně']);
-      final csv = buildWiringTable(p, kind, forCsv: true).rows.single;
-      expect(csv.cells[4], '2.5');
-      expect(csv.cells.last, 'drawn');
+      final csv = _csv(p,kind).rows.single;
+      expect(csv.cells, row.cells);
       final mixed = propertyRun(
         automatic: true,
       ).copyWith(documentLanguage: 'en');
@@ -110,7 +115,7 @@ void main() {
       engine.project,
       BomReportKind.connectionPoints,
     );
-    expect(points.rows, hasLength(6));
+    expect(points.rows, hasLength(7));
     expect(points.rows.map((r) => r.cells[2]), everyElement('Free'));
     final labels = buildWiringTable(engine.project, BomReportKind.labels);
     final tier = labels.rows.singleWhere((r) => r.cells[1] == '1@2');
@@ -151,11 +156,11 @@ void main() {
       'Bench',
     ]);
     final demo = DemoProject.create(language: 'en');
-    final csv = buildWiringTable(demo, kind, forCsv: true);
+    final csv = _csv(demo,kind);
     final unknown = csv.rows.singleWhere(
       (r) => r.sourceKey == 'material:material_unknown',
     );
-    expect(unknown.cells[3], isEmpty);
+    expect(unknown.cells[3], 'unspecified');
     final labels = buildWiringTable(p, BomReportKind.labels);
     expect(labels.columns, isNot(contains('Množství')));
     final ends = labels.rows.where((r) => r.cells.first == 'Konec vodiče');
@@ -169,7 +174,7 @@ void main() {
     );
   });
 
-  test('CSV cells stay identical across document languages', () {
+  test('CSV uses the document language for all six kinds', () {
     for (final source in [
       contactProject(linked: true),
       propertyRun(otherColor: 'BU'),
@@ -177,18 +182,13 @@ void main() {
       DemoProject.create(),
     ]) {
       for (final kind in BomReportKind.wiringReports) {
-        WiringTable table(String language) => buildWiringTable(
-          source.copyWith(documentLanguage: language),
-          kind,
-          forCsv: true,
-        );
-        final cs = table('cs'), en = table('en');
-        expect(cs.columns, isNot(en.columns));
-        expect(
-          cs.rows.map((r) => r.cells),
-          en.rows.map((r) => r.cells),
-          reason: kind.name,
-        );
+        for (final language in ['cs', 'en']) {
+          final p = source.copyWith(documentLanguage: language);
+          final table = buildWiringTable(p, kind);
+          final csv = _csv(p,kind);
+          expect(csv.columns, table.columns);
+          expect(csv.rows.map((r) => r.cells), table.rows.map((r) => r.cells));
+        }
       }
     }
   });

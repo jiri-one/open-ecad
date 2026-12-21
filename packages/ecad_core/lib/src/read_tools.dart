@@ -203,6 +203,73 @@ class ProjectReadTools {
     yield _result(tool, args, sheet);
   }
 
+  Never _invalidPart() =>
+      throw const EcadException(Msg.reportPartInvalid, code: 'invalid_schema');
+
+  // An ID must survive a page boundary intact. Only cells can split.
+  Json _reportPart(ReportRow row, int start, [int? budget]) {
+    final ids = row.componentIds;
+    final total = ids.length + row.cells.fold<int>(0, (n, c) => n + c.length);
+    if (start >= total) _invalidPart();
+    final selected = <String>[];
+    final cells = List<String>.filled(row.cells.length, '');
+    final result = <String, Object>{
+      'sourceKey': row.sourceKey,
+      'componentIds': selected,
+      'cells': cells,
+      'partOffset': start,
+      'nextPartOffset': total,
+    };
+    int size(Object value) => utf8.encode(jsonEncode(value)).length;
+    var left = (budget ?? _maxResultBytes) - size(result);
+    var cursor = start;
+    while (cursor < ids.length) {
+      final id = ids[cursor];
+      left -= size(id) + (selected.isEmpty ? 0 : 1);
+      if (left < 0) break;
+      selected.add(id);
+      cursor++;
+    }
+    var skip = max(0, start - ids.length);
+    for (final (i, text) in row.cells.indexed) {
+      if (left <= 0) break;
+      if (skip >= text.length) {
+        skip -= text.length;
+        continue;
+      }
+      bool split(int index) =>
+          index > 0 &&
+          index < text.length &&
+          (text.codeUnitAt(index) & 0xfc00) == 0xdc00;
+      if (split(skip)) _invalidPart();
+      final stop = min(text.length, skip + left);
+      var lo = skip, hi = stop;
+      while (lo < hi) {
+        final mid = (lo + hi + 1) ~/ 2;
+        final end = split(mid) ? mid + 1 : mid;
+        if (size(text.substring(skip, end)) - 2 <= left) {
+          lo = end;
+        } else {
+          hi = mid - 1;
+        }
+      }
+      cells[i] = text.substring(skip, lo);
+      cursor += lo - skip;
+      if (lo < text.length) break;
+      left -= size(cells[i]) - 2;
+      skip = 0;
+    }
+    if (cursor == start) {
+      throw const EcadException(Msg.resultSizeLimit, code: 'limit_exceeded');
+    }
+    if (cursor < total) {
+      result['nextPartOffset'] = cursor;
+    } else {
+      result.remove('nextPartOffset');
+    }
+    return result;
+  }
+
   Json _result(
     Tool tool,
     Map<String, Object> args,
@@ -243,7 +310,10 @@ class ProjectReadTools {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = _maxResultBytes;
-      if (maxPageBytes case final bytes?) {
+      final pageBytes =
+          maxPageBytes ??
+          (tool.name == 'list_report_rows' ? _maxResultBytes : null);
+      if (pageBytes case final bytes?) {
         final envelope = jsonEncode({
           ...result,
           'items': const <Json>[],
@@ -254,7 +324,7 @@ class ProjectReadTools {
       var next = source.nextOffset;
       for (final item in source.items) {
         var row = encode(item);
-        if (items.isNotEmpty && maxPageBytes != null) remaining--;
+        if (items.isNotEmpty && pageBytes != null) remaining--;
         var size = utf8.encode(jsonEncode(row)).length;
         if (items.isEmpty && size > remaining && fitFirst != null) {
           row = fitFirst(row, remaining);
@@ -365,9 +435,17 @@ class ProjectReadTools {
       case 'list_report_rows':
         final table = buildWiringTable(project, args['kind']! as BomReportKind);
         result.addAll(table.header);
+        final start = args['partOffset'] as int;
+        final source = QueryPage.fromRows(
+          project,
+          start == 0 ? window : QueryWindow(offset: offset, limit: 1),
+          table.rows,
+        );
+        if (start > 0 && source.items.isEmpty) _invalidPart();
         return page(
-          QueryPage.fromRows(project, window, table.rows),
-          (row) => row.toJson(),
+          source,
+          (row) => start == 0 ? row.toJson() : _reportPart(row, start),
+          fitFirst: (_, bytes) => _reportPart(source.items.first, start, bytes),
         );
       case 'list_components':
         return page(

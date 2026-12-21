@@ -40,6 +40,34 @@ EcadProject _paired({
 }
 
 void main() {
+  test('a partial property cannot describe both sides of a paired wire', () {
+    final base = _paired();
+    final p = base.copyWith(
+      pages: [
+        for (final (i, s) in base.pages.indexed)
+          s.copyWith(
+            continuations: [
+              for (final m in s.continuations)
+                m.copyWith(glyph: ContinuationGlyph.earth),
+            ],
+            wires: [
+              s.wires.single.copyWith(
+                crossSectionMm2: i == 0 ? 2.5 : null,
+                wireClass: i == 0 ? 'A' : null,
+              ),
+            ],
+          ),
+      ],
+    );
+    final route = WiringReports(p).connections.single;
+    expect(route.sectionSizes.values, [2.5]);
+    expect(route.crossSectionMm2, isNull);
+    expect(route.colorCode, isNull);
+    expect(route.wireClass, isNull);
+    final row = buildWiringTable(p, BomReportKind.wiring).rows.single;
+    expect(row.cells.skip(4).take(3), everyElement(isEmpty));
+  });
+
   test(
     'only an explicit pair with one local lead on each sheet forms one wire',
     () {
@@ -61,8 +89,10 @@ void main() {
         row.cells[2].split(', '),
         unorderedEquals(p.pages.map(fullPageDesignation)),
       );
-      final labels = buildWiringTable(p, BomReportKind.labels, forCsv: true);
-      final ends = labels.rows.where((r) => r.cells.first == 'wireEnd');
+      final labels = buildWiringTable(p, BomReportKind.labels);
+      final ends = labels.rows.where(
+        (r) => r.cells.first == Msg.reportWireEnd.render(p.documentLanguage),
+      );
       expect(
         ends.map((r) => r.cells[1]),
         unorderedEquals(['-K1:A1', '-K1:13']),
@@ -162,6 +192,11 @@ void main() {
         expect(route.target.sheets, unorderedEquals(p.pages));
         expect(route.sections, hasLength(3));
         expect(route.sheet, p.pages.first);
+        final data = ProjectReadTools(p).call('preview_wire_numbering', {});
+        final row = (data['items'] as List).single;
+        expect(row['sheetId'], 'page1');
+        expect(row['firstWireId'], 'w1');
+        expect(route.id, 'w1');
         expect(route.target.path.closed, closed);
         expect(
           route.ends.map((e) => e.point.link!.label),

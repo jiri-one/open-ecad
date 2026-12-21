@@ -1620,6 +1620,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           showExportDialog(context, app, pdf: true);
         case 'svg':
           showExportDialog(context, app, pdf: false);
+        case 'csv':
+          app.exportReportCsv();
         case 'validate':
           validate();
         case 'commands':
@@ -1692,6 +1694,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             value: 'svg',
             enabled: !app.ioBusy && !app.readOnly,
             child: Text(l10n.exportSvgLabel),
+          ),
+          PopupMenuItem(
+            value: 'csv',
+            enabled: app.canExportReport,
+            child: Text(l10n.exportReportCsv),
           ),
           const PopupMenuDivider(),
           PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),

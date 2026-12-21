@@ -16,6 +16,96 @@ extension on ProjectEngine {
 
 void main() {
   test(
+    'a neutral terminal carrying a protective supply reports the conflict',
+    () {
+      final p = terminalProject(const {'a': Vec2(200, 300)});
+      final n = createTerminalComponent(
+        componentId: 'n',
+        deviceId: 'neutral',
+        stripId: 'strip',
+        position: const Vec2(400, 300),
+        number: '2',
+        kind: DeviceKind.termN,
+      );
+      final source = p.copyWith(
+        documentLanguage: 'en',
+        components: [...p.components, n.component],
+        continuationLinks: const [ContinuationLink(id: 'supply', label: 'PE')],
+        pages: [
+          p.pages.single.copyWith(
+            devices: [...p.pages.single.devices, n.device],
+            continuations: const [
+              ContinuationMarker(
+                id: 'input',
+                linkId: 'supply',
+                position: Vec2(200, 100),
+                direction: PortSide.bottom,
+                glyph: ContinuationGlyph.earth,
+              ),
+            ],
+          ),
+        ],
+        electricalLinks: ElectricalLinks(
+          bridges: [
+            TerminalBridge(_end(p.components.single), _end(n.component)),
+          ],
+        ),
+      );
+      expect(
+        validateProject(source).map((d) => d.code),
+        contains('incompatible_protective_contact'),
+      );
+      final row = buildWiringTable(source, BomReportKind.terminals).rows.last;
+      expect(row.cells[5], 'PE');
+      expect(row.cells[6], 'Incompatible contacts');
+      expect(WiringReports(source).terminals.last.protective, isFalse);
+    },
+  );
+
+  test(
+    'a potential reaches a bridged level and a mated pin without their own wire',
+    () {
+      final p = contactProject(linked: true);
+      final sheet = p.pages.single;
+      final source = p.copyWith(
+        continuationLinks: const [
+          ContinuationLink(id: 'supply', label: '24 V'),
+        ],
+        pages: [
+          sheet.copyWith(
+            continuations: const [
+              ContinuationMarker(
+                id: 'input',
+                linkId: 'supply',
+                position: Vec2(200, 100),
+                direction: PortSide.bottom,
+                glyph: ContinuationGlyph.potential,
+              ),
+            ],
+            wires: [
+              for (final device in [sheet.devices.first, sheet.devices[2]])
+                Wire(
+                  id: 'feed_${device.id}',
+                  from: const ContinuationRef(markerId: 'input'),
+                  to: TerminalRef(
+                    deviceId: device.id,
+                    portId: geometryFor(device).ports.first.id,
+                  ),
+                ),
+            ],
+          ),
+        ],
+      );
+      final row =
+          buildWiringTable(source, BomReportKind.potentials).rows.single;
+      expect(row.cells[0], '24 V');
+      expect(row.cells[3].split(', '), containsAll(['-X1:2', '-F:1']));
+      expect(row.componentIds, unorderedEquals(p.components.map((c) => c.id)));
+      expect(WiringReports(source).connections, hasLength(2));
+    },
+  );
+
+  test(
     'rail order and levels follow moves, reserves and undo without duplicating bodies',
     () {
       const article = Article(
@@ -57,9 +147,9 @@ void main() {
       expect(rows.map((t) => t.position), [1, 2, 2, 3]);
       expect(rows[1].body, same(rows[2].body));
       expect(rows[1].contacts, hasLength(2));
-      expect(rows[2].contacts, isEmpty);
+      expect(rows[2].contacts.single.occurrences, isEmpty);
       expect(rows[2].designation, endsWith(':10@3'));
-      expect(rows.last.contacts, isEmpty);
+      expect(rows.last.contacts.single.occurrences, isEmpty);
       expect(rows.last.body.assignment.installedReserve, isTrue);
       engine.apply(engine.index.moveBefore(first.id, 'component_b'));
       expect(keys(), ['10', '10@3', '2', '11']);
@@ -187,7 +277,8 @@ void main() {
       );
       expect(two.contacts.expand((c) => c.ends), isEmpty);
       for (final t in [one, two, three]) {
-        expect(t.protective, isTrue);
+        expect(t.protective, isFalse);
+        expect(t.incompatible, isFalse);
         expect(t.potential?.name, 'PE');
       }
       expect(three.tier.wireEnds, 0);
@@ -230,7 +321,7 @@ void main() {
       expect(rows.first.counterpart!.id, 'F');
       expect(rows.first.mate, isNull);
       expect(rows.first.protective, isTrue);
-      expect(rows.first.contacts, isEmpty);
+      expect(rows.first.contacts.single.occurrences, isEmpty);
       expect(rows.last.mate!.terminal.id, peer.terminal.id);
       expect(rows.last.contacts.single.terminalId, first.pin.terminal.id);
       engine.undo();

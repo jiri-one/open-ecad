@@ -668,7 +668,8 @@ final tools = {
     ),
     Tool(
       'list_report_rows',
-      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap.',
+      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.',
+      optional: {'partOffset': _offset},
       required: {
         'kind': InputField(
           _enum(BomReportKind.wiringReports),
@@ -680,11 +681,14 @@ final tools = {
         'language': _string,
         'columns': {'type': 'array', 'items': _string},
       },
-      item: _object({
-        'sourceKey': _string,
-        'componentIds': {'type': 'array', 'items': _id},
-        'cells': {'type': 'array', 'items': _string},
-      }),
+      item: _object(
+        {
+          'sourceKey': _string,
+          'componentIds': {'type': 'array', 'items': _id},
+          'cells': {'type': 'array', 'items': _string},
+        },
+        {'partOffset': _integer, 'nextPartOffset': _integer},
+      ),
     ),
     Tool(
       'list_components',
