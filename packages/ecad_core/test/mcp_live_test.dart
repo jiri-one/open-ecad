@@ -12,6 +12,7 @@ import 'package:test/test.dart';
 
 import 'cli_support.dart';
 import 'mcp_outputs.dart';
+import 'single_line_fixture.dart';
 import 'support.dart' show syntheticDevice, syntheticProject;
 
 typedef Json = Map<String, dynamic>;
@@ -570,6 +571,80 @@ void main() {
         (await client.tool('project_info'))['sessionId'],
         live['sessionId'],
       );
+    });
+
+    test('tools/list offers a standalone line refresh for approval', () async {
+      final linked =
+          SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = linked.pages.last;
+      engine = ProjectEngine(
+        linked.copyWith(
+          id: engine.project.id,
+          pages: [linked.pages.first.copyWith(wires: []), view],
+        ),
+      );
+      final host = McpHost(createSession: () => session, changed: () {});
+      addTearDown(host.close);
+      await host.start();
+      final client = await start(host.code!);
+      final listed = await client.send('tools/list');
+      final tools = (listed['result']['tools'] as List).cast<Json>();
+      const refresh = {'op': 'refresh_line_view'};
+      for (final name in ['preview_actions', 'propose_actions']) {
+        final tool = tools.singleWhere((t) => t['name'] == name);
+        final actions = tool['inputSchema']['properties']['actions'];
+        final ops = [
+          for (final schema in actions['items']['oneOf'] as List)
+            schema['properties']['op']['const'],
+        ];
+        expect(ops, contains(refresh['op']), reason: name);
+        expect(actions['minItems'], 1);
+        expect(actions['if']['minItems'], 2);
+        expect(
+          actions['then']['not']['contains']['properties']['op']['enum'],
+          contains(refresh['op']),
+        );
+        if (name == 'propose_actions') {
+          expect(
+            ops,
+            isNot(
+              anyOf(contains('undo'), contains('redo'), contains('validate')),
+            ),
+          );
+        }
+      }
+      host.confirm();
+      final live = await client.tool('editor_status');
+      final request = {
+        ..._batch(live),
+        'sheetId': view.id,
+        'actions': [refresh],
+      };
+      final invalid = await client.tool('propose_actions', {
+        ...request,
+        'requestId': 'mixed',
+        'actions': [refresh, refresh],
+      });
+      expect(invalid['code'], 'invalid_schema');
+      expect(session.pending, isNull);
+      final proposal = await client.tool('propose_actions', request);
+      expect(proposal['status'], 'pending', reason: '$proposal');
+      expect(engine.canUndo, isFalse);
+      final pending = session.pending!;
+      expect(pending.plan.commands.single, isA<RefreshLineView>());
+      expect(
+        session.approve(pending, () {
+          engine.execute(
+            pending.plan.commands,
+            expectedRevision: pending.before.revision,
+          );
+          return true;
+        }),
+        isTrue,
+      );
+      expect(engine.project.pages.last.graphics, isEmpty);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(pending.before), isTrue);
     });
 
     test('one pairing, editor approval, exact commands and one undo', () async {

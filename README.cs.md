@@ -669,15 +669,26 @@ skupinách se musí shodovat a záleží na jejich pořadí.
 V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
 Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
 **Vytvořit list** přidáte chybějící funkce z aktuálního listu v jednom
-kroku historie. Nové značky
-odkazují na stejné kusy, popisy a svorky. Spojnice jsou kresbou současného
-zapojení. Nepřidají vodiče ani kusy a při změně zapojení zůstanou na místě.
-Rozmístění na původních listech se nezmění.
+kroku historie. Nové značky odkazují na stejné kusy, funkce, popisy a svorky.
+Spojnice jsou kresbou současného zapojení. Nepřidají vodiče, délky ani kusy
+a při změně zapojení zůstanou na místě.
+
+Na vytvořeném přehledu otevřete znovu **Porovnat schémata**. Uvidíte
+přidané, odebrané a změněné funkce a spojnice proti zdrojovému listu.
+Přes **Náhled obnovy spojnic** zkontrolujte výsledek. **Obnovit spojnice**
+upraví pouze odvozenou kresbu v jednom kroku Zpět. Polohy značek, popisky
+a ručně kreslené čáry zůstanou zachované. Chybějící značky a neúplná
+přiřazení svorek doplňte ručně. Obnova vyžaduje oba listy odemčené.
+Přehled bez vazby obnovu nenabídne. Po smazání zdroje uvidíte neplatnou vazbu.
 
 Příkaz `dart run ecad_core:open_ecad single-line projekt.oecad --preview <id-listu>`
 přidá k porovnání ve formátu JSON také návrh úpravy. Pro vytvoření listu
-předejte objekt `transaction` příkazu `apply`. V MCP slouží ke čtení nástroje
-`list_single_line`, `list_line_differences` a `preview_line_view`.
+předejte objekt `transaction` příkazu `apply`. Místo `--preview` použijte
+`--diff <id-přehledu>` pro výpis rozdílů nebo `--refresh <id-přehledu>`
+pro návrh obnovy. V MCP slouží ke čtení `list_single_line`, `preview_line_view`
+a `list_line_differences`. Poslednímu nástroji předejte `sheetId` přehledu.
+Obnovu můžete simulovat přes `preview_actions` se stejným `sheetId`, aktuální
+`baseRevision` a jedinou akcí `{"op":"refresh_line_view"}`.
 
 ## Pokračovací odkazy
 
@@ -947,6 +958,18 @@ Jestliže se místní kopie změnila v jiném okně, automatické ukládání se
 ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
 nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
 Vaše úpravy se uloží do samostatného místního projektu.
+
+Desktopový editor a příkazová řádka používají při ukládání krátkodobý
+zámek vedle projektu, například `~motor.oecad.lock`. Po uložení se smaže.
+U dlouhých názvů souborů se do názvu zámku použije otisk celého názvu.
+Pokud se ukládání násilně přeruší, další uložení téhož projektu odstraní
+opuštěné pracovní soubory starší než hodinu.
+
+Při chybě `file_lock_timeout` vypršel pětisekundový limit. Zkuste uložení
+znovu. Pokud zámek nelze získat (`file_lock_unavailable`), původní soubor
+zůstane beze změny. Ve stavovém řádku můžete zvolit **Vytvořit kopii projektu…**.
+Když se obsah cílového souboru během příkazu `apply` změní, zápis skončí
+chybou `file_conflict`. Načtěte projekt znovu a připravte nový návrh.
 
 ### PDF, SVG a CSV
 

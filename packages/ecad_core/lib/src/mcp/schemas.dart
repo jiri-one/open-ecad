@@ -527,12 +527,17 @@ class Tool {
   };
 }
 
-final _lineIssue = _object({
-  'code': _string,
-  'message': _string,
-  'sheetId': _id,
-  'deviceId': _id,
-});
+final _lineEnds = _object({'from': _endpoint, 'to': _endpoint});
+final _lineIssue = _object(
+  {'code': _string, 'message': _string, 'sheetId': _id, 'deviceId': _id},
+  {
+    'componentId': _id,
+    'functionId': _id,
+    'graphicId': _id,
+    'before': _lineEnds,
+    'after': _lineEnds,
+  },
+);
 
 final tools = {
   for (final tool in [
@@ -550,17 +555,20 @@ final tools = {
     ),
     Tool(
       'list_sheets',
-      'List sheets in drawing order with dimensions in sheet units.',
-      item: _object({
-        'id': _id,
-        'name': _string,
-        'number': _string,
-        'designation': _string,
-        'type': _string,
-        'width': _number,
-        'height': _number,
-        ..._counts,
-      }),
+      'List sheets in drawing order with dimensions in sheet units and lineSourceId for linked overviews.',
+      item: _object(
+        {
+          'id': _id,
+          'name': _string,
+          'number': _string,
+          'designation': _string,
+          'type': _string,
+          'width': _number,
+          'height': _number,
+          ..._counts,
+        },
+        {'lineSourceId': _id},
+      ),
     ),
     Tool(
       'get_sheet',
@@ -1027,7 +1035,9 @@ final tools = {
     ),
     Tool(
       'list_line_differences',
-      'List mismatched pole counts and missing electrical connections between physical terminals represented in both schematics.',
+      'Compare electrical connections across diagrams. With a linked overview sheetId, list function and line changes against its source and mapping warnings. Before endpoints refer to the overview, after endpoints to the source. Preview refresh_line_view alone in preview_actions to update derived lines.',
+      optional: {'sheetId': _lookupId},
+      result: {'canRefresh': _bool, 'refreshCount': _integer},
       item: _lineIssue,
     ),
     Tool(
@@ -1161,7 +1171,7 @@ final liveTools = {
     ),
     Tool(
       'propose_actions',
-      'Submit one batch for user review in the editor. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
+      'Submit one batch for user review in the editor. Supply refresh_line_view alone. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
       live: true,
       result: _proposalStatus,
       optionalResult: _proposalDetails,
@@ -1176,7 +1186,7 @@ final liveTools = {
           'items': {
             'oneOf': [
               for (final entry in AssistantActions.schemas.entries)
-                if (!AssistantActions.standalone.contains(entry.key))
+                if (!AssistantActions.editorOnly.contains(entry.key))
                   entry.value,
             ],
           },

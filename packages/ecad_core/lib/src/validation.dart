@@ -1198,6 +1198,19 @@ class _Validation {
       add('invalid_sheet_profile', Msg.invalidSheetProfile, sheetId: s.id);
     }
     id(s.id);
+    if (s.lineSourceId case final source?) {
+      final linked = resolver.sheets[source];
+      if (!ProjectLimits.identifier.hasMatch(source)) {
+        add('invalid_id', Msg.invalidIdentifier(source), sheetId: s.id);
+      } else if (linked == null || !s.acceptsLineSource(linked)) {
+        add(
+          'invalid_line_source',
+          Msg.lineInvalidSource(source),
+          warning: true,
+          sheetId: s.id,
+        );
+      }
+    }
     if (!validStructure(s.structure) ||
         (s.documentCode.isNotEmpty && !validReferenceSegment(s.documentCode))) {
       add(

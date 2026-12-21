@@ -33,20 +33,23 @@ void requireRevision(EcadProject project, int? expectedRevision) {
   }
 }
 
-final _additions =
-    Expando<({EcadProject source, ReorderSheets? order, EcadProject result})>();
+final _prepared =
+    Expando<
+      ({EcadProject source, List<EcadCommand> commands, EcadProject result})
+    >();
 
-Iterable<void> prepareSheetAddition(
+Iterable<void> prepareLineEdit(
   EcadProject project,
-  AddSheet add,
-  ReorderSheets? order,
+  List<EcadCommand> commands,
 ) sync* {
   yield* validateProjectStructure(project);
   if (project.revision == ProjectLimits.maxRevision) return;
-  final draft = _Draft(project, batch: order != null);
+  final draft = _Draft(project, batch: commands.length > 1);
   SchematicIndex index() => SchematicIndex(project);
-  draft.apply(add, index);
-  if (order != null) draft.apply(order, index);
+  for (final command in commands) {
+    draft.apply(command, index);
+    yield null;
+  }
   final result = draft.build(project.revision + 1, local: false);
   try {
     yield* validateProjectStructure(result);
@@ -56,19 +59,23 @@ Iterable<void> prepareSheetAddition(
     if (!project.pages.any((page) => page.locked)) rethrow;
     return;
   }
-  _additions[add] = (source: project, order: order, result: result);
+  _prepared[commands.first] = (
+    source: project,
+    commands: List.unmodifiable(commands),
+    result: result,
+  );
 }
 
-EcadProject? _preparedAddition(
-  EcadProject project,
-  List<EcadCommand> commands,
-) {
-  if (commands.first is! AddSheet || commands.length > 2) return null;
-  final prepared = _additions[commands.first];
-  if (prepared == null || !identical(prepared.source, project)) return null;
-  return identical(prepared.order, commands.elementAtOrNull(1))
-      ? prepared.result
-      : null;
+EcadProject? _preparedResult(EcadProject project, List<EcadCommand> commands) {
+  final prepared = _prepared[commands.first];
+  if (prepared == null ||
+      !identical(prepared.source, project) ||
+      commands.length != prepared.commands.length)
+    return null;
+  for (final (i, command) in commands.indexed) {
+    if (!identical(command, prepared.commands[i])) return null;
+  }
+  return prepared.result;
 }
 
 class _HistoryEntry {
@@ -173,7 +180,7 @@ class ProjectEngine {
     }
     final candidate =
         draft.renumbered ??
-        _preparedAddition(_project, commands) ??
+        _preparedResult(_project, commands) ??
         draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
@@ -938,6 +945,74 @@ class _Draft {
           _remove(sheet.markers, id);
           sheet.deleteAttached(id);
         }
+      case RefreshLineView():
+        requireRevision(_project, command.baseRevision);
+        if (batch || command.projectId != _project.id) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        final draft = _sheet(command.sheetId);
+        final page = draft._sheet;
+        if (page.lineSourceId != command.sourceId) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        final source = _project.lineSource(page);
+        if (page.locked || source.locked) {
+          throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+        }
+        bool validEnd(TerminalRef end) {
+          final device = draft.devices.last(end.deviceId);
+          return device != null &&
+              device.mode == OccurrenceMode.reference &&
+              terminalIdFor(device, end.portId) != null &&
+              device.pinLabelId(end.portId) == end.portId;
+        }
+
+        final ids = <String>{};
+        if (command.before.length !=
+            command.removed.length + command.updated.length) {
+          throw const EcadException(
+            Msg.invalidLineEnds,
+            code: 'invalid_command',
+          );
+        }
+        final affected = command.removed.followedBy(
+          command.updated.map((g) => g.id),
+        );
+        for (final (i, id) in affected.indexed) {
+          final line = draft.graphics.last(id);
+          if (line != null && !page.canEditLayer(line.layerId)) {
+            throw const EcadException(
+              Msg.lockedDrawingLayer,
+              code: 'locked_layer',
+            );
+          }
+          if (!ids.add(id) ||
+              line == null ||
+              line.lineEnds == null ||
+              !command.matchesLine(i, line)) {
+            throw const EcadException(Msg.lineStale, code: 'stale_projection');
+          }
+        }
+        if (!command.matchesSource(_project)) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
+        }
+        if (command.count == 0 ||
+            command.added.any((g) => !ids.add(g.id)) ||
+            command.added.followedBy(command.updated).any((g) {
+              final ends = g.lineEnds;
+              return ends == null || !validEnd(ends.from) || !validEnd(ends.to);
+            })) {
+          throw const EcadException(
+            Msg.invalidLineEnds,
+            code: 'invalid_command',
+          );
+        }
+        if (command.removed.isNotEmpty)
+          apply(DeleteGraphics(page.id, command.removed.toSet()), index);
+        if (command.updated.isNotEmpty)
+          apply(UpdateGraphics(page.id, command.updated), index);
+        if (command.added.isNotEmpty)
+          apply(AddGraphics(page.id, command.added), index);
       case AddGraphics():
         final graphics = _sheet(command.sheetId).graphics;
         if (command.graphics.isEmpty ||

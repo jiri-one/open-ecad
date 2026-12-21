@@ -681,14 +681,26 @@ groups must have the same size and the order of the ports matters.
 Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
 to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
 missing functions from the current sheet in one undo step. The new symbols refer
-to the same components, descriptions and terminals. Their connecting lines
-are a snapshot drawn as graphics. They add no wires or parts and stay in
-place if you change the wiring. Existing sheets keep their layout.
+to the same components, functions, descriptions and terminals. Connecting
+lines are graphics. They add no wires, lengths or parts and stay in place
+if you change the wiring.
+
+On the new overview, open **Compare schematics** again to see added,
+removed and changed functions and lines compared with the source sheet.
+Check the result with **Preview line refresh**. Choose **Refresh lines**
+to update the derived lines in one undo step. Symbol positions, labels and
+manual drawings stay in place. Place missing symbols and complete terminal
+mappings manually. Both sheets must be unlocked. An unlinked overview has
+no refresh option. Deleting the source leaves a visible broken link.
 
 Run `dart run ecad_core:open_ecad single-line project.oecad --preview <sheet-id>`
 to include an edit in the JSON comparison. Pass its `transaction` object to
-`apply` to create the sheet. The read-only MCP tools are `list_single_line`,
-`list_line_differences` and `preview_line_view`.
+`apply` to create the sheet. Replace `--preview` with `--diff <overview-id>`
+to read changes or `--refresh <overview-id>` to preview a refresh. The
+read-only MCP tools are `list_single_line`, `preview_line_view` and
+`list_line_differences`. Pass the overview's `sheetId` to the last tool.
+Simulate a refresh with `preview_actions`, the same `sheetId`, the current
+`baseRevision` and the single action `{"op":"refresh_line_view"}`.
 
 ## Continuation links
 
@@ -957,6 +969,18 @@ changed the local copy, autosave stops before writing your edits to the source
 file. If you see this conflict or the source file is unavailable, choose
 **File → Continue with local project** to keep your edits in a separate
 local project.
+
+While saving, the desktop editor and CLI share a temporary lock beside
+the project, such as `~motor.oecad.lock`. The lock is removed after the save.
+For long filenames, the lock uses a hash of the full filename. If a save
+is interrupted, a later save to the same file removes abandoned temporary
+files older than one hour.
+
+Retry after `file_lock_timeout` if the lock was busy for five seconds.
+If the lock is unavailable (`file_lock_unavailable`), the original file
+stays unchanged. Choose **Create project copy…** in the status bar.
+If the destination changes while `apply` runs, saving fails with
+`file_conflict`. Reload the project and prepare a fresh proposal.
 
 ### PDF, SVG and CSV
 
