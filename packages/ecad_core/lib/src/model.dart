@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -1077,6 +1078,10 @@ class SheetTemplate {
   Map<String, Object?> toJson() => content.toJson();
 }
 
+final class _ArticleList extends UnmodifiableListView<Article> {
+  _ArticleList(List<Article> source) : super(List.of(source, growable: false));
+}
+
 class EcadProject {
   EcadProject({
     required this.id,
@@ -1111,7 +1116,7 @@ class EcadProject {
        ),
        documentFields = Map.unmodifiable(documentFields),
        terminalStrips = List.unmodifiable(terminalStrips),
-       articles = List.unmodifiable(articles),
+       articles = articles is _ArticleList ? articles : _ArticleList(articles),
        components = List.unmodifiable(components),
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),

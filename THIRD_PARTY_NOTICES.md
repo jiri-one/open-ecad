@@ -65,7 +65,7 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, properties, terminal
-numbering, port blocks, function queries, article catalogue, drawing and
+numbering, port blocks, function queries, article catalogue, assignments, drawing and
 export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
@@ -75,6 +75,9 @@ the repository root.
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
 | `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
+| `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
+| `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |
+| Widget `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (506) | Confirm an assignment with required parts in one undo step |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render.rs` · `contact_image_origin`, `draw_contact_image`, `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_a_turned_coil_stays_clear_of_its_pins`, `the_contact_image_stays_upright_and_its_rows_keep_clear_of_each_other` | Keep rows upright and size them to the symbol and text |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart` | `crates/openecraft-core/src/render/tests.rs` · `the_contact_image_of_an_overload_relay_stays_clear_of_its_conductors`, `the_contact_image_of_a_coil_keeps_wide_designations_clear_of_its_outgoing_wire` | Leave room for all poles, wires and mapped designations |
 | Widget `lib/services/contact_image_layout.dart`, `test/contact_image_test.dart`, `test/project_export_navigation_test.dart` | `crates/openecraft-core/src/render/contact_cross.rs` · `origin`, `draw`, `crates/openecraft-core/src/render/contact_cross/tests.rs` · `a_cross_lists_the_references_below_the_contacts_without_connection_points`, `a_cross_stays_clear_of_the_conductors_of_its_symbol` | Lay out separate cross columns and link each entry to its actual drawing |

@@ -520,6 +520,10 @@ void main() {
         await tap(find.byKey(const ValueKey('contact-image-form')));
         await tap(find.text(l10n.contactImageCross).last);
         await tap(find.byKey(const ValueKey('contact-image-bottom')));
+        await tester.ensureVisible(find.text(l10n.applyProperties));
+        await tap(find.text(l10n.articleAssign));
+        expect(find.text(l10n.applyBeforeArticleChange), findsOneWidget);
+        expect(find.byType(AlertDialog), findsNothing);
         expect(app.project, same(p));
         await tap(find.text(l10n.applyProperties));
         final settings = app.sheet.devices.single.labels.contactImage!;

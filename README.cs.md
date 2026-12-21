@@ -225,6 +225,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
+| Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
 v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté aktuální
@@ -386,6 +387,16 @@ V detailu artiklu můžete připojit místní dokumenty a zadat velikost balení
 v kusech nebo metrech. Pokud je množství k nákupu známé, katalog zobrazí
 počet celých balení. Například pro 13 kusů po šesti potřebujete tři balení.
 V kusovníku zůstane 13 kusů. Připojené soubory se ukládají do projektu.
+
+U kusového artiklu otevřete **Funkce a součásti**. Šablona funkce určuje
+značku a označení vývodů v pořadí portů. Přidejte povinné příslušenství
+nebo díly sestavy a zadejte počet na jeden kus. Cyklické odkazy nelze uložit.
+
+Ve vlastnostech přístroje nebo v nabídce komponenty zvolte **Nahradit artikl**.
+Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a nákup
+vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
+všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
+při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
 
 ## Odkazy u přístrojů
 

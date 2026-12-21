@@ -140,6 +140,9 @@ void main() {
     await tester.pumpAndSettle();
     await click(tester, 'Synthetic relay · R-42');
     await click(tester, 'Uložit');
+    expect(app.project.componentById('piece')!.articleId, isNull);
+    expect(find.text('Přiřadit: Synthetic relay'), findsOneWidget);
+    await click(tester, 'Uložit');
     expect(app.project.components, hasLength(1));
     expect(app.project.pages.expand((s) => s.devices), hasLength(2));
     expect(app.bom.articles.single.requiredTotal.knownBaseUnits, 1);

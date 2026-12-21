@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_catalog.dart';
+import 'article_assignment.dart';
+import 'article_relations.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -118,6 +120,25 @@ class _Validation {
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
   final _pairCounts = <(String, String), int>{};
+  ArticleRelations? _articleRelations;
+  final _fits = <String, ArticleFit?>{};
+
+  ArticleFit? _fit(Article article, Component component) {
+    if (article.composition.functions.isEmpty) return null;
+    return _fits.putIfAbsent(component.id, () {
+      try {
+        return ArticleFit(article, component);
+      } on EcadException catch (error) {
+        add(
+          error.code,
+          error.text,
+          articleId: article.id,
+          componentId: component.id,
+        );
+        return null;
+      }
+    });
+  }
 
   void add(
     String code,
@@ -351,6 +372,13 @@ class _Validation {
           add('limit_exceeded', Msg.projectExceedsPathOrImageLimits);
           return;
         }
+      }
+    }
+    if (project.articles.any((a) => !a.composition.isEmpty)) {
+      try {
+        _articleRelations = ArticleRelations(project);
+      } on ArticleRelationError catch (error) {
+        add(error.code, error.text, articleId: error.articleId);
       }
     }
     for (final article in ArticleCatalog(project).duplicateLeaders) {
@@ -627,6 +655,16 @@ class _Validation {
         Msg.componentAndArticleUnitsDiffer,
         componentId: c.id,
       );
+    if (article != null && !article.composition.isEmpty) {
+      _fit(article, c);
+      if (q != null && q > 0 && q <= Quantity.maxBaseUnits) {
+        try {
+          _articleRelations?.checkQuantity(article.id, q);
+        } on ArticleRelationError catch (error) {
+          add(error.code, error.text, componentId: c.id, articleId: article.id);
+        }
+      }
+    }
     if (c.auxiliaryOnly &&
         (c.kind != ComponentKind.physical || c.articleId != null)) {
       add(
@@ -773,6 +811,14 @@ class _Validation {
       );
     if (function == null)
       issue('missing_function', Msg.occurrenceReferencesAnUnknownFunctionInIts);
+    final article = resolver.articles[component?.articleId];
+    if (component != null && article != null) {
+      final fit = _fit(article, component);
+      if (fit != null && !fit.matchesDevice(d)) {
+        final error = fit.mismatch(d.functionId);
+        issue(error.code, error.text);
+      }
+    }
     final boundPorts = <String>{};
     void bind(
       String portId,
