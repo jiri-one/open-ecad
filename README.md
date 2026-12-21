@@ -222,7 +222,7 @@ For a structurally valid project, use these additional tools.
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
-| What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
+| What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
@@ -284,8 +284,10 @@ only symbols used in the project, with their counts across all sheets.
 
 Select one or more devices on a sheet and choose **Properties → Replace symbol…**.
 The picker offers compatible library symbols with the same number of connection
-points. The component, function and terminal names stay the same. Wires and
-labels follow the connection points in order. A lost automatic alignment
+points. Review the mapping of ports to terminals. By default only the drawing
+changes. **Also change the function type on this component** previews the
+mapping across sheets and keeps the function and terminal IDs. Wires and
+labels follow the mapped ports. A lost automatic alignment
 becomes a routed wire. If a replacement would create another connection or
 block a route, the edit is rejected. Undo restores the whole selection in one step.
 
@@ -513,9 +515,9 @@ Hover over a device in the schematic or cabinet layout to see its designation,
 description and available catalogue data. The tooltip hides while you draw
 or drag. To edit a device, double-click it or select it and press **F4**.
 
-One schematic view of a component is its main function. The others are auxiliary
-functions. Choose **Set as main function** in the properties panel to
-set the main function. Without an explicit choice, the editor prefers wiring
+Choose **Set as main function** in the properties panel to make one specific
+occurrence the target of links. Other views of that function show where the
+main occurrence is. Without an explicit choice, the editor prefers wiring
 views to reference views. Within each group, it follows the function order
 in the component definition (coil first for a relay), then the device ID.
 This choice leaves the view mode and the BOM quantity unchanged.
@@ -527,6 +529,27 @@ to open the sheet, centre the view and select the target at the current zoom.
 You can also jump from the properties panel. Identical designations on separate
 devices and graphics imported from PDF do not create links.
 
+**Ctrl+click** a placement in a mounting view or a designation in a component
+report to jump to the chosen main occurrence or the only wiring occurrence.
+If several targets remain, choose a function and sheet. **Show in mounting
+layout** in the schematic properties selects the placement. If several views
+show it, choose one of those views.
+
+Deleting a symbol removes its wires and keeps the component, functions, article
+and placement. In **Devices**, **Delete entire component** lists affected
+sheets, wires and placements before confirmation. Resolve dependencies first.
+One undo restores everything. **Transfer entire function** moves all its
+occurrences to another component. Map each terminal explicitly. Connected
+terminals or an ambiguous mapping block the transfer.
+
+**Devices → Unplaced functions** lists functions with no drawing or with
+only references or drafts. Templates and spares are optional. Select a function
+to start with its catalogue symbol. A different symbol may require explicit
+port assignments even when the counts match. For a generic block, select a
+subset of the terminals to draw a cutout. Wire each terminal in one place.
+Add terminals in a full block or a new function. Copying creates a new component.
+Use another occurrence to share the original one.
+
 Use **Rename branch** in the sheet or component tree to change one level
 throughout the project. The dialog counts all sheets, components and terminal
 strips on that path, including descendants in other groups. Renaming `+A+R1`
@@ -537,10 +560,19 @@ successful rename in one step.
 In **Devices**, choose **Renumber devices** to preview new numbers by sheet,
 frame column and position of the main function. Set the first number and
 increment for each series of letters within a structure. Clear a checkbox to
-reserve that designation, or limit the preview to the current sheet. Only
-structured codes such as `K7` with a main wiring view are eligible. Literal
-names, padded numbers, terminals and devices with locked views keep their
-designations. **Apply changes** records one undo step.
+reserve that designation, or limit the preview to the current sheet. The
+default fills gaps. You can start above each series’ previous maximum instead.
+Only structured codes such as `K7` qualify. Check a reference-only main
+explicitly to include it. Protected components and those with any locked
+occurrence or mounting view keep their designations. **Apply changes** records
+one undo step. Reopen the preview after any edit, undo or redo.
+
+Use the settings button beside **Renumber devices** to save a project profile.
+The standard edition and class list are drafts awaiting approval. By default
+new components use the catalogue letters. Class exceptions apply to new
+insertions. To convert existing designations, select the conversion option in
+the preview and confirm the changes. Set the class and protection flag on the
+component. A secondary contact never changes the class.
 
 ## Device properties and captions
 
