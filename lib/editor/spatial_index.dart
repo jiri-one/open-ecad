@@ -53,11 +53,34 @@ class SpatialIndex<T> {
       }
     }
 
-    collect(_largeItems);
-    for (final cell in _coveredCells(area)) {
-      if (_cells[cell] case final items?) collect(items);
+    for (final bucket in _buckets(area)) {
+      collect(bucket);
     }
     return candidates;
+  }
+
+  Iterable<Set<T>> _buckets(Rect area) sync* {
+    yield _largeItems;
+    for (final cell in _coveredCells(area)) {
+      if (_cells[cell] case final items?) yield items;
+    }
+  }
+
+  // Page-wide queries must yield before the whole result has been collected.
+  Iterable<T> scan(Rect area) sync* {
+    if (area.isEmpty) return;
+    if (_cellCount(area) > _maxCellsPerItem) {
+      for (final entry in _bounds.entries) {
+        if (entry.value.overlaps(area)) yield entry.key;
+      }
+      return;
+    }
+    final seen = <T>{};
+    for (final bucket in _buckets(area)) {
+      for (final item in bucket) {
+        if (seen.add(item) && _bounds[item]!.overlaps(area)) yield item;
+      }
+    }
   }
 
   int _cellCount(Rect rect) =>

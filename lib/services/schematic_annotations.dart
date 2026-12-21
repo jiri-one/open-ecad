@@ -349,10 +349,18 @@ class SchematicLayout {
     }
     if (!symbolsOnly) {
       yield* AutoConnect.prepare(sheet);
+      final routing = SheetRouting(sheet);
       final jumps = WireJumps.forSheet(sheet);
       for (final wire in resolver.wires(sheet)) {
         yield null;
-        final route = SheetRouting(sheet).route(wire);
+        late WireRoute route;
+        for (final step in routing.routeSteps(wire)) {
+          if (step == null) {
+            yield null;
+          } else {
+            route = step;
+          }
+        }
         routes[wire] = route.points;
         for (final path in jumps[wire.id] ?? [route.points]) {
           for (final area in strokeAreas(path, radius: wireRadius)) {
@@ -486,8 +494,34 @@ class SchematicLayout {
         references[d.id] = [];
         return;
       }
+      var refOffset = offset;
+      var footprint = area.shift(offset);
       if (anchor != null && !terminal) {
-        occupied.reserve(area.shift(offset));
+        final fixed = caption.shift(offset);
+        occupied.reserve(fixed);
+        if (refs.isNotEmpty) {
+          final rows = refs.map((r) => r.bounds.shift(offset!));
+          final block = rows.reduce((a, b) => a.expandToInclude(b));
+          if (rows.any(body.overlaps)) {
+            // Pinning the caption must not pin its generated links across the symbol.
+            for (final shift in _placeText(
+              occupied,
+              paper,
+              block,
+              block.translate(fixed.right - block.right, 0),
+              rows: rows,
+            )) {
+              if (shift == null) {
+                yield null;
+              } else {
+                refOffset += shift;
+                footprint = fixed.expandToInclude(block.shift(shift));
+              }
+            }
+          } else {
+            occupied.reserve(block);
+          }
+        }
       }
       if (!terminal) {
         captions[d.id] = caption.shift(offset);
@@ -502,15 +536,15 @@ class SchematicLayout {
             ),
         ];
       }
-      captionAreas[d.id] = area.shift(offset);
+      captionAreas[d.id] = footprint;
       references[d.id] = [
         for (final r in refs)
           DeviceCrossReference(
             d.id,
             r.target,
             r.text,
-            r.bounds.shift(offset),
-            r.baseline + offset.dy,
+            r.bounds.shift(refOffset),
+            r.baseline + refOffset.dy,
           ),
       ];
     }
@@ -787,8 +821,9 @@ class _LabelObstacles {
     if (_free != null) return;
     final free = [paper];
     var count = 0;
-    for (final hit in query(paper.inflate(2))) {
-      subtract(free, hit.inflate(2));
+    final seen = <Rect>{};
+    for (final hit in _index.scan(paper.inflate(2))) {
+      if (seen.add(hit.area)) subtract(free, hit.area.inflate(2));
       if (++count % 16 == 0) yield null;
     }
     _free = free;
@@ -1033,6 +1068,7 @@ Iterable<void> _layoutTerminals(
 ) sync* {
   final rows = <(bool, double), List<Device>>{};
   for (final device in sheet.devices) {
+    yield null;
     if (device.symbol case TerminalSymbolSpec(:final sides)) {
       final vertical = sides.every((side) {
         final world = device.transform.side(side);
@@ -1134,6 +1170,7 @@ Iterable<SchematicTextLine?> _placeTerminalLabel(
     }
   }
   while (conflicts.isNotEmpty) {
+    yield null;
     final top = conflicts.map((r) => r.top).reduce(math.min);
     bounds = bounds.translate(0, top - bounds.bottom - 2);
     conflicts = occupied.query(bounds);

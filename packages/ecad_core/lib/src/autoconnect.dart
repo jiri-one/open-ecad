@@ -77,6 +77,8 @@ abstract final class AutoConnect {
       return;
     }
     var work = 0;
+    var indexed = sheet.corners.isNotEmpty;
+    if (indexed) yield* routing.prepareObstacles().map((_) => null);
     for (final corner in sheet.corners) {
       final arms = [
         for (final port in corner.arms)
@@ -142,6 +144,10 @@ abstract final class AutoConnect {
           if (a.terminal.direction.distanceTo(direction) > tolerance ||
               b.terminal.direction.distanceTo(-direction) > tolerance)
             continue;
+          if (!indexed) {
+            yield* routing.prepareObstacles().map((_) => null);
+            indexed = true;
+          }
           if (routing.obstruction(
                 a.terminal.point,
                 b.terminal.point,

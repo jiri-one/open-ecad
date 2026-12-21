@@ -200,6 +200,7 @@ class SheetRouting {
   late final _obstacles = _index.value;
 
   Iterable<void> preparePorts() => _pins.prepare();
+  Iterable<void> prepareObstacles() => _index.prepare();
 
   Iterable<Map<WireEndpoint, WireTerminal>?> _collectPorts() sync* {
     final result = <WireEndpoint, WireTerminal>{};
