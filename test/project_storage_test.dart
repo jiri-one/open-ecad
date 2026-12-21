@@ -87,10 +87,10 @@ class _ObservedProject extends EcadProject {
   final SendPort? observer;
   int encodings = 0;
   @override
-  Map<String, Object?> toJson() {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) {
     encodings++;
     observer?.send(Isolate.current.controlPort);
-    return super.toJson();
+    return super.toJson(records: records);
   }
 }
 

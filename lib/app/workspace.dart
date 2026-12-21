@@ -844,7 +844,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    final command = keyboardShortcuts.value.commandFor(event);
+    final shortcuts = keyboardShortcuts.value;
+    final binding = shortcuts.commandFor(event);
+    final reverse = binding == null && shortcuts.reverseRotation(event);
+    final command = reverse ? EditorCommand.rotate : binding;
     if (command != EditorCommand.followContinuation) {
       _continuationNavigationRequest++;
     }
@@ -932,7 +935,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           case EditorCommand.fitSheet:
             app.viewport.fit();
           case EditorCommand.rotate:
-            app.rotateSelection();
+            app.rotateSelection(reverse: reverse);
           case EditorCommand.mirror:
             app.mirrorSelection();
           case EditorCommand.deleteSelection:
@@ -1744,6 +1747,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     onSelected: (value) {
       if (value is _ToolGroup) {
         setState(() => toolGroup = value);
+      } else if (value is SelectionArrangement) {
+        app.arrangeSelection(value);
       } else if (value is CanvasMode) {
         app.setMode(value);
       } else if (value is CornerOrientation ||
@@ -1905,6 +1910,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               ),
             ),
             PopupMenuItem(value: 'history', child: Text(l10n.editHistory)),
+            if (app.mode == CanvasMode.select && app.selectedIds.length >= 2)
+              ..._arrangementMenu(app.movableCount),
           ],
         ],
     child: Container(
@@ -1924,6 +1931,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ),
   );
+
+  List<PopupMenuEntry<Object>> _arrangementMenu(int count) => [
+    if (count >= 2) ...[
+      const PopupMenuDivider(),
+      for (final action in SelectionArrangement.values)
+        PopupMenuItem(
+          value: action,
+          enabled: !action.distribute || count >= 3,
+          child: Text(action.label),
+        ),
+    ],
+  ];
 
   bool get _canEditSelection =>
       !app.showingProposal &&
@@ -2384,7 +2403,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ),
     child: Row(
       children: [
-        Icon(app.ioBusy ? Icons.hourglass_top : Icons.check, size: 12),
+        if (app.recoveryWarning case final warning?)
+          Tooltip(
+            message: warning,
+            child: Icon(
+              Icons.warning_amber_outlined,
+              size: 16,
+              color: Theme.of(context).colorScheme.error,
+            ),
+          )
+        else
+          Icon(app.ioBusy ? Icons.hourglass_top : Icons.check, size: 12),
         const SizedBox(width: 6),
         Expanded(
           child: Tooltip(

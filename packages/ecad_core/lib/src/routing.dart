@@ -241,8 +241,25 @@ abstract final class WireRouter {
         newEnd == null) {
       return wire;
     }
-    final startChanged = !_same(oldStart, newStart);
-    final endChanged = !_same(oldEnd, newEnd);
+    // Repeated turns must preserve the original sheet anchors.
+    bool turnedInPlace(WireEndpoint ref) {
+      final id = ref.ownerId;
+      return switch (ref) {
+        TerminalRef() =>
+          before[id]?.rotation != after[id]?.rotation &&
+              before[id]?.position == after[id]?.position,
+        ContinuationRef() =>
+          beforeMarkers[id]?.direction != afterMarkers[id]?.direction &&
+              beforeMarkers[id]?.position == afterMarkers[id]?.position,
+        CornerRef() =>
+          beforeCorners[id]?.orientation != afterCorners[id]?.orientation &&
+              beforeCorners[id]?.position == afterCorners[id]?.position,
+      };
+    }
+
+    final startChanged =
+        !_same(oldStart, newStart) && !turnedInPlace(wire.from);
+    final endChanged = !_same(oldEnd, newEnd) && !turnedInPlace(wire.to);
     if (!startChanged && !endChanged) return wire;
     final original = wire.waypoints;
     Device? mirrored(WireEndpoint ref) {

@@ -2,7 +2,21 @@
 import 'dart:convert';
 import 'model.dart';
 
-enum StructureAspect { function, location, product }
+enum StructureAspect {
+  function('='),
+  location('+'),
+  product('-');
+
+  const StructureAspect(this.sign);
+  final String sign;
+
+  String label(List<String> path) =>
+      path.isEmpty ? '' : '$sign${path.join(sign)}';
+}
+
+bool structurePathStartsWith(List<String> path, List<String> prefix) =>
+    prefix.length <= path.length &&
+    prefix.indexed.every((v) => path[v.$1] == v.$2);
 
 StructureContext replaceStructurePrefix(
   StructureContext context,
@@ -12,9 +26,7 @@ StructureContext replaceStructurePrefix(
 ) {
   final paths = context.paths;
   final path = paths[aspect.index];
-  if (path.length < prefix.length ||
-      prefix.indexed.any((v) => path[v.$1] != v.$2))
-    return context;
+  if (!structurePathStartsWith(path, prefix)) return context;
   paths[aspect.index] = [...replacement, ...path.skip(prefix.length)];
   return StructureContext(
     functionPath: paths[0],
@@ -39,7 +51,9 @@ class StructureContext {
   bool get isEmpty =>
       functionPath.isEmpty && locationPath.isEmpty && productPath.isEmpty;
   String get prefix =>
-      '${functionPath.map((v) => '=$v').join()}${locationPath.map((v) => '+$v').join()}${productPath.map((v) => '-$v').join()}';
+      '${StructureAspect.function.label(functionPath)}'
+      '${StructureAspect.location.label(locationPath)}'
+      '${StructureAspect.product.label(productPath)}';
   List<List<String>> get paths => [functionPath, locationPath, productPath];
   String get key =>
       jsonEncode(paths.map((p) => p.map(referenceKey).toList()).toList());

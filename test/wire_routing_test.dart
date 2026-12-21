@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
+import 'package:open_ecad/services/keyboard_shortcuts.dart';
+import 'wiring_feedback_regression_test.dart' show mountWiring;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -239,6 +242,97 @@ void _expectJog(Sheet sheet, WireRoute route) {
 }
 
 void main() {
+  for (final reverse in [false, true]) {
+    testWidgets(
+      'a shortcut turns the dragged motor without ending its drag (reverse $reverse)',
+      (tester) async {
+        final shortcut =
+            reverse ? LogicalKeyboardKey.keyJ : LogicalKeyboardKey.keyR;
+        final shortcuts = const KeyboardShortcuts.defaults().withBindings(
+          EditorCommand.rotate,
+          [ShortcutBinding(key: shortcut)],
+        );
+        final app = await mountWiring(tester, _sheet, {
+          'm',
+        }, shortcuts: shortcuts);
+        final before = app.project;
+        final view = app.viewport;
+        final drag = await tester.startGesture(
+          view.worldToLocal(_sheet.devices.first.position)!,
+        );
+        await drag.moveTo(view.worldToLocal(const Vec2(370, 420))!);
+        await tester.pump();
+        if (reverse) {
+          await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+          await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.sendKeyEvent(shortcut);
+        if (reverse) {
+          await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        }
+        await tester.pump();
+        expect(view.hasActiveGesture, isTrue);
+        const position = Vec2(380, 460);
+        await drag.moveTo(view.worldToLocal(position)!);
+        await tester.pump();
+        final preview = _paintedWires(tester).single;
+        final bounds = view.selectionBounds('m');
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+        await drag.up();
+        await tester.pump();
+        expect(app.project.revision, 1, reason: app.status);
+        expect(app.sheet.devices.first.position, position);
+        expect(app.sheet.devices.first.rotation, reverse ? 0 : 180);
+        expect(view.selectionBounds('m'), bounds);
+        final wire = app.sheet.wires.single;
+        final route = SheetRouting(app.sheet).route(wire);
+        expect(route.problem, isNull);
+        _expectPainted(preview, route.points);
+        _expectPainted(_paintedWires(tester).single, route.points);
+        expect(app.undoHistory, hasLength(1));
+        app.undo();
+        expect(app.sheet, same(_sheet));
+      },
+    );
+  }
+
+  testWidgets(
+    'a refused turn leaves the lost automatic wire, position and history untouched',
+    (tester) async {
+      final sheet = _neighbouringPin(550).pages.single;
+      final original = sheet.copyWith(
+        devices: [
+          sheet.devices.first.copyWith(
+            rotation: 0,
+            position: const Vec2(200, 100),
+          ),
+          sheet
+              .deviceById('b')!
+              .copyWith(rotation: 0, position: const Vec2(200, 400)),
+        ],
+        wires: [],
+      );
+      final app = await mountWiring(tester, original, {'a'});
+      final before = app.project;
+      final lead = AutoConnect.wires(original).single;
+      final drag = await tester.startGesture(
+        app.viewport.worldToLocal(original.devices.first.position)!,
+      );
+      await drag.moveBy(const Offset(0, 40));
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      expect(find.textContaining('Zanikající spoje'), findsOneWidget);
+      await drag.up();
+      await tester.pump();
+      expect(app.project, same(before));
+      expect(app.canUndo, isFalse);
+      expect(AutoConnect.wires(app.sheet).single.id, lead.id);
+      expect(app.status, isNotEmpty);
+    },
+  );
+
   testWidgets(
     'a dragged terminal jogs around a free pin in preview, release and export',
     (tester) async {

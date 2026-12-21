@@ -14,6 +14,7 @@ import 'package:open_ecad/editor/drawing_graphics.dart';
 import 'package:open_ecad/editor/schematic_selection.dart';
 import 'package:open_ecad/editor/spatial_index.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/wire_strokes.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'clipboard_service_test.dart' show capture, prepare;
@@ -51,6 +52,39 @@ DrawingElement _frame(String id, {bool filled = false, bool notch = false}) =>
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test('a moving drop shifts the selectable gap on the fixed rail', () {
+    final original = wiringScene(rail: true, crossing: true).pages.single;
+    final sheet = original.copyWith(
+      wires: [original.wires.singleWhere((w) => w.id == 'drop')],
+      jumpStyle: JumpStyle.gap,
+      jumpWire: JumpWire.horizontal,
+    );
+    final index = SelectionIndex();
+    final strokes = WireJumps.forSheet(sheet);
+    final rail = AutoConnect.automaticWires(sheet).single;
+    for (final wire in AutoConnect.wires(sheet)) {
+      final route = SheetRouting(sheet).route(wire);
+      index.addWire(
+        wire.id,
+        [for (final p in route.points) Offset(p.x, p.y)],
+        route.conflict,
+        strokes: strokes[wire.id],
+      );
+    }
+    final shift = {
+      for (final d in sheet.devices)
+        if (d.id == 'b' || d.id == 'd') d.id: d.position + const Vec2(50, 0),
+    };
+    final preview = MovePreview(sheet, shift);
+    expect(preview.isReused(rail.id), isTrue);
+    final moved = index.preview(shift, preview, sheet: sheet);
+    const old = Offset(400, 300), next = Offset(450, 300);
+    expect(moved.hits(old, 0).single.id, rail.id);
+    expect(moved.hits(next, 0).single.id, 'drop');
+    expect(index.hits(old, 0).single.id, 'drop');
+    expect(index.hits(next, 0).single.id, rail.id);
+  });
 
   test(
     'directional windows use the complete outline, empty notches and fill',

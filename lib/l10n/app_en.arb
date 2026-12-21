@@ -185,6 +185,14 @@
   "missingSymbolsReadOnly": "This project contains missing symbols. Editing is disabled.",
   "projectOpened": "Project opened",
   "localProjectOpened": "Local project opened",
+  "interruptedRecovery": "Restored revision {revision}. A later save may not have finished. Check your last changes.",
+  "@interruptedRecovery": {
+    "placeholders": {
+      "revision": {
+        "type": "int"
+      }
+    }
+  },
   "couldNotOpenAtStartup": "Could not open at startup{startupProjectPath}: {error}",
   "@couldNotOpenAtStartup": {
     "placeholders": {
@@ -268,6 +276,13 @@
   "undone": "Undone",
   "stepCountExceedsTheAvailableHistory": "Step count exceeds the available history.",
   "moveDevices": "Move devices",
+  "alignSelectionLeft": "Align origins left",
+  "alignSelectionRight": "Align origins right",
+  "alignSelectionTop": "Align origins at top",
+  "alignSelectionBottom": "Align origins at bottom",
+  "distributeHorizontally": "Distribute horizontally",
+  "distributeVertically": "Distribute vertically",
+  "moveAndRotateSelection": "Move and rotate selection",
   "moveSelection": "Move selection",
   "graphicsInserted": "Graphics inserted",
   "graphicPropertiesUpdated": "Graphic properties updated",
@@ -1270,6 +1285,7 @@
   "invalidProjectIdentifier": "Invalid project identifier.",
   "localProjectIsDamaged": "Local project is damaged.",
   "invalidLocalProjectVersion": "Invalid local project version.",
+  "browserStorageUnavailable": "Browser storage is unavailable. Check site permissions and free space.",
   "couldNotSaveProjectLabel": "Could not save project.",
   "couldNotDeleteProject": "Could not delete project.",
   "ollamaAddressMustBeAnHttpS": "Ollama address must be an HTTP(S) URL without a password, query or fragment.",
@@ -2674,7 +2690,21 @@
   "groupBy": "Group by…",
   "renameBranch": "Rename branch",
   "newLevelCode": "New level code",
-  "changesAllSheetsAndComponentsOnThis": "Changes all sheets and components on this path. Identity and connections are preserved.",
+  "structureBranchCounts": "Sheets {sheets} · Components {components} · Terminal strips {strips}",
+  "@structureBranchCounts": {
+    "placeholders": {
+      "sheets": {
+        "type": "int"
+      },
+      "components": {
+        "type": "int"
+      },
+      "strips": {
+        "type": "int"
+      }
+    }
+  },
+  "structureBranchScope": "Renames this branch and its descendants throughout the project. IDs and connections stay unchanged.",
   "insertFeedThroughTerminal": "Insert feed-through terminal",
   "createdWhenTheFirstTerminalIsInserted": "Created when the first terminal is inserted.",
   "nextTerminalNumber": "Next terminal number: {strip}",

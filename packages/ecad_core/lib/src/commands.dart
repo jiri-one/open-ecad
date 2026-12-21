@@ -412,6 +412,7 @@ sealed class EcadCommand {
           'sheetId',
           'deviceId',
           'position',
+          'quarterTurns',
           'wireId',
           'from',
           'to',
@@ -431,6 +432,7 @@ sealed class EcadCommand {
             sheetId: sheetId(),
             deviceId: jsonString(map, 'deviceId', max: 128),
             position: Vec2.fromJson(map['position']),
+            quarterTurns: jsonInteger(map, 'quarterTurns', max: 3),
             wireId: jsonString(map, 'wireId', max: 1024),
             from: WireEndpoint.fromJson(map['from']),
             to: WireEndpoint.fromJson(map['to']),
@@ -752,6 +754,7 @@ class WireMoveTarget {
     required this.sheetId,
     required this.deviceId,
     required this.position,
+    required this.quarterTurns,
     required this.wireId,
     required this.from,
     required this.to,
@@ -767,6 +770,7 @@ class WireMoveTarget {
   final String projectId, sheetId, deviceId, wireId;
   final int revision;
   final Vec2 position;
+  final int quarterTurns;
   final WireEndpoint from, to;
   final List<Vec2> path, waypoints;
   final int segment;
@@ -782,6 +786,7 @@ class WireMoveTarget {
         sheetId == other.sheetId &&
         deviceId == other.deviceId &&
         position == other.position &&
+        quarterTurns == other.quarterTurns &&
         wireId == other.wireId &&
         from == other.from &&
         to == other.to &&
@@ -810,6 +815,7 @@ class MoveIntoWire extends EcadCommand {
     'sheetId': target.sheetId,
     'deviceId': target.deviceId,
     'position': target.position.toJson(),
+    'quarterTurns': target.quarterTurns,
     'wireId': target.wireId,
     'from': target.from.toJson(),
     'to': target.to.toJson(),

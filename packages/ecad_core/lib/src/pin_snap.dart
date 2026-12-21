@@ -10,6 +10,7 @@ class PinSnap {
     Sheet sheet, {
     required this.grid,
     Set<String> movingIds = const {},
+    Sheet? movingSheet,
     Map<String, Wire>? wireIndex,
     Set<String> hiddenIds = const {},
   }) {
@@ -28,12 +29,13 @@ class PinSnap {
       }
     }
     // Wire ends already belong to ports, so snapping need not route the sheet.
+    final turned = movingSheet == null ? null : SheetRouting(movingSheet).ports;
     for (final entry in SheetRouting(sheet).ports.entries) {
       final ref = entry.key;
       if (hiddenIds.contains(ref.ownerId)) continue;
       final point = entry.value.point;
       if (movingIds.contains(ref.ownerId) || movingEnds.contains(ref)) {
-        _moving.add(point);
+        _moving.add(turned?[ref]?.point ?? point);
         continue;
       }
       final rounded = point.snapped(grid);

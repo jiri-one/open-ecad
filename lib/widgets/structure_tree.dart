@@ -63,7 +63,7 @@ class _TreeBranch<T> extends _TreeNode<T> {
   final StructureAspect aspect;
   final List<String> path;
   final List<_TreeNode<T>> children;
-  String get label => '${['=', '+', '-'][aspect.index]}${path.last}';
+  String get label => '${aspect.sign}${path.last}';
 }
 
 class _StructureTreeState<T> extends State<StructureTree<T>> {
@@ -320,6 +320,15 @@ Future<void> renameStructureBranchDialog(
   StructureAspect aspect,
   List<String> prefix,
 ) async {
+  final project = owner.project;
+  final resolver = owner.resolver;
+  bool matches(StructureContext value) =>
+      structurePathStartsWith(value.paths[aspect.index], prefix);
+  final sheets = project.pages.where((p) => matches(p.structure)).length;
+  final components =
+      project.components.where((c) => matches(resolver.contextFor(c))).length;
+  final strips =
+      project.terminalStrips.where((s) => matches(s.reference.context)).length;
   final name = TextEditingController(text: prefix.last);
   String? error;
   await showDocumentEditorDialog(
@@ -332,9 +341,16 @@ Future<void> renameStructureBranchDialog(
             title: l10n.renameBranch,
             error: error,
             children: [
-              Text('${['=', '+', '-'][aspect.index]}${prefix.join(' → ')}'),
-              formField(l10n.newLevelCode, name),
-              Text(l10n.changesAllSheetsAndComponentsOnThis),
+              Text(aspect.label(prefix)),
+              formField(
+                l10n.newLevelCode,
+                name,
+                onChanged: (_) {
+                  if (error != null) refresh(() => error = null);
+                },
+              ),
+              Text(l10n.structureBranchCounts(sheets, components, strips)),
+              Text(l10n.structureBranchScope),
             ],
             save: () {
               if (!owner.isDocumentCurrent(generation)) {
@@ -344,7 +360,7 @@ Future<void> renameStructureBranchDialog(
               if (owner.renameStructureBranch(aspect, prefix, [
                 ...prefix.take(prefix.length - 1),
                 name.text.trim(),
-              ])) {
+              ], expectedRevision: project.revision)) {
                 Navigator.pop(context);
               } else {
                 refresh(() => error = owner.status);

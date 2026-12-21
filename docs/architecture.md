@@ -37,6 +37,14 @@ celá struktura a místní název. Nový kus jednou převezme kontext listu; dal
 výskyt ani pozdější změna struktury listu jeho označení nemění. Resolver poskytuje
 plná a relativní označení pro stromy, popisky, mezilistové odkazy, hover a reporty.
 
+`RenameStructureBranch` porovnává celé úrovně v jednom aspektu napříč
+projektem. Před potvrzením dialog spočítá i neumístěné kusy a svorky podle
+ID svorkovnice. Zápis vyžaduje stejnou revizi. Příkaz odmítne přesun pod
+sebe i sloučení s jinou větví, kterou používá třeba jen jeden potomek.
+Jádro ověřuje jedinečnost tištěných tvarů po celé dávce. Kontroluje zvlášť
+listy a společně označení kusů, svorek i svorkovnic. Při kolizi zůstane
+zachovaný původní projekt i obě části historie.
+
 `SymbolCatalog` poskytuje pro každý `DeviceKind` lokalizovaný název, kategorii,
 písmeno pro číslování, rozměry, připojovací body a kresbu IEC 60617.
 `iec_builder.dart` převádí zdrojový rastr 4 mm na 10 jednotek schématu.
@@ -464,6 +472,21 @@ Zahrne i spoj dvou stojících vývodů, který může přesun překážky odkr�
 Před hledáním obchvatu rozšíří výběr na celé možné okolí hledání.
 Hotové obchvaty se při rozšíření použijí znovu. Mimo vybranou oblast
 zůstávají v platnosti původní trasy a obsazení vývodů.
+
+Při tažení se posun i počet čtvrtotáček počítají z původního listu.
+Přístroje, značky a uzly se otáčejí kolem svých počátků, grafika kolem
+středu svého obrysu stejně jako při úpravě úchytem. Náhled přepočte
+směry vývodů, osy přichycení a ramena uzlů. Do kontroly řezu vodiče
+vstupuje i natočení přístroje. Přesun a otočení se uloží jedním krokem
+při puštění, u řezu až po potvrzení. Zarovnání a rovnoměrné rozmístění
+počátků využívá tutéž úpravu tras a kontrolu výsledné dávky.
+
+Při otočení na místě zůstávají ruční body ve svých souřadnicích. Otočení
+ani posun kotev nesmí zablokovat dosud průchozí trasu. Pokud se vývod
+odvrátí od automatického ramene T, spoj se stejnými konci dostane vlastní
+trasu. Při pohybu pokračovací značky náhled znovu určí cíle dotčených
+odkazů podle nového pořadí a směru značek. Vodorovná značka uchová úhly
+svislých popisů v polích `verticalNameAngle` a `verticalReferenceAngle`.
 
 Počty zanikajících a nových spojů, upozornění na neověřenou trasu i chybu
 přesunu zobrazuje plátno v jazyce rozhraní. Vykřičník je součástí výběru

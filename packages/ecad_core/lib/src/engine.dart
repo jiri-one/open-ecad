@@ -8,6 +8,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'schematic_delta.dart';
 import 'schematic_selection.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
@@ -25,7 +26,8 @@ void requireRevision(EcadProject project, int? expectedRevision) {
 }
 
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.renderLabel);
+  const _HistoryEntry(this.project, this.renderLabel, this.local);
+  final bool local;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
@@ -40,17 +42,25 @@ class ProjectEngine {
     EcadProject project, {
     this.historyLimit = 100,
     bool allowMissingSymbols = false,
+    bool prepareIndex = true,
   }) : _project = project {
     if (historyLimit < 1 || historyLimit > 1000) {
       throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
     readOnly = allowMissingSymbols && requiresSymbolRepair(project);
     if (!allowMissingSymbols) requireValidProject(project);
+    if (prepareIndex && !readOnly) {
+      _schematic = SchematicIndex(project);
+      // The first edit should only measure changed records.
+      projectFileSizeBound(project);
+    }
   }
 
   late final bool readOnly;
 
   EcadProject _project;
+  SchematicIndex? _schematic;
+  SchematicIndex _index() => _schematic ??= SchematicIndex(_project);
   final int historyLimit;
   final _undo = <_HistoryEntry>[];
   final _redo = <_HistoryEntry>[];
@@ -91,11 +101,12 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
+    final local = commands.every(isSchematicEdit);
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
-      draft.apply(command);
+      draft.apply(command, _index);
     }
-    final candidate = draft.build(_project.revision + 1);
+    final candidate = draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -120,7 +131,8 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    requireValidProject(candidate);
+    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
+    requireValidEdit(candidate, delta);
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
@@ -133,11 +145,17 @@ class ProjectEngine {
       draft.renamedPorts,
       draft.explicitWires,
       draft.junction,
+      delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label));
+    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label, local));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
+    if (delta == null) {
+      _schematic = null;
+    } else {
+      delta.commit();
+    }
     _project = candidate;
   }
 
@@ -173,19 +191,28 @@ class ProjectEngine {
     _checkRevisionLimit(count);
     final revision = _project.revision + count;
     final boundary = source.length - count;
-    final candidate = source[boundary].project.copyWith(revision: revision);
+    final candidate = EcadProject.sheetRevision(
+      source[boundary].project,
+      revision,
+    );
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
-      moved.add(_HistoryEntry(previous, entry.renderLabel));
+      moved.add(_HistoryEntry(previous, entry.renderLabel, entry.local));
       previous = entry.project;
     }
     // A rejected jump must leave both stacks intact.
     source.removeRange(boundary, source.length);
     destination.addAll(moved);
+    final index = _schematic;
+    if (index != null && moved.every((entry) => entry.local)) {
+      SchematicDelta(index, _project, candidate).commit();
+    } else {
+      _schematic = null;
+    }
     _project = candidate;
     return true;
   }
@@ -238,29 +265,34 @@ class _Draft {
   final _pageIndex = <String, int>{};
   final _edited = <int, _SheetDraft>{};
 
-  EcadProject build(int revision) => _project.copyWith(
-    name: _name,
-    sections: _sections,
-    pageSeparator: _pageSeparator,
-    sheetProfiles: _profiles.toList(),
-    sheetTemplates: _sheetTemplates.toList(),
-    frameTemplates: _frameTemplates.toList(),
-    defaultFrame: _defaultFrame,
-    documentLanguage: _documentLanguage,
-    continuationFormat: _continuationFormat,
-    documentFields: _documentFields,
-    description: _description,
-    articles: _articles.toList(),
-    components: _components.toList(),
-    continuationLinks: _links.toList(),
-    terminalStrips: _strips.toList(),
-    mountingLayouts: _layouts.toList(),
-    revision: revision,
-    pages: [
+  EcadProject build(int revision, {required bool local}) {
+    final pages = [
       for (final (index, sheet) in _pages.indexed)
         _edited[index]?.build() ?? sheet,
-    ],
-  );
+    ];
+    if (local)
+      return EcadProject.sheetRevision(_project, revision, pages: pages);
+    return _project.copyWith(
+      name: _name,
+      sections: _sections,
+      pageSeparator: _pageSeparator,
+      sheetProfiles: _profiles.toList(),
+      sheetTemplates: _sheetTemplates.toList(),
+      frameTemplates: _frameTemplates.toList(),
+      defaultFrame: _defaultFrame,
+      documentLanguage: _documentLanguage,
+      continuationFormat: _continuationFormat,
+      documentFields: _documentFields,
+      description: _description,
+      articles: _articles.toList(),
+      components: _components.toList(),
+      continuationLinks: _links.toList(),
+      terminalStrips: _strips.toList(),
+      mountingLayouts: _layouts.toList(),
+      revision: revision,
+      pages: pages,
+    );
+  }
 
   _SheetDraft _sheet(String id) {
     final index = _pageIndex[id];
@@ -270,7 +302,7 @@ class _Draft {
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
-  void apply(EcadCommand command) {
+  void apply(EcadCommand command, SchematicIndex Function() index) {
     switch (command) {
       case DefineSheetProfile():
         final profile = command.profile;
@@ -361,6 +393,11 @@ class _Draft {
           _project,
           command.sheetId,
           command.corner,
+          // A batch can move an endpoint between sheets before cutting.
+          networkOn:
+              batch
+                  ? null
+                  : (project, sheet) => index().networkOn(project, sheet),
         );
         final result = placement.apply(sheet, command);
         junction = result;
@@ -432,7 +469,7 @@ class _Draft {
       case ArrangeSheets():
         _sections = command.sections;
         _pageSeparator = command.separator;
-        apply(ReorderSheets([for (final row in command.order) row.id]));
+        apply(ReorderSheets([for (final row in command.order) row.id]), index);
         for (final (i, row) in command.order.indexed) {
           final page = _pages[i];
           if (page.sectionId != row.sectionId || page.number != row.number) {
@@ -686,33 +723,48 @@ class _Draft {
   }
 
   void _renameStructureBranch(RenameStructureBranch command) {
-    if ([
-      command.prefix,
-      command.replacement,
-    ].any((path) => path.length > 16 || !path.every(validReferenceSegment))) {
+    final RenameStructureBranch(:aspect, :prefix, :replacement) = command;
+    bool valid(List<String> path) =>
+        path.isNotEmpty &&
+        path.length <= 16 &&
+        path.every(validReferenceSegment);
+    final startsAtSource = structurePathStartsWith(replacement, prefix);
+    if (!valid(prefix) ||
+        !valid(replacement) ||
+        (startsAtSource && replacement.length > prefix.length)) {
       throw const EcadException(
         Msg.invalidStructurePath,
         code: 'invalid_structure',
       );
     }
-    StructureContext replace(StructureContext value) => replaceStructurePrefix(
-      value,
-      command.aspect,
-      command.prefix,
-      command.replacement,
-    );
+    final samePath = startsAtSource && replacement.length == prefix.length;
+    var found = false;
+    StructureContext? replace(StructureContext value) {
+      final path = value.paths[aspect.index];
+      // An existing target would merge two branches even with distinct local names.
+      if (!samePath && structurePathStartsWith(path, replacement)) {
+        throw EcadException(
+          Msg.structureBranchExists(aspect.label(replacement)),
+          code: 'duplicate_structure_branch',
+        );
+      }
+      if (!structurePathStartsWith(path, prefix)) return null;
+      found = true;
+      if (samePath) return null;
+      return replaceStructurePrefix(value, aspect, prefix, replacement);
+    }
+
     _flushSheets();
     for (var i = 0; i < _pages.length; i++) {
       final page = _pages[i];
-      final context = replace(page.structure);
-      if (context != page.structure)
+      if (replace(page.structure) case final context?) {
         _pages[i] = page.copyWith(structure: context);
+      }
     }
     for (final component in _components.toList()) {
       final reference = component.reference;
       if (reference == null) continue;
-      final context = replace(reference.context);
-      if (context != reference.context) {
+      if (replace(reference.context) case final context?) {
         _replace(
           _components,
           component.copyWith(
@@ -726,8 +778,7 @@ class _Draft {
       }
     }
     for (final strip in _strips.toList()) {
-      final context = replace(strip.reference.context);
-      if (context != strip.reference.context) {
+      if (replace(strip.reference.context) case final context?) {
         _replace(
           _strips,
           strip.copyWith(
@@ -739,6 +790,12 @@ class _Draft {
           strip.id,
         );
       }
+    }
+    if (!found) {
+      throw EcadException(
+        Msg.structureBranchMissing(aspect.label(prefix)),
+        code: 'missing_structure_branch',
+      );
     }
   }
 

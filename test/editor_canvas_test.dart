@@ -548,6 +548,8 @@ void main() {
           required graphics,
           required markers,
           required corners,
+          required quarterTurns,
+          required source,
         }) {
           commits.add((devices, graphics));
         },

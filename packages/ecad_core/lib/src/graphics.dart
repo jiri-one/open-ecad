@@ -180,7 +180,7 @@ class DrawingElement {
     return copy;
   }
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
     'kind': kind.name,
     'position': position.toJson(),
@@ -191,7 +191,7 @@ class DrawingElement {
     if (geometry != null)
       'geometry': geometry!.toJson()
     else if (kind == DrawingKind.path || path.isNotEmpty)
-      'path': path.map((segment) => segment.toJson()).toList(),
+      'path': records(path, (v) => v.toJson()),
     if (stroke != null) 'stroke': stroke,
     if (fill != null) 'fill': fill,
     if (strokeWidth != 1) 'strokeWidth': strokeWidth,
