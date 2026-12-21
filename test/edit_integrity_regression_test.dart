@@ -6,6 +6,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_export.dart';
@@ -384,6 +385,99 @@ void main() {
     );
     app.undo();
     expect(app.project.sameContent(project), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('removing a shared label owner keeps the wired pin anchored', (
+    tester,
+  ) async {
+    final seed = _sharedTerminalProject();
+    final component = seed.components.single;
+    final electrical = component.electrical!;
+    final sheet = seed.pages.single;
+    final device = sheet.devices.single;
+    final block = device.symbol as PortBlockSpec;
+    const label = PinLabel(anchor: Vec2(-35, -20), side: PortSide.top);
+    final original = seed.copyWith(
+      components: [
+        component.copyWith(
+          electrical: electrical.copyWith(
+            terminals: [
+              ...electrical.terminals,
+              const ComponentTerminal(id: 'extra', designation: 'A2'),
+            ],
+            functions: [
+              electrical.functions.single.copyWith(
+                terminalIds: ['terminal', 'extra'],
+              ),
+            ],
+          ),
+        ),
+      ],
+      pages: [
+        sheet.copyWith(
+          devices: [
+            device.copyWith(
+              symbol: block.copyWith(
+                ports: [
+                  block.ports.last.copyWith(
+                    side: PortSide.left,
+                    terminalId: 'extra',
+                  ),
+                  block.ports.first,
+                ],
+              ),
+              labels: DeviceLabels(pins: const {'right': label}),
+              manualPorts: ManualPorts(['left', 'right']),
+            ),
+          ],
+        ),
+      ],
+    );
+    final app = _controller(original);
+    expect(app.sheet.devices.single.pinLabelId('left'), 'right');
+    await _openEditor(tester, app);
+    await tester.tap(findTooltip('Odstranit port').first);
+    await tester.pumpAndSettle();
+    await _save(tester);
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+    final survivor = saved.pages.single.devices.single;
+    expect(survivor.labels.pins.keys, ['left']);
+    expect(survivor.labels.pins['left']!.toJson(), label.toJson());
+    expect(survivor.manualPorts.ids, {'left'});
+    expect(ProjectResolver(saved).ports(survivor).single.label, 'OLD');
+    expect(saved.pages.single.wires.single.to, sheet.wires.single.to);
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    expect(app.project.sameContent(original), isTrue);
+    app.redo();
+    expect(app.project.sameContent(saved), isTrue);
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('an invalid fraction identifies the affected port', (
+    tester,
+  ) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openEditor(tester, app);
+    for (final value in ['abc', 'NaN', 'Infinity']) {
+      await tester.enterText(_field(l10n.edgeFraction01).last, value);
+      await tester.tap(find.text('Uložit'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(Msg.invalidBlockPortPosition('right').render()),
+        findsOneWidget,
+      );
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+    }
+    await tester.enterText(_field(l10n.edgeFraction01).last, '0,75');
+    await _save(tester);
+    expect(
+      (app.sheet.devices.single.symbol as PortBlockSpec).ports.last.fraction,
+      .75,
+    );
     await tester.pump(const Duration(seconds: 1));
   });
 

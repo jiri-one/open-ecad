@@ -371,6 +371,8 @@ class _PortDraft {
   _TerminalDraft terminal;
   final TextEditingController? pointName;
   final TextEditingController fraction;
+  double? get parsedFraction =>
+      double.tryParse(fraction.text.replaceAll(',', '.'));
   TextEditingController get name => pointName ?? terminal.name;
   TextEditingController get signal => terminal.signal;
   PortSide side;
@@ -450,8 +452,7 @@ class _PortsDialogState extends State<_PortsDialog> {
     final id = _newTerminal();
     final fraction = PortBlockSpec.freeFraction([
       for (final row in rows)
-        if (row.side == PortSide.left)
-          double.tryParse(row.fraction.text.replaceAll(',', '.')) ?? double.nan,
+        if (row.side == PortSide.left) row.parsedFraction ?? double.nan,
     ]);
     rows.add(
       _PortDraft(
@@ -518,12 +519,19 @@ class _PortsDialogState extends State<_PortsDialog> {
         if (component.terminal != null) {
           pointNames[row.portId] = row.name.text.trim();
         }
+        final fraction = row.parsedFraction;
+        if (fraction == null || !fraction.isFinite) {
+          throw EcadException(
+            Msg.invalidBlockPortPosition(row.portId),
+            code: 'invalid_port_geometry',
+          );
+        }
         ports.add(
           BlockPort(
             id: row.portId,
             terminalId: row.terminalId,
             side: row.side,
-            fraction: parseDecimal(row.fraction.text),
+            fraction: fraction,
             labelSide: row.labelSide,
           ),
         );
@@ -552,16 +560,23 @@ class _PortsDialogState extends State<_PortsDialog> {
       var device = widget.device;
       if (device.symbol is PortBlockSpec) {
         final deleted = removed.map((r) => r.portId).toSet();
+        final pins = Map.of(device.labels.pins);
+        if (deleted.any(pins.containsKey)) {
+          for (final port in ports) {
+            final owner = device.pinLabelId(port.id);
+            if (!deleted.contains(owner)) continue;
+            final shared = pins.remove(owner);
+            if (shared != null) pins[port.id] = shared;
+          }
+          pins.removeWhere((id, _) => deleted.contains(id));
+        }
         device = device.copyWith(
           symbol: PortBlockSpec(
             width: parseDecimal(width.text),
             height: parseDecimal(height.text),
             ports: ports,
           ),
-          labels: device.labels.copyWith(
-            pins: Map.of(device.labels.pins)
-              ..removeWhere((id, _) => deleted.contains(id)),
-          ),
+          labels: device.labels.copyWith(pins: pins),
           manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
         );
       }
