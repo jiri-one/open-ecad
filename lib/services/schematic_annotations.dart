@@ -632,7 +632,7 @@ class SchematicLayout {
           Msg.automaticPlcAddressOmitted,
         );
       } else {
-        addressLines[d.id] = _addressRows(d, text).toList();
+        addressLines[d.id] = symbolTextRows(d, text).toList();
       }
       symbolGraphics[d.id] = [
         for (final shape in shapes)
@@ -895,7 +895,7 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 
 typedef SchematicTextLine = LabelLine;
 
-Iterable<LabelLine> _addressRows(Device device, SymbolText text) {
+Iterable<LabelLine> symbolTextRows(Device device, SymbolText text) {
   final layout = LabelLayout(text.text, text.size);
   final x = text.position.x - (text.centered ? layout.size.width / 2 : 0);
   final y =
@@ -934,7 +934,7 @@ SymbolText? _fitPlcAddress(
   final original = shapes.whereType<SymbolText>().single;
   final multiline = LabelLayout.multiline(address);
   if (!multiline) {
-    final row = _addressRows(device, original).single.bounds;
+    final row = symbolTextRows(device, original).single.bounds;
     if (slots.any((area) => encloses(area, row)) &&
         occupied.reserveBlock(row, [row], insideBody: device.id)) {
       return original;
@@ -957,7 +957,7 @@ SymbolText? _fitPlcAddress(
                   layout.lines.first.baseline -
                   size * .35;
       final text = SymbolText(Vec2(center.dx, y), address, size, true);
-      final rows = _addressRows(device, text).map((line) => line.bounds);
+      final rows = symbolTextRows(device, text).map((line) => line.bounds);
       if (occupied.reserveBlock(
         slot.center - layout.size.center(Offset.zero) & layout.size,
         rows,

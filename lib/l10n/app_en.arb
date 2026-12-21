@@ -3973,5 +3973,13 @@
       }
     }
   },
-  "cabinetDetach": "Detach components and remove rail"
+  "cabinetDetach": "Detach components and remove rail",
+  "textOnFrameLine": "Text {item} overlaps a frame line.",
+  "@textOnFrameLine": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  }
 }

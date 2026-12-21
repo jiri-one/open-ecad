@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:math' as math;
+
 import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
@@ -9,11 +11,14 @@ import 'cabinet_guides.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
 import 'frame_layout.dart';
+import 'graphic_text.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
+import 'wire_strokes.dart';
 
 part 'schematic_readability.dart';
+part 'print_ink.dart';
 
 class DocumentPage {
   DocumentPage._({
@@ -67,12 +72,14 @@ class DocumentPage {
     if (frame.overflowFieldIds.isNotEmpty) {
       yield l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', '));
     }
-    if (_outside > 0)
+    if (_outside > 0) {
       yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
+    }
     for (final issue in readability) {
       if (issue.kind != ReadabilityKind.outside &&
-          issue.kind != ReadabilityKind.omitted)
-        yield issue.message;
+          issue.kind != ReadabilityKind.omitted) {
+        yield l10n.sheet(number, issue.message);
+      }
     }
   }
 
@@ -209,7 +216,6 @@ Iterable<DocumentLayout?> _layoutDocument(
     yield null;
   }
   final resolver = ProjectResolver(project);
-  final checks = <String, List<ReadabilityIssue>>{};
   final pages = <DocumentPage>[];
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
@@ -250,11 +256,7 @@ Iterable<DocumentLayout?> _layoutDocument(
           );
         }
       },
-      inspect:
-          () => checks.putIfAbsent(
-            sheet.id,
-            () => checkReadability(resolver, sheet, geometry, page: page),
-          ),
+      inspect: () => checkReadability(resolver, sheet, geometry, page: page),
     );
     pages.add(page);
     yield null;

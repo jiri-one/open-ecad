@@ -1911,5 +1911,6 @@
   "cabinetMoveHint": "Při změně počátku se s lištou posunou všechny osazené přístroje.",
   "cabinetMoveDone": "Lišta a její osazení přesunuty",
   "cabinetConfirmDetach": "Odebrat osazenou lištu „{rail}“? Počet přístrojů na liště je {count}. Zůstanou na svých místech bez vazby na lištu.",
-  "cabinetDetach": "Odpojit přístroje a odebrat lištu"
+  "cabinetDetach": "Odpojit přístroje a odebrat lištu",
+  "textOnFrameLine": "Text {item} se překrývá s čárou rámečku."
 }

@@ -77,6 +77,7 @@ class _FrameImage extends ChangeNotifier {
 class PreparedFrameLine {
   PreparedFrameLine({
     required this.slotIndex,
+    required this.boundsMm,
     required this.text,
     required this.clip,
     required this.offset,
@@ -87,7 +88,7 @@ class PreparedFrameLine {
 
   final int slotIndex;
   final String text;
-  final Rect clip;
+  final Rect clip, boundsMm;
   final Offset offset;
   final double baseline, fontSize;
   final bool bold;
@@ -258,6 +259,12 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
       lines.add(
         PreparedFrameLine(
           slotIndex: index,
+          boundsMm: Rect.fromLTWH(
+            left,
+            y,
+            metrics.width(value),
+            metrics.height,
+          ).intersect(clip),
           text: value,
           clip: clip,
           offset: Offset(left, y),

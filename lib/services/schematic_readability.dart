@@ -6,6 +6,7 @@ enum ReadabilityKind {
   overlap,
   near,
   line,
+  frameLine,
   symbol,
   titleBlock,
   outside,
@@ -39,6 +40,7 @@ class ReadabilityIssue {
     ),
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
+    ReadabilityKind.frameLine => l10n.textOnFrameLine(item),
     ReadabilityKind.line => l10n.labelOnLine(item, other!),
     ReadabilityKind.symbol => l10n.labelOnSymbol(item, other!),
     ReadabilityKind.titleBlock => l10n.labelInTitleBlock(item),
@@ -49,13 +51,22 @@ class ReadabilityIssue {
 }
 
 class _Ink {
-  const _Ink(this.id, this.bounds, this.kind, {this.group, this.path});
+  const _Ink(
+    this.id,
+    this.bounds,
+    this.kind, {
+    this.group,
+    this.test,
+    this.printed = false,
+  });
   final String id;
   final Rect bounds;
   final ReadabilityKind kind;
   final String? group;
-  final DrawingVisual? path;
-  bool touches(Rect area) => path?.intersects(area) ?? bounds.overlaps(area);
+  final bool printed;
+  final bool Function(Rect)? test;
+  bool touches(Rect area) =>
+      bounds.overlaps(area) && (test?.call(area) ?? true);
 }
 
 List<ReadabilityIssue> checkReadability(
@@ -76,6 +87,7 @@ List<ReadabilityIssue> checkReadability(
     area.height,
   ).inflate(epsilon);
   final transform = SheetTransform(sheet);
+  final minStroke = (page?.minimumWidthMm ?? 0) / transform.mmPerUnit;
   final title = frame.titleBlockRectMm;
   Rect? titleArea;
   if (title != null) {
@@ -114,7 +126,7 @@ List<ReadabilityIssue> checkReadability(
     ReadabilityKind kind, [
     DrawingVisual? path,
   ]) {
-    ink.insert(_Ink(id, rect, kind, path: path), rect);
+    ink.insert(_Ink(id, rect, kind, test: path?.intersects), rect);
   }
 
   final layout = page?.schematic ?? SchematicLayout(resolver, sheet);
@@ -122,11 +134,28 @@ List<ReadabilityIssue> checkReadability(
       sheet.mountingView == null
           ? null
           : page?.guides ?? CabinetGuides.forSheet(resolver, sheet);
+  if (page != null) {
+    for (final item in _printedInk(page)) {
+      if (item.bounds.isEmpty) continue;
+      if (item.group != null) {
+        texts.add(item);
+      } else {
+        ink.insert(item, item.bounds);
+      }
+    }
+  }
   for (final entry in layout.bodies.entries) {
     for (final rect in entry.value) {
       check(entry.key, rect);
       if (!layout.terminals.containsKey(entry.key)) {
-        obstacle(entry.key, rect, ReadabilityKind.symbol);
+        final stroke = math.max(SymbolDefinition.strokeWidth, minStroke);
+        obstacle(
+          entry.key,
+          sheet.devices.isNotEmpty && layout.ports.containsKey(entry.key)
+              ? rect.inflate(stroke / 2)
+              : rect,
+          ReadabilityKind.symbol,
+        );
       }
     }
   }
@@ -146,7 +175,21 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final entry in layout.contactImages.entries) {
-    text(entry.key, 'contactImage', entry.value.bounds, 8.5);
+    for (final label in entry.value.labels) {
+      text(entry.key, 'contactImage', label.bounds, 8.5);
+    }
+    for (final shape in entry.value.graphics.whereType<SymbolPath>()) {
+      for (final rect in strokeAreas(
+        shape.points,
+        radius: math.max(SymbolDefinition.strokeWidth, minStroke) / 2,
+      )) {
+        obstacle(
+          entry.key,
+          rect.shift(entry.value.bounds.topLeft),
+          ReadabilityKind.symbol,
+        );
+      }
+    }
   }
   for (final d in sheet.devices) {
     for (final l in layout.ports[d.id]!) {
@@ -154,19 +197,56 @@ List<ReadabilityIssue> checkReadability(
         text(d.id, 'pin.${l.port.ref.portId}', line, 9);
       }
     }
+    if (d.symbol is BuiltinSymbolSpec &&
+        !layout.symbolGraphics.containsKey(d.id)) {
+      for (final shape
+          in orientSymbol(
+            resolver.builtinGraphics(d),
+            d.transform,
+          ).whereType<SymbolText>()) {
+        for (final row in symbolTextRows(d, shape)) {
+          texts.add(
+            _Ink(
+              d.id,
+              row.bounds,
+              ReadabilityKind.overlap,
+              group: 'address',
+              printed: true,
+            ),
+          );
+        }
+      }
+    }
+    if (d.symbol is! TerminalSymbolSpec) {
+      for (final p in resolver.ports(d)) {
+        final v = p.geometry.point;
+        obstacle(
+          d.id,
+          Rect.fromCircle(
+            center: Offset(v.x, v.y),
+            radius: 2.4 + math.max(1.0, minStroke) / 2,
+          ),
+          ReadabilityKind.symbol,
+        );
+      }
+    }
     if (d.symbol is TerminalSymbolSpec) {
+      final radius = math.max(SymbolDefinition.strokeWidth, minStroke) / 2;
       obstacle(
         d.id,
         Rect.fromCircle(
           center: Offset(d.position.x, d.position.y),
-          radius: TerminalSymbolGeometry.defaultRadius,
+          radius: TerminalSymbolGeometry.defaultRadius + radius,
         ),
         ReadabilityKind.symbol,
       );
       for (final p in geometryFor(d).ports) {
         obstacle(
           d.id,
-          strokeAreas([d.position, worldPortPosition(d, p.id)]).single,
+          strokeAreas([
+            d.position,
+            worldPortPosition(d, p.id),
+          ], radius: radius).single,
           ReadabilityKind.symbol,
         );
       }
@@ -183,36 +263,41 @@ List<ReadabilityIssue> checkReadability(
       text(marker.markerId, 'reference', run.bounds, 10);
     }
   }
+  final jumps = WireJumps.forSheet(sheet);
   for (final route in layout.routes.entries) {
     for (final p in route.value) {
       check(route.key.id, Rect.fromLTWH(p.x, p.y, 0, 0));
     }
-    for (final segment in strokeAreas(route.value, radius: .9)) {
-      obstacle(route.key.id, segment, ReadabilityKind.line);
+    for (final path in jumps[route.key.id] ?? [route.value]) {
+      for (final segment in strokeAreas(
+        path,
+        radius: math.max(.9, minStroke / 2),
+      )) {
+        obstacle(route.key.id, segment, ReadabilityKind.line);
+      }
     }
   }
   _checkMountingBounds(resolver, sheet, guides, check);
+  final language = resolver.project.documentLanguage;
   for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
-    final visual = DrawingVisual(
-      g,
-      language: resolver.project.documentLanguage,
-      minimumStroke: (page?.minimumWidthMm ?? 0) / transform.mmPerUnit,
-    );
-    if (g.kind == DrawingKind.text) {
-      if (g.text.trim().isNotEmpty) {
-        text(
-          g.id,
-          'text',
-          visual.inkBounds,
-          g.height / g.text.split('\n').length,
-        );
-      }
-      visual.dispose();
-    } else {
+    if (g.kind != DrawingKind.text) {
+      final visual = DrawingVisual(
+        g,
+        language: language,
+        minimumStroke: minStroke,
+        includeText: false,
+      );
       check(g.id, visual.inkBounds);
       paths.add(visual);
       obstacle(g.id, visual.inkBounds, ReadabilityKind.line, visual);
+    }
+    final label = g.kind == DrawingKind.text ? g : g.dimensionLabel(language);
+    if (label != null) {
+      final height = label.height / label.text.split('\n').length;
+      for (final row in GraphicTextLayout(label).rows) {
+        text(g.id, 'text', row.bounds, height);
+      }
     }
   }
 
@@ -231,9 +316,10 @@ List<ReadabilityIssue> checkReadability(
       if (pairs.containsKey(key) && pairs[key]!.kind != ReadabilityKind.near) {
         continue;
       }
-      if (other.touches(touching)) {
+      final printOnly = t.printed || other.printed;
+      if (other.touches(printOnly ? t.bounds.deflate(epsilon) : touching)) {
         pairs[key] = ReadabilityIssue(other.kind, t.id, other: other.id);
-      } else if (clearance > 0 && other.touches(range)) {
+      } else if (!printOnly && clearance > 0 && other.touches(range)) {
         pairs[key] = ReadabilityIssue(
           ReadabilityKind.near,
           t.id,
