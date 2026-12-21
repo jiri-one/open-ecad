@@ -218,6 +218,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
+| Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Které kontakty jsou propojené? | `list_terminal_bridges` vrátí oba konce každého můstku a `list_connector_pins` odpovídající kontakty konektoru. Pro zapojení na vybrané straně předejte její `terminalId` nástroji `list_physical_connections`. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
@@ -493,20 +494,31 @@ konců nezmění zapojení vodičů.
 
 Na montážním listu nastavte rozměry plochy přes **Pohled a měřítko**.
 V dialogu **Skříň a DIN lišty** můžete přiřadit skříň a desku z inventáře.
-V milimetrech zadejte využitelnou hloubku, volné okraje a začátek osy každé
-lišty. Vodorovná lišta vede doprava, svislá dolů. Délka řezu zahrnuje rezervy
-na koncích. Pro kontrolu množství přiřaďte řezům instalovanou metráž.
+Desku, dveře a bok veďte jako pojmenované plochy. Mohou sdílet stejnou skříň.
+V milimetrech zadejte využitelnou hloubku, volné okraje a nepřístupné zóny.
+Do přeškrtnutých obdélníků nesmí zasahovat přístroj ani jeho odstup. Zóna
+na liště zkrátí volný úsek.
+
+U každé lišty zadejte typ profilu a začátek osy. Vodorovná lišta vede doprava,
+svislá dolů. Délka řezu zahrnuje rezervy na koncích. Přiřaďte řezům instalovanou
+metráž. Kontrola odliší shodu, nedostatek, přebytek i neznámou délku. Nákupní
+přebytek z balení se počítá zvlášť.
 
 Zvolte **Umístit komponentu** nebo u osazeného kusu otevřete **Lišta, vstup
-a odstupy**. Zadejte odstupy výrobce před otočením přístroje. U vnějších
-svorek vyberte hranu vstupu kabelu. Započtěte jen výkon, který se mění
+a odstupy**. Zadejte odstupy výrobce před otočením přístroje a případný
+požadovaný typ lišty. Pro kontrolu výšky vyplňte výšku dolní hrany plochy
+a přípustné meze výšky středu přístroje nad podlahou. U vnějších svorek
+vyberte hranu vstupu kabelu. U svorky s kabelem k vnějšímu cíli se při
+neznámém směru zobrazí otazník. Započtěte jen výkon, který se mění
 v teplo uvnitř skříně. Neznámé ztráty nechte prázdné.
 
 **Navrhnout místo na liště** prověří vybranou lištu, u volného umístění
 všechny lišty. Na vybrané liště lze kus také přichytit k nejbližšímu volnému
 místu podle zadaných souřadnic středu. Polohu zkontrolujte a potvrďte.
 Ostatní kusy zůstanou na místě. Při tažení se přístroj pohybuje po ose lišty.
-Před smazáním lišty odpojte osazené kusy volbou **Volně na ploše**. Všechny
+Tažením za volný úsek lišty nebo změnou jejího počátku přesunete celou řadu
+v jednom kroku. Kolize nebo nedostatečný odstup přesun zruší. Po potvrzení
+smazání osazené lišty zůstanou přístroje na místě bez vazby na lištu. Všechny
 pohledy sdílejí stejné polohy.
 
 ## Nákupní seznam

@@ -111,10 +111,25 @@ Po přesunu přístrojů aktualizujte všechny pohledy a navazující podklady.
 V dialogu **Skříň a DIN lišty** se u každého profilu zobrazuje součet volných
 délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a konce
 úseků měřené od počátku její osy. Zkřížené čáry na koncích lišty označují
-rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Šipky na hranách
-ukazují směr vstupu kabelů. Vybraná instalovaná metráž se porovnává se součtem
-řezů na všech plochách. Volné náhradní kusy a přebytek z balení se do ní
+rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Obdélníky
+s přerušovanými úhlopříčkami označují nepřístupné zóny. Šipky na hranách
+ukazují směr vstupu kabelů. Těsně u hrany je šipka vedle přístroje. Kosočtverec
+s otázkou označuje nepotvrzený směr. U svorky s evidovaným kabelem k vnějšímu
+cíli se objeví i při chybějícím údaji.
+
+Návrh vynechá část lišty v nepřístupné zóně. Vybraná instalovaná metráž se
+porovnává se součtem řezů na všech plochách. Kontrola hlásí kratší i delší
+zadanou metráž. Volné náhradní kusy a přebytek z balení se do ní
 nepočítají. Prořez a rozdělení řezů mezi jednotlivé tyče ověřte zvlášť.
+
+Pro kontrolu montážní výšky zadejte výšku dolní hrany plochy nad podlahou.
+Přípustné výšky přístroje se měří od podlahy ke středu přístroje. Návrh
+vyžadující konkrétní typ lišty nebo výšku potřebuje vyplněné údaje. Ruční
+osazení při chybějících údajích provází upozornění.
+
+Tažením za volnou část lišty nebo úpravou počátku osy posunete i její osazení.
+Přesun celé řady se kontroluje a vrací společně. Při odebrání osazené lišty
+potvrďte odpojení přístrojů a uložte úpravy plochy. Přístroje zůstanou na místě.
 
 Při návrhu místa se kontroluje obrys přístroje včetně odstupů, rezervované
 konce lišty a známá hloubka sestavy. Odstupy se otáčejí s přístrojem. Mezera

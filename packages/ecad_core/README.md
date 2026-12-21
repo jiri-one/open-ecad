@@ -204,6 +204,22 @@ measured in metres. A placement may reference a `railId` and specify
 `requirements` with `clearanceMm` before rotation, `frontMm`, `entry`
 (`top`, `bottom` or `unknown`), `heatSensitive` and `lossWatts`. Omit
 `entry` for an internal connection and `lossWatts` for an unknown loss.
+A terminal wired to a cable with an explicit external target defaults to
+an unconfirmed entry direction.
+
+`keepoutsMm` contains restricted rectangles measured from the surface's
+top left. `floorOffsetMm` gives the elevation of its bottom edge. A placement
+may require `minHeightMm` and `maxHeightMm` measured from floor to centre,
+or a `railType` matching the rail's `profileType`. `list_mounting_zones`
+takes a `layoutId`. `list_din_rails` compares cuts with installed stock,
+reporting `stockStatus` as `unassigned`, `unknown`, `exact`, `insufficient`
+or `excess`.
+
+Changing `startMm` translates the rail's placements in the same transaction.
+Leave their centres unchanged in the command or include the resolved centres.
+To remove an occupied rail, confirm the operation and set `detachRemovedRails`
+to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
+centres stay fixed and the command clears their rail references.
 
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`

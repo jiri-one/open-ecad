@@ -212,10 +212,20 @@ Grafické objekty z PDF nemají automaticky elektrický význam.
 `MountingPlacement` sdílí mezi pohledy polohu, otočení a požadavky na
 osazení. Vazba na lištu míří na konkrétní řez. `CabinetAnalysis` odečítá
 od profilu sjednocení obsazených úseků a koncové rezervy. Při návrhu
-hledá přípustné polohy středu pro skutečný rozměr a otočení kusu. Návrh
-nemění projekt. Potvrzení nahradí plochu jedním příkazem a ověří zámky
-všech jejích pohledů. `CabinetGuides` převádí společnou geometrii do
-měřítka listu pro editor, SVG i PDF.
+hledá přípustné polohy středu podle rozměrů a otočení kusu, zadaného typu
+lišty, nepřístupných zón a výškových mezí. Výška nad podlahou se počítá od
+dolní hrany plochy. Návrh nemění projekt.
+
+`UpdateMountingLayout.resolve` posune původní osazení o změnu počátku lišty.
+Smazání obsazené lišty vyžaduje `detachRemovedRails` a zachová souřadnice
+přístrojů. Náhled i příkaz používají stejný výpočet. Potvrzení nahradí plochu
+jedním příkazem a ověří zámky všech jejích pohledů. Kontrola překryvu lišt
+udržuje při průchodu podél osy X aktivní intervaly v ose Y. Pro výpočet
+volné délky se obrysy a zóny řadí podle osy kolmé k liště.
+
+`CabinetGuides` sdílí výřez a měřítko listu mezi editorem, SVG a PDF.
+Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
+zasahovaly nebo nově zasahují přístroje s odstupy.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
@@ -552,7 +562,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting`), plochy a lišty (`list_mounting_layouts`, `list_din_rails`)
+  `list_mounting`), plochy, nepřístupné zóny a lišty (`list_mounting_layouts`,
+  `list_mounting_zones`, `list_din_rails`)
   a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
