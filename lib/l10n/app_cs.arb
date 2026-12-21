@@ -1803,5 +1803,10 @@
   "blockRenderedText": "Text při vložení",
   "blockEditedText": "Upravený text",
   "blockLiteralWarning": "Uložením tohoto textu nahradíte v nové revizi jeho vazby na parametry.",
-  "blockUseDefault": "Použít výchozí hodnotu"
+  "blockUseDefault": "Použít výchozí hodnotu",
+  "blockDrawingChanged": "Změna vlastností kresby",
+  "blockGeometryChanged": "Změna geometrie značky",
+  "blockRoute": "Trasa vodiče",
+  "blockStyleChanged": "Změna stylu nebo tvaru",
+  "blockUpdating": "Kontroluji dotčené výskyty…"
 }

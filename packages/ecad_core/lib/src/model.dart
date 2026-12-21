@@ -844,10 +844,13 @@ class Sheet {
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
       sameDrawingAndMetadata(other) &&
+      sameSchematicBodies(other) &&
+      _sameItems(wires, other.wires, (w) => w.toJson());
+
+  bool sameSchematicBodies(Sheet other) =>
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
-      _sameItems(corners, other.corners, (c) => c.toJson()) &&
-      _sameItems(wires, other.wires, (w) => w.toJson());
+      _sameItems(corners, other.corners, (c) => c.toJson());
 
   bool sameDrawingAndMetadata(Sheet other) =>
       graphics.length == other.graphics.length &&

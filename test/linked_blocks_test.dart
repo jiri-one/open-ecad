@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3, see THIRD_PARTY_NOTICES.md.
+import 'dart:async';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/block_review.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
+import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 EcadProject _blank() => EcadProject(
@@ -78,7 +82,299 @@ EcadProject _placed() {
   return engine.project;
 }
 
+EcadProject _manySheets(int count) {
+  final base = _library();
+  final d = base.blockDefinitions.single;
+  final pages = <Sheet>[], components = <Component>[];
+  for (var i = 0; i < count; i++) {
+    final sheet = Sheet(id: 's$i', number: '${i + 1}', name: 'Pump');
+    final copy = prepareLinkedBlock(base, sheet, d, values: {'PART': ''});
+    final devices = [...copy.sheet.devices];
+    components.add(
+      copy.preview.components.single.copyWith(
+        reference: null,
+        designation: '-K${6 * i + 1}',
+      ),
+    );
+    for (var j = 2; j <= 6; j++) {
+      final seed = createBuiltinComponent(
+        componentId: 'coil-$i-$j',
+        deviceId: 'dev-$i-$j',
+        kind: DeviceKind.coil,
+        designation: '-K${6 * i + j}',
+        position: Vec2(100.0 * j + 100, 200),
+      );
+      components.add(seed.component);
+      devices.add(seed.device);
+    }
+    pages.add(copy.sheet.copyWith(devices: devices, blocks: [copy.instance]));
+  }
+  final data = d.source.data;
+  final next = d.revise(
+    source: SchematicSelection(
+      data.copyWith(
+        components: [
+          data.components.single.copyWith(description: r'Main pump ${V} V'),
+        ],
+      ),
+      d.source.anchor,
+    ),
+  );
+  return base.copyWith(
+    pages: pages,
+    components: components,
+    customSymbols: d.source.data.customSymbols,
+    blockDefinitions: [d, next],
+  );
+}
+
 void main() {
+  test(
+    '300 linked instances on 300 sheets preview off the event loop and commit as one checked batch',
+    () async {
+      final source = _manySheets(300);
+      final engine = ProjectEngine(source);
+      final update = UpdateBlock(source.pages.map((p) => p.blocks.single.id));
+      var ticks = 0;
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 10),
+        (_) => ticks++,
+      );
+      addTearDown(timer.cancel);
+      final watch = Stopwatch()..start();
+      final review = await prepareBlockUpdate(source, update, BlockReview.new);
+      watch.stop();
+      timer.cancel();
+      expect(ticks, greaterThan(0));
+      expect(watch.elapsed, lessThan(const Duration(seconds: 15)));
+      expect(review.commands, hasLength(600));
+      expect(review.changes.members, hasLength(300));
+      expect(review.changes.drawing, isEmpty);
+      expect(engine.project, same(source));
+      expect(() => review.commands.clear(), throwsUnsupportedError);
+      final other = ProjectEngine(source.copyWith(name: 'Different'));
+      expect(
+        () => other.execute(review.commands, expectedRevision: source.revision),
+        throwsA(isA<EcadException>()),
+      );
+      watch
+        ..reset()
+        ..start();
+      engine.execute(
+        review.commands,
+        expectedRevision: source.revision,
+        validateCandidate:
+            (candidate) =>
+                checkSchematicPlacement(source, candidate, review.commands),
+      );
+      watch.stop();
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+      expect(
+        engine.project.components.where(
+          (c) => c.description == 'Main pump 24 V',
+        ),
+        hasLength(300),
+      );
+      expect(engine.project.revision, source.revision + 1);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(source), isTrue);
+      expect(engine.canUndo, isFalse);
+      expect(
+        () =>
+            engine.execute(review.commands, expectedRevision: source.revision),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'stale_revision'),
+        ),
+      );
+    },
+  );
+
+  test(
+    'block review reports the shape of a pinned drawing and the wire route with unchanged endpoints',
+    () {
+      final symbol = CustomSymbol(
+        key: 'local',
+        name: 'Coil',
+        revision: 1,
+        drawing: definitionFor(DeviceKind.coil),
+      );
+      final pair = [
+        for (var i = 1; i <= 2; i++)
+          createBuiltinComponent(
+            componentId: 'c$i',
+            deviceId: 'd$i',
+            kind: DeviceKind.coil,
+            designation: '-K$i',
+            position: Vec2(i * 200.0, i * 200.0),
+            snapshot: symbol,
+          ),
+      ];
+      EcadProject version(int scale, double via) {
+        final ports = symbol.definition.ports;
+        return _blank().copyWith(
+          components: [for (final v in pair) v.component],
+          pages: [
+            _blank().pages.single.copyWith(
+              devices: [
+                for (final v in pair)
+                  v.device.copyWith(
+                    symbol: BuiltinSymbolSpec(
+                      kind: DeviceKind.coil,
+                      bindings: (v.device.symbol as BuiltinSymbolSpec).bindings,
+                      snapshot: symbol.copyWith(scale: scale),
+                    ),
+                  ),
+              ],
+              wires: [
+                Wire(
+                  id: 'w',
+                  from: TerminalRef(deviceId: 'd1', portId: ports.last.id),
+                  to: TerminalRef(deviceId: 'd2', portId: ports.first.id),
+                  waypoints: [Vec2(300, via)],
+                ),
+              ],
+            ),
+          ],
+        );
+      }
+
+      final before = version(1, 280);
+      final route = BlockReview(before, version(1, 320)).drawing;
+      expect(route.single, contains(l10n.blockRoute));
+      expect(route.single, contains('320'));
+      final geometry = BlockReview(before, version(2, 280)).drawing;
+      expect(
+        geometry.where((s) => s.contains(l10n.blockGeometryChanged)),
+        hasLength(2),
+      );
+      expect(geometry.first, contains('${l10n.symbolScale} 1 → 2'));
+    },
+  );
+
+  testWidgets(
+    'large block dialogs show progress and review changes before one undoable edit',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final original = _manySheets(45);
+      final app = EditorController(
+        initialProject: original,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(Tab, 'Značky'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.linkedBlocks));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip(l10n.blockRefreshAll));
+      await tester.pump();
+      expect(find.text(l10n.blockUpdating), findsOneWidget);
+      for (
+        var n = 0;
+        n < 100 && find.text(l10n.blockUpdating).evaluate().isNotEmpty;
+        n++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump();
+      }
+      expect(find.textContaining('Main pump 24 V'), findsWidgets);
+      expect(app.project, same(original));
+      await tester.tap(find.text(l10n.apply));
+      await tester.pumpAndSettle();
+      expect(
+        app.project.components.where((c) => c.description == 'Main pump 24 V'),
+        hasLength(45),
+      );
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a block review shows the new text size at unchanged coordinates before applying',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final base = _blank();
+      final text = DrawingElement(
+        id: 'g',
+        kind: DrawingKind.text,
+        text: 'Pump',
+        position: const Vec2(200, 100),
+        width: 150,
+        height: 30,
+      );
+      final template = base.copyWith(
+        pages: [
+          base.pages.single.copyWith(graphics: [text]),
+        ],
+      );
+      final d = BlockDefinition.capture(
+        template,
+        template.pages.single,
+        {'g'},
+        name: 'Pump',
+        variant: 'A',
+      );
+      final engine = ProjectEngine(base.copyWith(blockDefinitions: [d]));
+      engine.execute([
+        InsertBlock(
+          's',
+          d.revisionId,
+          const SymbolTransform(origin: Vec2(300, 300)),
+        ),
+      ], expectedRevision: 0);
+      final next = d.revise(
+        source: SchematicSelection(
+          d.source.data.copyWith(
+            pages: [
+              d.source.sheet.copyWith(graphics: [text.copyWith(fontSize: 24)]),
+            ],
+          ),
+          d.source.anchor,
+        ),
+      );
+      engine.execute([
+        DefineBlock(next, basedOn: d.revisionId),
+      ], expectedRevision: 1);
+      final app = EditorController(
+        initialProject: engine.project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.widgetWithText(Tab, 'Značky'));
+      await tap(find.byTooltip(l10n.linkedBlocks));
+      await tap(find.byTooltip(l10n.blockRefreshAll));
+      expect(
+        find.textContaining('${l10n.graphicFontSize} 12 → 24'),
+        findsOneWidget,
+      );
+      expect(app.sheet.graphics.single.fontSize, 12);
+      await tap(find.text(l10n.apply));
+      expect(app.sheet.graphics.single.fontSize, 24);
+      app.undo();
+      expect(app.sheet.graphics.single.fontSize, 12);
+    },
+  );
+
   test(
     'clipboard, sheet duplication and transfer retain links with fresh member and article IDs',
     () {

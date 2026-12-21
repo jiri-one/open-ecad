@@ -8,6 +8,7 @@ import 'commands.dart';
 import 'engine.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'routing.dart';
 import 'schematic_selection.dart';
 
@@ -229,23 +230,29 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
           command.instances.toSet().length != command.instances.length)
         throw invalidBlock;
       final result = <EcadCommand>[];
-      final staging = ProjectEngine(
-        project,
-        prepareIndex: false,
-        historyLimit: 1,
-      );
+      final selected = command.instances.toSet();
+      final index = {
+        for (final page in project.pages)
+          for (final b in page.blocks)
+            if (selected.contains(b.id)) b.id: (page.id, b),
+      };
+      final staging = BlockUpdateDraft(project);
       for (final id in command.instances) {
-        final current = staging.project;
-        final sheet =
-            current.pages
-                .where((p) => p.blocks.any((b) => b.id == id))
-                .firstOrNull ??
-            (throw invalidBlock);
-        final instance = sheet.blocks.firstWhere((b) => b.id == id);
-        final batch = _refresh(current, sheet, instance, command);
+        final (pageId, instance) = index[id] ?? (throw invalidBlock);
+        final batch = _refresh(
+          staging.project,
+          staging.sheet(pageId),
+          instance,
+          command,
+        );
         result.addAll(batch);
-        if (id != command.instances.last)
-          staging.execute(batch, expectedRevision: current.revision);
+        if (result.length > ProjectLimits.maxCommands) {
+          throw const EcadException(
+            Msg.aTransactionRequires11000Commands,
+            code: 'invalid_command',
+          );
+        }
+        if (id != command.instances.last) staging.append(batch);
       }
       return result;
   }

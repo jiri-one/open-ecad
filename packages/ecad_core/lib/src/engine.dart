@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:isolate';
+
 import 'commands.dart';
 import 'contact_image.dart';
 import 'continuation_text.dart';
@@ -70,6 +72,62 @@ EcadProject? _preparedAddition(
   return identical(prepared.order, commands.elementAtOrNull(1))
       ? prepared.result
       : null;
+}
+
+final _blockPreviews = Expando<({EcadProject source, EcadProject result})>();
+
+Future<({List<EcadCommand> commands, T changes})> prepareBlockUpdate<T>(
+  EcadProject source,
+  UpdateBlock operation,
+  T Function(EcadProject, EcadProject) describe,
+) async {
+  final language = Languages.current;
+  ({List<EcadCommand> commands, EcadProject result, T changes}) prepare() {
+    Languages.current = language;
+    final commands = List<EcadCommand>.unmodifiable(
+      expandBlock(source, operation),
+    );
+    final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1)
+      ..execute(commands, expectedRevision: source.revision);
+    return (
+      commands: commands,
+      result: engine.project,
+      changes: describe(source, engine.project),
+    );
+  }
+
+  final review =
+      const bool.fromEnvironment('dart.library.io')
+          ? await Isolate.run(prepare)
+          : prepare();
+  // Only this immutable command list and this exact source can reuse the validation.
+  _blockPreviews[review.commands] = (source: source, result: review.result);
+  return (commands: review.commands, changes: review.changes);
+}
+
+final class BlockUpdateDraft {
+  BlockUpdateDraft(this.project) : _draft = _Draft(project, batch: true);
+
+  final _Draft _draft;
+  EcadProject project;
+
+  Sheet sheet(String id) {
+    final index = _draft._pageIndex[id] ?? (throw missingSheet(id));
+    return _draft._edited[index]?.build() ?? _draft._pages[index];
+  }
+
+  void append(List<EcadCommand> batch) {
+    var allocationChanged = false;
+    for (final command in batch) {
+      _draft.apply(command, () => SchematicIndex(project));
+      if (command is! UpdateSheet && command is! UpdateComponent) {
+        allocationChanged = true;
+      }
+    }
+    // Existing members keep their tags. Only structural edits can reserve new names or parts.
+    if (allocationChanged)
+      project = _draft.build(project.revision, local: false);
+  }
 }
 
 class _HistoryEntry {
@@ -156,6 +214,20 @@ class ProjectEngine {
         Msg.transactionLabelExceedsTheFormatLimits,
         code: 'invalid_command',
       );
+    }
+    final prepared = _blockPreviews[commands];
+    if (prepared != null) {
+      if (!identical(prepared.source, _project)) throw staleBlock;
+      final candidate = prepared.result;
+      validateCandidate?.call(candidate);
+      if (candidate.revision == _project.revision) return;
+      _commit(
+        candidate,
+        renderLabel ?? _HistoryEntry.fixedLabel(label),
+        false,
+        null,
+      );
+      return;
     }
     final local =
         _project.blockDefinitions.isEmpty &&
@@ -306,13 +378,21 @@ class ProjectEngine {
       delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(
-      _HistoryEntry(
-        _project,
-        renderLabel ?? _HistoryEntry.fixedLabel(label),
-        local,
-      ),
+    _commit(
+      candidate,
+      renderLabel ?? _HistoryEntry.fixedLabel(label),
+      local,
+      delta,
     );
+  }
+
+  void _commit(
+    EcadProject candidate,
+    String Function() renderLabel,
+    bool local,
+    SchematicDelta? delta,
+  ) {
+    _undo.add(_HistoryEntry(_project, renderLabel, local));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {

@@ -161,9 +161,14 @@ List<EcadCommand> _refresh(
     (c) => c.toJson(),
     ConnectionCorner.fromJson,
   );
+  final originals = ProjectResolver(project).components;
+  final localComponents = [
+    for (final item in before.preview.components)
+      if (originals[item.id] case final c?) c,
+  ];
   final components = _mergeMembers<Component>(
     before.preview.components,
-    project.components,
+    localComponents,
     after.preview.components,
     (c) => c.id,
     (c) => c.toJson(),
@@ -253,7 +258,6 @@ List<EcadCommand> _refresh(
   if (expected.length != actual.length || !expected.containsAll(actual))
     throw _wiring;
 
-  final originals = {for (final c in project.components) c.id: c};
   final kept = components.map((c) => c.id).toSet();
   final existingWires = {for (final w in sheet.wires) w.id: w};
   final keptWires = updated.wires.map((w) => w.id).toSet();
@@ -261,9 +265,7 @@ List<EcadCommand> _refresh(
   final oldOwned = {for (final c in before.preview.components) c.id};
   final oldLinks = before.preview.electricalLinks;
   final newLinks = after.preview.electricalLinks;
-  final localLinks = project.electricalLinks.selected(
-    project.components.where((c) => oldOwned.contains(c.id)),
-  );
+  final localLinks = project.electricalLinks.selected(localComponents);
   final linksChanged = !_same(oldLinks, newLinks);
   if (linksChanged && !_same(localLinks, oldLinks))
     throw blockConflict(instance.id);

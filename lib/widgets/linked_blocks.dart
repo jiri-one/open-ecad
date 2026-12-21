@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
 
@@ -93,11 +93,12 @@ class _BlocksState extends State<_Blocks> {
   LocalizedText? label;
   List<EcadCommand>? pending;
   LinkedPlacement? placement;
-  EcadProject? preview;
+  BlockReview? preview;
+  bool checking = false;
   List<String> details = [];
   String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
-      data.componentById(id)?.designation ?? id;
+      ProjectResolver(data).components[id]?.designation ?? id;
   String endpoint(EcadProject data, TerminalRef pin) {
     final d = data.pages.single.deviceById(pin.deviceId)!;
     return '${tag(data, d.componentId)} · ${pin.portId}';
@@ -113,15 +114,19 @@ class _BlocksState extends State<_Blocks> {
       conflict = false;
       action();
     } catch (e) {
-      conflict =
-          e is EcadException &&
-          const {
-            'block_conflict',
-            'block_pin',
-            'block_wiring_changed',
-          }.contains(e.code);
-      if (mounted) setState(() => error = () => errorText(e));
+      showError(e);
     }
+  }
+
+  void showError(Object e) {
+    conflict =
+        e is EcadException &&
+        const {
+          'block_conflict',
+          'block_pin',
+          'block_wiring_changed',
+        }.contains(e.code);
+    if (mounted) setState(() => error = () => errorText(e));
   }
 
   void reset() {
@@ -149,6 +154,13 @@ class _BlocksState extends State<_Blocks> {
     List<String> info = const [],
   }) {
     final op = commands.single;
+    if (op is UpdateBlock &&
+        (op.instances.length > 1 ||
+            project.pages.length > 20 ||
+            project.components.length > 200)) {
+      checkBatch(op, action, info);
+      return;
+    }
     final List<EcadCommand> batch;
     try {
       batch = op is BlockOperation ? expandBlock(project, op) : commands;
@@ -159,12 +171,37 @@ class _BlocksState extends State<_Blocks> {
     }
     final engine = ProjectEngine(project, prepareIndex: false)
       ..execute(batch, expectedRevision: project.revision);
+    final changes = BlockReview(project, engine.project);
     setState(() {
-      preview = engine.project;
+      preview = changes;
       pending = batch;
       label = action;
       details = info;
     });
+  }
+
+  Future<void> checkBatch(
+    UpdateBlock op,
+    LocalizedText action,
+    List<String> info,
+  ) async {
+    setState(() => checking = true);
+    try {
+      final result = await prepareBlockUpdate(project, op, BlockReview.new);
+      if (!mounted) return;
+      attempt(
+        () => setState(() {
+          preview = result.changes;
+          pending = result.commands;
+          label = action;
+          details = info;
+        }),
+      );
+    } catch (e) {
+      if (mounted) showError(e);
+    } finally {
+      if (mounted) setState(() => checking = false);
+    }
   }
 
   Future<void> confirmFixedText(
@@ -353,10 +390,10 @@ class _BlocksState extends State<_Blocks> {
           for (final c in extras.whereType<AddTerminalStrip>()) c.strip,
         ],
       );
-      buildBom(previewProject);
+      final changes = BlockReview(project, previewProject);
       setState(() {
         placement = insert;
-        preview = previewProject;
+        preview = changes;
         label = () => l10n.blockPlace;
         details = [
           ...summary(d),
@@ -773,80 +810,44 @@ class _BlocksState extends State<_Blocks> {
     );
   }
 
-  Iterable<Widget> drawingChanges(EcadProject next) sync* {
-    final names = {
-      for (final c in [...project.components, ...next.components])
-        c.id: c.designation ?? c.id,
-    };
-    Map<String, String> describe(Sheet sheet) {
-      final devices = {
-        for (final d in sheet.devices) d.id: names[d.componentId],
-      };
-      String point(Vec2 p) => '(${decimal(p.x)}, ${decimal(p.y)})';
-      String end(WireEndpoint p) =>
-          p is TerminalRef ? '${devices[p.deviceId]} · ${p.portId}' : p.ownerId;
-      return {
-        for (final d in sheet.devices)
-          d.id:
-              '${devices[d.id]} · ${d.kind == null ? l10n.blockWithTerminals : d.symbolDrawing.label} · ${point(d.position)} · ${decimal(d.rotation)}°${d.mirrored ? ' ↔' : ''}',
-        for (final g in sheet.graphics)
-          g.id:
-              '${g.kind == DrawingKind.text ? g.text : l10n.drawing} · ${point(g.position)}',
-        for (final w in AutoConnect.wires(sheet))
-          w.id: '${l10n.wire} · ${end(w.from)} — ${end(w.to)}',
-      };
-    }
-
-    final original = {for (final s in project.pages) s.id: s};
-    for (final page in next.pages) {
-      final previous = original[page.id]!;
-      if (identical(previous, page)) continue;
-      final a = describe(previous), b = describe(page);
-      for (final id in {...a.keys, ...b.keys}) {
-        if (a[id] != b[id]) {
-          yield Text('${page.number} · ${a[id] ?? '—'} → ${b[id] ?? '—'}');
-        }
-      }
-    }
-  }
-
   List<Widget> review() {
-    final next = preview!;
-    final before = {for (final c in project.components) c.id: c};
-    final after = {for (final c in next.components) c.id: c};
-    String member(Component? c) =>
-        c == null
-            ? '—'
-            : [
-              c.designation ?? c.id,
-              if (c.description.isNotEmpty) c.description,
-              if (c.location.isNotEmpty) c.location,
-              if (c.articleId case final key?)
-                (next.articleById(key) ?? project.articleById(key))?.name ??
-                    key,
-              for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
-                if (t.signal.isNotEmpty) '${t.designation} ${t.signal}',
-            ].join(' · ');
+    final changes = preview!;
     return [
       heading(label!()),
       for (final line in details) Text(line),
-      if (identical(project, next)) Text(l10n.blockNoChanges),
+      if (!changes.changed) Text(l10n.blockNoChanges),
       if (placement != null ||
           pending!.any((c) => c is UpdateSheet || c is LinkBlock)) ...[
         heading(l10n.blockMemberChanges),
-        ...drawingChanges(next),
-        for (final id in {...before.keys, ...after.keys})
-          if (!identical(before[id], after[id]) &&
-              jsonEncode(before[id]) != jsonEncode(after[id]))
-            Text('${member(before[id])} → ${member(after[id])}'),
+        for (final line in changes.drawing) Text(line),
+        for (final line in changes.members) Text(line),
       ],
       heading(l10n.blockBom),
-      ...materialChanges(project, next),
+      ...materialChangeRows(changes.materials),
     ];
   }
 
   @override
   Widget build(BuildContext context) {
+    if (checking) {
+      return AlertDialog(
+        title: Text(l10n.blockReview),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const LinearProgressIndicator(),
+            const SizedBox(height: 12),
+            Text(l10n.blockUpdating),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      );
+    }
     final incoming = imported;
     final local = incoming == null ? null : project.blockConflictFor(incoming);
     final reviewing = label != null;
@@ -880,13 +881,20 @@ class _BlocksState extends State<_Blocks> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Expanded(
-              child: SingleChildScrollView(
-                key: ValueKey((label, source, incoming, proposed)),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
+              child:
+                  children.length > 40 && (reviewing || first)
+                      ? ListView.builder(
+                        key: ValueKey((label, first)),
+                        itemCount: children.length,
+                        itemBuilder: (_, index) => children[index],
+                      )
+                      : SingleChildScrollView(
+                        key: ValueKey((label, source, incoming, proposed)),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: children,
+                        ),
+                      ),
             ),
             if (error case final message?)
               Text(

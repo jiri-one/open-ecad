@@ -17,8 +17,10 @@ import 'terminal_editor.dart';
 import 'terminal_strips.dart';
 import 'electrical_links.dart';
 
-List<Widget> materialChanges(EcadProject before, EcadProject after) {
-  final changes = bomChanges(before, after).toList();
+List<Widget> materialChanges(EcadProject before, EcadProject after) =>
+    materialChangeRows(bomChanges(before, after).toList());
+
+List<Widget> materialChangeRows(List<BomChange> changes) {
   return [
     if (changes.isEmpty) Text(l10n.blockBomStable),
     for (final change in changes)

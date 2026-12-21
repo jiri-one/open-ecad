@@ -591,7 +591,8 @@ class SchematicSelection {
     String articleKey(Article a) =>
         jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
     final catalogue = <String, List<String>>{};
-    final available = ProjectResolver(project).articles;
+    final resolver = ProjectResolver(project);
+    final available = resolver.articles;
     final selected = <String, Article>{};
     if (!sameDocument && data.articles.isNotEmpty) {
       // Pop equal parts in insertion order so a second paste finds the same parent.
@@ -723,6 +724,8 @@ class SchematicSelection {
       firstDevices.putIfAbsent(d.componentId, () => d);
     }
     for (final c in data.components) {
+      final existing =
+          updating ? resolver.components[componentIds[c.id]] : null;
       TerminalAssignment? terminal;
       if (c.terminal case final source?) {
         final strip = targetStrips[source.stripId]!;
@@ -733,11 +736,13 @@ class SchematicSelection {
                       occupiedPositions.add((strip.id, source.order!))
                   ? source.order
                   : null,
-          number: names.takeTerminal(
-            strip,
-            preferred: source.number,
-            levels: c.electrical!.functions.map((f) => f.level),
-          ),
+          number:
+              existing?.terminal?.number ??
+              names.takeTerminal(
+                strip,
+                preferred: source.number,
+                levels: c.electrical!.functions.map((f) => f.level),
+              ),
         );
       }
       final kind = firstDevices[c.id]?.kind;
@@ -745,9 +750,11 @@ class SchematicSelection {
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
-        designation: null,
+        designation: existing?.legacyDesignation,
         reference:
-            terminal == null &&
+            existing != null
+                ? existing.reference
+                : terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
                 ? namesFor(c).take(
                   target.structure,
