@@ -122,7 +122,8 @@ final class ConnectionAddresses {
 
   void _declare(Component c, ComponentTerminal t, DeviceKind? kind) {
     final sides = _sides[t.id] ??= {};
-    if (kind == null || kind == DeviceKind.terminal) return;
+    if (kind == null || kind == DeviceKind.terminal && c.terminal != null)
+      return;
     final symbol = definitionFor(kind);
     if (!symbol.isFeedthrough) return;
     for (final (i, port) in symbol.ports.indexed) {
@@ -183,7 +184,7 @@ final class ConnectionAddresses {
           final id = port.node.terminalId!;
           final t = c.electrical!.terminalById(id)!;
           _declare(c, t, device.kind);
-          if (device.symbol is TerminalSymbolSpec) {
+          if (device.kind == DeviceKind.terminal) {
             final key = port.ref.portId;
             _sides[id]!.putIfAbsent(
               key,

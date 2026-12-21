@@ -536,6 +536,11 @@ void main() {
                 },
                 {'-XA:1': '24 V [A]', '-XB:1': '24 V [B]'},
               );
+            case AddressCase.catalogue:
+              expect(
+                {for (final row in contacts) row[0]: row[2]},
+                {'-X1:1': '24 V', '-X1:2': 'Feed'},
+              );
             case AddressCase.repeated:
               expect(contacts.map((c) => c[4]), everyElement('1, 10, 20'));
               expect(pins.single[3], contains('24 V, Service'));

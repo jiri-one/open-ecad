@@ -59,7 +59,7 @@ Sheet suppliedSheet(
   position: const Vec2(480, 300),
 );
 
-enum AddressCase { block, suffix, single, scope, repeated }
+enum AddressCase { block, suffix, single, scope, repeated, catalogue }
 
 EcadProject addressScene(AddressCase variant, String language) {
   final base = EcadProject(
@@ -162,6 +162,32 @@ EcadProject addressScene(AddressCase variant, String language) {
             b.device,
             geometryFor(b.device).ports.single.id,
             link: 'low',
+          ),
+        ],
+      );
+    case AddressCase.catalogue:
+      final part = createBuiltinComponent(
+        componentId: 'clamp',
+        deviceId: 'top_view',
+        kind: DeviceKind.terminal,
+        designation: '-X1',
+        position: const Vec2(480, 300),
+      );
+      return base.copyWith(
+        components: [part.component],
+        continuationLinks: const [
+          ContinuationLink(id: 'high', label: '24 V'),
+          ContinuationLink(id: 'out', label: 'Feed'),
+        ],
+        pages: [
+          suppliedSheet('s1', '1', part.device, 'top', link: 'high'),
+          suppliedSheet(
+            's2',
+            '2',
+            part.device.copyWith(id: 'bottom_view'),
+            'bottom',
+            link: 'out',
+            glyph: ContinuationGlyph.arrow,
           ),
         ],
       );
