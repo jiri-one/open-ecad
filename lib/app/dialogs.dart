@@ -618,6 +618,7 @@ Future<void> showCommandPalette(
   required VoidCallback redoEdit,
   required VoidCallback cutSelection,
   required VoidCallback pasteInPlace,
+  required VoidCallback pasteIndependentBlock,
   required VoidCallback multipleCopies,
   required VoidCallback copySelection,
   required VoidCallback pasteSelection,
@@ -636,6 +637,11 @@ Future<void> showCommandPalette(
       Icons.content_paste_go,
       pasteInPlace,
       shortcut: shortcuts.labelFor(EditorCommand.pasteInPlace),
+    ),
+    PaletteCommand(
+      l10n.pasteIndependentBlock,
+      Icons.content_paste,
+      pasteIndependentBlock,
     ),
     PaletteCommand(
       l10n.multipleCopies,

@@ -919,6 +919,51 @@ void main() {
     await client.close();
   });
 
+  test('sheet schema includes isolated marker pairs and manual arms', () async {
+    final sheet = project.pages.first;
+    final marker = sheet.continuations.first;
+    final copy = project.copyWith(
+      continuationLinks: [
+        for (final l in project.continuationLinks)
+          l.id == marker.linkId ? l.copyWith(mode: ContinuationMode.pairs) : l,
+      ],
+      pages: [
+        sheet.copyWith(
+          continuations: [
+            marker.copyWith(pairGroup: 'pair', manualOnly: true),
+            ...sheet.continuations.skip(1),
+          ],
+          corners: [
+            sheet.corners.single.copyWith(manualPorts: ManualPorts(['a'])),
+          ],
+        ),
+        ...project.pages.skip(1),
+      ],
+    );
+    await file.writeAsString(jsonEncode(copy));
+    final client = await start();
+    final list = await client.send('tools/list');
+    final tool = (list['tools'] as List).singleWhere(
+      (t) => t['name'] == 'get_sheet',
+    );
+    final variants =
+        tool['outputSchema']['oneOf'][0]['properties']['items']['items']['oneOf']
+            as List;
+    final rows = await client.pages('get_sheet', {'sheetId': sheet.id});
+    final item = rows.singleWhere((r) => r['id'] == marker.id);
+    expect(item['pairGroup'], 'pair');
+    expect(item['manualOnly'], isTrue);
+    final corner = rows.singleWhere((r) => r['type'] == 'corner');
+    expect(corner['manualPorts'], ['a']);
+    for (final row in [item, corner]) {
+      final schema = variants.singleWhere(
+        (v) => v['properties']['type']['const'] == row['type'],
+      );
+      expect((schema['properties'] as Map).keys, containsAll(row.keys));
+    }
+    await client.close();
+  });
+
   test('sheet and port pages ignore storage order within the sheet', () async {
     final other = createBuiltinComponent(
       componentId: 'earlier',

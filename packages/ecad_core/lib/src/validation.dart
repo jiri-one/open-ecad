@@ -117,6 +117,7 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
+  final _pairCounts = <(String, String), int>{};
 
   void add(
     String code,
@@ -993,6 +994,23 @@ class _Validation {
     }
     for (final m in s.continuations) {
       id(m.id);
+      if (m.pairGroup case final group?) {
+        if (!ProjectLimits.identifier.hasMatch(group)) {
+          add('invalid_id', Msg.invalidIdentifier(group), markerId: m.id);
+        } else if (_pairCounts.update(
+              (m.linkId, group),
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            ) >
+            2) {
+          add(
+            'invalid_continuation_pair',
+            Msg.continuationPairTooLarge,
+            sheetId: s.id,
+            markerId: m.id,
+          );
+        }
+      }
       if (!m.validTextAngles) {
         add('invalid_label', Msg.invalidContinuationTurn, markerId: m.id);
       }

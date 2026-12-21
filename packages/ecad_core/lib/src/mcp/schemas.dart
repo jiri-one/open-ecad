@@ -135,6 +135,8 @@ final _sheetItem = {
         'position': _point,
       },
       {
+        'pairGroup': _id,
+        'manualOnly': _bool,
         'flow': _enum(ContinuationFlow.values),
         'scope': _string,
         'mode': _enum(ContinuationMode.values),
@@ -148,13 +150,18 @@ final _sheetItem = {
         'referenceFormat': _string,
       },
     ),
-    _object({
-      'type': {'const': 'corner'},
-      'id': _id,
-      'kind': _enum(JunctionKind.values),
-      'orientation': _string,
-      'position': _point,
-    }),
+    _object(
+      {
+        'type': {'const': 'corner'},
+        'id': _id,
+        'kind': _enum(JunctionKind.values),
+        'orientation': _string,
+        'position': _point,
+      },
+      {
+        'manualPorts': {'type': 'array', 'items': _id},
+      },
+    ),
     _object(
       {
         'type': {'const': 'wire'},

@@ -6,7 +6,11 @@ export 'src/article_catalog.dart';
 export 'src/action_plan.dart';
 export 'src/action_placement.dart' show ActionPlacement;
 export 'src/schematic_selection.dart'
-    show SchematicSelection, SchematicConnections, insertSchematicObjects;
+    show
+        BlockWiring,
+        SchematicSelection,
+        SchematicConnections,
+        insertSchematicObjects;
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';

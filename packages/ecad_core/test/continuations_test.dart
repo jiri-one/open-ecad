@@ -1154,6 +1154,62 @@ void _referenceTests() {
     },
   );
 
+  test('explicit pairs have at most two members per net across sheets', () {
+    final base = _chain([
+      [automatic, automatic],
+      [automatic, automatic],
+    ], mode: ContinuationMode.pairs);
+    final net = base.continuationLinks.single;
+    final other = net.copyWith(id: 'anotherNet', label: 'Other');
+    final valid = base.copyWith(
+      continuationLinks: [net, other],
+      pages: [
+        for (final (i, sheet) in base.pages.indexed)
+          sheet.copyWith(
+            continuations: [
+              for (final marker in sheet.continuations)
+                marker.copyWith(
+                  linkId: i == 0 ? net.id : other.id,
+                  pairGroup: 'pair',
+                ),
+            ],
+          ),
+      ],
+    );
+    final engine = ProjectEngine(EcadProject.fromJson(valid.toJson()));
+    final page = valid.pages.last;
+    final third = page.continuations.first.copyWith(
+      linkId: net.id,
+      pairGroup: 'pair',
+    );
+    final broken = valid.copyWith(
+      pages: [
+        valid.pages.first,
+        page.copyWith(continuations: [third, page.continuations.last]),
+      ],
+    );
+    final invalid = throwsA(
+      isA<EcadException>().having(
+        (error) => error.code,
+        'code',
+        'invalid_continuation_pair',
+      ),
+    );
+    expect(() => ProjectEngine(EcadProject.fromJson(broken.toJson())), invalid);
+    expect(
+      () => engine.execute([UpdateContinuationMarker(page.id, third)]),
+      invalid,
+    );
+    expect(engine.canUndo, isFalse);
+    final diagnostic = validateProject(
+      broken,
+    ).singleWhere((d) => d.code == 'invalid_continuation_pair');
+    expect(diagnostic.sheetId, page.id);
+    expect(diagnostic.markerId, third.id);
+    expect(diagnostic.text.render('cs'), contains('nejvýše dvě'));
+    expect(diagnostic.text.render('en'), contains('at most two'));
+  });
+
   test(
     'all, star and pairs use sheet and drawing order and detect an unmatched pair',
     () {

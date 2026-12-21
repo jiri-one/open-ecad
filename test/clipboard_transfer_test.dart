@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show ValueKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
@@ -807,6 +808,498 @@ void main() {
     app.redo();
     expect(app.project.sameContent(inserted), isTrue);
   });
+
+  for (final grazing in [false, true]) {
+    test(
+      'reject rotation that changes a block near a ${grazing ? 'body' : 'row boundary'}',
+      () async {
+        final source = page('source', '1').copyWith(
+          devices: [
+            block('Q1', const Vec2(200, 300), PortSide.right),
+            if (grazing) ...[
+              block('Q2', const Vec2(800, 300.0000006), PortSide.left),
+              block('Q3', const Vec2(500, 309.9900003), PortSide.bottom),
+            ] else ...[
+              block('Q2', const Vec2(500, 300.0000006), PortSide.left),
+              block('Q3', const Vec2(800, 300.0000012), PortSide.right),
+            ],
+          ],
+        );
+        final project = syntheticProject(
+          id: 'p',
+          name: 'Circuit',
+          pages: [source, page('target', '2')],
+        );
+        final app = open(project)..select({'Q1', 'Q2', 'Q3'});
+        await app.copySelectionToClipboard();
+        app.setSheet('target');
+        await app.beginClipboardPaste(asBlock: true);
+        const position = Vec2(1100, 650);
+        final original = app.pastePreview!;
+        expect(
+          AutoConnect.automaticWires(original.preview.pages.single),
+          hasLength(1),
+        );
+        expect(original.allowsPosition(position), isTrue);
+        app.rotateSelection();
+        app.rotateSelection();
+        final rejected = app.pastePreview!;
+        expect(
+          AutoConnect.automaticWires(rejected.preview.pages.single),
+          isEmpty,
+        );
+        expect(app.status, Msg.blockWiringChanged.render());
+        expect(rejected.allowsPosition(position), isFalse);
+        expect(
+          () => rejected.commandsAt(position),
+          throwsA(
+            isA<EcadException>().having(
+              (error) => error.code,
+              'code',
+              'block_wiring_changed',
+            ),
+          ),
+        );
+        expect(app.placeClipboard(position), isFalse);
+        expect(app.status, contains(Msg.blockWiringChanged.render()));
+        expect(app.pastePreview, same(rejected));
+        expect(app.project, same(project));
+        expect(app.canUndo, isFalse);
+        app.rotateSelection();
+        app.rotateSelection();
+        if (grazing) {
+          app.mirrorSelection();
+          expect(app.pastePreview!.allowsPosition(position), isFalse);
+          expect(app.placeClipboard(position), isFalse);
+          app.mirrorSelection();
+        }
+        expect(app.pastePreview!.allowsPosition(position), isTrue);
+        expect(app.placeClipboard(position), isTrue, reason: app.status);
+        expect(
+          AutoConnect.automaticWires(app.sheet).single.joins(
+            TerminalRef(deviceId: app.sheet.devices.first.id, portId: 'port'),
+            TerminalRef(deviceId: app.sheet.devices[1].id, portId: 'port'),
+          ),
+          isTrue,
+        );
+        app.undo();
+        expect(app.project.sameContent(project), isTrue);
+      },
+    );
+  }
+
+  test(
+    'translation cannot silently round an automatic pair out of tolerance',
+    () async {
+      final source = page('source', '1').copyWith(
+        devices: [
+          block('Q1', const Vec2(200, 300), PortSide.right),
+          block('Q2', const Vec2(500, 300.000001), PortSide.left),
+        ],
+      );
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [source, page('target', '2').copyWith(height: 6000)],
+      );
+      final app = open(project)..select({'Q1', 'Q2'});
+      await app.copySelectionToClipboard();
+      app.setSheet('target');
+      await app.beginClipboardPaste(asBlock: true);
+      final copy = app.pastePreview!;
+      const unsafe = Vec2(500, 4200);
+      expect(copy.allowsPosition(unsafe), isFalse);
+      expect(app.placeClipboard(unsafe), isFalse);
+      expect(app.project, same(project));
+      expect(
+        app.placeClipboard(const Vec2(500, 700)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(AutoConnect.automaticWires(app.sheet), hasLength(1));
+    },
+  );
+
+  test(
+    'the preview protects manual waypoints inside a target symbol',
+    () async {
+      final source = page('source', '1').copyWith(
+        devices: [
+          block('a', const Vec2(200, 300), PortSide.right),
+          block('b', const Vec2(800, 300), PortSide.left),
+        ],
+        wires: [
+          Wire(
+            id: 'w',
+            from: const TerminalRef(deviceId: 'a', portId: 'port'),
+            to: const TerminalRef(deviceId: 'b', portId: 'port'),
+            waypoints: const [Vec2(500, 300)],
+          ),
+        ],
+      );
+      final target = page(
+        'target',
+        '2',
+      ).copyWith(devices: [block('stop', const Vec2(500, 300), PortSide.top)]);
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [source, target],
+      );
+      final app = open(project)..select({'a', 'b'});
+      await app.copySelectionToClipboard();
+      app.setSheet(target.id);
+      await app.beginClipboardPaste(asBlock: true);
+      final preview = app.pastePreview!;
+      expect(preview.allowsPosition(preview.anchor), isFalse);
+      expect(app.placeClipboard(preview.anchor), isFalse);
+      expect(app.project, same(project));
+      expect(app.pastePreview, same(preview));
+      final safe = preview.anchor + const Vec2(0, 200);
+      expect(preview.allowsPosition(safe), isTrue);
+      expect(app.placeClipboard(safe), isTrue, reason: app.status);
+      expect(app.sheet.wires.single.waypoints, [const Vec2(500, 500)]);
+    },
+  );
+
+  test(
+    'a local block keeps its article when two sources share technical data',
+    () async {
+      final demo = DemoProject.create();
+      final chosen = demo.articles.first.copyWith(
+        sourceUrl: 'https://example.org/selected',
+      );
+      final project = demo.copyWith(
+        articles: [
+          chosen.copyWith(
+            id: 'alternative',
+            sourceUrl: 'https://example.org/other',
+          ),
+          chosen,
+          ...demo.articles.skip(1),
+        ],
+      );
+      final app = open(project)..select({'dev_coil'});
+      await app.copySelectionToClipboard();
+      expect(text, isNot(contains('example.org')));
+      await app.beginClipboardPaste(asBlock: true);
+      expect(app.pastePreview!.preview.components.single.articleId, chosen.id);
+      expect(
+        app.placeClipboard(const Vec2(700, 500)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.componentFor(app.sheet.devices.last).articleId, chosen.id);
+      expect(app.project.articles, project.articles);
+    },
+  );
+
+  testWidgets('a peer added from an orphan block marker restores both links', (
+    tester,
+  ) async {
+    final base = continuationProject();
+    final source = base.pages.first;
+    final target = base.pages.last;
+    final paired = base.copyWith(
+      pages: [source.copyWith(wires: []), target],
+      continuationLinks: [
+        for (final link in base.continuationLinks)
+          link.id == 'network'
+              ? link.copyWith(mode: ContinuationMode.pairs)
+              : link,
+      ],
+    );
+    final app = continuationController(paired);
+    final workspace = await mountContinuations(tester, app, panel: true);
+    app.select({'source'});
+    await app.copySelectionToClipboard();
+    workspace.openSheet(app, target.id);
+    await app.beginClipboardPaste(asBlock: true);
+    expect(
+      app.placeClipboard(const Vec2(500, 400)),
+      isTrue,
+      reason: app.status,
+    );
+    final orphan = app.sheet.continuations.last;
+    expect(orphan.pairGroup, isNotNull);
+    expect(ContinuationIndex(app.project).counterparts(orphan), isEmpty);
+    app.select({orphan.id});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    await continuationClick(tester, l10n.anotherMarkerOnThisNet);
+    await tester.enterText(
+      find.byKey(const ValueKey('continuation-picker-search')),
+      source.id,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byKey(ValueKey(('continuation-picker-sheet', source.id))),
+    );
+    await tester.pumpAndSettle();
+    expect(app.sheet.id, source.id);
+    await tester.tapAt(continuationPoint(tester, app, const Vec2(400, 400)));
+    await tester.pumpAndSettle();
+    await continuationClick(tester, l10n.save);
+    final peer = app.sheet.continuations.last;
+    expect(peer.id, isNot(orphan.id));
+    expect(peer.linkId, orphan.linkId);
+    expect(peer.pairGroup, orphan.pairGroup);
+    final index = ContinuationIndex(app.project);
+    expect(index.counterparts(orphan).single.marker.id, peer.id);
+    expect(index.counterparts(peer).single.marker.id, orphan.id);
+    expect(app.placingContinuationPairGroup, isNull);
+    app.undo();
+    expect(ContinuationIndex(app.project).counterparts(orphan), isEmpty);
+    app.redo();
+    expect(
+      ContinuationIndex(app.project).counterparts(orphan).single.marker.id,
+      peer.id,
+    );
+    await unmountContinuations(tester);
+  });
+
+  test(
+    'partial and rotated block copies keep only original pairs on their common net',
+    () async {
+      final source = page('source', '1').copyWith(
+        continuations: [
+          for (final (i, id) in ['a', 'b', 'c', 'd'].indexed)
+            ContinuationMarker(
+              id: id,
+              linkId: 'l',
+              position: Vec2(200.0 * (i + 1), i.isEven ? 200 : 400),
+            ),
+        ],
+      );
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [source, page('target', '2')],
+      ).copyWith(
+        continuationLinks: const [
+          ContinuationLink(id: 'l', label: 'L', mode: ContinuationMode.pairs),
+        ],
+      );
+      final app = open(project)..select({'a', 'c'});
+      await app.copySelectionToClipboard();
+      app.setSheet('target');
+      await app.beginClipboardPaste(asBlock: true);
+      expect(
+        app.placeClipboard(const Vec2(400, 300)),
+        isTrue,
+        reason: app.status,
+      );
+      final partial = app.project;
+      for (final m in app.sheet.continuations) {
+        expect(ContinuationIndex(partial).counterparts(m), isEmpty);
+        expect(ContinuationIndex(partial).hasCounterpart(m), isFalse);
+      }
+      expect(
+        app.sheet.continuations.map((m) => m.linkId).toSet(),
+        hasLength(1),
+      );
+      expect(app.sheet.continuations.first.linkId, isNot('l'));
+      app.setSheet(source.id);
+      app.select({'a', 'b', 'c', 'd'});
+      await app.copySelectionToClipboard();
+      final fragment = SchematicFragment.decode(text);
+      expect(fragment.pairs, {'a': 'b', 'c': 'd'});
+      expect(
+        () => SchematicFragment.decode(text.replaceFirst('"a":"b"', '"a":"d"')),
+        throwsA(isA<EcadException>()),
+      );
+      app.setSheet('target');
+      await app.beginClipboardPaste(asBlock: true);
+      app.rotateSelection();
+      expect(
+        app.placeClipboard(const Vec2(1200, 400)),
+        isTrue,
+        reason: app.status,
+      );
+      final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+      final index = ContinuationIndex(saved);
+      final rotated = saved.pages.last.continuations.skip(2).toList();
+      expect(rotated.map((m) => m.linkId).toSet(), hasLength(1));
+      for (final (i, m) in rotated.indexed) {
+        expect(index.counterparts(m).single.marker.id, rotated[i ^ 1].id);
+      }
+      final changed = saved.copyWith(
+        pages: [
+          saved.pages.first,
+          saved.pages.last.copyWith(
+            continuations: [
+              for (final m in saved.pages.last.continuations)
+                m.copyWith(pairGroup: null),
+            ],
+          ),
+        ],
+      );
+      expect(saved.sameContent(changed), isFalse);
+      app.undo();
+      expect(app.project.sameContent(partial), isTrue);
+      app.redo();
+      expect(app.project.sameContent(saved), isTrue);
+    },
+  );
+
+  testWidgets(
+    'an independent block waits for a click on another sheet and inserts once',
+    (tester) async {
+      final app = continuationController();
+      final workspace = await mountContinuations(tester, app);
+      app.select({'same-0'});
+      await app.copySelectionToClipboard();
+      workspace.openSheet(app, 'target-sheet');
+      app.viewport.focus();
+      await tester.pumpAndSettle();
+      final original = app.project;
+      await shortcut(tester, LogicalKeyboardKey.keyK);
+      await tester.pumpAndSettle();
+      await continuationClick(tester, l10n.pasteIndependentBlock);
+      final preview = app.pastePreview;
+      expect(preview, isNotNull, reason: app.status);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      const point = Vec2(660, 450);
+      final position = continuationPoint(tester, app, point);
+      await mouse.moveTo(position);
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      expect(app.pastePreview, same(preview));
+      expect(app.viewport.pastePosition, point);
+      await tester.tapAt(position);
+      await tester.pumpAndSettle();
+      final inserted = app.project;
+      expect(app.pastePreview, isNull, reason: app.status);
+      expect(app.sheet.continuations, hasLength(2));
+      final marker = app.sheet.continuations.last;
+      expect(marker.linkId, isNot('network'));
+      expect(marker.manualOnly, isTrue);
+      expect(marker.position, point);
+      expect(app.selectedIds, {marker.id});
+      expect(app.undoLabel, l10n.pasteIndependentBlock);
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+      app.redo();
+      expect(app.project.sameContent(inserted), isTrue);
+      await mouse.removePointer();
+      await unmountContinuations(tester);
+    },
+  );
+
+  test(
+    'transformed blocks keep isolated links and leave ordinary paste untouched',
+    () async {
+      final app = open(continuationProject())..select({'source', 'same-0'});
+      await app.copySelectionToClipboard();
+      final initial = app.project;
+      await app.beginClipboardPaste(asBlock: true);
+      app.cancelClipboardPreview();
+      expect(app.project, same(initial));
+      expect(app.canUndo, isFalse);
+      await app.beginClipboardPaste(asBlock: true);
+      app.mirrorSelection();
+      app.rotateSelection();
+      final preview = app.pastePreview!;
+      expect(preview.isBlock, isTrue);
+      expect(app.placeClipboard(const Vec2(950, 700)), isFalse);
+      expect(app.pastePreview, same(preview));
+      expect(app.project, same(initial));
+      expect(
+        app.placeClipboard(const Vec2(1600, 1000)),
+        isTrue,
+        reason: app.status,
+      );
+      final firstLink = app.sheet.continuations.last.linkId;
+      expect(firstLink, isNot('network'));
+      expect(
+        app.sheet.continuations
+            .skip(2)
+            .every((m) => m.linkId == firstLink && m.manualOnly),
+        isTrue,
+      );
+      await app.beginClipboardPaste(asBlock: true);
+      expect(
+        app.placeClipboard(const Vec2(1200, 1200)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(
+        app.sheet.continuations.last.linkId,
+        isNot(anyOf('network', firstLink)),
+      );
+      await app.beginClipboardPaste();
+      expect(
+        app.placeClipboard(const Vec2(1200, 500)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.sheet.continuations.last.linkId, 'network');
+      expect(app.sheet.continuations.last.manualOnly, isFalse);
+    },
+  );
+
+  test(
+    'a block facing a free pin on another project stays disconnected',
+    () async {
+      final source = open(
+        syntheticProject(
+          id: 'from',
+          name: 'Source',
+          pages: [
+            page('drawing', '1').copyWith(
+              devices: [block('Q1', const Vec2(200, 300), PortSide.right)],
+            ),
+          ],
+        ),
+      )..select({'Q1'});
+      final app = open(
+        syntheticProject(
+          id: 'to',
+          name: 'Target',
+          pages: [
+            page('drawing', '1').copyWith(
+              devices: [block('Q1', const Vec2(800, 300), PortSide.left)],
+            ),
+          ],
+        ),
+      );
+      await source.copySelectionToClipboard();
+      final initial = app.project;
+      await app.beginClipboardPaste(asBlock: true);
+      expect(app.project, same(initial));
+      final preview = app.pastePreview!;
+      expect(preview.allowsPosition(preview.anchor), isTrue);
+      expect(app.placeClipboard(preview.anchor), isTrue, reason: app.status);
+      expect(app.componentFor(app.sheet.devices.last).designation, '-Q2');
+      expect(AutoConnect.wires(app.sheet), isEmpty);
+      expect(app.sheet.devices.first.manualPorts.ids, isEmpty);
+      expect(app.sheet.devices.last.manualPorts.ids, {'port'});
+      expect(source.sheet.devices.single.manualPorts.ids, isEmpty);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  test(
+    'an independent block never consumes a pending cut or its IDs',
+    () async {
+      final app = open()..select({'dev_coil'});
+      await app.copySelectionToClipboard(cut: true);
+      await app.beginClipboardPaste(asBlock: true);
+      expect(
+        app.placeClipboard(const Vec2(600, 300)),
+        isTrue,
+        reason: app.status,
+      );
+      final copy = app.sheet.devices.single;
+      expect(copy.id, isNot('dev_coil'));
+      expect(copy.componentId, isNot('component_relay'));
+      await app.beginClipboardPaste(inPlace: true);
+      expect(app.sheet.devices.last.id, 'dev_coil', reason: app.status);
+      expect(app.sheet.devices.last.componentId, 'component_relay');
+    },
+  );
 
   testWidgets(
     'paste follows the pointer, then the last click when the pointer leaves',

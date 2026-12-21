@@ -498,6 +498,18 @@ the selection at its original coordinates if it fits and the spot is free.
 Otherwise you can position the preview. **Ctrl+Shift+V** always requests the
 original coordinates and refuses a placement that does not fit.
 
+To reuse a circuit, select it, press **Ctrl+C** and choose **Paste as
+independent block** in the drawing menu or command palette (**Ctrl+K**).
+Click or press **Enter** to place each copy, even on a different sheet.
+Each copy keeps its internal wiring and has its own continuation links.
+If rotating, mirroring or moving the block would change a connection,
+the editor keeps the preview open so you can adjust it.
+Paired markers keep their partners through rotation and mirroring. If you
+select only one end of a pair, you can add its partner from the copied
+marker’s properties.
+Free pins stay open for manual wiring. You can edit the pasted objects
+individually. Changes to the source do not update earlier copies.
+
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
 neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
