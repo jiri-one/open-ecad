@@ -143,43 +143,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
           child: ListView(
             children: [
               _addButton(app),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: OutlinedButton.icon(
-                  onPressed:
-                      app.showingProposal || app.readOnly
-                          ? null
-                          : () => editComponent(context, app, newCable: true),
-                  icon: const Icon(Icons.cable, size: 16),
-                  label: Text(l10n.newCable),
-                ),
-              ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: OutlinedButton.icon(
-                  onPressed:
-                      app.showingProposal || app.readOnly
-                          ? null
-                          : () => showHarnessEditor(context, app),
-                  icon: const Icon(Icons.hub_outlined, size: 16),
-                  label: Text(Msg.newHarness.render()),
-                ),
-              ),
-              for (final h in app.project.harnesses)
-                if (matches(h.name))
-                  ListTile(
-                    key: ValueKey(('harness', h.id)),
-                    leading: const Icon(Icons.hub_outlined),
-                    title: Text(h.name),
-                    subtitle: Text(
-                      Msg.harnessSelectedCount(h.wires.length).render(),
-                    ),
-                    onTap:
-                        app.showingProposal || app.readOnly
-                            ? null
-                            : () =>
-                                showHarnessEditor(context, app, previous: h),
-                  ),
+              _wiringButtons(app),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Row(
@@ -268,6 +232,21 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   label: Text(l10n.unplacedFunctions),
                 ),
               ),
+              for (final h in app.project.harnesses)
+                if (matches(h.name))
+                  ListTile(
+                    key: ValueKey(('harness', h.id)),
+                    leading: const Icon(Icons.hub_outlined),
+                    title: Text(h.name),
+                    subtitle: Text(
+                      Msg.harnessSelectedCount(h.wires.length).render(),
+                    ),
+                    onTap:
+                        app.showingProposal || app.readOnly
+                            ? null
+                            : () =>
+                                showHarnessEditor(context, app, previous: h),
+                  ),
               StructureTree<ComponentRow>(
                 items:
                     bom.components
@@ -905,6 +884,40 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   ],
                 ),
           ),
+    );
+  }
+
+  Widget _wiringButtons(EditorController app) {
+    final disabled = app.showingProposal || app.readOnly;
+    final cable = OutlinedButton.icon(
+      onPressed:
+          disabled ? null : () => editComponent(context, app, newCable: true),
+      icon: const Icon(Icons.cable, size: 16),
+      label: Text(l10n.newCable),
+    );
+    final harness = OutlinedButton.icon(
+      onPressed: disabled ? null : () => showHarnessEditor(context, app),
+      icon: const Icon(Icons.hub_outlined, size: 16),
+      label: Text(Msg.newHarness.render()),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: LayoutBuilder(
+        builder:
+            (_, bounds) =>
+                bounds.maxWidth < 340
+                    ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [cable, harness],
+                    )
+                    : Row(
+                      children: [
+                        Expanded(child: cable),
+                        const SizedBox(width: 8),
+                        Expanded(child: harness),
+                      ],
+                    ),
+      ),
     );
   }
 
