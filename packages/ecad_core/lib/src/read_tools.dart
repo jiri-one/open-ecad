@@ -531,12 +531,19 @@ class ProjectReadTools {
             'marginsMm': l.marginsMm.toJson(),
             'rails': l.rails.length,
             'placements': l.placements.length,
+            'zones': l.keepoutsMm.length,
+            if (l.floorOffsetMm != null) 'floorOffsetMm': l.floorOffsetMm,
             if (l.surfaceComponentId != null)
               'surfaceComponentId': l.surfaceComponentId,
             if (l.enclosureComponentId != null)
               'enclosureComponentId': l.enclosureComponentId,
             if (l.usableDepthMm != null) 'usableDepthMm': l.usableDepthMm,
           },
+        );
+      case 'list_mounting_zones':
+        return page(
+          _queries.mountingZones(args['layoutId'] as String, window: window),
+          (r) => r.toJson(),
         );
       case 'list_din_rails':
         return page(
@@ -548,6 +555,7 @@ class ProjectReadTools {
             'layoutId': r.layoutId,
             'railId': r.rail.id,
             ...(r.rail.toJson()..remove('id')),
+            'stockStatus': r.stockStatus.name,
             'freeMm': r.space.freeMm,
             'longestMm': r.space.longestMm,
             if (r.space.longest case final span?) 'longestStartMm': span.start,

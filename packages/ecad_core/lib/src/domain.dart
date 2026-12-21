@@ -1585,17 +1585,23 @@ class MountingLayout {
     this.surfaceComponentId,
     this.enclosureComponentId,
     this.usableDepthMm,
+    this.floorOffsetMm,
+    List<RectUnits> keepoutsMm = const [],
     this.marginsMm = const MountingMargins(),
     List<DinRail> rails = const [],
     required this.widthMm,
     required this.heightMm,
     List<MountingPlacement> placements = const [],
-  }) : rails = List.unmodifiable(rails),
+  }) : keepoutsMm = List.unmodifiable(keepoutsMm),
+       rails = List.unmodifiable(rails),
        placements = List.unmodifiable(placements);
   final String id;
   final String name;
   final String? surfaceComponentId, enclosureComponentId;
-  final double? usableDepthMm;
+  final double? usableDepthMm, floorOffsetMm;
+  final List<RectUnits> keepoutsMm;
+  double? heightAboveFloor(Vec2 point) =>
+      floorOffsetMm == null ? null : floorOffsetMm! + heightMm - point.y;
   final MountingMargins marginsMm;
   final List<DinRail> rails;
 
@@ -1622,6 +1628,8 @@ class MountingLayout {
     Object? surfaceComponentId = unchanged,
     Object? enclosureComponentId = unchanged,
     Object? usableDepthMm = unchanged,
+    Object? floorOffsetMm = unchanged,
+    List<RectUnits>? keepoutsMm,
     MountingMargins? marginsMm,
     List<DinRail>? rails,
     double? widthMm,
@@ -1642,6 +1650,11 @@ class MountingLayout {
         identical(usableDepthMm, unchanged)
             ? this.usableDepthMm
             : (usableDepthMm as num?)?.toDouble(),
+    floorOffsetMm:
+        identical(floorOffsetMm, unchanged)
+            ? this.floorOffsetMm
+            : (floorOffsetMm as num?)?.toDouble(),
+    keepoutsMm: keepoutsMm ?? this.keepoutsMm,
     marginsMm: marginsMm ?? this.marginsMm,
     rails: rails ?? this.rails,
     widthMm: widthMm ?? this.widthMm,
@@ -1655,6 +1668,9 @@ class MountingLayout {
     if (enclosureComponentId != null)
       'enclosureComponentId': enclosureComponentId,
     if (usableDepthMm != null) 'usableDepthMm': usableDepthMm,
+    if (floorOffsetMm != null) 'floorOffsetMm': floorOffsetMm,
+    if (keepoutsMm.isNotEmpty)
+      'keepoutsMm': records(keepoutsMm, (z) => z.toJson()),
     if (!marginsMm.isEmpty) 'marginsMm': marginsMm.toJson(),
     if (rails.isNotEmpty) 'rails': records(rails, (r) => r.toJson()),
     'widthMm': widthMm,
@@ -1671,6 +1687,8 @@ class MountingLayout {
         'surfaceComponentId',
         'enclosureComponentId',
         'usableDepthMm',
+        'floorOffsetMm',
+        'keepoutsMm',
         'marginsMm',
         'rails',
         'widthMm',
@@ -1689,6 +1707,17 @@ class MountingLayout {
           map.containsKey('enclosureComponentId')
               ? jsonString(map, 'enclosureComponentId', max: 128)
               : null,
+      floorOffsetMm:
+          map.containsKey('floorOffsetMm')
+              ? jsonNumber(map, 'floorOffsetMm')
+              : null,
+      keepoutsMm:
+          jsonList(
+            map,
+            'keepoutsMm',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(RectUnits.fromJson).toList(),
       usableDepthMm:
           map.containsKey('usableDepthMm')
               ? jsonNumber(map, 'usableDepthMm')

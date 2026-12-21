@@ -20,6 +20,32 @@ bool fitsInside(RectUnits outside, RectUnits box) =>
 
 typedef RailSpan = ({double start, double end});
 
+enum RailStockStatus {
+  unassigned,
+  unknown,
+  exact,
+  insufficient,
+  excess;
+
+  static RailStockStatus compare(double? cutMm, int? installedMm) {
+    if (cutMm == null) return unassigned;
+    if (installedMm == null) return unknown;
+    if ((cutMm - installedMm).abs() <= mountingTolerance) return exact;
+    return cutMm > installedMm ? insufficient : excess;
+  }
+
+  static CoreText? message(double? cut, int? installed) => switch (compare(
+    cut,
+    installed,
+  )) {
+    unassigned => null,
+    unknown => Msg.railStockUnknown,
+    exact => Msg.railStockExact,
+    insufficient => Msg.railStockShort(cut!, installed!),
+    excess => Msg.railStockExcess(cut!, installed!),
+  };
+}
+
 class RailSpace {
   RailSpace(Iterable<RailSpan> free) : spans = List.unmodifiable(free);
   final List<RailSpan> spans;
@@ -60,14 +86,45 @@ extension on DinRail {
   double breadth(RectUnits box) => vertical ? box.width : box.height;
   double get origin => vertical ? startMm.y : startMm.x;
   double get line => vertical ? startMm.x : startMm.y;
-
-  bool crosses(RectUnits a, RectUnits b) =>
-      across(a) < across(b) + breadth(b) - mountingTolerance &&
-      across(b) < across(a) + breadth(a) - mountingTolerance;
 }
 
 typedef _Body =
     ({MountingPlacement placement, RectUnits box, RectUnits envelope});
+
+class _Bands {
+  _Bands(Iterable<RectUnits> boxes, bool vertical) {
+    double start(RectUnits b) => vertical ? b.x : b.y;
+    ordered = boxes.toList()..sort((a, b) => start(a).compareTo(start(b)));
+    var end = double.negativeInfinity;
+    for (final box in ordered) {
+      end = math.max(end, start(box) + (vertical ? box.width : box.height));
+      furthest.add(end);
+    }
+  }
+
+  late final List<RectUnits> ordered;
+  final furthest = <double>[];
+
+  Iterable<RectUnits> intersecting(DinRail rail) sync* {
+    final area = rail.bounds;
+    final from = rail.across(area) + mountingTolerance;
+    final until = rail.across(area) + rail.breadth(area) - mountingTolerance;
+    var low = 0, high = ordered.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (furthest[mid] <= from) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    for (var i = low; i < ordered.length; i++) {
+      final box = ordered[i];
+      if (rail.across(box) >= until) break;
+      if (mountingOverlap(area, box)) yield box;
+    }
+  }
+}
 
 class CabinetAnalysis {
   CabinetAnalysis(this.resolver, this.layout);
@@ -82,6 +139,11 @@ class CabinetAnalysis {
         (placement: p, box: box, envelope: p.clearanceMm.expand(box)),
   ];
 
+  Iterable<RectUnits> get _obstacles =>
+      layout.keepoutsMm.followedBy(_bodies.map((item) => item.envelope));
+  late final _rows = _Bands(_obstacles, false);
+  late final _columns = _Bands(_obstacles, true);
+
   static Map<String, double> cutLengths(EcadProject project) {
     final lengths = <String, double>{};
     for (final l in project.mountingLayouts) {
@@ -94,12 +156,13 @@ class CabinetAnalysis {
     return lengths;
   }
 
+  bool obstructed(RectUnits box) =>
+      layout.keepoutsMm.any((z) => mountingOverlap(z, box));
+
   RailSpace space(DinRail rail) {
     final blocked = <RailSpan>[];
-    final area = rail.bounds;
-    for (final item in _bodies) {
-      final box = item.envelope;
-      if (!rail.crosses(area, box)) continue;
+    final bands = rail.vertical ? _columns : _rows;
+    for (final box in bands.intersecting(rail)) {
       final start = rail.along(box) - rail.origin;
       blocked.add((start: start, end: start + rail.length(box)));
     }
@@ -146,6 +209,13 @@ class CabinetAnalysis {
     if (size == null) return null;
     final envelope = item.clearanceMm.expand(size);
     final needed = item.requirements;
+    if (needed.requiresHeight && layout.floorOffsetMm == null) return null;
+    final floor = (layout.floorOffsetMm ?? 0) + layout.heightMm;
+    final minY = needed.maxHeightMm == null ? 0.0 : floor - needed.maxHeightMm!;
+    final maxY =
+        needed.minHeightMm == null
+            ? layout.heightMm
+            : floor - needed.minHeightMm!;
     final bottom = needed.entry == CableEntry.bottom;
     final preferHigh =
         needed.entry == CableEntry.top || (needed.lossWatts ?? 0) > 0;
@@ -171,7 +241,11 @@ class CabinetAnalysis {
     for (final rail in layout.rails) {
       if (railId != null && rail.id != railId) continue;
       final usable = layout.usableArea;
-      if (!fitsInside(usable, rail.bounds)) continue;
+      if (!needed.accepts(rail) || !fitsInside(usable, rail.bounds)) continue;
+      if (!rail.vertical &&
+          (rail.line < minY - mountingTolerance ||
+              rail.line > maxY + mountingTolerance))
+        continue;
       if (layout.usableDepthMm != null &&
           depthFor(item, rail).minimumMm >
               layout.usableDepthMm! + mountingTolerance)
@@ -181,12 +255,16 @@ class CabinetAnalysis {
           top + rail.breadth(envelope) >
               rail.across(usable) + rail.breadth(usable) + mountingTolerance)
         continue;
-      final low = rail.reserveStartMm - rail.along(envelope);
-      final high =
+      var low = rail.reserveStartMm - rail.along(envelope);
+      var high =
           rail.lengthMm -
           rail.reserveEndMm -
           rail.along(envelope) -
           rail.length(envelope);
+      if (rail.vertical) {
+        low = math.max(low, minY - rail.origin);
+        high = math.min(high, maxY - rail.origin);
+      }
       if (low > high + mountingTolerance) continue;
       final blocked = <RailSpan>[];
       void exclude(RectUnits obstacle, RectUnits moving) {
@@ -205,6 +283,9 @@ class CabinetAnalysis {
         ));
       }
 
+      for (final zone in layout.keepoutsMm) {
+        exclude(zone, envelope);
+      }
       for (final other in _bodies) {
         if (other.placement.id == item.id) continue;
         // A shared gap has to satisfy both limits, without adding them.

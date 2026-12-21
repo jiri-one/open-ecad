@@ -65,14 +65,33 @@ class MountingRequirements {
     this.lossWatts,
     this.heatSensitive = false,
     this.entry,
+    this.minHeightMm,
+    this.maxHeightMm,
+    this.railType,
   });
   final MountingMargins clearanceMm;
   final double frontMm;
   final double? lossWatts;
   final bool heatSensitive;
   final CableEntry? entry;
+  final double? minHeightMm, maxHeightMm;
+  final String? railType;
+
+  bool get requiresHeight => minHeightMm != null || maxHeightMm != null;
+  bool get validHeight =>
+      (minHeightMm == null ||
+          minHeightMm! >= 0 && minHeightMm! <= ProjectLimits.maxCoordinate) &&
+      (maxHeightMm == null ||
+          maxHeightMm! >= (minHeightMm ?? 0) &&
+              maxHeightMm! <= ProjectLimits.maxCoordinate);
+  bool get validType => validRailType(railType);
+  bool accepts(DinRail rail) =>
+      railType == null ||
+      railType!.trim().toLowerCase() == rail.profileType?.trim().toLowerCase();
 
   bool get valid =>
+      validHeight &&
+      validType &&
       clearanceMm.valid &&
       frontMm >= 0 &&
       frontMm <= ProjectLimits.maxCoordinate &&
@@ -84,7 +103,9 @@ class MountingRequirements {
       frontMm == 0 &&
       lossWatts == null &&
       !heatSensitive &&
-      entry == null;
+      entry == null &&
+      !requiresHeight &&
+      railType == null;
 
   Map<String, Object> toJson() => {
     if (!clearanceMm.isEmpty) 'clearanceMm': clearanceMm.toJson(),
@@ -92,6 +113,9 @@ class MountingRequirements {
     if (lossWatts != null) 'lossWatts': lossWatts!,
     if (heatSensitive) 'heatSensitive': true,
     if (entry != null) 'entry': entry!.name,
+    if (minHeightMm != null) 'minHeightMm': minHeightMm!,
+    if (maxHeightMm != null) 'maxHeightMm': maxHeightMm!,
+    if (railType != null) 'railType': railType!,
   };
 
   factory MountingRequirements.fromJson(Object? value) {
@@ -104,6 +128,9 @@ class MountingRequirements {
         'lossWatts',
         'heatSensitive',
         'entry',
+        'minHeightMm',
+        'maxHeightMm',
+        'railType',
       },
     );
     return MountingRequirements(
@@ -115,6 +142,16 @@ class MountingRequirements {
       lossWatts:
           map.containsKey('lossWatts') ? jsonNumber(map, 'lossWatts') : null,
       heatSensitive: jsonBool(map, 'heatSensitive', fallback: false),
+      minHeightMm:
+          map.containsKey('minHeightMm')
+              ? jsonNumber(map, 'minHeightMm')
+              : null,
+      maxHeightMm:
+          map.containsKey('maxHeightMm')
+              ? jsonNumber(map, 'maxHeightMm')
+              : null,
+      railType:
+          map.containsKey('railType') ? jsonString(map, 'railType') : null,
       entry:
           map.containsKey('entry')
               ? jsonEnum(map, 'entry', CableEntry.values)
@@ -122,6 +159,10 @@ class MountingRequirements {
     );
   }
 }
+
+bool validRailType(String? name) =>
+    name == null ||
+    name.trim().isNotEmpty && name.length <= 200 && !name.contains('\u0000');
 
 class DinRail {
   const DinRail({
@@ -135,13 +176,14 @@ class DinRail {
     this.reserveStartMm = 0,
     this.reserveEndMm = 0,
     this.materialComponentId,
+    this.profileType,
   });
   final String id, name;
   final Vec2 startMm;
   final RailAxis axis;
   final double lengthMm, widthMm, reserveStartMm, reserveEndMm;
   final double? depthMm;
-  final String? materialComponentId;
+  final String? materialComponentId, profileType;
 
   bool get vertical => axis == RailAxis.vertical;
   Vec2 point(double offset) =>
@@ -165,16 +207,33 @@ class DinRail {
 
   RectUnits get bounds => segment(0, lengthMm);
 
-  DinRail remap(String newId, Map<String, String> components) => DinRail(
-    id: newId,
+  DinRail copyWith({
+    String? id,
+    Vec2? startMm,
+    Object? materialComponentId = unchanged,
+    Object? profileType = unchanged,
+  }) => DinRail(
+    id: id ?? this.id,
     name: name,
     axis: axis,
-    startMm: startMm,
+    profileType:
+        identical(profileType, unchanged)
+            ? this.profileType
+            : profileType as String?,
+    startMm: startMm ?? this.startMm,
     lengthMm: lengthMm,
     widthMm: widthMm,
     depthMm: depthMm,
     reserveStartMm: reserveStartMm,
     reserveEndMm: reserveEndMm,
+    materialComponentId:
+        identical(materialComponentId, unchanged)
+            ? this.materialComponentId
+            : materialComponentId as String?,
+  );
+
+  DinRail remap(String newId, Map<String, String> components) => copyWith(
+    id: newId,
     materialComponentId:
         materialComponentId == null ? null : components[materialComponentId]!,
   );
@@ -183,6 +242,7 @@ class DinRail {
     'id': id,
     'name': name,
     'axis': axis.name,
+    if (profileType != null) 'profileType': profileType!,
     'startMm': startMm.toJson(),
     'lengthMm': lengthMm,
     'widthMm': widthMm,
@@ -201,6 +261,7 @@ class DinRail {
         'id',
         'name',
         'axis',
+        'profileType',
         'startMm',
         'lengthMm',
         'widthMm',
@@ -214,6 +275,10 @@ class DinRail {
       id: jsonString(map, 'id', max: 128),
       name: jsonString(map, 'name', max: 200),
       axis: jsonEnum(map, 'axis', RailAxis.values),
+      profileType:
+          map.containsKey('profileType')
+              ? jsonString(map, 'profileType')
+              : null,
       startMm: Vec2.fromJson(map['startMm']),
       lengthMm: jsonNumber(map, 'lengthMm'),
       widthMm: jsonNumber(map, 'widthMm'),

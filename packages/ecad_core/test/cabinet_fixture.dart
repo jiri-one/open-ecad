@@ -8,9 +8,11 @@ DinRail benchRail({
   double length = 240,
   String? stock = 'stock',
   double reserve = 12,
+  String? profileType,
 }) => DinRail(
   id: id,
   name: 'Profile $id',
+  profileType: profileType,
   materialComponentId: stock,
   startMm: vertical ? const Vec2(200, 20) : Vec2(20, y),
   axis: vertical ? RailAxis.vertical : RailAxis.horizontal,
@@ -37,6 +39,57 @@ const looseItem = MountingPlacement(
   componentId: 'two',
   centerMm: Vec2(110, 110),
 );
+
+EcadProject wiredTerminalProject({
+  bool reversed = false,
+  bool external = true,
+}) {
+  final sample = cabinetProject(
+    placements: [
+      benchItem.copyWith(requirements: const MountingRequirements()),
+    ],
+  );
+  final terminal =
+      createTerminalComponent(
+        componentId: 'one',
+        deviceId: 'end',
+        stripId: 'strip',
+        number: '1',
+        position: Vec2.zero,
+      ).component;
+  const local = CableEnd(componentId: 'one');
+  final other =
+      external
+          ? const CableEnd(externalTarget: 'Bench')
+          : const CableEnd(componentId: 'two');
+  return sample.copyWith(
+    terminalStrips: [
+      TerminalStrip(
+        id: 'strip',
+        reference: ComponentReference(localDesignation: 'X1'),
+      ),
+    ],
+    components: [
+      for (final c in sample.components)
+        if (c.id == 'one')
+          terminal.copyWith(mountingSizeOverrideMm: c.mountingSizeOverrideMm)
+        else
+          c,
+      Component(
+        id: 'cable',
+        kind: ComponentKind.material,
+        designation: '-W1',
+        quantity: const Quantity.millimetres(700),
+        cable: CableSpec(
+          type: 'Flexible',
+          coreCount: 3,
+          from: reversed ? other : local,
+          to: reversed ? local : other,
+        ),
+      ),
+    ],
+  );
+}
 
 EcadProject cabinetProject({
   List<DinRail>? rails,

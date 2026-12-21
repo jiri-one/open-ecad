@@ -1314,7 +1314,8 @@ abstract final class Msg {
   static CoreText railStockMissing(String rail) =>
       CoreText._('railStockMissing', {'rail': rail});
   static const railStockUnknown = CoreText._('railStockUnknown');
-  static const railStockShort = CoreText._('railStockShort');
+  static CoreText railStockShort(double cut, int installed) =>
+      CoreText._('railStockShort', {'cut': cut, 'installed': installed});
   static const mountingNeedsInvalid = CoreText._('mountingNeedsInvalid');
   static const railNotOnSurface = CoreText._('railNotOnSurface');
   static const railPositionInvalid = CoreText._('railPositionInvalid');
@@ -1325,6 +1326,21 @@ abstract final class Msg {
   static const mountEntryUnknown = CoreText._('mountEntryUnknown');
   static const mountEntryDistance = CoreText._('mountEntryDistance');
   static const mountHeatRises = CoreText._('mountHeatRises');
+  static const railDetachRequired = CoreText._('railDetachRequired');
+  static const railMoveConflict = CoreText._('railMoveConflict');
+  static CoreText railStockExcess(double cut, int installed) =>
+      CoreText._('railStockExcess', {'cut': cut, 'installed': installed});
+  static const railStockExact = CoreText._('railStockExact');
+  static const cabinetZoneInvalid = CoreText._('cabinetZoneInvalid');
+  static const cabinetZoneBlocked = CoreText._('cabinetZoneBlocked');
+  static const cabinetFloorInvalid = CoreText._('cabinetFloorInvalid');
+  static const cabinetHeightInvalid = CoreText._('cabinetHeightInvalid');
+  static const cabinetFloorUnknown = CoreText._('cabinetFloorUnknown');
+  static const cabinetHeightExceeded = CoreText._('cabinetHeightExceeded');
+  static const railTypeInvalid = CoreText._('railTypeInvalid');
+  static const railTypeMismatch = CoreText._('railTypeMismatch');
+  static const railTypeUnspecified = CoreText._('railTypeUnspecified');
+  static const mountEntryPending = CoreText._('mountEntryPending');
 }
 
 const _messages = {
@@ -2244,7 +2260,7 @@ const _messages = {
         "Zadejte kladnou využitelnou hloubku a nezáporné rezervy, po kterých zbude místo na ploše.",
     'invalidCabinetPart': "Vyberte skříň z instalovaných fyzických přístrojů.",
     'cabinetSizeExceeded':
-        "Porovnejte rozměry plochy s rozměry desky nebo skříně.",
+        "Porovnejte rozměry plochy s rozměry přiřazené desky.",
     'invalidDinRail':
         "Zadejte název, počátek a kladné rozměry lišty. Součet rezerv nesmí překročit délku.",
     'railOutside': "Lišta „{rail}“ přesahuje využitelnou část plochy.",
@@ -2254,11 +2270,10 @@ const _messages = {
     'railStockMissing': "Lišta „{rail}“ nemá přiřazený materiál v kusovníku.",
     'railStockUnknown': "Délka materiálu pro DIN lišty není zadaná.",
     'railStockShort':
-        "Celková délka DIN lišt překračuje zadanou délku materiálu.",
+        "Součet řezů {cut} mm převyšuje instalovanou délku {installed} mm.",
     'mountingNeedsInvalid':
         "Odstupy a vnitřní ztrátový výkon musí být nezáporné.",
-    'railNotOnSurface':
-        "Osazený kus musí odkazovat na lištu na stejné ploše. Před odebráním lišty jej odpojte.",
+    'railNotOnSurface': "Osazený kus musí odkazovat na lištu na stejné ploše.",
     'railPositionInvalid': "Střed přístroje musí ležet na ose vybrané lišty.",
     'railSpaceInsufficient':
         "Nedostatek místa na liště. Zkontrolujte rozměry, odstupy, hloubku a rezervy.",
@@ -2273,6 +2288,30 @@ const _messages = {
         "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
     'mountHeatRises':
         "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
+    'railDetachRequired':
+        "Před odebráním osazené lišty potvrďte odpojení přístrojů.",
+    'railMoveConflict':
+        "Při úpravě lišty zachovejte všechny osazené kusy a jejich polohy vůči liště.",
+    'railStockExcess':
+        "Instalovaná délka {installed} mm převyšuje součet řezů {cut} mm.",
+    'railStockExact': "Součet řezů odpovídá zadané metráži.",
+    'cabinetZoneInvalid':
+        "Nepřístupná zóna musí mít kladnou šířku i výšku a ležet na ploše.",
+    'cabinetZoneBlocked':
+        "Do nepřístupné zóny zasahuje přístroj nebo jeho odstup.",
+    'cabinetFloorInvalid':
+        "Zadejte nezápornou výšku dolní hrany plochy nad podlahou.",
+    'cabinetHeightInvalid':
+        "Zkontrolujte dolní a horní mez výšky středu přístroje nad podlahou.",
+    'cabinetFloorUnknown':
+        "Pro kontrolu výšky upevnění doplňte výšku dolní hrany plochy nad podlahou.",
+    'cabinetHeightExceeded':
+        "Střed přístroje je mimo zadané rozmezí výšky nad podlahou.",
+    'railTypeInvalid': "Typ lišty zadejte jako neprázdný text do 200 znaků.",
+    'railTypeMismatch': "Typ profilu neodpovídá požadovanému typu lišty.",
+    'railTypeUnspecified':
+        "Doplňte typ profilu, aby šlo zkontrolovat požadovaný typ lišty.",
+    'mountEntryPending': "Směr vstupu?",
   },
   'en': {
     'linkSupplyConflict':
@@ -3191,7 +3230,7 @@ const _messages = {
     'invalidCabinetPart':
         "Choose an installed physical component for the enclosure.",
     'cabinetSizeExceeded':
-        "Check the surface dimensions against the plate or enclosure.",
+        "Check the surface dimensions against the assigned mounting plate.",
     'invalidDinRail':
         "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
     'railOutside': "Rail “{rail}” extends beyond the usable surface.",
@@ -3202,11 +3241,10 @@ const _messages = {
         "Rail “{rail}” has no material assigned in the bill of materials.",
     'railStockUnknown': "No stock length is specified for the DIN rails.",
     'railStockShort':
-        "The total length of the DIN rails exceeds the specified material length.",
+        "The cuts total {cut} mm, more than the installed length of {installed} mm.",
     'mountingNeedsInvalid':
         "Clearances and internal power loss must be non-negative.",
-    'railNotOnSurface':
-        "The assigned rail must be on the same surface. Detach the component before removing its rail.",
+    'railNotOnSurface': "The assigned rail must be on the same surface.",
     'railPositionInvalid':
         "The component centre must be on the selected rail axis.",
     'railSpaceInsufficient':
@@ -3222,6 +3260,30 @@ const _messages = {
         "The component is nearer the opposite edge. Check its position relative to the cable entry.",
     'mountHeatRises':
         "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
+    'railDetachRequired':
+        "Confirm that the components may be detached before removing an occupied rail.",
+    'railMoveConflict':
+        "Keep all attached components at their relative positions when editing the rail.",
+    'railStockExcess':
+        "The installed length of {installed} mm exceeds the total cuts of {cut} mm.",
+    'railStockExact': "The cuts match the installed length.",
+    'cabinetZoneInvalid':
+        "A restricted area must have positive dimensions and lie on the mounting surface.",
+    'cabinetZoneBlocked':
+        "A component or its clearance extends into a restricted area.",
+    'cabinetFloorInvalid':
+        "Enter a non-negative height above the floor for the bottom edge of the surface.",
+    'cabinetHeightInvalid':
+        "Check the minimum and maximum heights of the component centre above the floor.",
+    'cabinetFloorUnknown':
+        "Enter the height of the bottom edge above the floor to check the mounting height.",
+    'cabinetHeightExceeded':
+        "The component centre is outside the specified height range above the floor.",
+    'railTypeInvalid': "Enter a non-empty rail type of up to 200 characters.",
+    'railTypeMismatch': "The profile does not match the required rail type.",
+    'railTypeUnspecified':
+        "Enter the profile type to check it against the required rail type.",
+    'mountEntryPending': "Cable entry?",
   },
 };
 const _symbols = {

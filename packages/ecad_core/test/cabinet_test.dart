@@ -446,6 +446,406 @@ void main() {
     },
   );
 
+  for (final vertical in [false, true]) {
+    test(
+      'a rail carries every attached component once, vertical = $vertical',
+      () {
+        final rail = benchRail(vertical: vertical, length: 180);
+        final a = benchItem.copyWith(centerMm: rail.point(42));
+        final b = looseItem.copyWith(
+          centerMm: rail.point(115),
+          rotation: 90,
+          railId: rail.id,
+        );
+        final free = looseItem.copyWith(
+          id: 'fixed',
+          componentId: 'three',
+          centerMm: const Vec2(65, 180),
+        );
+        final project = cabinetProject(rails: [rail], placements: [a, b, free]);
+        final original = project.mountingLayouts.single;
+        final delta = vertical ? const Vec2(-16, 9) : const Vec2(24, 18);
+        final moved = rail.copyWith(startMm: rail.startMm + delta);
+        final command = UpdateMountingLayout(original.copyWith(rails: [moved]));
+        final engine = ProjectEngine(project)..execute([command]);
+        final actual = engine.project.mountingLayouts.single;
+        expect(actual.placements[0].centerMm, a.centerMm + delta);
+        expect(actual.placements[1].centerMm, b.centerMm + delta);
+        expect(actual.placements[1].rotation, 90);
+        expect(actual.placements[2], same(free));
+        expect(actual.placements[0].requirements, same(a.requirements));
+        expect(
+          analysis(engine.project).space(moved).spans,
+          analysis(project).space(rail).spans,
+        );
+        for (final raw in [command, UpdateMountingLayout(actual)]) {
+          final replay = ProjectEngine(project)
+            ..execute([EcadCommand.fromJson(jsonDecode(jsonEncode(raw)))]);
+          expect(replay.project.sameContent(engine.project), isTrue);
+        }
+        final saved = engine.project;
+        engine.undo();
+        expect(engine.project.sameContent(project), isTrue);
+        engine.redo();
+        expect(engine.project.sameContent(saved), isTrue);
+        final remove = actual.copyWith(rails: []);
+        expect(
+          () => engine.execute([UpdateMountingLayout(remove)]),
+          fails('rail_detach_required'),
+        );
+        final deletion = UpdateMountingLayout(remove, detachRemovedRails: true);
+        engine.execute([
+          EcadCommand.fromJson(jsonDecode(jsonEncode(deletion))),
+        ]);
+        final left = engine.project.mountingLayouts.single;
+        expect(left.rails, isEmpty);
+        expect(
+          left.placements.map((p) => p.toJson()),
+          actual.placements.map((p) => p.copyWith(railId: null).toJson()),
+        );
+        expect(
+          engine.project.components.map((c) => c.id),
+          project.components.map((c) => c.id),
+        );
+        engine.undo();
+        expect(engine.project.sameContent(saved), isTrue);
+      },
+    );
+  }
+
+  test('conflicts prevent the entire rail edit, including loss of a body', () {
+    final p = cabinetProject(
+      placements: [
+        benchItem,
+        looseItem.copyWith(centerMm: const Vec2(102, 110)),
+      ],
+    );
+    final l = p.mountingLayouts.single;
+    final e = ProjectEngine(p);
+    for (final x in [80.0, 87.0]) {
+      final rail = l.rails.first.copyWith(startMm: Vec2(x - 60, 110));
+      expect(
+        () => e.execute([
+          UpdateMountingLayout(l.copyWith(rails: [rail, l.rails.last])),
+        ]),
+        fails('no_rail_space'),
+      );
+      expect(e.project, same(p));
+    }
+    expect(
+      () => e.execute([
+        UpdateMountingLayout(
+          l.copyWith(rails: [], placements: [looseItem]),
+          detachRemovedRails: true,
+        ),
+      ]),
+      fails('rail_move_conflict'),
+    );
+    expect(e.project, same(p));
+    final locked = ProjectEngine(cabinetProject(locked: true));
+    expect(
+      () => locked.execute([
+        UpdateMountingLayout(l.copyWith(rails: [benchRail(y: 100)])),
+      ]),
+      fails('locked_sheet'),
+    );
+  });
+
+  test('named profiles and mounting heights constrain both axes', () {
+    final p = cabinetProject(
+      placements: [],
+      rails: [
+        benchRail(profileType: 'Alpha'),
+        benchRail(id: 'lower', y: 190, profileType: 'Beta'),
+      ],
+    );
+    final surface = p.mountingLayouts.single.copyWith(floorOffsetMm: 450);
+    final q = p.copyWith(mountingLayouts: [surface]);
+    final item = looseItem.copyWith(
+      requirements: const MountingRequirements(
+        railType: 'beta',
+        minHeightMm: 500,
+        maxHeightMm: 520,
+      ),
+    );
+    final fit = analysis(q).suggest(item)!;
+    expect(fit.railId, 'lower');
+    expect(surface.heightAboveFloor(fit.centerMm), 500);
+    expect(analysis(p).suggest(item), isNull);
+    expect(
+      codes(
+        p.copyWith(
+          mountingLayouts: [
+            surface.copyWith(floorOffsetMm: null, placements: [fit]),
+          ],
+        ),
+      ),
+      contains('unknown_mounting_height'),
+    );
+    expect(
+      codes(
+        q.copyWith(
+          mountingLayouts: [
+            surface.copyWith(
+              placements: [
+                fit.copyWith(centerMm: const Vec2(70, 50), railId: 'upper'),
+              ],
+            ),
+          ],
+        ),
+      ),
+      containsAll(['mounting_height_exceeded', 'rail_type_mismatch']),
+    );
+    final upright = surface.copyWith(
+      rails: [benchRail(vertical: true, length: 190, profileType: 'Beta')],
+    );
+    final vertical = analysis(q.copyWith(mountingLayouts: [upright]));
+    expect(vertical.suggest(item)!.centerMm, const Vec2(200, 170));
+    expect(
+      vertical.suggest(item, near: const Vec2(200, 173))!.centerMm,
+      const Vec2(200, 173),
+    );
+    final engine = ProjectEngine(
+      q.copyWith(
+        mountingLayouts: [
+          surface.copyWith(placements: [fit]),
+        ],
+      ),
+    );
+    expect(
+      () => engine.execute([
+        UpdateMountingLayout(
+          engine.project.mountingLayouts.single.copyWith(
+            rails: [
+              surface.rails.first,
+              benchRail(id: 'lower', y: 195, profileType: 'Beta'),
+            ],
+          ),
+        ),
+      ]),
+      fails('mounting_height_exceeded'),
+    );
+    expect(
+      codes(q.copyWith(mountingLayouts: [surface.copyWith(floorOffsetMm: -1)])),
+      contains('invalid_floor_offset'),
+    );
+    expect(
+      analysis(q).suggest(
+        item.copyWith(
+          requirements: const MountingRequirements(
+            minHeightMm: 30,
+            maxHeightMm: 20,
+          ),
+        ),
+      ),
+      isNull,
+    );
+  });
+
+  test(
+    'keepouts exclude bodies and their clearance, with exact edge contact',
+    () {
+      const zone = RectUnits(x: 32, y: 65, width: 60, height: 15);
+      final p = cabinetProject(placements: []);
+      final l = p.mountingLayouts.single.copyWith(keepoutsMm: [zone]);
+      final q = p.copyWith(mountingLayouts: [l]);
+      requireValidProject(q);
+      final fit = analysis(q).suggest(benchItem, railId: 'upper')!;
+      expect(fit.centerMm, const Vec2(108, 50));
+      expect(
+        ProjectQueries(q).mountingZones(l.id).items.single.toJson(),
+        zone.toJson(),
+      );
+      requireValidProject(
+        q.copyWith(
+          mountingLayouts: [
+            l.copyWith(placements: [fit]),
+          ],
+        ),
+      );
+      final engine = ProjectEngine(q);
+      for (final update in [
+        l.copyWith(placements: [benchItem]),
+        l.copyWith(placements: [fit.copyWith(centerMm: const Vec2(107, 50))]),
+      ]) {
+        expect(
+          () => engine.execute([UpdateMountingLayout(update)]),
+          fails('restricted_mounting_zone'),
+        );
+        expect(engine.project, same(q));
+      }
+      expect(
+        codes(
+          q.copyWith(
+            mountingLayouts: [
+              l.copyWith(keepoutsMm: [zone.copyWith(width: 0)]),
+            ],
+          ),
+        ),
+        contains('invalid_mounting_zone'),
+      );
+      expect(
+        EcadProject.fromJson(jsonDecode(jsonEncode(q))).sameContent(q),
+        isTrue,
+      );
+      expect(q.sameContent(p), isFalse);
+    },
+  );
+
+  test(
+    'a side panel uses its plate dimensions independently of the enclosure',
+    () {
+      final sample = cabinetProject();
+      final side = sample.mountingLayouts.single.copyWith(
+        name: 'Side',
+        widthMm: 450,
+        surfaceComponentId: null,
+      );
+      final project = sample.copyWith(
+        mountingLayouts: [side],
+        components: [
+          for (final c in sample.components)
+            if (c.id == 'box' || c.id == 'plate')
+              c.copyWith(
+                mountingSizeOverrideMm: const DimensionsMm(
+                  width: 300,
+                  height: 600,
+                  depth: 500,
+                ),
+              )
+            else
+              c,
+        ],
+      );
+      expect(codes(project), isNot(contains('cabinet_size_exceeded')));
+      final assigned = project.copyWith(
+        mountingLayouts: [side.copyWith(surfaceComponentId: 'plate')],
+      );
+      expect(
+        validateProject(
+          assigned,
+        ).singleWhere((d) => d.code == 'cabinet_size_exceeded').componentId,
+        'plate',
+      );
+    },
+  );
+
+  test(
+    'a restricted area across the rail removes only that part of its span',
+    () {
+      final p = cabinetProject(placements: []);
+      final layout = p.mountingLayouts.single.copyWith(
+        keepoutsMm: const [RectUnits(x: 40, y: 30, width: 30, height: 40)],
+      );
+      final project = p.copyWith(mountingLayouts: [layout]);
+      requireValidProject(project);
+      final a = analysis(project);
+      expect(a.space(layout.rails.first).spans, [
+        (start: 12.0, end: 20.0),
+        (start: 50.0, end: 222.0),
+      ]);
+      expect(
+        a.suggest(looseItem, railId: 'upper')!.centerMm,
+        const Vec2(80, 50),
+      );
+      expect(a.space(layout.rails.last).freeMm, 210);
+    },
+  );
+
+  test('an external cable at either terminal end requires a direction', () {
+    for (final reversed in [false, true]) {
+      final external = wiredTerminalProject(reversed: reversed);
+      requireValidProject(external);
+      expect(
+        validateProject(
+          external,
+        ).singleWhere((d) => d.code == 'unknown_cable_entry').componentId,
+        'one',
+      );
+      final layout = external.mountingLayouts.single;
+      final confirmed = external.copyWith(
+        mountingLayouts: [
+          layout.copyWith(placements: [benchItem]),
+        ],
+      );
+      expect(codes(confirmed), isNot(contains('unknown_cable_entry')));
+      final internal = wiredTerminalProject(
+        reversed: reversed,
+        external: false,
+      );
+      requireValidProject(internal);
+      expect(codes(internal), isNot(contains('unknown_cable_entry')));
+    }
+  });
+
+  test('parallel profiles yield in batches and check both axes', () {
+    const count = 18000;
+    final original = cabinetProject(rails: [], placements: []);
+    final layout = original.mountingLayouts.single.copyWith(
+      heightMm: count * 20.0 + 40,
+      rails: [
+        for (var i = 0; i < count; i++)
+          benchRail(id: 'line$i', y: 30 + i * 20.0),
+      ],
+    );
+    final project = original.copyWith(mountingLayouts: [layout]);
+    expect(prepareProjectValidation(project).length, greaterThan(count ~/ 128));
+    requireValidProject(project);
+    expect(codes(project), isNot(contains('rail_overlap')));
+    final crossing = layout.copyWith(
+      rails: [
+        ...layout.rails,
+        benchRail(id: 'cross', vertical: true, length: 190),
+      ],
+    );
+    expect(
+      codes(project.copyWith(mountingLayouts: [crossing])),
+      contains('rail_overlap'),
+    );
+    final adjacent = layout.copyWith(
+      rails: [
+        benchRail(length: 80),
+        benchRail(
+          id: 'second',
+          length: 80,
+        ).copyWith(startMm: const Vec2(100, 50)),
+        benchRail(
+          id: 'third',
+          length: 80,
+        ).copyWith(startMm: const Vec2(180, 50)),
+      ],
+    );
+    expect(
+      codes(project.copyWith(mountingLayouts: [adjacent])),
+      isNot(contains('rail_overlap')),
+    );
+  });
+
+  test('stock is exact only at the sum of cuts without pack rounding', () {
+    for (final (amount, status) in [
+      (null, RailStockStatus.unknown),
+      (479, RailStockStatus.insufficient),
+      (480, RailStockStatus.exact),
+      (481, RailStockStatus.excess),
+    ]) {
+      final p = cabinetProject(stockMm: amount);
+      expect(ProjectQueries(p).dinRails().items.first.stockStatus, status);
+      expect(codes(p).contains('excess_rail_stock'), amount == 481);
+    }
+    expect(RailStockStatus.compare(null, null), RailStockStatus.unassigned);
+    final p = cabinetProject(stockMm: 500);
+    final d = validateProject(
+      p,
+    ).singleWhere((d) => d.code == 'excess_rail_stock');
+    expect(d.parameters, {'cut': 480.0, 'installed': 500});
+    final row = buildBom(
+      p,
+    ).articles.singleWhere((a) => a.article?.id == 'profile');
+    expect(row.installed.knownBaseUnits, 500);
+    expect(row.orderBaseUnits, 1000);
+    expect(row.surplusBaseUnits, 500);
+  });
+
   test(
     'invalid references, occupied rails and non-finite offsets are atomic',
     () {
@@ -453,13 +853,23 @@ void main() {
       final l = p.mountingLayouts.single;
       final engine = ProjectEngine(p);
       for (final (change, code) in <(EcadCommand, String)>[
-        (UpdateMountingLayout(l.copyWith(rails: [])), 'missing_rail'),
+        (UpdateMountingLayout(l.copyWith(rails: [])), 'rail_detach_required'),
+        (
+          UpdateMountingLayout(
+            l.copyWith(placements: [benchItem.copyWith(railId: 'other')]),
+          ),
+          'missing_rail',
+        ),
         (
           UpdateMountingLayout(l.copyWith(rails: [benchRail(stock: 'box')])),
           'invalid_rail_material',
         ),
         (
-          UpdateMountingLayout(l.copyWith(rails: [benchRail(y: 48)])),
+          UpdateMountingLayout(
+            l.copyWith(
+              placements: [benchItem.copyWith(centerMm: const Vec2(80, 48))],
+            ),
+          ),
           'off_rail_axis',
         ),
         (
@@ -537,6 +947,19 @@ void main() {
       for (final updated in [
         l.copyWith(enclosureComponentId: null),
         l.copyWith(usableDepthMm: 64),
+        l.copyWith(floorOffsetMm: 1000),
+        l.copyWith(
+          keepoutsMm: const [RectUnits(x: 40, y: 100, width: 15, height: 50)],
+        ),
+        l.copyWith(
+          rails: [l.rails.first.copyWith(profileType: 'Alpha'), l.rails.last],
+        ),
+        l.copyWith(
+          rails: [
+            l.rails.first.copyWith(materialComponentId: null),
+            l.rails.last,
+          ],
+        ),
         l.copyWith(marginsMm: const MountingMargins(left: 4)),
         l.copyWith(rails: [benchRail(reserve: 10), l.rails.last]),
         l.copyWith(placements: [benchItem.copyWith(railId: null)]),
@@ -580,7 +1003,28 @@ void main() {
   test(
     'template remaps stock, enclosure, rail and placement to independent IDs',
     () {
-      final p = cabinetProject();
+      const needs = MountingRequirements(
+        clearanceMm: MountingMargins(left: 6, right: 4),
+        minHeightMm: 930,
+        maxHeightMm: 1100,
+        railType: 'Alpha',
+      );
+      final initial = cabinetProject(
+        rails: [
+          benchRail(profileType: 'Alpha'),
+          benchRail(id: 'lower', y: 190),
+        ],
+        placements: [benchItem.copyWith(requirements: needs)],
+      );
+      const zone = RectUnits(x: 40, y: 100, width: 15, height: 50);
+      final p = initial.copyWith(
+        mountingLayouts: [
+          initial.mountingLayouts.single.copyWith(
+            floorOffsetMm: 800,
+            keepoutsMm: const [zone],
+          ),
+        ],
+      );
       final data = SheetTemplates.capture(p, p.pages.first, 'Bench').content;
       expect(
         data.components.map((c) => c.id),
@@ -603,10 +1047,10 @@ void main() {
       expect(l.enclosureComponentId, isNot('box'));
       expect(l.surfaceComponentId, isNot('plate'));
       expect(l.placements.single.railId, l.rails.first.id);
-      expect(
-        l.placements.single.requirements.toJson(),
-        benchItem.requirements.toJson(),
-      );
+      expect(l.floorOffsetMm, 800);
+      expect(l.keepoutsMm.single.toJson(), zone.toJson());
+      expect(l.rails.first.profileType, 'Alpha');
+      expect(l.placements.single.requirements.toJson(), needs.toJson());
       expect(
         l.rails.first.materialComponentId,
         l.rails.last.materialComponentId,

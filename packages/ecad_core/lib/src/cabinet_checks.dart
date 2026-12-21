@@ -26,6 +26,20 @@ extension _CabinetChecks on _Validation {
           l.usableDepthMm != null && !positive(l.usableDepthMm!)) {
         add('invalid_cabinet_area', Msg.invalidCabinetArea, layoutId: l.id);
       }
+      if (l.floorOffsetMm != null && !_distance(l.floorOffsetMm!)) {
+        add('invalid_floor_offset', Msg.cabinetFloorInvalid, layoutId: l.id);
+      }
+      final surface = RectUnits(
+        x: 0,
+        y: 0,
+        width: l.widthMm,
+        height: l.heightMm,
+      );
+      for (final zone in l.keepoutsMm) {
+        if (!rect(zone) || !fitsInside(surface, zone)) {
+          add('invalid_mounting_zone', Msg.cabinetZoneInvalid, layoutId: l.id);
+        }
+      }
       for (final part
           in {
             l.surfaceComponentId,
@@ -44,13 +58,11 @@ extension _CabinetChecks on _Validation {
           );
           continue;
         }
+        if (!plate) continue;
         final size = resolver.dimensionsFor(c);
         if (size.width != null && l.widthMm > size.width! + mountingTolerance ||
             size.height != null &&
-                l.heightMm > size.height! + mountingTolerance ||
-            part == l.enclosureComponentId &&
-                size.depth != null &&
-                (l.usableDepthMm ?? 0) > size.depth! + mountingTolerance) {
+                l.heightMm > size.height! + mountingTolerance) {
           add(
             'cabinet_size_exceeded',
             Msg.cabinetSizeExceeded,
@@ -62,8 +74,17 @@ extension _CabinetChecks on _Validation {
       }
       final analysis = CabinetAnalysis(resolver, l);
       final profiles = <RectUnits>[];
-      for (final rail in l.rails) {
+      for (final (i, rail) in l.rails.indexed) {
+        if (i % 128 == 0) yield null;
         id(rail.id);
+        if (!validRailType(rail.profileType)) {
+          add(
+            'invalid_rail_type',
+            Msg.railTypeInvalid,
+            layoutId: l.id,
+            railId: rail.id,
+          );
+        }
         if (!text(rail.name, 200, required: true) ||
             !point(rail.startMm) ||
             !positive(rail.lengthMm) ||
@@ -120,9 +141,7 @@ extension _CabinetChecks on _Validation {
           );
         }
       }
-      profiles.sort((a, b) => a.x.compareTo(b.x));
-      if (_railOverlap(profiles))
-        add('rail_overlap', Msg.railOverlap, layoutId: l.id);
+      yield* _checkRails(profiles, l.id);
 
       final boxes = <_MountedBox>[];
       final blocked = <String>{};
@@ -162,7 +181,11 @@ extension _CabinetChecks on _Validation {
         if (!rules.valid) {
           add(
             'invalid_mounting_requirements',
-            Msg.mountingNeedsInvalid,
+            !rules.validHeight
+                ? Msg.cabinetHeightInvalid
+                : !rules.validType
+                ? Msg.railTypeInvalid
+                : Msg.mountingNeedsInvalid,
             layoutId: l.id,
             componentId: p.componentId,
           );
@@ -185,6 +208,30 @@ extension _CabinetChecks on _Validation {
           layoutId: l.id,
         );
         final envelope = p.clearanceMm.expand(box);
+        if (analysis.obstructed(envelope)) {
+          add(
+            'restricted_mounting_zone',
+            Msg.cabinetZoneBlocked,
+            layoutId: l.id,
+            componentId: p.componentId,
+          );
+        }
+        if (rules.requiresHeight) {
+          final h = l.heightAboveFloor(p.centerMm);
+          if (h == null) {
+            warn('unknown_mounting_height', Msg.cabinetFloorUnknown);
+          } else if (rules.minHeightMm != null &&
+                  h < rules.minHeightMm! - mountingTolerance ||
+              rules.maxHeightMm != null &&
+                  h > rules.maxHeightMm! + mountingTolerance) {
+            add(
+              'mounting_height_exceeded',
+              Msg.cabinetHeightExceeded,
+              layoutId: l.id,
+              componentId: p.componentId,
+            );
+          }
+        }
         boxes.add((item: p, box: box, envelope: envelope));
         final rail = analysis.rails[p.railId];
         if (p.railId != null && rail == null) {
@@ -197,6 +244,19 @@ extension _CabinetChecks on _Validation {
           );
         }
         if (rail != null) {
+          if (!rules.accepts(rail)) {
+            if (rail.profileType == null) {
+              warn('unknown_rail_type', Msg.railTypeUnspecified);
+            } else {
+              add(
+                'rail_type_mismatch',
+                Msg.railTypeMismatch,
+                layoutId: l.id,
+                railId: rail.id,
+                componentId: p.componentId,
+              );
+            }
+          }
           final axis =
               rail.vertical
                   ? (p.centerMm.x - rail.startMm.x)
@@ -213,10 +273,7 @@ extension _CabinetChecks on _Validation {
             blocked.add(p.componentId);
           }
         }
-        if (!fitsInside(
-          RectUnits(x: 0, y: 0, width: l.widthMm, height: l.heightMm),
-          box,
-        )) {
+        if (!fitsInside(surface, box)) {
           warn(
             'placement_outside_surface',
             Msg.componentOutlineExceedsTheMountingSurface,
@@ -240,7 +297,7 @@ extension _CabinetChecks on _Validation {
           }
         }
         final y = p.centerMm.y;
-        if (rules.entry == CableEntry.unknown) {
+        if (resolver.mountingEntry(p) == CableEntry.unknown) {
           warn('unknown_cable_entry', Msg.mountEntryUnknown);
         } else if (rules.entry == CableEntry.top &&
                 y > l.heightMm / 2 + mountingTolerance ||
@@ -254,34 +311,57 @@ extension _CabinetChecks on _Validation {
     for (final cut in CabinetAnalysis.cutLengths(project).entries) {
       final stock = resolver.components[cut.key];
       if (stock == null || !stock.canBeRailStock) continue;
-      final mm = stock.quantity.baseUnits;
-      if (mm == null) {
+      final status = RailStockStatus.compare(
+        cut.value,
+        stock.quantity.baseUnits,
+      );
+      final code = switch (status) {
+        RailStockStatus.unknown => 'unknown_rail_stock',
+        RailStockStatus.insufficient => 'insufficient_rail_stock',
+        RailStockStatus.excess => 'excess_rail_stock',
+        _ => null,
+      };
+      if (code != null)
         add(
-          'unknown_rail_stock',
-          Msg.railStockUnknown,
+          code,
+          RailStockStatus.message(cut.value, stock.quantity.baseUnits)!,
           componentId: stock.id,
           warning: true,
         );
-      } else if (mm + mountingTolerance < cut.value) {
-        add(
-          'insufficient_rail_stock',
-          Msg.railStockShort,
-          componentId: stock.id,
-          warning: true,
-        );
-      }
     }
   }
 
-  bool _railOverlap(List<RectUnits> profiles) {
-    for (final (i, a) in profiles.indexed) {
-      for (var j = i + 1; j < profiles.length; j++) {
-        final b = profiles[j];
-        if (b.x >= a.x + a.width - mountingTolerance) break;
-        if (mountingOverlap(a, b)) return true;
+  Iterable<void> _checkRails(List<RectUnits> profiles, String layoutId) sync* {
+    if (profiles.length < 2) return;
+    profiles.sort((a, b) => a.x.compareTo(b.x));
+    yield null;
+    final ends =
+        profiles.toList()
+          ..sort((a, b) => (a.x + a.width).compareTo(b.x + b.width));
+    final active = SplayTreeMap<double, RectUnits>();
+    var end = 0;
+    for (final (i, box) in profiles.indexed) {
+      if (i % 128 == 0) yield null;
+      while (end < ends.length &&
+          ends[end].x + ends[end].width <= box.x + mountingTolerance) {
+        final old = ends[end++];
+        if (identical(active[old.y], old)) active.remove(old.y);
+        if (end % 128 == 0) yield null;
       }
+      // Until the first overlap, active intervals are disjoint in Y.
+      for (final key in [
+        active.lastKeyBefore(box.y),
+        box.y,
+        active.firstKeyAfter(box.y),
+      ]) {
+        final other = key == null ? null : active[key];
+        if (other != null && mountingOverlap(box, other)) {
+          add('rail_overlap', Msg.railOverlap, layoutId: layoutId);
+          return;
+        }
+      }
+      if (box.width > mountingTolerance) active[box.y] = box;
     }
-    return false;
   }
 
   Iterable<void> _checkNeighbours(

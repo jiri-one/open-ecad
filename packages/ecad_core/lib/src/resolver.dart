@@ -547,6 +547,25 @@ class ProjectResolver {
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>
       SheetRouting(sheet).route(wire).points;
 
+  late final _externalTerminals = <String>{
+    for (final c in project.components)
+      if (c.usage == ComponentUsage.installed && c.cable != null)
+        for (final (end, other) in [
+          (c.cable!.from, c.cable!.to),
+          (c.cable!.to, c.cable!.from),
+        ])
+          if (other.externalTarget != null &&
+              components[end.componentId]?.terminal != null)
+            end.componentId!,
+  };
+
+  bool requiresCableEntry(String? componentId) =>
+      _externalTerminals.contains(componentId);
+
+  CableEntry? mountingEntry(MountingPlacement placement) =>
+      placement.requirements.entry ??
+      (requiresCableEntry(placement.componentId) ? CableEntry.unknown : null);
+
   RectUnits? mountingBounds(MountingPlacement placement) {
     final component = components[placement.componentId];
     if (component == null) return null;
@@ -567,6 +586,16 @@ RectUnits rotatedBounds(
   double height,
   double rotation,
 ) {
+  if (rotation % 90 == 0) {
+    final swap = rotation % 180 != 0;
+    final w = swap ? height : width, h = swap ? width : height;
+    return RectUnits(
+      x: center.x - w / 2,
+      y: center.y - h / 2,
+      width: w,
+      height: h,
+    );
+  }
   final corners = [
     for (final x in [-width / 2, width / 2])
       for (final y in [-height / 2, height / 2])

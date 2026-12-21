@@ -42,6 +42,7 @@ const _reads = <String, Json>{
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_mounting_layouts': {},
+  'list_mounting_zones': {'layoutId': 'layout_demo'},
   'list_din_rails': {},
   'list_mounting': _component,
   'list_terminals': _component,
@@ -191,12 +192,31 @@ void main() {
   test(
     'cabinet reads share cut lengths and keep the snapshot intact',
     () async {
-      final snapshot = cabinetProject().copyWith(id: project.id, revision: 7);
+      final sample = cabinetProject();
+      const zone = RectUnits(x: 80, y: 100, width: 20, height: 30);
+      final snapshot = sample.copyWith(
+        id: project.id,
+        revision: 7,
+        mountingLayouts: [
+          sample.mountingLayouts.single.copyWith(
+            floorOffsetMm: 270,
+            keepoutsMm: [zone],
+          ),
+        ],
+      );
       await file.writeAsString(jsonEncode(snapshot));
       final client = await start();
       final surface = (await client.pages('list_mounting_layouts')).single;
       expect(surface['enclosureComponentId'], 'box');
       expect(surface['surfaceComponentId'], 'plate');
+      expect(surface['floorOffsetMm'], 270);
+      expect(surface['zones'], 1);
+      expect(
+        await client.pages('list_mounting_zones', {
+          'layoutId': surface['layoutId'],
+        }),
+        [zone.toJson()],
+      );
       final rails = await client.pages('list_din_rails', {
         'layoutId': surface['layoutId'],
       });
@@ -206,6 +226,7 @@ void main() {
       expect(rails.first['longestStartMm'], 74);
       expect(rails.first['requiredStockMm'], 480);
       expect(rails.first['stockMm'], 480);
+      expect(rails.first['stockStatus'], 'exact');
       final views = await client.pages('list_mounting', {'componentId': 'one'});
       expect(views, hasLength(2));
       expect(views.first['railId'], rails.first['railId']);
@@ -486,6 +507,7 @@ void main() {
                 'list_terminal_bridges',
                 'list_connector_pins',
                 'list_din_rails',
+                'list_mounting_zones',
               }.contains(name)
               ? isEmpty
               : isNotEmpty,

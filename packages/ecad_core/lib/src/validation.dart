@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
+
 import 'article_catalog.dart';
 import 'article_assignment.dart';
 import 'article_relations.dart';
@@ -365,7 +367,11 @@ class _Validation {
         ) ||
         project.mountingLayouts.fold<int>(
               0,
-              (n, l) => n + l.placements.length + l.rails.length,
+              (n, l) =>
+                  n +
+                  l.placements.length +
+                  l.rails.length +
+                  l.keepoutsMm.length,
             ) >
             ProjectLimits.maxDevices ||
         project.pages.fold<int>(0, (n, s) => n + s.corners.length) >

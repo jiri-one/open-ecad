@@ -132,6 +132,8 @@ final class RailUse {
   final double? requiredStockMm;
   final int? stockMm;
   late final space = _analysis.space(rail);
+  RailStockStatus get stockStatus =>
+      RailStockStatus.compare(requiredStockMm, stockMm);
 }
 
 typedef TerminalConnection =
@@ -478,6 +480,15 @@ class ProjectQueries {
   QueryPage<MountingLayout> mountingLayouts({
     QueryWindow window = const QueryWindow(),
   }) => QueryPage.fromRows(_project, window, _project.mountingLayouts);
+
+  QueryPage<RectUnits> mountingZones(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver.layouts[layoutId]?.keepoutsMm ?? const [],
+  );
 
   late final _cuts = CabinetAnalysis.cutLengths(_project);
 

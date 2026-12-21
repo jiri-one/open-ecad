@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../assistant_actions.dart';
+import '../cabinet_analysis.dart';
 import '../input_fields.dart';
 import '../model.dart';
 import '../physical_connections.dart';
@@ -812,13 +813,26 @@ final tools = {
           'marginsMm': _margins,
           'rails': _integer,
           'placements': _integer,
+          'zones': _integer,
         },
         {
           'surfaceComponentId': _id,
           'enclosureComponentId': _id,
           'usableDepthMm': _number,
+          'floorOffsetMm': _number,
         },
       ),
+    ),
+    Tool(
+      'list_mounting_zones',
+      'List the restricted rectangles on a mounting surface in mm, from the top left.',
+      required: {'layoutId': _lookupId},
+      item: _object({
+        'x': _number,
+        'y': _number,
+        'width': _number,
+        'height': _number,
+      }),
     ),
     Tool(
       'list_din_rails',
@@ -835,11 +849,13 @@ final tools = {
           'widthMm': _number,
           'reserveStartMm': _number,
           'reserveEndMm': _number,
+          'stockStatus': _enum(RailStockStatus.values),
           'freeMm': _number,
           'longestMm': _number,
         },
         {
           'depthMm': _number,
+          'profileType': _string,
           'materialComponentId': _id,
           'requiredStockMm': _number,
           'stockMm': _integer,
@@ -859,6 +875,9 @@ final tools = {
           'requirements': _object({}, {
             'clearanceMm': _margins,
             'frontMm': _number,
+            'minHeightMm': _number,
+            'maxHeightMm': _number,
+            'railType': _string,
             'lossWatts': _number,
             'heatSensitive': _bool,
             'entry': _enum(CableEntry.values),

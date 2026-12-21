@@ -1506,6 +1506,13 @@ class EcadProject {
             max: ProjectLimits.maxDevices,
             optional: true,
           ).length;
+      placements +=
+          jsonList(
+            layout,
+            'keepoutsMm',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).length;
       if (placements > ProjectLimits.maxDevices)
         throw const EcadException(
           Msg.tooManyMountingPlacements,
