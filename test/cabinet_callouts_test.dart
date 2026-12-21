@@ -19,6 +19,7 @@ import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'package:xml/xml.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
+import 'print_pixels.dart';
 
 typedef _Item =
     (double x, double y, double width, double height, CableEntry? entry);
@@ -609,36 +610,23 @@ Future<void> _checkPages(
   required ExportOptions options,
   bool blank = false,
   String? damagedSvg,
+  String expectedDamage = 'incomplete text',
 }) async {
   final pdf = await ProjectExportService().pdf(project, options: options);
   expect(pdf, isNotEmpty);
-  final python = Platform.environment['ECAD_PDF_PYTHON'];
-  if (python == null) return;
+  if (Platform.environment['ECAD_PDF_PYTHON'] == null) return;
   expect(pages, hasLength(project.pages.length));
-  final process = await Process.start(python, ['-I', 'test/cabinet_ink.py']);
-  final text = process.stdout.transform(utf8.decoder).join();
-  final error = process.stderr.transform(utf8.decoder).join();
-  process.stdin
-    ..writeln(
-      jsonEncode({
-        'length': pdf.length,
-        'blank': blank,
-        'pages': [
-          for (final (i, sheet) in project.pages.indexed)
-            _regions(sheet, pages[i]),
-        ],
-      }),
-    )
-    ..add(pdf)
-    ..add(utf8.encode(damagedSvg ?? pages.first.svg));
-  await process.stdin.close();
-  if (damagedSvg != null) {
-    expect(await process.exitCode, isNot(0));
-    expect(await error, contains("'SVG 2', 'incomplete text', '-K0'"));
-    return;
-  }
-  expect(await process.exitCode, 0, reason: await error);
-  final data = jsonDecode(await text) as List;
+  final data = await checkPrintPixels(
+    pdf: pdf,
+    svg: damagedSvg ?? pages.first.svg,
+    blank: blank,
+    expectedFailure:
+        damagedSvg == null ? null : "'SVG 2', '$expectedDamage', '-K0'",
+    pages: [
+      for (final (i, sheet) in project.pages.indexed) _regions(sheet, pages[i]),
+    ],
+  );
+  if (damagedSvg != null) return;
   for (final (i, sheet) in project.pages.indexed) {
     _checkVectors(SheetTransform(sheet), pages[i], data[i]);
   }
@@ -1070,22 +1058,28 @@ void main() {
       final project = _twoViews(null);
       final svg = ProjectExportService().svg(project, options: options);
       final pages = [for (final sheet in project.pages) _Drawing(svg, sheet)];
-      final doc = XmlDocument.parse(svg);
-      final label = doc
-          .findAllElements('text')
-          .lastWhere((e) => e.innerText == '-K0');
-      final width = _number(label, 'textLength');
-      label.parentElement!.children.add(
-        XmlDocument.parse(
-          '<rect x="${width * .7}" y="-2" width="${width * .4}" height="18" fill="white"/>',
-        ).rootElement.copy(),
-      );
-      await _checkPages(
-        project,
-        pages,
-        options: options,
-        damagedSvg: doc.toXmlString(),
-      );
+      for (final (colour, y, height, damage) in [
+        ('white', -2.0, 18.0, 'incomplete text'),
+        ('black', 1.51094, 8.5, 'stroke over text'),
+      ]) {
+        final doc = XmlDocument.parse(svg);
+        final label = doc
+            .findAllElements('text')
+            .lastWhere((e) => e.innerText == '-K0');
+        final width = _number(label, 'textLength');
+        label.parentElement!.children.add(
+          XmlDocument.parse(
+            '<rect x="${width * .7}" y="$y" width="${width * .3}" height="$height" fill="$colour"/>',
+          ).rootElement.copy(),
+        );
+        await _checkPages(
+          project,
+          pages,
+          options: options,
+          damagedSvg: doc.toXmlString(),
+          expectedDamage: damage,
+        );
+      }
     },
     skip:
         Platform.environment['ECAD_PDF_PYTHON'] == null

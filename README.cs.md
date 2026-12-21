@@ -897,7 +897,9 @@ pod sebe v jednom souboru.
 Můžete tisknout barevně, v odstínech šedi nebo černobíle a nastavit minimální
 tloušťku čar v milimetrech na papíře. Oba formáty zachovávají rozměry papíru,
 české texty a měřítko výstavby. Vynechají skryté vrstvy a vrstvy s vypnutým
-tiskem.
+tiskem. Dialog před uložením ukáže upozornění pro vybrané listy a tloušťku
+čar. Pokud by se některý popisek nevypsal, zkuste tenčí čáru nebo přesuňte
+okolní objekty.
 
 Třída `ProjectExportService` v Dartu umí také
 exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.

@@ -909,6 +909,9 @@ to included destinations. SVG stacks the pages vertically in one file.
 Choose colour, grayscale or black and white. You can set a minimum stroke
 width in millimetres on paper. Both formats keep the paper size, text and
 cabinet scale, and omit hidden layers and layers excluded from printing.
+The export dialog lists warnings for the selected sheets and stroke width.
+If a label would be omitted, try a narrower stroke or move the nearby objects
+before saving.
 
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.

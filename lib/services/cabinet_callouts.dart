@@ -58,11 +58,6 @@ class _DrawingObstacles {
       geometry.borderRectMm ?? geometry.paperRectMm,
     ).deflate(padding);
     outside = _CalloutSpace(frame)..reserve(drawing._clip);
-    if (geometry.titleBlockRectMm case final title?) {
-      final block = project(title);
-      inside.reserve(block);
-      outside.reserve(block);
-    }
     if (view.view.showSurfaceDimensions) {
       final caption = reportTextPainter(
         mountingSurfaceCaption(drawing.layout, language),
@@ -79,18 +74,14 @@ class _DrawingObstacles {
       );
       caption.dispose();
     }
-    for (final g in sheet.visibleGraphics(printing: true)) {
-      final visual = DrawingVisual(
-        g.stroke != null && g.strokeWidth < drawing.minimumStroke
-            ? g.copyWith(strokeWidth: drawing.minimumStroke)
-            : g,
-        language: language,
-      );
-      for (final area in visual.inkAreas) {
-        inside.reserve(area);
-        outside.reserve(area);
-      }
-      visual.dispose();
+    for (final area in printObstacles(
+      sheet,
+      geometry,
+      language: language,
+      minimumStroke: drawing.minimumStroke,
+    )) {
+      inside.reserve(area);
+      outside.reserve(area);
     }
     for (final zone in drawing.layout.keepoutsMm) {
       inside.reserve(drawing._box(zone));
@@ -717,7 +708,8 @@ class _CalloutSpace {
       yield Rect.fromLTWH(x, body.bottom + 5, width, height);
       yield Rect.fromLTWH(x, body.top - height - 5, width, height);
     }
-    for (final left in [body.right + 5, body.left - 5 - width]) {
+    final sides = [body.right + 5, body.left - 5 - width];
+    for (final left in sides) {
       yield Rect.fromLTWH(left, y, width, height);
     }
     for (var i = 0; i < 12; i++) {
@@ -726,6 +718,12 @@ class _CalloutSpace {
         for (final left in [x, x - width - 4, x + width + 4]) {
           yield Rect.fromLTWH(left, top, width, height);
         }
+      }
+    }
+    for (final top in [body.top, body.bottom - height]) {
+      if (top < clip.top + 2 || top + height > clip.bottom - 2) continue;
+      for (final left in sides) {
+        yield Rect.fromLTWH(left, top, width, height);
       }
     }
   }

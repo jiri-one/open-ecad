@@ -4,11 +4,11 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 
-import '../editor/drawing_graphics.dart';
 import '../l10n/language.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
 import 'mounting_annotations.dart';
+import 'print_obstacles.dart';
 import 'report_layout.dart';
 
 part 'cabinet_callouts.dart';

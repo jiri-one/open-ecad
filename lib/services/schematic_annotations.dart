@@ -9,10 +9,10 @@ import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
-import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
+import 'print_obstacles.dart';
 import 'report_layout.dart';
 import 'wire_strokes.dart';
 
@@ -145,6 +145,10 @@ Rect schematicContent(EcadProject project, Sheet sheet) {
     sheet.paperSizeMm,
     resolveSheetFrame(project, sheet),
   );
+  return _content(sheet, frame);
+}
+
+Rect _content(Sheet sheet, FrameGeometry frame) {
   final area = frameContentUnits(sheet, frame);
   return Rect.fromLTWH(area.x, area.y, area.width, area.height);
 }
@@ -364,22 +368,25 @@ class SchematicLayout {
         }
       }
     }
-    for (final drawing in sheet.visibleGraphics(printing: true)) {
-      yield null;
-      final visual = DrawingVisual(
-        drawing,
-        language: language,
-        minimumStroke: minimumStroke,
-      );
-      for (final area in visual.inkAreas) {
-        occupied.reserve(area.isEmpty ? area.inflate(.5) : area);
-      }
-      visual.dispose();
-    }
-    final paper =
+    if (devices.isEmpty && markers.isEmpty) return;
+    final page = preview?.sheet ?? sheet;
+    final frame =
         preview != null || identical(resolver.sheets[sheet.id], sheet)
-            ? schematicContent(resolver.project, preview?.sheet ?? sheet)
-            : Rect.largest;
+            ? layoutFrameGeometry(
+              page.paperSizeMm,
+              resolveSheetFrame(resolver.project, page),
+            )
+            : null;
+    final paper = frame == null ? Rect.largest : _content(page, frame);
+    for (final area in printObstacles(
+      sheet,
+      frame,
+      language: language,
+      minimumStroke: minimumStroke,
+    )) {
+      yield null;
+      if (area.overlaps(paper)) occupied.reserve(area);
+    }
     void omit(Device device, String code, CoreText text) {
       warnings.add(
         Diagnostic(
@@ -870,8 +877,9 @@ Offset? _placeText(
   if (!occupied.reserveBlock(
     result,
     rows?.map((row) => row.shift(offset)) ?? [result],
-  ))
+  )) {
     return null;
+  }
   return offset;
 }
 

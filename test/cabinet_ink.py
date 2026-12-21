@@ -1,4 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
+from collections import Counter
 import json
 import math
 import re
@@ -27,23 +28,30 @@ def render_svg(svg):
     return fitz.Pixmap(GRAY, fitz.Pixmap(png))
 
 
-def svg_text(svg):
+def svg_layer(svg, *, strokes=False):
     ns = "http://www.w3.org/2000/svg"
     ET.register_namespace("", ns)
     root = ET.fromstring(svg)
-    keep = {f"{{{ns}}}{name}" for name in ("svg", "g", "text", "tspan")}
+    keep = {f"{{{ns}}}{name}" for name in ("svg", "g", "text", "tspan", "style")}
     for element in root.iter():
+        if strokes:
+            element[:] = [child for child in element if child.tag != f"{{{ns}}}text"]
+            continue
         element[:] = [child for child in element if child.tag in keep]
         for attr in ("clip-path", "mask", "filter"):
             element.attrib.pop(attr, None)
     return ET.tostring(root, encoding="utf-8")
 
 
-def pdf_text(page):
-    # Preserve text objects and transforms but discard path painting and clipping.
+def pdf_layer(page, *, strokes=False):
     operators = rb"(?<!\S)(BT\s.*?\sET|W\*?|[fFbB]\*?|S|s)(?!\S)"
     for xref in page.get_contents():
         content = page.parent.xref_stream(xref)
+        if strokes:
+            page.parent.update_stream(xref, re.sub(
+                rb"(?<!\S)BT\s.*?\sET(?!\S)", b"", content, flags=re.S,
+            ))
+            continue
         page.parent.update_stream(xref, re.sub(
             operators, lambda m: m[0] if m[0].startswith(b"BT") else b"n", content,
             flags=re.S,
@@ -51,7 +59,7 @@ def pdf_text(page):
     return page.get_pixmap(matrix=MATRIX, colorspace=GRAY)
 
 
-def check_pixels(pix, reference, top, page, regions, blank):
+def check_pixels(pix, reference, strokes, top, page, regions, blank):
     pixels = pix.samples_mv
 
     def scaled(box):
@@ -59,7 +67,7 @@ def check_pixels(pix, reference, top, page, regions, blank):
         return (round(x0 * ZOOM), round((top + y0) * ZOOM),
                 round(x1 * ZOOM), round((top + y1) * ZOOM))
 
-    def ink(box, *, interior=False):
+    def ink(box, *, interior=False, layer=pixels):
         x0, y0, x1, y1 = scaled(box)
         if interior:
             # A border pixel can be covered on both sides of the boundary.
@@ -70,7 +78,7 @@ def check_pixels(pix, reference, top, page, regions, blank):
         assert 0 <= x0 <= x1 <= pix.width and 0 <= y0 <= y1 <= pix.height, (page, box)
         for y in range(y0, y1):
             start = y * pix.stride
-            for x, shade in enumerate(pixels[start+x0:start+x1], x0):
+            for x, shade in enumerate(layer[start+x0:start+x1], x0):
                 if shade < 170:
                     yield x, y
 
@@ -79,7 +87,8 @@ def check_pixels(pix, reference, top, page, regions, blank):
         assert min(pixels) >= 245, (page, "unexpected printed content")
         return
 
-    assert reference.irect == pix.irect
+    assert reference.irect == strokes.irect == pix.irect
+    foreign = strokes.samples_mv
     expected = reference.samples_mv
     for name, box in regions["rows"]:
         x0, y0, x1, y1 = scaled(box)
@@ -95,8 +104,10 @@ def check_pixels(pix, reference, top, page, regions, blank):
                         page, "incomplete text", name, box, x, y,
                     )
         assert count, (page, "missing reference text", name, box)
+        extra = next(ink(box, interior=True, layer=foreign), None)
+        assert extra is None, (page, "stroke over text", name, box, extra)
 
-    for name, line in regions["strokes"]:
+    for name, line in regions.get("strokes", []):
         x0, y0, x1, y1 = line
         steps = max(1, math.ceil(math.hypot(x1-x0, y1-y0) * ZOOM))
         for i in range(steps + 1):
@@ -104,7 +115,7 @@ def check_pixels(pix, reference, top, page, regions, blank):
             y = y0 + (y1-y0) * i / steps
             assert next(ink((x-.5, y-.5, x+.5, y+.5)), None), (page, "gap", name, x, y)
 
-    for owner, body in regions["interiors"].items():
+    for owner, body in regions.get("interiors", {}).items():
         allowed = [scaled(box) for box in regions["marks"]]
         allowed.extend(scaled(box) for other, box in regions["exclusions"].items()
                        if other != owner)
@@ -134,14 +145,25 @@ source = sys.stdin.buffer
 header = json.loads(source.readline())
 pdf_bytes = source.read(header["length"])
 svg_bytes = source.read()
+sheets = ET.fromstring(svg_bytes).findall("{*}svg")
 svg = render_svg(svg_bytes)
-expected = render_svg(svg_text(svg_bytes))
+expected = render_svg(svg_layer(svg_bytes))
+strokes = render_svg(svg_layer(svg_bytes, strokes=True))
 with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
-        fitz.open(stream=pdf_bytes, filetype="pdf") as reference:
+        fitz.open(stream=pdf_bytes, filetype="pdf") as reference, \
+        fitz.open(stream=pdf_bytes, filetype="pdf") as geometry:
     offset = 0
     for i, (page, regions) in enumerate(zip(pdf, header["pages"], strict=True)):
-        check_pixels(svg, expected, offset, f"SVG {i+1}", regions, header["blank"])
-        check_pixels(page.get_pixmap(matrix=MATRIX, colorspace=GRAY), pdf_text(reference[i]),
+        if regions.get("allText"):
+            rows = Counter(text for text, _ in regions["rows"])
+            svg_rows = Counter("".join(e.itertext()) for e in sheets[i].iterfind(".//{*}text"))
+            pdf_rows = Counter("".join(chr(c[0]) for c in span["chars"])
+                               for span in page.get_texttrace() if span["chars"])
+            for kind, actual in [("SVG", svg_rows), ("PDF", pdf_rows)]:
+                assert rows == actual, (kind, i, "text mismatch", rows-actual, actual-rows)
+        check_pixels(svg, expected, strokes, offset, f"SVG {i+1}", regions, header["blank"])
+        check_pixels(page.get_pixmap(matrix=MATRIX, colorspace=GRAY), pdf_layer(reference[i]),
+                     pdf_layer(geometry[i], strokes=True),
                      0, f"PDF {i+1}", regions, header["blank"])
         offset += page.rect.height
     print(json.dumps([vectors(page) for page in pdf]))

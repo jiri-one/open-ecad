@@ -223,8 +223,9 @@ List<ReadabilityIssue> checkReadability(
     for (final other in ink.query(range)) {
       if (t.id == other.id &&
           (t.group == other.group ||
-              t.group == 'address' && other.kind == ReadabilityKind.symbol))
+              t.group == 'address' && other.kind == ReadabilityKind.symbol)) {
         continue;
+      }
       final key =
           t.id.compareTo(other.id) < 0 ? (t.id, other.id) : (other.id, t.id);
       if (pairs.containsKey(key) && pairs[key]!.kind != ReadabilityKind.near) {
