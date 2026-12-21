@@ -1316,16 +1316,11 @@ class EditorController extends ChangeNotifier {
       setMode(CanvasMode.corner);
       return;
     }
+    final origins = _selectedOrigins;
     final commands = <EcadCommand>[
-      for (final marker in selectedMarkers)
-        UpdateContinuationMarker(
-          sheet.id,
-          marker.facing(turn.side(marker.direction)),
-        ),
-      for (final c in selectedCorners)
-        UpdateConnectionCorner(
-          sheet.id,
-          c.copyWith(orientation: c.orientation.turned(steps)),
+      if (origins.isNotEmpty)
+        UpdateSheet(
+          moveSchematicSelection(sheet, origins, quarterTurns: steps),
         ),
       if (selectedPlacements.isNotEmpty)
         UpdateMountingLayout(
@@ -1337,20 +1332,6 @@ class EditorController extends ChangeNotifier {
                     : p,
             ],
           ),
-        ),
-      if (selectedDevices.isNotEmpty)
-        UpdateDevices(
-          activeSheetId,
-          selectedDevices
-              .map((d) => d.copyWith(rotation: turn.angle(d.rotation)))
-              .toList(),
-        ),
-      if (selectedGraphics.isNotEmpty)
-        UpdateGraphics(
-          activeSheetId,
-          selectedGraphics
-              .map((g) => g.turned(turn.angle(g.rotation)))
-              .toList(),
         ),
     ];
     if (commands.isNotEmpty) {

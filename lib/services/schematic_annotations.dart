@@ -3,6 +3,7 @@ import '../l10n/language.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
 
 import '../editor/spatial_index.dart';
@@ -200,16 +201,13 @@ class SchematicLayout {
     }
   }
 
-  SchematicLayout.symbols(
-    ProjectResolver resolver,
-    Sheet sheet, {
-    ContinuationIndex? links,
-  }) : this._(resolver, sheet, symbolsOnly: true, links: links);
+  SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
+    : this._(resolver, sheet, symbolsOnly: true);
   SchematicLayout._(
     ProjectResolver resolver,
     Sheet sheet, {
     bool symbolsOnly = false,
-    ContinuationIndex? links,
+    ContinuationPreview? preview,
   }) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
@@ -245,8 +243,8 @@ class SchematicLayout {
       }
     }
     final paper =
-        identical(resolver.sheets[sheet.id], sheet)
-            ? schematicContent(resolver.project, sheet)
+        preview != null || identical(resolver.sheets[sheet.id], sheet)
+            ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
     final measure = SchematicCaptions();
     void placeCaption(Device d) {
@@ -362,19 +360,37 @@ class SchematicLayout {
       }
     }
     final formatter = ContinuationText(resolver);
+    ContinuationTarget current(ContinuationTarget target) {
+      if (preview == null || target.sheet.id != sheet.id) return target;
+      final local = markers[target.marker.id]!;
+      if (identical(target.marker, local)) return target;
+      return ContinuationTarget(sheet: preview.sheet, marker: local);
+    }
+
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
-      final targets = (links ?? resolver.continuations).drawingTargets(marker);
+      _TextBlock references() {
+        final links = preview?._links ?? resolver.continuations;
+        final targets = links.drawingTargets(marker);
+        return _TextBlock([
+          if (targets.isEmpty) (translations(language).noTargetLabel, null),
+          for (final target in targets)
+            (formatter.reference(sheet, marker, current(target)), target),
+        ], marker.referenceAngle);
+      }
+
       final name = resolver.links[marker.linkId]?.label ?? '';
       placements.add(
         _MarkerPlacement(
           marker,
           _TextBlock([(name, null)], marker.nameAngle),
-          _TextBlock([
-            if (targets.isEmpty) (translations(language).noTargetLabel, null),
-            for (final target in targets)
-              (formatter.reference(sheet, marker, target), target),
-          ], marker.referenceAngle),
+          preview == null
+              ? references()
+              : _TextBlock.preview(
+                preview._references.putIfAbsent(marker.id, references),
+                marker.referenceAngle,
+                current,
+              ),
           bodies[marker.id]!.single,
           paper,
           occupied,

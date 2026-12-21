@@ -3379,25 +3379,10 @@ class _Scene {
           id: marker.copyWith(position: position),
     };
     if (changed.isEmpty) return const {};
-    final links = ContinuationIndex.movedLinks(
-      resolver!.continuations,
-      changed,
-    );
-    final affected = sheet.copyWith(
-      devices: const [],
-      corners: const [],
-      wires: const [],
-      graphics: const [],
-      continuations: [
-        for (final marker in markers.values)
-          if (links.occurrences(marker.linkId).isNotEmpty)
-            changed[marker.id] ?? marker,
-      ],
-    );
-    return _movementLabels[move] =
-        SchematicLayout.symbols(resolver!, affected, links: links).markerLabels;
+    return _movementLabels[move] = _continuations.labels(changed);
   }
 
+  late final _continuations = ContinuationPreview(resolver!, sheet);
   final Map<String, ConnectionCorner> corners = {};
   late final ProjectResolver? resolver =
       baseline?.resolver ??

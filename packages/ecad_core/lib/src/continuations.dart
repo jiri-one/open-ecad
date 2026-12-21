@@ -69,6 +69,21 @@ class ContinuationIndex {
     return y != 0 ? y : a.id.compareTo(b.id);
   }
 
+  bool matchesDrawingOrder(Iterable<ContinuationMarker> local) {
+    final last = <String, int>{};
+    for (final marker in local.toList()..sort(_compare)) {
+      final id = marker.linkId;
+      final at = _positions[marker.id];
+      if (at == null || at <= (last[id] ?? -1)) return false;
+      if (_modes[id] == ContinuationMode.chain &&
+          _byId[marker.id]!.marker.outgoing != marker.outgoing) {
+        return false;
+      }
+      last[id] = at;
+    }
+    return true;
+  }
+
   // Moving past a stationary marker can change its partners on other sheets.
   ContinuationIndex.movedLinks(
     ContinuationIndex original,

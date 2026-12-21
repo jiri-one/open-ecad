@@ -18,6 +18,7 @@ import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart' show blockedAttachmentProject;
 import 'connection_corner_ui_test.dart' as ui;
 import 'model_fixtures.dart';
@@ -154,6 +155,44 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  _routingTest('idle Shift+R keeps the automatic tee drop connected', (
+    tester,
+    english,
+  ) async {
+    final source = junction.scene(crossing: false);
+    final prepared = ProjectEngine(source)
+      ..execute(JunctionPlacement(source, 'diagram', junction.tee).choices());
+    final app = _editor(prepared.project);
+    await _mountWorkspace(tester, app);
+    final original = app.sheet;
+    final origin = original.deviceById('north')!.position;
+    final drop = AutoConnect.wires(
+      original,
+    ).singleWhere((wire) => wire.isAutomatic);
+    final expected = moveSchematicSelection(original, {
+      'north': origin,
+    }, quarterTurns: -1);
+    app.select({'north'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(app.undoHistory, hasLength(1), reason: app.status);
+    expect(app.sheet.toJson(), expected.toJson());
+    expect(app.sheet.deviceById('north')!.rotation, 270);
+    final retained = app.sheet.wires.singleWhere(
+      (w) => w.joins(drop.from, drop.to),
+    );
+    expect(SheetRouting(app.sheet).route(retained).problem, isNull);
+    app.undo();
+    expect(app.sheet.toJson(), original.toJson());
+    app.redo();
+    expect(app.sheet.toJson(), expected.toJson());
+    await tester.pumpAndSettle();
+  });
 
   _routingTest('editing menu distributes three selected origins vertically', (
     tester,

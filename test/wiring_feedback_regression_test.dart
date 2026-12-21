@@ -9,6 +9,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/services/wire_route_description.dart';
 
 import '../packages/ecad_core/test/drag_fixture.dart';
@@ -36,6 +37,20 @@ Device _block(String id, Vec2 at, PortSide side) => Device(
     ],
   ),
 );
+
+class _CountedMarker extends ContinuationMarker {
+  _CountedMarker({
+    required super.id,
+    required super.linkId,
+    required super.position,
+  });
+  int reads = 0;
+  @override
+  String get id {
+    reads++;
+    return super.id;
+  }
+}
 
 class _CountedSheet extends Sheet {
   _CountedSheet({super.continuations})
@@ -142,9 +157,12 @@ Sheet _markers(String id, List<ContinuationMarker> markers) => Sheet(
   continuations: markers,
 );
 
-int _referencesAt(WidgetTester tester, double xMin) {
-  var count = 0;
-  var x = 0.0;
+int _referencesAt(WidgetTester tester, double xMin) =>
+    _textCentres(tester).where((p) => p.dx >= xMin).length;
+
+List<Offset> _textCentres(WidgetTester tester) {
+  final centres = <Offset>[];
+  var at = Offset.zero;
   expect(
     find
         .descendant(
@@ -153,12 +171,14 @@ int _referencesAt(WidgetTester tester, double xMin) {
         )
         .first,
     paints..everything((method, args) {
-      if (method == #translate) x = args[0] as double;
-      if (method == #drawParagraph && x >= xMin) count++;
+      if (method == #translate) {
+        at = Offset(args[0] as double, args[1] as double);
+      }
+      if (method == #drawParagraph) centres.add(at);
       return true;
     }),
   );
-  return count;
+  return centres;
 }
 
 void main() {
@@ -213,6 +233,116 @@ void main() {
     expect(saved.wires.single.waypoints, s.wires.single.waypoints);
     expect(saved.deviceById('west')!.rotation, 270);
     expect(app.undoHistory, hasLength(1));
+  });
+
+  testWidgets('a stable star keeps remote peers indexed during a local drag', (
+    tester,
+  ) async {
+    const leaf = ContinuationMarker(
+      id: 'leaf',
+      linkId: 'star',
+      position: Vec2(220, 220),
+    );
+    const centre = ContinuationMarker(
+      id: 'hub',
+      linkId: 'star',
+      position: Vec2(100, 100),
+    );
+    final distant = [
+      for (final group in ['star', 'other'])
+        for (var i = 0; i < 240; i++)
+          _CountedMarker(
+            id: '${group}_$i',
+            linkId: group,
+            position: Vec2(120 + i * 4.0, group == 'star' ? 100 : 650),
+          ),
+    ];
+    final app = await mountWiring(
+      tester,
+      _markers('1', [centre, leaf]),
+      {'leaf'},
+      hidden: _markers('2', distant),
+      links: const [
+        ContinuationLink(
+          id: 'star',
+          label: 'Star',
+          mode: ContinuationMode.star,
+        ),
+        ContinuationLink(
+          id: 'other',
+          label: 'Other',
+          mode: ContinuationMode.star,
+        ),
+      ],
+    );
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(leaf.position)!,
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    for (final peer in distant) {
+      peer.reads = 0;
+    }
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    expect(distant.fold(0, (n, m) => n + m.reads), 0);
+    expect(app.project.revision, 0);
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, 1, reason: app.status);
+  });
+
+  testWidgets('a stationary label stays inside the page during a peer drag', (
+    tester,
+  ) async {
+    const local = ContinuationMarker(
+      id: 'a',
+      linkId: 'ref',
+      position: Vec2(210, 230),
+    );
+    const stationary = ContinuationMarker(
+      id: 'edge',
+      linkId: 'ref',
+      position: Vec2(1050, 400),
+      direction: PortSide.top,
+    );
+    final app = await mountWiring(
+      tester,
+      _markers('1', [local, stationary]),
+      {'a'},
+      links: const [
+        ContinuationLink(
+          id: 'ref',
+          label: 'Long continuation name near the edge',
+        ),
+      ],
+    );
+    final edge = schematicContent(app.project, app.sheet).right;
+    List<Offset> atEdge() =>
+        _textCentres(
+          tester,
+        ).where((p) => p.dx >= 800 && p.dy > 350 && p.dy < 475).toList();
+    final before = atEdge();
+    expect(before, hasLength(2));
+    expect(before.every((p) => p.dx < edge), isTrue);
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(local.position)!,
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(100, 30));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(atEdge(), before);
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, 1, reason: app.status);
+    expect(atEdge(), before);
   });
 
   testWidgets('a turn with a change of star centre previews the new targets', (
