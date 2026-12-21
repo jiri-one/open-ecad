@@ -850,7 +850,7 @@ class _PrintComposer {
         }
         drawing._add('</g>', key: key);
       case DrawingKind.image:
-        throw StateError('image');
+        throw StateError(g.kind.name);
     }
     drawing._add('</g>', key: key);
     for (final part in appearance.decorations) {
