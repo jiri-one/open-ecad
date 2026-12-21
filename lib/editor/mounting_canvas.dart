@@ -478,7 +478,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     final sheet = app.sheet;
     final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
-    final messages = [
+    Iterable<String> messages = [
       ...documentPage.diagnostics,
       if (layout != null)
         ...diagnostics
@@ -499,8 +499,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
     final transform = MountingTransform(sheet, view);
     if (layout != null) {
       _guides ??= CabinetGuides.forSheet(_resolver!, sheet);
-      messages.addAll(
-        _guides!.warnings.map((d) => diagnosticText(app.project, d)),
+      final project = app.project;
+      messages = messages.followedBy(
+        _guides!.warnings.map((d) => diagnosticText(project, d)),
       );
     }
     return Column(

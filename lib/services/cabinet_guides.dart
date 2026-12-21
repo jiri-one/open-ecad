@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'dart:ui' show Picture, PictureRecorder;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart';
 
 import '../l10n/language.dart';

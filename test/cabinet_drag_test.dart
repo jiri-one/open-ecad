@@ -79,6 +79,32 @@ EcadProject _dense(int count, {required bool background}) {
   );
 }
 
+void _matchesFreshDrawing(EcadProject project, CabinetGuides actual) {
+  final freshPage = project.pages.first.copyWith();
+  final fresh = CabinetGuides.forSheet(ProjectResolver(project), freshPage);
+  expect(actual.lines, orderedEquals(fresh.lines));
+  expect(actual.circles, orderedEquals(fresh.circles));
+  Object label(GuideLabel l) => (
+    l.kind,
+    l.id,
+    l.text,
+    l.bounds,
+    l.ring,
+    l.outside,
+  );
+  expect(actual.labels.map(label), orderedEquals(fresh.labels.map(label)));
+  Object warning(Diagnostic d) => (
+    d.code,
+    d.mechanicalId,
+    d.componentId,
+    d.text.render(),
+  );
+  expect(
+    actual.warnings.map(warning),
+    orderedEquals(fresh.warnings.map(warning)),
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
@@ -160,6 +186,37 @@ void main() {
       // ignore: avoid_print
       print('holes=600 measures=800 median=$median ms p90=$p90 ms');
       expect(median, lessThan(1000 / 60));
+      final engine = ProjectEngine(project);
+      for (final point in const [Vec2(75, 170), Vec2(140, 167)]) {
+        final timer = Stopwatch()..start();
+        engine.execute([
+          UpdateMountingLayout(
+            panel.copyWith(
+              placements: [panel.placements.single.copyWith(centerMm: point)],
+            ),
+          ),
+        ]);
+        final after = engine.project;
+        final committed = CabinetGuides.forSheet(
+          ProjectResolver(after),
+          after.pages.first,
+        );
+        final recorder = PictureRecorder();
+        final canvas = Canvas(recorder);
+        const ink = Color(0xff000000), muted = Color(0xff888888);
+        committed.paint(canvas, ink, muted, entries: false);
+        committed.paint(canvas, ink, muted, entries: true);
+        committed.paintLabels(canvas, ink, muted, outside: true);
+        recorder.endRecording().dispose();
+        timer.stop();
+        // ignore: avoid_print
+        print('release $point: ${timer.elapsedMicroseconds / 1000} ms');
+        expect(
+          committed.labels.where(fixed.contains).length,
+          greaterThan(fixed.length * .7),
+        );
+        _matchesFreshDrawing(after, committed);
+      }
     },
   );
 
@@ -221,6 +278,45 @@ void main() {
       expect(near.bounds.contains(pin.center), isTrue);
       expect(value(preview, 'near').bounds.overlaps(near.bounds), isFalse);
       expect(value(preview, 'far'), same(far));
+      final engine = ProjectEngine(project)
+        ..execute([UpdateMountingLayout(preview.layout)]);
+      final after = engine.project;
+      final saved = CabinetGuides.forSheet(
+        ProjectResolver(after),
+        after.pages.first,
+      );
+      expect(value(saved, 'far'), same(far));
+      expect(value(saved, 'near').bounds.overlaps(near.bounds), isFalse);
+      expect(saved.circles.singleWhere((c) => c.id == 'pin'), pin);
+      _matchesFreshDrawing(after, saved);
+      final edited = after.copyWith(
+        mountingLayouts: [
+          saved.layout.copyWith(
+            measures: const [
+              MountingMeasure(
+                id: 'far',
+                fromMm: Vec2(110, 174),
+                toMm: Vec2(193.5, 174),
+                offsetMm: 0,
+              ),
+            ],
+          ),
+        ],
+        documentLanguage: 'en',
+      );
+      final changed = CabinetGuides.forSheet(
+        ProjectResolver(edited),
+        edited.pages.first,
+      );
+      expect(value(changed, 'far').text, '83.5 mm');
+      _matchesFreshDrawing(edited, changed);
+      engine.undo();
+      final undone = CabinetGuides.forSheet(
+        ProjectResolver(engine.project),
+        engine.project.pages.first,
+      );
+      expect(value(undone, 'near').bounds, near.bounds);
+      _matchesFreshDrawing(engine.project, undone);
     },
   );
 

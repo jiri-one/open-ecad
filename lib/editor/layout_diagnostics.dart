@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 class LayoutDiagnostics extends StatelessWidget {
   const LayoutDiagnostics(this.messages, {super.key});
-  final List<String> messages;
+  final Iterable<String> messages;
 
   @override
   Widget build(BuildContext context) =>
