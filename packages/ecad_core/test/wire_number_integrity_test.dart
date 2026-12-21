@@ -22,6 +22,24 @@ WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
 
 void main() {
   test(
+    'printed continuation addresses separate the same shape aliases as wire numbers',
+    () {
+      final p = DemoProject.create().copyWith(
+        continuationLinks: const [
+          ContinuationLink(id: 'link_signal', label: 'Đ17'),
+          ContinuationLink(id: 'link_earth', label: 'Ð17'),
+        ],
+      );
+      final addresses = ProjectResolver(p).addresses;
+      final signal = addresses.continuation('link_signal')!;
+      final earth = addresses.continuation('link_earth')!;
+      expect(printedTextKey(signal), isNot(printedTextKey(earth)));
+      expect(addresses.printedDesignation(signal.replaceAll('Đ', 'Ɖ')), signal);
+      expect(addresses.printedDesignation(earth.replaceAll('Ð', 'Đ')), earth);
+    },
+  );
+
+  test(
     'CSV quoting, shape keys and series find the same segment after reopening',
     () {
       final p = DemoProject.create();
@@ -765,6 +783,15 @@ void main() {
       expect(book.toJson(), full.project.wireNumbers!.toJson());
       expect(book.pendingReservations, ['1']);
       expect(book.pendingBindings.single.number, '2');
+      for (final number in ['03', 'Α17', '3\u200B']) {
+        final damaged = jsonDecode(jsonEncode(engine.project));
+        damaged['wireNumbers']['pendingMoves'][0]['bindings'][0]['number'] =
+            number;
+        expect(
+          () => requireValidProject(EcadProject.fromJson(damaged)),
+          throwsA(isA<EcadException>()),
+        );
+      }
       expect(
         WireNumbering(engine.project).occurrences('3').single.wireId,
         'added',

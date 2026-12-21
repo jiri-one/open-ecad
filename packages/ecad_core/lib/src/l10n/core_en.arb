@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "invalidWireLookup": "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
   "ambiguousWireLookup": "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
   "wireNumberNotFound": "No wire matches this number and scope.",
   "reportUnassignedSide": "side undetermined",

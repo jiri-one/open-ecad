@@ -3,6 +3,7 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const invalidWireLookup = CoreText._('invalidWireLookup');
   static const ambiguousWireLookup = CoreText._('ambiguousWireLookup');
   static const wireNumberNotFound = CoreText._('wireNumberNotFound');
   static const reportUnassignedSide = CoreText._('reportUnassignedSide');
@@ -1474,6 +1475,8 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'invalidWireLookup':
+        "Řadu lze zadat jen s číslem vodiče. S číslem vodiče nelze zadat svorkovnici.",
     'ambiguousWireLookup':
         "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
     'wireNumberNotFound': "Pro zadané číslo a rozsah se nenašel žádný vodič.",
@@ -2517,6 +2520,8 @@ const _messages = {
         "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
   },
   'en': {
+    'invalidWireLookup':
+        "A series requires a wire number. A wire number cannot be combined with a terminal strip.",
     'ambiguousWireLookup':
         "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
     'wireNumberNotFound': "No wire matches this number and scope.",

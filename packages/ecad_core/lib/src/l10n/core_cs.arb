@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "invalidWireLookup": "Řadu lze zadat jen s číslem vodiče. S číslem vodiče nelze zadat svorkovnici.",
   "ambiguousWireLookup": "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
   "wireNumberNotFound": "Pro zadané číslo a rozsah se nenašel žádný vodič.",
   "reportUnassignedSide": "strana neurčena",

@@ -109,7 +109,10 @@ final class _NumberPool {
     for (final move in moves) {
       for (final b in move.bindings) {
         final key = _checkedKey(b.number);
-        if (reserved.contains(key)) _inUse(b.number);
+        if (reserved.contains(key) ||
+            _conflictsWithMove(key, b.number, b.fixed))
+          _inUse(b.number);
+        moving[key] = b;
         held.add(key);
       }
     }
@@ -119,10 +122,16 @@ final class _NumberPool {
   final WireNumberSeries series;
   final reserved = <String>{};
   final held = <String>{};
+  final moving = <String, WireNumberBinding>{};
   final used =
       <String, ({String number, WireNumberTarget target, bool fixed})>{};
   final counters = <String, int>{};
   final sharedNets = <String>{};
+
+  bool _conflictsWithMove(String key, String number, bool fixed) {
+    final other = moving[key];
+    return other != null && (!fixed || !other.fixed || number != other.number);
+  }
 
   Never _inUse(String number) =>
       throw EcadException(
@@ -140,6 +149,7 @@ final class _NumberPool {
     final key = _checkedKey(number);
     if (reserved.contains(key) ||
         !retained && held.contains(key) ||
+        _conflictsWithMove(key, number, fixed) ||
         _inReservedRange(t, key))
       _inUse(number);
     final previous = used[key];

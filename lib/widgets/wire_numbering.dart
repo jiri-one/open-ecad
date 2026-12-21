@@ -592,14 +592,14 @@ Future<WireNumberApproval?> reviewWireNumbers(
                                   ),
                               ],
                               onChanged: (v) {
-                                if (v != null)
-                                  update(() {
-                                    choices[index] = v;
-                                    if (change.kind ==
-                                        WireNumberChangeKind.merged) {
-                                      release.remove(change.alternatives[v].id);
-                                    }
-                                  });
+                                if (v == null) return;
+                                update(() {
+                                  choices[index] = v;
+                                  if (change.kind ==
+                                      WireNumberChangeKind.merged) {
+                                    release.remove(change.alternatives[v].id);
+                                  }
+                                });
                               },
                             ),
                           if (change.kind == WireNumberChangeKind.merged)

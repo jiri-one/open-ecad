@@ -473,10 +473,8 @@ class ProjectReadTools {
         final series = args['series'] as String?;
         if (series != null && number == null ||
             number != null && stripId != null) {
-          throw EcadException(
-            Msg.invalidValueFor(
-              series != null && number == null ? 'series' : 'stripId',
-            ),
+          throw const EcadException(
+            Msg.invalidWireLookup,
             code: 'invalid_schema',
           );
         }
