@@ -12,6 +12,8 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/report_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/cabinet_fixture.dart';
+
 class _Persistence extends ProjectPersistence {
   @override
   Future<String> saveWorkingCopy(
@@ -433,6 +435,36 @@ void main() {
       await finish(tester);
     },
   );
+  testWidgets('a drag follows its rail and rejects the reserved end', (
+    tester,
+  ) async {
+    final project = cabinetProject();
+    final app = await mount(tester, project: project, sheetId: 'front');
+    final start = placementPoint(tester, app, 'first');
+    await tester.dragFrom(start, const Offset(85, 55));
+    await tester.pumpAndSettle();
+    final moved = app.activeLayout!.placements.single;
+    expect(moved.centerMm.x, greaterThan(80));
+    expect(moved.centerMm.y, 50);
+    expect(moved.railId, 'upper');
+    expect(moved.requirements.toJson(), benchItem.requirements.toJson());
+    final accepted = app.project;
+    await tester.dragFrom(
+      placementPoint(tester, app, 'first'),
+      const Offset(-350, 20),
+    );
+    await tester.pumpAndSettle();
+    expect(app.project, same(accepted));
+    expect(app.status, contains(Msg.railSpaceInsufficient.render()));
+    app.setSheet('detail');
+    await tester.pumpAndSettle();
+    expect(app.activeLayout!.placements.single.centerMm, moved.centerMm);
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.sameContent(project), isTrue);
+    await finish(tester);
+  });
+
   testWidgets('mounting hover clears on exit and after switching sheets', (
     tester,
   ) async {

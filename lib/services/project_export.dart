@@ -12,6 +12,7 @@ import 'package:pdf/widgets.dart' as pw;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
+import 'cabinet_guides.dart';
 import 'document_layout.dart';
 import 'export_images.dart';
 import 'export_pdf_objects.dart';
@@ -563,6 +564,20 @@ class _PageRenderer {
           ..writeln(
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
+    final guides = CabinetGuides(resolver, layout, transform);
+    for (final line in guides.lines) {
+      final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
+      final ink = line.kind.startsWith('entry-') ? _symbol : _muted;
+      buffer.writeln(
+        '<path data-${line.kind}="${_xml(line.id)}" d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
+      );
+    }
+    for (final label in guides.labels) {
+      buffer.writeln(
+        '<g data-rail-label="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0})">'
+        '<text x="0" y="${_n(label.baseline)}" font-size="${_n(CabinetGuides.labelSize)}" fill="$_muted">${_xml(label.text)}</text></g>',
+      );
+    }
     for (final placement in layout.placements) {
       final component = resolver.components[placement.componentId]!;
       final size = resolver.dimensionsFor(component);

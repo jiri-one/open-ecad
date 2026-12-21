@@ -3483,5 +3483,118 @@
         "format": "decimalPattern"
       }
     }
+  },
+  "cabinetSetup": "Enclosure and DIN rails",
+  "cabinetSaved": "Mounting surface and rails saved",
+  "cabinetAreaName": "Mounting surface name",
+  "cabinetPart": "Enclosure from inventory",
+  "cabinetPlate": "Mounting plate from inventory",
+  "cabinetDepth": "Usable depth from the plate (mm)",
+  "cabinetMargins": "Reserved surface margins in mm",
+  "cabinetDimensions": "Surface {width} × {height} mm. Selecting an enclosure or a plate preserves these dimensions.",
+  "@cabinetDimensions": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetProfile": "Rail stock in metres",
+  "cabinetProfileHint": "Choose installed stock. The cut length includes the end reserves.",
+  "cabinetProfileTotal": "Total cuts {cut} mm · inventory {stock} mm",
+  "@cabinetProfileTotal": {
+    "placeholders": {
+      "cut": {
+        "type": "String"
+      },
+      "stock": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetRailAdd": "Add DIN rail",
+  "cabinetRailEdit": "Edit DIN rail",
+  "cabinetRailRemove": "Remove rail",
+  "cabinetRailLabel": "Rail name",
+  "cabinetRailStartX": "Axis start X (mm)",
+  "cabinetRailStartY": "Axis start Y (mm)",
+  "cabinetRailAxis": "Rail direction",
+  "cabinetRailHorizontal": "Horizontal to the right",
+  "cabinetRailVertical": "Vertical downwards",
+  "cabinetLength": "Cut length (mm)",
+  "cabinetWidth": "Profile width (mm)",
+  "cabinetRise": "Profile height above the plate (mm)",
+  "cabinetRailStart": "Start reserve (mm)",
+  "cabinetRailEnd": "End reserve (mm)",
+  "cabinetRoom": "Free {free} mm of {total} mm · longest span {longest} mm",
+  "@cabinetRoom": {
+    "placeholders": {
+      "free": {
+        "type": "String"
+      },
+      "total": {
+        "type": "String"
+      },
+      "longest": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetRailGaps": "Free spans from the start of the rail (mm)",
+  "cabinetRail": "DIN rail",
+  "cabinetFree": "Free on the surface",
+  "cabinetNearest": "Snap to the nearest free space using X and Y",
+  "cabinetFull": "No free space remains on this rail.",
+  "cabinetSuggest": "Suggest a rail position",
+  "cabinetSuggestHint": "Choose free placement to search all rails. Check the proposed position before saving.",
+  "cabinetProposal": "Proposed position on {rail} · X {x} mm · Y {y} mm",
+  "@cabinetProposal": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      },
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetRequirements": "Rail, entry and clearances",
+  "cabinetEntry": "External cable entry",
+  "cabinetEntryNone": "No external entry",
+  "cabinetEntryUnknown": "Direction to confirm",
+  "cabinetEntryTop": "From the top",
+  "cabinetEntryBottom": "From the bottom",
+  "cabinetClearance": "Manufacturer clearances in mm before component rotation",
+  "cabinetFront": "Front clearance (mm)",
+  "cabinetLoss": "Power dissipated inside the enclosure (W)",
+  "cabinetSensitive": "Heat sensitive",
+  "cabinetLossHint": "Leave unknown losses blank. Exclude power delivered to an external load.",
+  "cabinetLossUnknown": "Components on this surface with unknown power loss · {count}",
+  "@cabinetLossUnknown": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetNoChoices": "No matching inventory item",
+  "cabinetAlreadyPlaced": "This item is already mounted or serves as a plate or enclosure.",
+  "cabinetMissingDepth": "Unknown depth. Check component and rail dimensions before installation.",
+  "cabinetRailChoice": "Rail {rail} · {length} mm",
+  "@cabinetRailChoice": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
   }
 }

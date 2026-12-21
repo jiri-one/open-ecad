@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
+import '../services/cabinet_guides.dart';
 import '../services/document_layout.dart';
 import '../services/frame_layout.dart';
 import '../app/theme.dart';
@@ -456,6 +457,11 @@ class _MountingCanvasState extends State<MountingCanvas> {
                         : l10n.viewAndScale,
                   ),
                 ),
+                if (layout != null)
+                  TextButton(
+                    onPressed: () => showCabinetSetup(context, app),
+                    child: Text(l10n.cabinetSetup),
+                  ),
                 TextButton(
                   onPressed:
                       layout == null
@@ -632,10 +638,23 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                               moving!.centerMm +
                                               mm(e.localPosition) -
                                               start!;
-                                          preview = Vec2(
+                                          final rounded = Vec2(
                                             pos.x.roundToDouble(),
                                             pos.y.roundToDouble(),
                                           );
+                                          final rail =
+                                              layout?.rails
+                                                  .where(
+                                                    (r) =>
+                                                        r.id == moving!.railId,
+                                                  )
+                                                  .firstOrNull;
+                                          preview =
+                                              rail == null
+                                                  ? rounded
+                                                  : rail.point(
+                                                    rail.offsetOf(rounded),
+                                                  );
                                         });
                                       } else {
                                         transformation.value =
@@ -808,6 +827,11 @@ class _MountingPainter extends CustomPainter {
             ? original.copyWith(centerMm: preview)
             : original,
     ];
+    CabinetGuides(
+      app.resolver,
+      movingId == null ? layout : layout.copyWith(placements: placements),
+      t,
+    ).paint(canvas, palette.ink, palette.muted);
     for (final p in placements) {
       final dimensions = app.resolver.dimensionsFor(
         app.project.componentById(p.componentId)!,

@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'inventory.dart';
+export 'cabinet_editor.dart';
 
 bool electricalSheet(Sheet s) =>
     s.type == SheetType.multiLine || s.type == SheetType.singleLine;
@@ -705,86 +706,3 @@ String sideLabel(PortSide side) => switch (side) {
   PortSide.top => l10n.topLabel,
   PortSide.bottom => l10n.bottomLabel,
 };
-
-Future<void> showMountPlacementDialog(
-  BuildContext context,
-  EditorController app, {
-  Component? component,
-}) async {
-  final generation = app.documentGeneration;
-  final sheetId = app.activeSheetId;
-  final layoutId = app.activeLayout?.id;
-  String? id = component?.id;
-  final x = TextEditingController(text: '50'),
-      y = TextEditingController(text: '50');
-  String? error;
-  await showDialog<void>(
-    context: context,
-    builder:
-        (ctx) => StatefulBuilder(
-          builder:
-              (ctx, refresh) => editorDialog(
-                ctx,
-                title: l10n.placeExistingComponent,
-                error: error,
-                children: [
-                  Text(l10n.centreCoordinatesInMmRequiresKnownWidth),
-                  DropdownButtonFormField<String>(
-                    itemHeight: null,
-                    initialValue: id,
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.component),
-                    items: [
-                      for (final c in app.project.components.where(
-                        (c) =>
-                            c.kind == ComponentKind.physical &&
-                            c.usage == ComponentUsage.installed,
-                      ))
-                        DropdownMenuItem(
-                          value: c.id,
-                          child: Text(
-                            '${app.resolver.fullDesignation(c)} · ${c.description}',
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => id = v,
-                  ),
-                  formField(l10n.centreXMm, x),
-                  formField(l10n.centreYMm, y),
-                ],
-                saveLabel: l10n.place,
-                save: () {
-                  try {
-                    if (!app.isDocumentCurrent(generation) ||
-                        app.activeSheetId != sheetId ||
-                        app.activeLayout?.id != layoutId) {
-                      throw FormatException(
-                        l10n.originalMountingViewIsNoLongerOpen,
-                      );
-                    }
-                    if (app.activeLayout == null) {
-                      throw FormatException(
-                        l10n.configureAMountingViewOnACabinet,
-                      );
-                    }
-                    if (id == null) {
-                      throw FormatException(l10n.chooseAComponent);
-                    }
-                    final px = parseDecimal(x.text), py = parseDecimal(y.text);
-                    if (app.placeComponent(id!, Vec2(px, py))) {
-                      Navigator.pop(ctx);
-                    } else {
-                      refresh(() => error = app.status);
-                    }
-                  } catch (e) {
-                    refresh(() => error = errorText(e));
-                  }
-                },
-              ),
-        ),
-  );
-  Future<void>.delayed(const Duration(milliseconds: 400), () {
-    x.dispose();
-    y.dispose();
-  });
-}
