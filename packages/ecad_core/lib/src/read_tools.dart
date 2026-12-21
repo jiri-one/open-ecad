@@ -27,7 +27,10 @@ import 'wire_numbering.dart';
 import 'wire_properties.dart';
 
 class ProjectReadTools {
-  ProjectReadTools(this.project, {this.maxPageBytes});
+  ProjectReadTools(this.project, {this.maxPageBytes, String? sessionId})
+    : _sessionId = sessionId ?? newId('session');
+
+  final String _sessionId;
 
   static const maxRequestBytes = 64 * 1024;
   static const _maxResultBytes = 256 * 1024;
@@ -35,7 +38,7 @@ class ProjectReadTools {
   final EcadProject project;
   late final Json identity = Map.unmodifiable({
     'documentId': project.id,
-    'sessionId': newId('session'),
+    'sessionId': _sessionId,
     'revision': project.revision,
   });
 

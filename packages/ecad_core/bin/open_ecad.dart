@@ -84,6 +84,10 @@ Future<int> _run(List<String> arguments) async {
   final args = arguments.skip(1).toList();
   switch (arguments.first) {
     case 'mcp':
+      if (args.isEmpty) {
+        await serveMcp(null);
+        return 0;
+      }
       if (args.length != 1 || args.single == '-') _usageError();
       await serveMcp(() async {
         if (await FileSystemEntity.type(args.single) !=

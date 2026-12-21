@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import '../model.dart';
 import '../read_tools.dart';
+import 'broker.dart';
 import 'schemas.dart';
 
 const _version = '2026-07-28';
@@ -41,12 +43,18 @@ bool _clientInfo(Object? value) =>
     value is Json && value['name'] is String && value['version'] is String;
 
 class McpProtocol {
-  McpProtocol(this.queries);
+  McpProtocol(this.queries)
+    : _broker =
+          queries == null
+              ? McpBroker(Platform.environment['OPEN_ECAD_PAIR_CODE'])
+              : null;
 
-  final ProjectReadTools queries;
+  final ProjectReadTools? queries;
+  final McpBroker? _broker;
+  String? _client;
   bool _initialized = false;
 
-  Json handle(Json request) {
+  Future<Json> handle(Json request) async {
     final id = request['id'];
     try {
       final method = request['method'];
@@ -90,6 +98,8 @@ class McpProtocol {
           code: 'invalid_schema',
         );
       }
+      final info = meta['${_ns}clientInfo'];
+      final source = modern && info is Json ? info['name'] as String : _client;
       void fields(Set<String> names) =>
           jsonObject(params, Msg.schemaParams, allowed: {'_meta', ...names});
       final Json result;
@@ -106,6 +116,8 @@ class McpProtocol {
             );
           }
           _initialized = true;
+          _client = (params['clientInfo'] as Json)['name'] as String;
+          await _broker?.pair(_client);
           result = {
             'protocolVersion': _handshakeVersion,
             'capabilities': _capabilities,
@@ -122,18 +134,26 @@ class McpProtocol {
           result = {};
         case 'tools/list':
           fields({});
-          result = {'tools': tools.values.map((t) => t.toJson()).toList()};
+          await _broker?.pair(source);
+          result = {
+            'tools': [
+              for (final t in tools.values) t.toJson(),
+              if (_broker != null)
+                for (final t in liveTools.values) t.toJson(),
+            ],
+          };
         case 'tools/call':
           fields({'name', 'arguments'});
           final name = jsonString(params, 'name', max: 128);
-          if (!tools.containsKey(name)) {
+          if (!tools.containsKey(name) &&
+              (_broker == null || !liveTools.containsKey(name))) {
             return rpcError(id, -32602, 'unknown_tool', Msg.unknownTool(name));
           }
           final arguments =
               params.containsKey('arguments')
                   ? jsonObject(params['arguments'], Msg.schemaArguments)
                   : <String, Object?>{};
-          result = _call(name, arguments);
+          result = await _call(name, arguments, source);
         default:
           return rpcError(id, -32601, 'unknown_method', Msg.methodNotFound);
       }
@@ -157,14 +177,20 @@ class McpProtocol {
     }
   }
 
-  Json _call(String name, Json arguments) {
+  Future<Json> _call(String name, Json arguments, String? source) async {
     Json data;
     var failed = false;
-    try {
-      data = queries.call(name, arguments);
-    } on EcadException catch (error) {
-      failed = true;
-      data = queries.failure(name, error);
+    final snapshot = queries;
+    if (snapshot == null) {
+      data = await _broker!.call(name, arguments, source);
+      failed = data.containsKey('code');
+    } else {
+      try {
+        data = snapshot.call(name, arguments);
+      } on EcadException catch (error) {
+        failed = true;
+        data = snapshot.failure(name, error);
+      }
     }
     return {
       'content': [

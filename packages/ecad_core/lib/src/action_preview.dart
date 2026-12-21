@@ -26,18 +26,7 @@ class ActionPreview {
   }) sync* {
     final engine = ProjectEngine(project);
     yield null;
-    final sheet =
-        sheetId == null
-            ? project.pages.first
-            : project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
-    if (selected.isNotEmpty) {
-      final devices = {for (final device in sheet.devices) device.id};
-      for (final id in selected) {
-        if (!devices.contains(id)) {
-          throw EcadException(Msg.missingId(id), code: 'missing_device');
-        }
-      }
-    }
+    final sheet = requireSelection(project, sheetId, selected);
     late ActionPlan plan;
     for (final step in ActionPlan.steps(
       actions,
@@ -61,17 +50,44 @@ class ActionPreview {
       engine.execute(plan.commands, expectedRevision: baseRevision);
       yield null;
     }
-    final next = engine.project;
+    yield* compare(project, engine.project, sheet.id);
+  }
+
+  static Sheet requireSelection(
+    EcadProject project,
+    String? sheetId,
+    Set<String> selected,
+  ) {
+    final sheet =
+        sheetId == null
+            ? project.pages.first
+            : project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (selected.isNotEmpty) {
+      final devices = {for (final device in sheet.devices) device.id};
+      for (final id in selected) {
+        if (!devices.contains(id)) {
+          throw EcadException(Msg.missingId(id), code: 'missing_device');
+        }
+      }
+    }
+    return sheet;
+  }
+
+  static Iterable<ActionPreview?> compare(
+    EcadProject project,
+    EcadProject next,
+    String sheetId,
+  ) sync* {
     final before = ProjectFindings(project);
     yield null;
     final after = identical(project, next) ? before : ProjectFindings(next);
     try {
       yield null;
       yield ActionPreview._(
-        sheet.id,
+        sheetId,
         next.revision,
         after.changesSince(before),
-        _changes(project, next, sheet.id),
+        _changes(project, next, sheetId),
       );
     } on OverlapLimitExceeded catch (error) {
       throw EcadException(

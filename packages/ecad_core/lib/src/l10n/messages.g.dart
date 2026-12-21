@@ -3,6 +3,15 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const mcpUnavailable = CoreText._('mcpUnavailable');
+  static const mcpConfirm = CoreText._('mcpConfirm');
+  static const mcpWrongSession = CoreText._('mcpWrongSession');
+  static const mcpBusy = CoreText._('mcpBusy');
+  static const mcpExpired = CoreText._('mcpExpired');
+  static const mcpDuplicate = CoreText._('mcpDuplicate');
+  static const mcpMissing = CoreText._('mcpMissing');
+  static const mcpLimit = CoreText._('mcpLimit');
+  static const mcpEditOnly = CoreText._('mcpEditOnly');
   static CoreText linkSupplyConflict(
     String nameA,
     CoreText roleA,
@@ -1302,6 +1311,18 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'mcpUnavailable':
+        "Editor je odpojený nebo vypršela platnost párovacího kódu.",
+    'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
+    'mcpWrongSession': "Požadavek patří jinému dokumentu nebo jiné relaci.",
+    'mcpBusy': "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
+    'mcpExpired':
+        "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
+    'mcpDuplicate': "Toto ID požadavku již patří jinému návrhu.",
+    'mcpMissing': "V této relaci není návrh s tímto ID.",
+    'mcpLimit':
+        "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
+    'mcpEditOnly': "Návrh musí obsahovat pouze akce úprav.",
     'linkSupplyConflict':
         "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
     'linkProtectiveSource': "ochranný zdroj",
@@ -1853,7 +1874,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2212,6 +2233,19 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'mcpUnavailable':
+        "The editor is disconnected or the pairing code has expired.",
+    'mcpConfirm': "Confirm the connection in the editor first.",
+    'mcpWrongSession':
+        "This request belongs to a different document or session.",
+    'mcpBusy':
+        "The editor is busy or another proposal is pending. Try again later.",
+    'mcpExpired':
+        "The proposal has expired. Use a new request ID and the current time.",
+    'mcpDuplicate': "This request ID already belongs to a different proposal.",
+    'mcpMissing': "This session has no proposal with that ID.",
+    'mcpLimit': "Too many requests. Wait a minute or start a new session.",
+    'mcpEditOnly': "A proposal must contain editing actions only.",
     'linkSupplyConflict':
         "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
     'linkProtectiveSource': "protective source",
@@ -2767,7 +2801,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

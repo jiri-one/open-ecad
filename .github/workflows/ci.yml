@@ -67,6 +67,12 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Test MCP named pipes with the compiled CLI
+        working-directory: packages/ecad_core
+        run: |
+          dart pub get
+          if ($LASTEXITCODE -ne 0) { throw 'Core dependency resolution failed.' }
+          dart test test/mcp_live_test.dart
       - name: Test and build the EDZ converter
         working-directory: native/import
         run: |

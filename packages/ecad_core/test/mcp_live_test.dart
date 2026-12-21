@@ -1,0 +1,473 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/mcp.dart';
+import 'package:ecad_core/src/mcp/channel.dart' show channelName;
+import 'package:ecad_core/src/mcp/unix_socket.dart' show unixChannelDirectory;
+import 'package:test/test.dart';
+
+import 'cli_support.dart';
+
+typedef Json = Map<String, dynamic>;
+
+class _Client {
+  _Client(this.process)
+    : lines = StreamIterator(
+        process.stdout.transform(utf8.decoder).transform(const LineSplitter()),
+      ),
+      errors = process.stderr.transform(utf8.decoder).join();
+  final Process process;
+  final StreamIterator<String> lines;
+  final Future<String> errors;
+  int _id = 0;
+
+  Future<Json> send(String method, [Json params = const {}]) async {
+    process.stdin.writeln(
+      jsonEncode({
+        'jsonrpc': '2.0',
+        'id': ++_id,
+        'method': method,
+        'params': {
+          '_meta': {
+            'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+            'io.modelcontextprotocol/clientCapabilities': <String, Object>{},
+            'io.modelcontextprotocol/clientInfo': {
+              'name': 'Test editor',
+              'version': '1',
+            },
+          },
+          ...params,
+        },
+      }),
+    );
+    if (!await lines.moveNext().timeout(const Duration(seconds: 12))) {
+      throw StateError('MCP terminated before replying');
+    }
+    final reply = jsonDecode(lines.current) as Json;
+    if (reply['id'] != _id) throw StateError('Unexpected response ID');
+    return reply;
+  }
+
+  Future<Json> tool(String name, [Json args = const {}]) async {
+    final reply = await send('tools/call', {'name': name, 'arguments': args});
+    if (reply['error'] != null) throw StateError('Unexpected RPC error');
+    final result = reply['result'] as Json;
+    final data = result['structuredContent'] as Json;
+    if (result['isError'] != data.containsKey('code')) {
+      throw StateError('Inconsistent error flag');
+    }
+    return data;
+  }
+
+  Future<void> stop() async {
+    await process.stdin.close();
+    final code = await process.exitCode.timeout(const Duration(seconds: 10));
+    if (code != 0 || (await errors).isNotEmpty) {
+      throw StateError('MCP exited abnormally');
+    }
+    await lines.cancel();
+  }
+}
+
+EcadProject _empty() => EcadProject(
+  id: 'board',
+  name: 'Board',
+  pages: [Sheet(id: 'sheet', name: 'Power', number: '1')],
+);
+
+Json _key(Json status) => {
+  'documentId': status['documentId'],
+  'sessionId': status['sessionId'],
+  'requestId': 'edit-1',
+};
+
+Json _batch(Json status) => {
+  ..._key(status),
+  'sheetId': 'sheet',
+  'baseRevision': status['revision'],
+  'issuedAt': status['now'],
+  'selectedDeviceIds': <String>[],
+  'actions': [
+    {'op': 'insert_device', 'kind': 'fuse'},
+    {'op': 'insert_device', 'kind': 'lamp'},
+  ],
+};
+
+void main() {
+  late ProjectEngine engine;
+  late McpSession session;
+  late DateTime time;
+  late bool busy;
+  late Json status;
+
+  setUp(() async {
+    engine = ProjectEngine(_empty());
+    busy = false;
+    time = DateTime.utc(2026, 1, 1);
+    session = McpSession(
+      current: () => engine.project,
+      busy: () => busy,
+      changed: () {},
+      clock: () => time,
+    );
+    addTearDown(session.close);
+    status = await session.call('editor_status', {});
+  });
+
+  test(
+    'requires an explicit target, current session, fresh time and an edit',
+    () async {
+      final batch = _batch(status);
+      for (final (patch, code) in <(Json, String)>[
+        ({'documentId': 'other'}, 'wrong_session'),
+        ({'sessionId': 'other'}, 'wrong_session'),
+        ({'baseRevision': 1}, 'stale_revision'),
+        ({'issuedAt': status['now'] - 120000}, 'expired'),
+        ({'issuedAt': status['now'] + 5001}, 'expired'),
+        ({'sheetId': 'other'}, 'missing_sheet'),
+        (
+          {
+            'selectedDeviceIds': ['missing'],
+          },
+          'missing_device',
+        ),
+        (
+          {
+            'selectedDeviceIds': ['a', 'a'],
+          },
+          'invalid_schema',
+        ),
+        ({'path': 'file'}, 'invalid_schema'),
+        (
+          {
+            'actions': List.filled(21, {'op': 'insert_device', 'kind': 'fuse'}),
+          },
+          'invalid_schema',
+        ),
+        for (final op in ['undo', 'redo', 'validate'])
+          (
+            {
+              'actions': [
+                {'op': op},
+              ],
+            },
+            'invalid_schema',
+          ),
+        (
+          {
+            'actions': ['a' * 65536],
+          },
+          'limit_exceeded',
+        ),
+      ]) {
+        final result = await session.call('propose_actions', {
+          ...batch,
+          ...patch,
+        });
+        expect(result['code'], code, reason: '$patch → $result');
+      }
+      for (final field in batch.keys) {
+        final result = await session.call(
+          'propose_actions',
+          {...batch}..remove(field),
+        );
+        expect(result['code'], 'invalid_schema', reason: field);
+      }
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'busy or pending work wins and a replay cannot replace the proposal',
+    () async {
+      busy = true;
+      final batch = _batch(status);
+      expect(
+        (await session.call('propose_actions', batch))['code'],
+        'editor_busy',
+      );
+      busy = false;
+      expect(
+        (await session.call('propose_actions', batch))['status'],
+        'pending',
+      );
+      final first = session.pending!;
+      expect(
+        (await session.call(
+          'propose_actions',
+          Map.fromEntries(batch.entries.toList().reversed),
+        ))['status'],
+        'pending',
+      );
+      expect(
+        (await session.call('propose_actions', {
+          ...batch,
+          'sheetId': 'other',
+        }))['code'],
+        'duplicate_request',
+      );
+      final second = {...batch, 'requestId': 'next'};
+      expect(
+        (await session.call('propose_actions', second))['code'],
+        'editor_busy',
+      );
+      expect(session.pending, same(first));
+      session.reject(first);
+      expect(
+        (await session.call('propose_actions', batch))['status'],
+        'rejected',
+      );
+      expect(
+        (await session.call('propose_actions', second))['status'],
+        'pending',
+      );
+      expect(session.approve(first, () => fail('old approval')), isFalse);
+      time = time.add(const Duration(minutes: 2));
+      expect(
+        session.approve(session.pending!, () => fail('expired approval')),
+        isFalse,
+      );
+      expect(
+        (await session.call('propose_actions', second))['status'],
+        'expired',
+      );
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'edit, undo and redo invalidate pending operations and keep the live ID',
+    () async {
+      for (var i = 0; i < 3; i++) {
+        final batch = {..._batch(status), 'requestId': 'edit-$i'};
+        expect(
+          (await session.call('propose_actions', batch))['status'],
+          'pending',
+        );
+        final proposal = session.pending!;
+        switch (i) {
+          case 0:
+            engine.execute(proposal.plan.commands);
+          case 1:
+            expect(engine.undo(), isTrue);
+          case 2:
+            expect(engine.redo(), isTrue);
+        }
+        expect(
+          session.approve(proposal, () => fail('stale approval')),
+          isFalse,
+        );
+        expect(
+          (await session.call('propose_actions', batch))['code'],
+          'stale_revision',
+        );
+        final read = await session.call('project_info', {});
+        expect(read['sessionId'], status['sessionId']);
+        expect(read['revision'], i + 1);
+        status = await session.call('editor_status', {});
+      }
+    },
+  );
+
+  test('failed approval and revocation leave history unchanged', () async {
+    await session.call('propose_actions', _batch(status));
+    expect(session.approve(session.pending!, () => false), isFalse);
+    expect(
+      (await session.call('proposal_status', _key(status)))['status'],
+      'failed',
+    );
+    await session.call('propose_actions', {
+      ..._batch(status),
+      'requestId': 'second',
+    });
+    final pending = session.pending!;
+    session.close();
+    expect(session.approve(pending, () => fail('disconnected')), isFalse);
+    expect((await session.call('editor_status', {}))['code'], 'disconnected');
+    expect(engine.canUndo, isFalse);
+  });
+
+  test('rate limit recovers after a minute', () async {
+    for (int i = 1; i < 120; i++) {
+      await session.call('editor_status', {});
+    }
+    expect((await session.call('editor_status', {}))['code'], 'rate_limited');
+    time = time.add(const Duration(minutes: 1));
+    expect((await session.call('editor_status', {}))['status'], 'connected');
+  });
+
+  test(
+    'cancelling an unused code removes the private Linux listener',
+    () async {
+      final host = McpHost(createSession: () => session, changed: () {});
+      addTearDown(host.close);
+      await host.start();
+      final code = host.code!;
+      final path = unixChannelDirectory(channelName(code));
+      expect(path.statSync().mode & 0x1ff, 0x1c0);
+      host.close();
+      for (var i = 0; i < 50 && path.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      expect(path.existsSync(), isFalse);
+      final client = McpBroker(code);
+      addTearDown(client.close);
+      expect(
+        (await client.call('editor_status', {}, 'Tool'))['code'],
+        'disconnected',
+      );
+    },
+    skip: !Platform.isLinux,
+  );
+
+  test(
+    'a change of client ends the session and withdraws pending work',
+    () async {
+      final ended = Completer<void>();
+      late final McpHost host;
+      host = McpHost(
+        createSession: () => session,
+        changed: () {
+          if (host.closed) ended.complete();
+        },
+      );
+      addTearDown(host.close);
+      await host.start();
+      final client = McpBroker(host.code);
+      addTearDown(client.close);
+      const source = 'Tool';
+      await client.pair(source);
+      host.confirm();
+      expect(
+        (await client.call('propose_actions', {
+          'oversize': 'x' * 65536,
+        }, source))['code'],
+        'limit_exceeded',
+      );
+      expect(
+        (await client.call(
+          'propose_actions',
+          _batch(status),
+          source,
+        ))['status'],
+        'pending',
+      );
+      expect(
+        (await client.call('editor_status', {}, 'Other'))['code'],
+        'disconnected',
+      );
+      await ended.future.timeout(const Duration(seconds: 5));
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+    skip: !McpHost.supported,
+  );
+
+  group('local stdio broker', () {
+    final cli = CompiledCli();
+    setUpAll(cli.compile);
+    tearDownAll(cli.dispose);
+
+    Future<_Client> start(String code) async {
+      final process = await cli.start(
+        ['mcp'],
+        environment: {'OPEN_ECAD_PAIR_CODE': code},
+      );
+      final client = _Client(process);
+      addTearDown(client.stop);
+      return client;
+    }
+
+    test('one pairing, editor approval, exact commands and one undo', () async {
+      final host = McpHost(createSession: () => session, changed: () {});
+      addTearDown(host.close);
+      await host.start();
+      final code = host.code!;
+      final wrong = await start('0' * 32);
+      expect((await wrong.tool('editor_status'))['code'], 'disconnected');
+      expect(host.code, code);
+      final client = await start(code);
+      final listed = await client.send('tools/list');
+      final names = [
+        for (final tool in listed['result']['tools'] as List) tool['name'],
+      ];
+      expect(
+        names,
+        containsAll([
+          'editor_status',
+          'propose_actions',
+          'proposal_status',
+          'preview_actions',
+        ]),
+      );
+      expect(names, isNot(contains('approve')));
+      expect(listed.toString(), isNot(contains(code)));
+      expect(
+        (await client.tool('editor_status'))['status'],
+        'awaiting_confirmation',
+      );
+      expect(host.code, isNull);
+      expect(host.client, 'Test editor');
+      expect(host.pid, client.process.pid);
+      final denied = await client.tool('project_info');
+      expect(denied['code'], 'not_paired');
+      expect(denied, isNot(contains('documentId')));
+      expect(
+        (await client.tool('propose_actions', _batch(status)))['code'],
+        'not_paired',
+      );
+      expect(session.pending, isNull);
+      host.confirm();
+      final again = await start(code);
+      expect((await again.tool('editor_status'))['code'], 'disconnected');
+      final live = await client.tool('editor_status');
+      final batch = _batch(live);
+      expect(
+        (await client.tool('propose_actions', batch))['status'],
+        'pending',
+      );
+      final proposal = session.pending!;
+      expect(proposal.affected.where((a) => a.type == 'device'), hasLength(2));
+      expect(engine.canUndo, isFalse);
+      final forbidden = await client.send('tools/call', {'name': 'approve'});
+      expect(forbidden['error']['data']['code'], 'unknown_tool');
+      expect(
+        session.approve(proposal, () {
+          engine.execute(
+            proposal.plan.commands,
+            expectedRevision: proposal.before.revision,
+          );
+          return true;
+        }),
+        isTrue,
+      );
+      expect(engine.project.toJson(), proposal.after.toJson());
+      expect(
+        (await client.tool('proposal_status', _key(live)))['appliedRevision'],
+        1,
+      );
+      expect(
+        (await client.tool('propose_actions', batch))['status'],
+        'applied',
+      );
+      expect((await client.tool('project_info'))['revision'], 1);
+      expect(engine.undo(), isTrue);
+      expect(engine.canUndo, isFalse);
+      expect(engine.project.pages.single.devices, isEmpty);
+      expect((await client.tool('project_info'))['revision'], 2);
+      expect(
+        (await client.tool('propose_actions', {
+          ...batch,
+          'requestId': 'stale',
+        }))['code'],
+        'stale_revision',
+      );
+      host.close();
+      expect((await client.tool('project_info'))['code'], 'disconnected');
+    });
+  }, skip: !McpHost.supported);
+}
