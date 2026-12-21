@@ -873,10 +873,11 @@ class _PageRenderer {
           :final centered,
         ):
           buffer.write(
-            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}"${field == null ? '' : ' data-field="${field.kind.name}"'}>${_xml(text)}</text>',
+            '<text x="${_n(position.x)}" y="${_n(shape.baseline)}" text-anchor="${centered ? 'middle' : 'start'}" fill="$ink" stroke="none" font-size="${_n(size)}">${_xml(text)}</text>',
           );
       }
     }
+    if (field != null) return '<g data-field="${field.kind.name}">$buffer</g>';
     return buffer.toString();
   }
 
