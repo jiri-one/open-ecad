@@ -130,11 +130,8 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
     yield* check.connectivityWarnings();
     for (final sheet in project.pages) {
       for (final warning in pdfGlyphWarnings(check.resolver, sheet)) {
-        if (warning == null) {
-          yield null;
-        } else {
-          check.diagnostics.add(warning);
-        }
+        if (warning != null) check.diagnostics.add(warning);
+        yield null;
       }
     }
     yield* check.orderWarnings();

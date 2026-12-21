@@ -122,7 +122,9 @@ class BomProjection {
        components = List.unmodifiable(components);
   BomProjection._revision(this._project, BomProjection previous)
     : articles = previous.articles,
-      components = previous.components;
+      components = previous.components,
+      _purchase = previous._purchase,
+      _breakdown = previous._breakdown;
 
   final EcadProject _project;
   int get sourceRevision => _project.revision;
@@ -132,15 +134,42 @@ class BomProjection {
   late final List<Diagnostic> diagnostics = List.unmodifiable(
     validateProject(_project),
   );
-  late final PurchaseSummary purchase = PurchaseSummary._(articles);
-  late final List<ArticleRequirement> breakdown = List.unmodifiable(
-    ArticleRelations(_project).requirements(_project.components)..sort((a, b) {
+  PurchaseSummary? _purchase;
+  PurchaseSummary get purchase {
+    for (final _ in _preparePurchase()) {}
+    return _purchase!;
+  }
+
+  Iterable<void> _preparePurchase() sync* {
+    if (_purchase != null) return;
+    final summary = PurchaseSummary._();
+    yield* summary._prepare(articles);
+    _purchase ??= summary;
+  }
+
+  List<ArticleRequirement>? _breakdown;
+  List<ArticleRequirement> get breakdown {
+    for (final _ in _prepareBreakdown()) {}
+    return _breakdown!;
+  }
+
+  Iterable<void> _prepareBreakdown() sync* {
+    if (_breakdown != null) return;
+    final rows = <ArticleRequirement>[];
+    for (final row in ArticleRelations(
+      _project,
+    ).requirementSteps(_project.components)) {
+      if (row != null) rows.add(row);
+      yield null;
+    }
+    yield* _sortRows(rows, (a, b) {
       final order = _compareArticles(a.article, b.article);
       if (order != 0) return order;
       final id = a.article.id.compareTo(b.article.id);
       return id != 0 ? id : a.role.index.compareTo(b.role.index);
-    }),
-  );
+    });
+    _breakdown ??= List.unmodifiable(rows);
+  }
 }
 
 class _Total {
@@ -529,6 +558,9 @@ Iterable<ReportData?> prepareReport(
   }
 
   if (spec.kind == BomReportKind.breakdown) {
+    for (final _ in bom._prepareBreakdown()) {
+      yield null;
+    }
     for (final step in _partsReport(bom, sheet, language, forCsv)) {
       if (step != null) reports[key] = step;
       yield step;
@@ -536,6 +568,9 @@ Iterable<ReportData?> prepareReport(
     return;
   }
   if (spec.kind == BomReportKind.purchase) {
+    for (final _ in bom._preparePurchase()) {
+      yield null;
+    }
     for (final step in _purchaseReport(
       bom,
       sheet,

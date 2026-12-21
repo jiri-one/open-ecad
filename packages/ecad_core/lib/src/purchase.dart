@@ -6,12 +6,15 @@ typedef CurrencyTotal =
     ({String currency, String? knownAmount, bool incomplete});
 
 final class PurchaseSummary {
-  PurchaseSummary._(List<BomArticleRow> articles) {
+  PurchaseSummary._();
+
+  Iterable<void> _prepare(List<BomArticleRow> articles) sync* {
     final rows = <PurchaseLine>[];
     final sums = <String, BigInt>{};
     final unknown = <String>{};
     var unpriced = 0;
     for (final row in articles) {
+      yield null;
       if (row.purchaseComponentIds.isEmpty) continue;
       final price = row.article?.unitPrice;
       String? knownCost;
