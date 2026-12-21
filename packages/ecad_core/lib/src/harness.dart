@@ -5,10 +5,12 @@ import 'dart:math' as math;
 import 'cable_assignments.dart';
 import 'cabinet_routing.dart';
 import 'commands.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'printed_text.dart';
 import 'resolver.dart';
 import 'wire_numbering.dart';
+import 'wiring_reports.dart';
 
 const invalidHarness = EcadException(
   Msg.invalidHarness,
@@ -31,8 +33,74 @@ final class HarnessIndex {
 
   Map<String, CabinetRoute>? _byWire;
 
-  Iterable<void> prepare() sync* {
+  final _groups = <WireNumberTarget, List<WireNumberTarget>>{};
+  final _poles = <String, WireNumberTarget>{};
+  final _ids = <WireNumberTarget, String>{};
+  bool _ready = false;
+
+  Iterable<void> prepareTargets() sync* {
+    if (_ready) return;
     yield* assignments.wires.prepare();
+    yield* LineWiring.prepare(project);
+    final lines = LineWiring(project);
+    if (lines.hasGroups) {
+      for (final source in assignments.wires.targets) {
+        if (_ready) return;
+        yield null;
+        if (lines.poles(source.path.steps.first.wire.id) == null ||
+            _groups.containsKey(source))
+          continue;
+        final targets = _groups[source] = [];
+        for (final path in lines.paths(source.path)) {
+          final id = WiringConnection.poleId(
+            source.firstWireId,
+            resolver.nodeFor(source.sheet, path.from!)!.id,
+            resolver.nodeFor(source.sheet, path.to!)!.id,
+          );
+          final target = source.withPath(path);
+          targets.add(target);
+          _poles[id] = target;
+          _ids[target] = id;
+        }
+      }
+    }
+    _ready = true;
+  }
+
+  Iterable<WireNumberTarget> get targets sync* {
+    if (!_ready) {
+      for (final _ in prepareTargets()) {}
+    }
+    for (final source in assignments.wires.targets) {
+      if (_groups[source] case final group?) {
+        yield* group;
+      } else {
+        yield source;
+      }
+    }
+  }
+
+  String idOf(WireNumberTarget target) => _ids[target] ?? target.firstWireId;
+
+  List<WireNumberTarget> targetsFor(String id) {
+    if (!_ready) {
+      for (final _ in prepareTargets()) {}
+    }
+    if (_poles[id] case final pole?) return [pole];
+    final source = assignments.wires.targetFor(id);
+    return source == null ? const [] : _groups[source] ?? [source];
+  }
+
+  CoreOwner? coreOf(WireNumberTarget target) {
+    final owner = assignments.owner(target.firstWireId);
+    if (owner == null ||
+        !owner.core.connection!.joins(target.path.from, target.path.to))
+      return null;
+    return owner;
+  }
+
+  Iterable<void> prepare() sync* {
+    yield* prepareTargets();
     yield* assignments.prepare();
     yield* resolver.prepareAddresses();
     yield* _prepareRoutes();
@@ -73,7 +141,7 @@ final class HarnessIndex {
       target.path.from!.ownerId != target.path.to!.ownerId;
 
   WireNumberTarget? resolve(HarnessWire wire) {
-    final target = assignments.wires.targetFor(wire.wireId);
+    final target = targetsFor(wire.wireId).singleOrNull;
     if (target == null ||
         !assignable(target) ||
         !wire.connection.joins(target.path.from, target.path.to))
@@ -97,10 +165,18 @@ final class HarnessIndex {
     }
     final selected = <WireNumberTarget, HarnessWire>{};
     for (final id in wireIds) {
-      final link = assignments.connection(id);
-      final target = assignments.wires.targetFor(id)!;
-      if (!assignable(target)) throw invalidHarness;
-      selected[target] = prior[target] ?? HarnessWire(link);
+      final matches = targetsFor(id);
+      if (matches.isEmpty && assignments.wires.targetFor(id) == null)
+        throw invalidHarness;
+      for (final target in matches) {
+        if (!assignable(target)) throw invalidHarness;
+        final path = target.path;
+        selected[target] =
+            prior[target] ??
+            HarnessWire(
+              CoreConnection(_ids[target] ?? id, path.from!, path.to!),
+            );
+      }
     }
     if (selected.isEmpty || selected.length > WireHarness.maxWires)
       throw invalidHarness;
@@ -247,7 +323,8 @@ final class HarnessIndex {
   );
 }
 
-typedef HarnessPin = ({HarnessWire wire, WireEndpoint end, String address});
+typedef HarnessPin =
+    ({HarnessWire wire, WireEndpoint end, String address, CoreOwner? core});
 typedef HarnessRun =
     ({HarnessWire wire, CoreOwner? core, String from, String to, int lengthMm});
 
@@ -257,27 +334,33 @@ final class HarnessTopology {
     final pins = {for (final b in harness.branches) b: <HarnessPin>[]};
     final routes = <HarnessRun>[];
     final unresolved = <HarnessWire>[];
-    final active = <HarnessWire>[];
+    final active = <(HarnessWire, CoreOwner?)>[];
     for (final w in harness.wires) {
-      if (index.resolve(w) == null) {
+      final target = index.resolve(w);
+      if (target == null) {
         unresolved.add(w);
         continue;
       }
-      active.add(w);
+      active.add((w, index.coreOf(target)));
       final route = index._route(w);
       if (route != null) _includeRoute(w, route);
     }
-    for (final w in active) {
+    for (final (w, core) in active) {
       String pin(WireEndpoint ref) {
         final address = index.resolver.addresses.endpoint(ref)!;
-        pins[owners[ref.ownerId]]!.add((wire: w, end: ref, address: address));
+        pins[owners[ref.ownerId]]!.add((
+          wire: w,
+          end: ref,
+          address: address,
+          core: core,
+        ));
         return address;
       }
 
       final a = w.connection.from, b = w.connection.to;
       routes.add((
         wire: w,
-        core: index.assignments.owner(w.wireId),
+        core: core,
         from: pin(a),
         to: pin(b),
         lengthMm: lengthOf(owners[a.ownerId]!) + lengthOf(owners[b.ownerId]!),

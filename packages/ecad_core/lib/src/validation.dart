@@ -699,7 +699,7 @@ class _Validation {
         project.harnesses.isNotEmpty &&
         !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
       final index = HarnessIndex(project);
-      yield* index.assignments.wires.prepare();
+      yield* index.prepareTargets();
       final paths = <WireNumberTarget>{};
       for (final h in project.harnesses) {
         for (final w in h.wires) {

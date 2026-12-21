@@ -246,7 +246,7 @@ final class _WiringTableBuilder {
         if (kind == BomReportKind.harnessBranches) {
           final cores = <String>[];
           for (final p in pins) {
-            if (index.assignments.owner(p.wire.wireId) case final core?) {
+            if (p.core case final core?) {
               cores.add(
                 '${resolver.fullDesignation(core.cable)} / ${core.core.name}',
               );

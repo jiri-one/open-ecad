@@ -15,6 +15,8 @@ import 'package:open_ecad/widgets/inventory.dart';
 
 import '../packages/ecad_core/test/cabinet_route_fixture.dart';
 import '../packages/ecad_core/test/cable_fixture.dart';
+import '../packages/ecad_core/test/single_line_fixture.dart';
+import '../packages/ecad_core/tool/benchmark_fixture.dart';
 import 'localization_test.dart' show pdfText;
 
 Finder field(String label) => find.byWidgetPredicate(
@@ -32,6 +34,7 @@ Future<EditorController> open(
   WidgetTester tester,
   String language, {
   EcadProject? source,
+  String wireId = 'link',
 }) async {
   final old = Languages.current;
   Languages.current = language;
@@ -43,8 +46,8 @@ Future<EditorController> open(
   addTearDown(app.dispose);
   await tester.binding.setSurfaceSize(const Size(1060, 880));
   addTearDown(() => tester.binding.setSurfaceSize(null));
-  if (source != null) app.setSheet('s');
-  app.select({'link'});
+  if (source != null && source.sheetById('s') != null) app.setSheet('s');
+  app.select({wireId});
   await tester.pumpWidget(
     MaterialApp(
       home: Scaffold(
@@ -56,7 +59,13 @@ Future<EditorController> open(
     ),
   );
   await tester.pumpAndSettle();
-  await tap(tester, find.text(Msg.newHarness.render()));
+  final h = app.project.harnesses.singleOrNull;
+  await tap(
+    tester,
+    h == null
+        ? find.text(Msg.newHarness.render())
+        : find.byKey(ValueKey(('harness', h.id))),
+  );
   return app;
 }
 
@@ -110,6 +119,129 @@ void main() {
       },
     );
   }
+
+  testWidgets('a selected single-line feeder prints every pair of pins', (
+    tester,
+  ) async {
+    final app = await open(
+      tester,
+      'cs',
+      source: feederViews(multi: false),
+      wireId: 's_0_1_0',
+    );
+    expect(find.text(Msg.harnessSelectedCount(3).render()), findsOneWidget);
+    await tester.enterText(field(l10n.designation), 'WH1');
+    await tap(tester, find.text(Msg.addNailboard.render()));
+    await tap(tester, find.widgetWithText(FilledButton, l10n.save));
+    expect(app.sheet.type, SheetType.nailboard, reason: app.status);
+    final project = app.project;
+    expect(project.harnesses.single.wires, hasLength(3));
+    final board = PrintedDocument(project).sheet(app.sheet).nailboard!;
+    expect(board.omitted, isEmpty);
+    final export = ProjectExportService();
+    final svg = export.svg(project, sheetId: app.sheet.id);
+    final text = await tester.runAsync(() async {
+      final pdf = await export.pdf(project, sheetId: app.sheet.id);
+      expect(pdf, isNotEmpty);
+      final python = Platform.environment['ECAD_PDF_PYTHON'];
+      return python == null ? null : await pdfText(pdf, python);
+    });
+    for (final i in [1, 3, 5]) {
+      final pair = '-K1:$i → -Q1:${i + 1}';
+      expect(board.texts.map((t) => t.run.source), contains(pair));
+      expect(svg, contains(pair));
+      if (text != null) expect(text, contains(pair));
+    }
+  });
+
+  testWidgets(
+    'temporarily hiding a connection keeps both branch drafts and pin accessories',
+    (tester) async {
+      final p = feederViews(
+        single: false,
+      ).copyWith(articles: cableProject().articles);
+      const wire = 'm_0_1_0';
+      final selected = HarnessIndex(p).select('H1', [wire, 'm_1_2_0']);
+      final h = selected.copyWith(
+        branches: [
+          for (final b in selected.branches)
+            if (b.ownerId == 'm_M1')
+              b
+            else
+              b.copyWith(
+                lengthMm: 400,
+                name: b.ownerId == 'm_Q1' ? 'Dveře' : 'Panel',
+                parts: [
+                  const HarnessPart(HarnessPartKind.braid, 'round'),
+                  const HarnessPart(
+                    HarnessPartKind.termination,
+                    'seal',
+                    wireId: wire,
+                  ),
+                  if (b.ownerId == 'm_K1')
+                    const HarnessPart(
+                      HarnessPartKind.termination,
+                      'seal',
+                      wireId: 'm_1_2_0',
+                    ),
+                ],
+              ),
+        ],
+      );
+      final app = await open(tester, 'cs', source: p.copyWith(harnesses: [h]));
+      final branchTab = find.text(Msg.harnessBranchTab.render());
+      final member = find.descendant(
+        of: find.byKey(const ValueKey(('member', wire))),
+        matching: find.byType(CheckboxListTile),
+      );
+      await tap(tester, branchTab);
+      await tester.enterText(field(Msg.harnessLength.render()).first, '410');
+      await tap(tester, find.text(l10n.wires));
+      await tap(tester, member);
+      await tap(tester, branchTab);
+      expect(find.text('Dveře'), findsNothing);
+      await tap(tester, find.text(l10n.wires));
+      await tap(tester, member);
+      await tap(tester, find.widgetWithText(FilledButton, l10n.save));
+      final stored = app.project.harnesses.single;
+      expect(stored.branches.map((b) => b.toJson()), [
+        h.branches.first.copyWith(lengthMm: 410).toJson(),
+        ...h.branches.skip(1).map((b) => b.toJson()),
+      ]);
+    },
+  );
+
+  testWidgets(
+    'rebuilding an offscreen branch shows its current label and length',
+    (tester) async {
+      final p = createBenchmarkProject(deviceCount: 40, devicesPerSheet: 5);
+      final h = HarnessIndex(
+        p,
+      ).select('H1', p.pages.map((s) => s.wires.first.id));
+      final app = await open(tester, 'cs', source: p.copyWith(harnesses: [h]));
+      await tap(tester, find.text(Msg.harnessBranchTab.render()));
+      final names = field(Msg.harnessBranch.render());
+      final lengths = field(Msg.harnessLength.render());
+      await tester.enterText(names.first, 'Přívod');
+      await tester.enterText(lengths.first, '625');
+      await tester.tap(names.at(1));
+      await tester.pumpAndSettle();
+      final scroll = Scrollable.of(tester.element(names.first)).position;
+      scroll.jumpTo(scroll.maxScrollExtent);
+      await tester.pumpAndSettle();
+      expect(find.text('625'), findsNothing);
+      scroll.jumpTo(0);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(names.first).controller!.text, 'Přívod');
+      expect(tester.widget<TextField>(lengths.first).controller!.text, '625');
+      await tap(tester, find.widgetWithText(FilledButton, l10n.save));
+      final first = app.project.harnesses.single.branches.first;
+      expect(
+        (first.id, first.name, first.lengthMm),
+        (h.branches.first.id, 'Přívod', 625),
+      );
+    },
+  );
 
   testWidgets('a routed branch can keep its own manual length', (tester) async {
     final app = await open(tester, 'cs', source: routedPanel());

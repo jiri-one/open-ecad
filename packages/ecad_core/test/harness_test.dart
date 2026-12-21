@@ -8,6 +8,7 @@ import 'package:test/test.dart';
 
 import 'cable_fixture.dart';
 import 'cabinet_route_fixture.dart';
+import 'single_line_fixture.dart';
 import 'support.dart';
 
 Matcher fails(String code) =>
@@ -313,6 +314,185 @@ void main() {
       2375,
     );
   });
+
+  test(
+    'a cable shared across harnesses counts once in each filtered total',
+    () {
+      final p = wired();
+      final index = HarnessIndex(p);
+      final first = withParts(p);
+      final a = first.copyWith(
+        branches: [
+          first.branches.first.copyWith(lengthMm: 400),
+          first.branches.last,
+        ],
+      );
+      final b = index.select('H2', ['second']);
+      List<ReportRow> rows({
+        ReportField? group,
+        String? filter,
+        bool unknown = false,
+      }) {
+        final sheet = Sheet(
+          id: 'list',
+          number: '2',
+          name: 'Table',
+          type: SheetType.billOfMaterials,
+          report: BomTableSpec(
+            kind: BomReportKind.harnesses,
+            template: ReportTemplate(
+              groupBy: group,
+              filterBy: filter == null ? null : ReportField.harness,
+              filter: filter ?? '',
+              totals: true,
+            ),
+          ),
+        );
+        final project = p.copyWith(
+          pages: [...p.pages, sheet],
+          harnesses: [a, b],
+          documentLanguage: 'en',
+          components: [
+            for (final c in p.components)
+              if (unknown && c.id == 'run')
+                c.copyWith(quantity: const Quantity.millimetres(null))
+              else
+                c,
+          ],
+        );
+        return buildReport(project, sheet).rows;
+      }
+
+      final all = rows();
+      expect(all.take(2).map((r) => r.cells[5]), ['2375', '2375']);
+      expect(all.last.cells.sublist(4, 6), ['1150 mm', '2375 mm']);
+      for (final group in [ReportField.harness, ReportField.harnessCount]) {
+        final grouped = rows(group: group);
+        final subtotals = grouped.where(
+          (r) => r.kind == ReportRowKind.subtotal,
+        );
+        expect(subtotals, hasLength(group == ReportField.harness ? 2 : 1));
+        expect(subtotals.map((r) => r.cells[5]), everyElement('2375 mm'));
+        expect(grouped.last.cells[5], '2375 mm');
+      }
+      expect(rows(filter: 'H2').last.cells.sublist(4, 6), [
+        '500 mm',
+        '2375 mm',
+      ]);
+      expect(
+        rows(unknown: true).last.cells[5],
+        '${Msg.unspecified.render('en')} mm',
+      );
+    },
+  );
+
+  for (final priority in [
+    null,
+    WiringPriority.singleLine,
+    WiringPriority.multiLine,
+  ]) {
+    test('harness connections follow the physical wiring for $priority', () {
+      final p = feederViews(
+        multi: priority != null,
+      ).copyWith(wiringPriority: priority ?? WiringPriority.unset);
+      final index = HarnessIndex(p);
+      final h = index.select(
+        'H1',
+        priority == null
+            ? ['s_0_1_0']
+            : p.pages.expand((s) => s.wires.map((w) => w.id)),
+      );
+      final engine = ProjectEngine(p);
+      engine.execute([AddHarness(h)], expectedRevision: p.revision);
+      final q = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+      final saved = q.harnesses.single;
+      final view = HarnessIndex(q).topology(saved);
+      final expected = WiringReports(q).connections.where(
+        (c) => priority != null || c.target.firstWireId == 's_0_1_0',
+      );
+      expect(
+        view.runs.map((r) => (r.from, r.to)),
+        unorderedEquals(expected.map((r) => (r.from!.text, r.to!.text))),
+      );
+      expect(view.stale, isEmpty);
+      expect(view.wireLengthMm, priority == null ? 1500 : 3000);
+      expect(
+        saved.wires.map((w) => w.wireId).toSet(),
+        hasLength(expected.length),
+      );
+      final row = buildWiringTable(q, BomReportKind.harnesses).rows.single;
+      expect(row.cells[1], '${expected.length}');
+      expect(row.cells[3], '${view.wireLengthMm}');
+      if (priority != null) {
+        final changed = q.copyWith(
+          wiringPriority:
+              priority == WiringPriority.singleLine
+                  ? WiringPriority.multiLine
+                  : WiringPriority.singleLine,
+        );
+        expect(HarnessIndex(changed).topology(saved).runs, isEmpty);
+        expect(
+          validateProject(changed).where((d) => d.code == 'stale_harness_wire'),
+          hasLength(6),
+        );
+      }
+    });
+  }
+
+  test(
+    'MCP can select a whole single line or just one of its physical poles',
+    () {
+      final p = feederViews(multi: false);
+      final engine = ProjectEngine(p);
+      void assign(List<Map<String, Object>> wires) {
+        final current = engine.project;
+        final actions = AssistantActions.decodeBatch([
+          {
+            'op': 'set_harness',
+            'name': 'H1',
+            if (current.harnesses.isNotEmpty)
+              'harnessId': current.harnesses.single.id,
+            'wires': wires,
+          },
+        ]);
+        final plan = ActionPlan.build(actions, project: current, sheetId: 's');
+        engine.execute(plan.commands, expectedRevision: current.revision);
+      }
+
+      const group = 's_0_1_0';
+      assign([
+        {'wireId': group, 'minimumMm': 450},
+      ]);
+      final before = engine.project;
+      final items =
+          ProjectReadTools(before).call('list_harness_topology', {})['items']
+              as List;
+      final wires = items.where((i) => i['type'] == 'wire').toList();
+      final expected = WiringReports(
+        before,
+      ).connections.where((c) => c.target.firstWireId == group);
+      expect(wires.map((r) => r['wireId']), expected.map((r) => r.id));
+      expect(wires.map((r) => r['minimumMm']), [450, 450, 450]);
+      final pole = wires[1]['wireId'] as String;
+      expect(
+        () => assign([
+          {'wireId': group},
+          {'wireId': pole},
+        ]),
+        fails('harness_wire_taken'),
+      );
+      expect(engine.project, same(before));
+      assign([
+        {'wireId': pole},
+      ]);
+      final saved = engine.project.harnesses.single;
+      expect(saved.wires.single.minimumMm, 450);
+      final run = HarnessIndex(engine.project).topology(saved).runs.single;
+      expect((run.from, run.to), ('-K1:3', '-Q1:4'));
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(before), isTrue);
+    },
+  );
 
   test(
     'missing connections leave blind branches and never rebind by label or id alone',

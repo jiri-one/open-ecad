@@ -11,6 +11,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'property_table.dart';
 import 'single_line.dart';
+import 'wire_numbering.dart';
 
 class ActionPlan {
   ActionPlan._(this.operations, this.commands, this.netChanges);
@@ -68,13 +69,19 @@ class ActionPlan {
           rows.map((r) => r['wireId'] as String),
           previous: h,
         );
-        if (rows.length != selected.wires.length) throw harnessWireTaken;
+        final minima = <WireNumberTarget, int?>{};
+        for (final row in rows) {
+          for (final target in index.targetsFor(row['wireId'] as String)) {
+            if (minima.containsKey(target)) throw harnessWireTaken;
+            minima[target] = row['minimumMm'] as int?;
+          }
+        }
         final result = selected.copyWith(
           wires: [
-            for (final (i, w) in selected.wires.indexed)
+            for (final w in selected.wires)
               HarnessWire(
                 w.connection,
-                minimumMm: rows[i]['minimumMm'] as int? ?? w.minimumMm,
+                minimumMm: minima[index.resolve(w)] ?? w.minimumMm,
               ),
           ],
         );

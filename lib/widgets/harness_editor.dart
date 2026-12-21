@@ -34,6 +34,8 @@ class _EditorState extends State<_Editor> {
   late final selectedIds = widget.app.selectedIds.toSet();
   late String name = widget.previous?.name ?? '';
   late WireHarness? draft = widget.previous;
+  final _draftBranches = <String, HarnessBranch>{};
+  final _draftWires = <WireNumberTarget, HarnessWire>{};
   final choices = <_Choice>[];
   final selected = <WireNumberTarget>{};
   final minimum = <WireNumberTarget, String>{};
@@ -74,7 +76,7 @@ class _EditorState extends State<_Editor> {
       }
       yield null;
     }
-    for (final target in index.assignments.wires.targets) {
+    for (final target in index.targets) {
       yield null;
       if (!HarnessIndex.assignable(target) || unavailable.contains(target)) {
         continue;
@@ -84,7 +86,7 @@ class _EditorState extends State<_Editor> {
         if (index.assignments.wires.bindingFor(wire) case final binding?)
           binding.number,
         '${resolver.addresses.endpoint(target.path.from!)} → ${resolver.addresses.endpoint(target.path.to!)}',
-        if (index.assignments.owner(wire) case final owner?)
+        if (index.coreOf(target) case final owner?)
           '${resolver.fullDesignation(owner.cable)} / ${owner.core.name}',
         target.sheets.map(fullPageDesignation).join(', '),
       ].join('   ·   ');
@@ -115,10 +117,35 @@ class _EditorState extends State<_Editor> {
   }
 
   void _useSelection() {
-    final fromCanvas = {
-      for (final id in selectedIds) index.assignments.wires.targetFor(id),
-    };
+    final fromCanvas = selectedIds.expand(index.targetsFor).toSet();
     selected.addAll(choices.map((e) => e.target).where(fromCanvas.contains));
+  }
+
+  WireHarness? _rememberDraft() {
+    final current = draft;
+    if (current == null) return null;
+    final visible = <String>{};
+    for (final wire in current.wires) {
+      visible.add(wire.wireId);
+      if (index.resolve(wire) case final target?) _draftWires[target] = wire;
+    }
+    for (final b in current.branches) {
+      final previous = _draftBranches[b.ownerId];
+      // A shared branch can still have terminations on temporarily hidden pins.
+      final parts = b.parts.toList();
+      if (previous != null) {
+        for (final (i, p) in previous.parts.indexed) {
+          if (p.wireId != null && !visible.contains(p.wireId)) {
+            parts.insert(i.clamp(0, parts.length), p);
+          }
+        }
+      }
+      _draftBranches[b.ownerId] = b.copyWith(parts: parts);
+    }
+    return current.copyWith(
+      wires: _draftWires.values,
+      branches: _draftBranches.values,
+    );
   }
 
   WireHarness _value() {
@@ -126,11 +153,9 @@ class _EditorState extends State<_Editor> {
     if (stale.isNotEmpty && !release) {
       throw const EcadException(Msg.harnessReleaseStale);
     }
-    final h = index.select(
-      name,
-      selected.map((t) => t.firstWireId),
-      previous: draft,
-    );
+    final previous = _rememberDraft();
+    final ordered = {..._draftWires.keys.where(selected.contains), ...selected};
+    final h = index.select(name, ordered.map(index.idOf), previous: previous);
     return h.copyWith(
       wires: [
         for (final w in h.wires)
@@ -288,7 +313,7 @@ class _EditorState extends State<_Editor> {
                     final t = option.target;
                     final checked = selected.contains(t);
                     return Row(
-                      key: ValueKey(('member', t.firstWireId)),
+                      key: ValueKey(('member', index.idOf(t))),
                       children: [
                         Expanded(
                           child: CheckboxListTile(
@@ -418,13 +443,13 @@ class _EditorState extends State<_Editor> {
   }
 
   Widget _branches() {
-    final h = draft!;
-    final view = index.topology(h);
-    final pins = view.ends;
     return ListView.builder(
-      itemCount: h.branches.length,
+      itemCount: draft!.branches.length,
       itemBuilder: (context, i) {
+        final h = draft!;
         final b = h.branches[i];
+        final view = index.topology(h);
+        final pins = view.ends;
         final route = view.routeLength(b);
         final automatic = route != null && b.useRoute;
         return Column(
