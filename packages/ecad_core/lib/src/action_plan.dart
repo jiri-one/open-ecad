@@ -6,6 +6,7 @@ import 'commands.dart';
 import 'linked_blocks.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'single_line.dart';
 
 class ActionPlan {
   ActionPlan._(this.operations, this.commands, this.netChanges);
@@ -14,7 +15,7 @@ class ActionPlan {
   final List<EcadCommand> commands;
   final List<String Function()> netChanges;
   String? get standalone =>
-      AssistantActions.standalone.contains(operations.first)
+      AssistantActions.editorOnly.contains(operations.first)
           ? operations.first
           : null;
 
@@ -44,6 +45,24 @@ class ActionPlan {
     ActionPlacement placement = const ActionPlacement(),
   }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (actions.singleOrNull?['op'] == 'refresh_line_view') {
+      for (final comparison in LineComparison.prepare(project, sheet.id)) {
+        if (comparison == null) {
+          yield null;
+          continue;
+        }
+        for (final view in comparison.previewSteps()) {
+          yield view == null
+              ? null
+              : ActionPlan._(
+                const ['refresh_line_view'],
+                view.commands,
+                const [],
+              );
+        }
+      }
+      return;
+    }
     final builder = _CommandBuilder(
       project,
       sheet,
@@ -53,7 +72,7 @@ class ActionPlan {
     );
     for (final fields in actions) {
       final op = fields['op'] as String;
-      if (AssistantActions.standalone.contains(op)) continue;
+      if (AssistantActions.editorOnly.contains(op)) continue;
       switch (op) {
         case 'connect':
           builder.connect(
@@ -222,8 +241,8 @@ class _CommandBuilder {
               (s) =>
                   s.reference.context.key == sheet.structure.key &&
                   (localDesignation == null ||
-                      referenceKey(s.reference.localDesignation) ==
-                          referenceKey(localDesignation)),
+                      designationKey(s.reference.localDesignation) ==
+                          designationKey(localDesignation)),
             )
             .firstOrNull;
     if (existing != null) return existing;
@@ -451,7 +470,10 @@ class _CommandBuilder {
                   nextLocalDesignation(
                     _snapshot,
                     sheet.structure,
-                    SymbolCatalog.definitionFor(kind).prefix,
+                    _project.designationProfile.prefix(
+                      kind.function,
+                      SymbolCatalog.definitionFor(kind).prefix,
+                    ),
                   ),
               position: position,
               description: [

@@ -153,7 +153,7 @@ class ProjectResolver {
   String componentDesignationKey(Component component) =>
       component.terminal == null
           ? component.reference?.key ??
-              referenceKey(component.designation ?? '')
+              designationKey(component.designation ?? '')
           : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
   String terminalStripLabel(Component component) =>
@@ -267,13 +267,15 @@ class ProjectResolver {
         for (final link in project.continuationLinks) link.id: link,
       });
 
-  static String _portKey(String label) =>
-      label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
+  static String _labelKey(String label) =>
+      referenceKey(label).replaceFirst(RegExp(r'^-+'), '');
+
+  static String _portKey(String address) => _labelKey(designationKey(address));
 
   // An unplaced component still owns its printed port addresses.
   Set<String> _fullPortOwners(String text) {
     if (!text.contains(':')) return const {};
-    final printed = referenceKey(text);
+    final printed = designationKey(text);
     final target = _portKey(text);
     final exact = <String>{};
     final aliases = <String>{};
@@ -293,7 +295,7 @@ class ProjectResolver {
         if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
         for (final label in labels) {
           final address = '$name:$label';
-          if (referenceKey(address) == printed) {
+          if (designationKey(address) == printed) {
             exact.add(component.id);
           } else if (_portKey(address) == target) {
             aliases.add(component.id);
@@ -310,6 +312,7 @@ class ProjectResolver {
     bool forNet = false,
   }) {
     final target = _portKey(text);
+    final markerLabel = _labelKey(text);
     final owners = forNet ? _fullPortOwners(text) : const <String>{};
     final matches = <WireEndpoint>{};
     for (final sheet
@@ -340,7 +343,7 @@ class ProjectResolver {
         }
       }
       for (final marker in sheet.continuations) {
-        if (_portKey(links[marker.linkId]!.label) == target) {
+        if (_labelKey(links[marker.linkId]!.label) == markerLabel) {
           matches.add(ContinuationRef(markerId: marker.id));
         }
       }
@@ -469,6 +472,10 @@ class ProjectResolver {
     ];
   }
 
+  List<DeviceOccurrence> occurrencesOf(String componentId) => List.unmodifiable(
+    _occurrences[componentId] ?? const <DeviceOccurrence>[],
+  );
+
   bool componentInUse(String componentId) =>
       sheets.values.any(
         (sheet) => sheet.devices.any((d) => d.componentId == componentId),
@@ -478,12 +485,22 @@ class ProjectResolver {
             layout.surfaceComponentId == componentId ||
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
-      components.values.any(
-        (c) =>
-            c.procurement.includedInComponentId == componentId ||
-            (c.cable?.from.references(componentId) ?? false) ||
-            (c.cable?.to.references(componentId) ?? false),
-      );
+      hasDependentComponents(componentId) ||
+      hasElectricalLinks(componentId);
+
+  bool hasElectricalLinks(String id) =>
+      project.electricalLinks.bridges.any((b) => b.touches(id)) ||
+      project.electricalLinks.pairs.any((p) => p.other(id) != null);
+
+  bool hasDependentComponents(String componentId) => components.values.any(
+    (c) =>
+        c.procurement.includedInComponentId == componentId ||
+        (c.cable?.from.references(componentId) ?? false) ||
+        (c.cable?.to.references(componentId) ?? false),
+  );
+
+  bool canNavigateToComponent(String id) =>
+      (_occurrences[id]?.length ?? 0) > 1 || schematicOccurrence(id) != null;
 
   DeviceOccurrence? schematicOccurrence(
     String componentId, {
@@ -504,7 +521,12 @@ class ProjectResolver {
     }
     final candidates =
         all
-            .where((o) => eligible(o) && o.device.mode == OccurrenceMode.wiring)
+            .where(
+              (o) =>
+                  project.analyses(o.sheet) &&
+                  eligible(o) &&
+                  o.device.mode == OccurrenceMode.wiring,
+            )
             .toList();
     return candidates.length == 1 ? candidates.single : null;
   }

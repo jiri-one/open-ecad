@@ -59,6 +59,27 @@ exceed the sheet count; it is limited to 1,000,000.
 Graphics remain separate from electrical devices and connections.
 Imported drawing paths and text do not establish electrical connectivity.
 
+An overview created by `single-line --preview` stores an optional
+`lineSourceId` on its sheet. Each derived path has `lineEnds` with
+`from` and `to` references to local device and port IDs. Same-document
+copies remap those IDs and keep the original physical functions. A path
+copied without both symbols becomes an ordinary drawing. A copy to
+another document drops the link to avoid resolving unrelated IDs.
+
+Use `single-line project.oecad --diff <overview-id>` or MCP
+`list_line_differences` with the overview's `sheetId`. For a line change,
+`before` refers to the overview and `after` to the source sheet. The
+`--refresh <overview-id>` preview returns a standalone `refreshLineView`
+transaction for `apply`. The command checks the project ID, revision,
+source link and locks. The serialized command includes a fingerprint of
+the input project and the previous states of all lines it changes or removes.
+The fingerprint ignores JSON object key order and preserves array order.
+Edits in another copy can invalidate a preview even at the same revision.
+An ambiguous terminal or occurrence mapping leaves the affected bundle
+untouched, including its branches. Other bundles can still be refreshed.
+MCP simulates the refresh with the standalone
+`refresh_line_view` action in `preview_actions`.
+
 A sheet `type` is `multiLine`, `singleLine`, `cabinetLayout`, `form`, or
 `billOfMaterials`. Saving always writes it. Unclassified PDF pages use
 `multiLine`, which says nothing about their electrical content. Unknown types
@@ -159,6 +180,26 @@ When the output is a symbolic link, its final target is replaced in the target's
 directory and the link is kept. A link without an existing target file is
 rejected. Plain-text messages show control characters from project data as
 escapes such as `\x1b`; JSON output escapes DEL and C1 controls as well.
+
+Before waiting for a transaction, `apply` records the contents of the
+destination, including a separate output file. In-place edits use the same
+bytes for the input project and its fingerprint. Before replacing the file,
+the CLI rechecks the destination and its SHA-256 digest under a lock. A
+change, deletion or unexpected creation causes exit code 2 and `file_conflict`.
+Reload the project and prepare a fresh transaction.
+
+The desktop editor and CLI use a temporary lock beside the resolved project,
+for example `~motor.oecad.lock`. An empty lock file left after a crash is
+reusable. The next writer removes it when releasing the lock. After five
+seconds of contention the CLI exits with `file_lock_timeout`. If locking is
+unavailable it exits with `file_lock_unavailable`. Both failures leave the
+destination unchanged. Programs that ignore the lock can still interfere.
+
+If the lock name would exceed 255 UTF-8 bytes on Unix or 255 UTF-16 code
+units on Windows, both writers use `~open-ecad-<digest>.lock`. Each staged
+file lives in a separate directory identified by the target filename's
+SHA-256 digest. Under the lock, a later save discards abandoned output
+for that target once it is more than one hour old.
 
 `commands.json` accepts an array or a transaction envelope:
 

@@ -25,6 +25,15 @@ class ActionPreview {
   final Iterable<AffectedObject> affected;
   final Iterable<BomChange> materials;
 
+  // A lazy iterator cannot cross isolate boundaries.
+  ActionPreview materialized() => ActionPreview._(
+    sheetId,
+    revision,
+    delta,
+    List<AffectedObject>.unmodifiable(affected),
+    List<BomChange>.unmodifiable(materials),
+  );
+
   static Iterable<ActionPreview?> steps(
     EcadProject project,
     List<Map<String, Object>> actions, {
@@ -34,18 +43,7 @@ class ActionPreview {
   }) sync* {
     final engine = ProjectEngine(project);
     yield null;
-    final sheet =
-        sheetId == null
-            ? project.pages.first
-            : project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
-    if (selected.isNotEmpty) {
-      final devices = {for (final device in sheet.devices) device.id};
-      for (final id in selected) {
-        if (!devices.contains(id)) {
-          throw EcadException(Msg.missingId(id), code: 'missing_device');
-        }
-      }
-    }
+    final sheet = requireSelection(project, sheetId, selected);
     late ActionPlan plan;
     for (final step in ActionPlan.steps(
       actions,
@@ -69,17 +67,44 @@ class ActionPreview {
       engine.execute(plan.commands, expectedRevision: baseRevision);
       yield null;
     }
-    final next = engine.project;
+    yield* compare(project, engine.project, sheet.id);
+  }
+
+  static Sheet requireSelection(
+    EcadProject project,
+    String? sheetId,
+    Set<String> selected,
+  ) {
+    final sheet =
+        sheetId == null
+            ? project.pages.first
+            : project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (selected.isNotEmpty) {
+      final devices = {for (final device in sheet.devices) device.id};
+      for (final id in selected) {
+        if (!devices.contains(id)) {
+          throw EcadException(Msg.missingId(id), code: 'missing_device');
+        }
+      }
+    }
+    return sheet;
+  }
+
+  static Iterable<ActionPreview?> compare(
+    EcadProject project,
+    EcadProject next,
+    String sheetId,
+  ) sync* {
     final before = ProjectFindings(project);
     yield null;
     final after = identical(project, next) ? before : ProjectFindings(next);
     try {
       yield null;
       yield ActionPreview._(
-        sheet.id,
+        sheetId,
         next.revision,
         after.changesSince(before),
-        _changes(project, next, sheet.id),
+        _changes(project, next, sheetId),
         bomChanges(project, next),
       );
     } on OverlapLimitExceeded catch (error) {
@@ -132,6 +157,9 @@ Iterable<AffectedObject> _changes(
         },
       for (final device in sheet.devices)
         device.id: (type: 'device', value: device, sheetId: sheetId),
+      for (final graphic in sheet.graphics)
+        if (graphic.lineEnds != null)
+          graphic.id: (type: 'graphic', value: graphic, sheetId: sheetId),
       for (final marker in sheet.continuations)
         marker.id: (type: 'continuation', value: marker, sheetId: sheetId),
       for (final wire in AutoConnect.wires(sheet))

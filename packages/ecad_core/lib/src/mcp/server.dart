@@ -17,7 +17,7 @@ const _numberingRequestBytes = 3 * 1024 * 1024;
 const _timeout = Duration(seconds: 10);
 typedef _Loader = Future<EcadProject> Function();
 
-Future<void> serveMcp(_Loader load) async {
+Future<void> serveMcp(_Loader? load) async {
   final ready = ReceivePort();
   final worker = await Isolate.spawn(_worker, (
     ready.sendPort,
@@ -37,12 +37,14 @@ Future<void> serveMcp(_Loader load) async {
 }
 
 // A timer on the same isolate cannot interrupt synchronous routing or validation.
-Future<void> _worker((SendPort, _Loader, String) start) async {
+Future<void> _worker((SendPort, _Loader?, String) start) async {
   final (ready, load, language) = start;
   Languages.current = language;
   final McpProtocol protocol;
   try {
-    protocol = McpProtocol(ProjectReadTools(await load()));
+    protocol = McpProtocol(
+      load == null ? null : ProjectReadTools(await load()),
+    );
   } on Object catch (error) {
     ready.send(error);
     return;
@@ -55,7 +57,7 @@ Future<void> _worker((SendPort, _Loader, String) start) async {
       if (request['method'] == 'tools/call') {
         await Future<void>.delayed(const Duration(milliseconds: 10));
       }
-      reply.send(encodeMessage(protocol.handle(request)));
+      reply.send(encodeMessage(await protocol.handle(request)));
     } on Object {
       reply.send(
         encodeMessage(

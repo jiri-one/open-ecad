@@ -5,9 +5,12 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/project_file_lock.dart'
+    show windowsProjectPath, withProjectFileLock;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'save_process.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
 
@@ -465,6 +468,521 @@ void main() {
         expect(retry.stderr, contains('no_projection'));
       }
     },
+  );
+
+  test(
+    'read linked differences, then apply only the previewed drawing changes',
+    () async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = p.pages.last;
+      final project = p.copyWith(
+        pages: [p.pages.first, view.copyWith(graphics: [])],
+      );
+      await projectFile.writeAsString(jsonEncode(project));
+      final read = await run([
+        'single-line',
+        projectFile.path,
+        '--diff',
+        view.id,
+      ], language: 'cs');
+      expect(read.exitCode, 0, reason: read.stderr.toString());
+      final diff = jsonDecode(read.stdout as String);
+      expect(diff['canRefresh'], isTrue);
+      expect(diff['refreshCount'], 2);
+      expect(diff['differences'][0]['message'], contains('Přidaná spojnice'));
+      expect(diff['lineSourceId'], 'm');
+      expect(diff, isNot(contains('transaction')));
+      final preview = await run([
+        'single-line',
+        projectFile.path,
+        '--refresh',
+        view.id,
+      ]);
+      expect(preview.exitCode, 0, reason: preview.stderr.toString());
+      final edit = jsonDecode(preview.stdout as String)['transaction'];
+      expect(edit['expectedRevision'], project.revision);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode(edit));
+      final output = File('${directory.path}/updated.oecad');
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final after = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(after.revision, project.revision + 1);
+      expect(after.pages.last.graphics, hasLength(2));
+      expect(SingleLineIndex(after).compare(view.id).differences, isEmpty);
+      expect(
+        (await run(['apply', output.path, commands.path])).stderr,
+        contains('stale_revision'),
+      );
+      expect(await projectFile.readAsString(), jsonEncode(project));
+    },
+  );
+
+  test(
+    'apply rejects a refresh from a divergent copy at the same revision',
+    () async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final source = p.pages.first, view = p.pages.last;
+      final cut = source.copyWith(wires: source.wires.skip(1).toList());
+      final left = p.copyWith(revision: p.revision + 1, pages: [cut, view]);
+      final right = p.copyWith(
+        revision: left.revision,
+        description: 'Same revision',
+      );
+      await projectFile.writeAsString(jsonEncode(left));
+      final preview = await run([
+        'single-line',
+        projectFile.path,
+        '--refresh',
+        view.id,
+      ]);
+      expect(preview.exitCode, 0, reason: preview.stderr.toString());
+      final tx = jsonDecode(preview.stdout as String)['transaction'];
+      final command = tx['commands'].single;
+      expect(command['sourceFingerprint'], matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(
+        command['before'].single,
+        jsonDecode(jsonEncode(view.graphics.first)),
+      );
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode(tx));
+      final output = File('${directory.path}/result.oecad');
+      await projectFile.writeAsString(jsonEncode(right));
+      final rejected = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(rejected.exitCode, 2);
+      expect(rejected.stderr, contains('stale_projection'));
+      expect(await output.exists(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(right));
+      await projectFile.writeAsString(jsonEncode(left));
+      final applied = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final result = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(result.pages.last.graphics.single.id, view.graphics.last.id);
+    },
+  );
+
+  test('a refresh ignores JSON key order but preserves list order', () async {
+    final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+    final view = p.pages.last;
+    final fields = {'title': 'Motor', 'author': 'Test'};
+    final original = p.copyWith(
+      documentFields: fields,
+      pages: [
+        p.pages.first.copyWith(wires: []),
+        view.copyWith(documentFields: fields),
+      ],
+    );
+    await projectFile.writeAsString(jsonEncode(original));
+    final result = await run([
+      'single-line',
+      projectFile.path,
+      '--refresh',
+      view.id,
+    ]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    final commands = File('${directory.path}/commands.json');
+    await commands.writeAsString(
+      jsonEncode(jsonDecode(result.stdout as String)['transaction']),
+    );
+    final reversed = Map.fromEntries(fields.entries.toList().reversed);
+    final reordered = original.copyWith(
+      documentFields: reversed,
+      pages: [original.pages.first, view.copyWith(documentFields: reversed)],
+    );
+    expect(original.sameContent(reordered), isTrue);
+    final args = ['apply', projectFile.path, commands.path, projectFile.path];
+    final swapped = reordered.copyWith(
+      pages: reordered.pages.reversed.toList(),
+    );
+    await projectFile.writeAsString(jsonEncode(swapped));
+    final rejected = await run(args);
+    expect(rejected.exitCode, 2);
+    expect(rejected.stderr, contains('stale_projection'));
+    expect(await projectFile.readAsString(), jsonEncode(swapped));
+    await projectFile.writeAsString(jsonEncode(reordered));
+    final applied = await run(args);
+    expect(applied.exitCode, 0, reason: applied.stderr.toString());
+    final saved = EcadProject.fromJson(
+      jsonDecode(await projectFile.readAsString()),
+    );
+    expect(saved.pages.last.graphics, isEmpty);
+    expect(saved.revision, original.revision + 1);
+  });
+
+  Map<String, String> userFolders(String path) => {
+    'XDG_RUNTIME_DIR': path,
+    'XDG_CACHE_HOME': path,
+    'HOME': path,
+    'LOCALAPPDATA': path,
+  };
+
+  File lockFile() => File('${directory.path}/~project.ecad.json.lock');
+
+  test('an abandoned lock is reused and removed on completion', () async {
+    final marker = lockFile();
+    await marker.create();
+    final result = await run(['sample', projectFile.path]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    expect(directory.listSync().single.uri, projectFile.uri);
+    await expectLater(
+      withProjectFileLock(projectFile, () async {
+        expect(await marker.exists(), isTrue);
+        throw StateError('interrupted');
+      }),
+      throwsStateError,
+    );
+    expect(await marker.exists(), isFalse);
+  });
+
+  test('releasing a replaced lock does not delete the successor', () async {
+    final marker = lockFile();
+    await withProjectFileLock(projectFile, () async {
+      await marker.delete();
+      await marker.create();
+    });
+    expect(await marker.exists(), isTrue);
+    await withProjectFileLock(projectFile, () async {});
+    expect(await marker.exists(), isFalse);
+  }, skip: Platform.isWindows);
+
+  test('extended Windows paths normalize local and UNC project names', () {
+    final long = List.filled(36, 'subfolder').join(r'\');
+    for (final (base, extended) in [
+      (r'C:\work', r'\\?\C:\work'),
+      (r'\\server\share', r'\\?\UNC\server\share'),
+    ]) {
+      final expected = '$extended\\$long\\motor.oecad';
+      expect(
+        windowsProjectPath('$base/$long/./extra/../motor.oecad'),
+        expected,
+      );
+      expect(windowsProjectPath(expected), expected);
+    }
+  });
+
+  test(
+    'a long project path supports staging, replacement and cleanup',
+    () async {
+      final base = List.filled(32, 'subfolder').join(Platform.pathSeparator);
+      final folder = Directory(
+        '${directory.path}${Platform.pathSeparator}$base',
+      );
+      final path = '${folder.path}${Platform.pathSeparator}motor.oecad';
+      final native =
+          Platform.isWindows ? windowsProjectPath(folder.path) : folder.path;
+      await Directory(native).create(recursive: true);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode([const RenameProject('Long')]));
+      final sample = await run(['sample', path]);
+      expect(sample.exitCode, 0, reason: sample.stderr.toString());
+      final applied = await run([
+        'apply',
+        path,
+        commands.path,
+        Platform.isWindows ? windowsProjectPath(path) : path,
+      ]);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final file = Directory(native).listSync().single as File;
+      expect(jsonDecode(await file.readAsString())['name'], 'Long');
+    },
+  );
+
+  test('CLI creates and replaces a project at the filename limit', () async {
+    final name = longestProjectName();
+    expect(Platform.isWindows ? name.length : utf8.encode(name).length, 255);
+    final path = '${directory.path}${Platform.pathSeparator}$name';
+    final sample = await run(['sample', path]);
+    expect(sample.exitCode, 0, reason: sample.stderr.toString());
+    final commands = File('${directory.path}/commands.json');
+    await commands.writeAsString(jsonEncode([const RenameProject('Saved')]));
+    final result = await run(['apply', path, commands.path, path]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    final output = File(Platform.isWindows ? windowsProjectPath(path) : path);
+    expect(jsonDecode(await output.readAsString())['name'], 'Saved');
+    expect(directory.listSync(), hasLength(3));
+  });
+
+  test(
+    'CLI times out a busy project in either language without a late write',
+    () async {
+      final profile = await directory.createTemp('profile-');
+      final env = userFolders(profile.path);
+      final original = await projectFile.readAsString();
+      final marker = lockFile();
+      await marker.parent.create(recursive: true);
+      final held = await marker.open(mode: FileMode.append);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode([const RenameProject('CLI')]));
+      final args = ['apply', projectFile.path, commands.path, projectFile.path];
+      try {
+        await held.lock();
+        final clock = Stopwatch()..start();
+        await Future.wait([
+          for (final (language, message) in [
+            ('en', 'Timed out'),
+            ('cs', 'Časový limit'),
+          ])
+            cli.run(['--lang', language, ...args], environment: env).then((
+              result,
+            ) {
+              expect(result.exitCode, 2, reason: result.stderr.toString());
+              expect(result.stderr, startsWith('file_lock_timeout: $message'));
+            }),
+        ]).timeout(const Duration(seconds: 15));
+        expect(clock.elapsed, greaterThanOrEqualTo(const Duration(seconds: 4)));
+      } finally {
+        await held.close();
+      }
+      expect(await projectFile.readAsString(), original);
+      final retry = await cli.run(args, environment: env);
+      expect(retry.exitCode, 0, reason: retry.stderr.toString());
+      expect(jsonDecode(await projectFile.readAsString())['revision'], 1);
+    },
+  );
+
+  Future<Process> pendingApply({
+    String? output,
+    String language = 'en',
+    Map<String, String>? environment,
+  }) async {
+    final process = await cli.start([
+      '--lang',
+      language,
+      'apply',
+      projectFile.path,
+      '-',
+      output ?? projectFile.path,
+    ], environment: environment);
+    // A full pipe can drain only after the CLI has loaded the project.
+    process.stdin.add(Uint8List(4 << 20)..fillRange(0, 4 << 20, 32));
+    await process.stdin.flush();
+    return process;
+  }
+
+  test(
+    'a lock failure never replaces a project and reports both languages',
+    () async {
+      final original = await projectFile.readAsString();
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode([const RenameProject('Lost')]));
+      final marker = lockFile();
+      await Directory(marker.path).create();
+      for (final language in ['cs', 'en']) {
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          projectFile.path,
+        ], language: language);
+        expect(result.exitCode, 2);
+        expect(
+          result.stderr,
+          contains(
+            'file_lock_unavailable: ${Msg.fileLockUnavailable.render(language)}',
+          ),
+        );
+        expect(await projectFile.readAsString(), original);
+      }
+      await Directory(marker.path).delete();
+      await marker.writeAsString('occupied');
+      final sample = await run(['sample', projectFile.path]);
+      expect(sample.exitCode, 2);
+      expect(sample.stderr, contains('file_lock_unavailable'));
+      expect(await marker.readAsString(), 'occupied');
+      expect(await projectFile.readAsString(), original);
+      expect(directory.listSync().whereType<Directory>(), isEmpty);
+    },
+  );
+
+  test(
+    'a distinct output is checked from before stdin even for equal size and time',
+    () async {
+      final output = File('${directory.path}/copy.oecad');
+      for (final present in [false, true]) {
+        if (present) await output.writeAsString('original');
+        final pending = await pendingApply(output: output.path);
+        final errors = pending.stderr.transform(utf8.decoder).join();
+        final modified = present ? await output.lastModified() : null;
+        await output.writeAsString('external');
+        if (modified != null) await output.setLastModified(modified);
+        pending.stdin.write(jsonEncode([const RenameProject('Older')]));
+        await pending.stdin.close();
+        expect(await pending.exitCode, 2, reason: await errors);
+        expect(await errors, contains('file_conflict'));
+        expect(await output.readAsString(), 'external');
+        expect(directory.listSync().whereType<Directory>(), isEmpty);
+        expect(
+          File('${directory.path}/~copy.oecad.lock').existsSync(),
+          isFalse,
+        );
+      }
+    },
+  );
+
+  test(
+    'a second CLI waits between the final check and rename across aliases and environments',
+    () async {
+      final second = await pendingApply(
+        environment: userFolders(directory.path),
+      );
+      addTearDown(second.kill);
+      final errors = second.stderr.transform(utf8.decoder).join();
+      final first = await pauseAtRename(
+        directory,
+        projectFile,
+        Platform.resolvedExecutable,
+      );
+      addTearDown(first.kill);
+      expect(lockFile().existsSync(), isTrue);
+      second.stdin.write(jsonEncode([const RenameProject('Second')]));
+      await second.stdin.close();
+      await waitForBothWriters(directory);
+      expect(jsonDecode(await projectFile.readAsString())['revision'], 0);
+      await finishRename(first);
+      expect(await second.exitCode, 2, reason: await errors);
+      expect(await errors, contains('file_conflict'));
+      final saved = jsonDecode(await projectFile.readAsString());
+      expect(saved['name'], 'Paused');
+      expect(saved['revision'], 1);
+      expect(await lockFile().exists(), isFalse);
+      expect(directory.listSync().whereType<Directory>(), isEmpty);
+      if (!Platform.isWindows)
+        expect(Link('${directory.path}/alias.oecad').existsSync(), isTrue);
+    },
+    timeout: const Timeout(Duration(minutes: 1)),
+  );
+
+  test(
+    'in-place apply protects intervening saves for any transaction',
+    () async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final view = p.pages.last;
+      final before = p.copyWith(
+        pages: [p.pages.first.copyWith(wires: []), view],
+      );
+      final refresh = SingleLineIndex(before).compare(view.id).preview();
+      for (final (commands, newer) in [
+        (
+          refresh.commands,
+          before.copyWith(name: 'Newer', revision: before.revision + 1),
+        ),
+        ([const RenameProject('Older')], before.copyWith(name: 'Edit')),
+        (
+          [const RenameProject('Older')],
+          before.copyWith(revision: before.revision + 1),
+        ),
+        ([const RenameProject('Older')], null),
+      ]) {
+        await projectFile.writeAsString(jsonEncode(before));
+        final modified = await projectFile.lastModified();
+        final process = await pendingApply(
+          output: '${directory.path}/./project.ecad.json',
+        );
+        final errors = process.stderr.transform(utf8.decoder).join();
+        final output = process.stdout.transform(utf8.decoder).join();
+        try {
+          if (newer == null) {
+            await projectFile.delete();
+          } else {
+            await projectFile.writeAsString(jsonEncode(newer));
+            await projectFile.setLastModified(modified);
+          }
+          process.stdin.write(
+            jsonEncode({
+              'commands': commands,
+              'expectedRevision': before.revision,
+            }),
+          );
+        } finally {
+          await process.stdin.close();
+        }
+        expect(await process.exitCode, 2, reason: await errors);
+        expect(await errors, contains('file_conflict'));
+        expect(await output, isEmpty);
+        if (newer == null) {
+          expect(await projectFile.exists(), isFalse);
+        } else {
+          expect(await projectFile.readAsString(), jsonEncode(newer));
+        }
+        expect(directory.listSync().whereType<Directory>(), isEmpty);
+      }
+    },
+  );
+
+  test('only one writer can replace a shared input snapshot', () async {
+    final a = await pendingApply();
+    final b = await pendingApply(language: 'cs');
+    Future<int> finish(Process writer, String name, String language) async {
+      final output = writer.stdout.transform(utf8.decoder).join();
+      final errors = writer.stderr.transform(utf8.decoder).join();
+      writer.stdin.write(jsonEncode([RenameProject(name)]));
+      await writer.stdin.close();
+      final code = await writer.exitCode;
+      expect(await output, isEmpty);
+      expect(
+        await errors,
+        code == 0
+            ? isEmpty
+            : contains(
+              'file_conflict: ${Msg.cliFileConflict.render(language)}',
+            ),
+      );
+      return code;
+    }
+
+    final results = await Future.wait([
+      finish(a, 'A', 'en'),
+      finish(b, 'B', 'cs'),
+    ]);
+    expect(results, unorderedEquals([0, 2]));
+    final saved = EcadProject.fromJson(
+      jsonDecode(await projectFile.readAsString()),
+    );
+    expect(saved.name, results.first == 0 ? 'A' : 'B');
+    expect(saved.revision, 1);
+    expect(directory.listSync().whereType<Directory>(), isEmpty);
+  });
+
+  test(
+    'apply refuses a symbolic link redirected to or from the input',
+    () async {
+      final alias = Link('${directory.path}/alias.oecad')
+        ..createSync(projectFile.path);
+      final original = await projectFile.readAsString();
+      final other = await projectFile.copy('${directory.path}/other.oecad');
+      for (final target in [other, projectFile]) {
+        final process = await pendingApply(output: alias.path);
+        final errors = process.stderr.transform(utf8.decoder).join();
+        alias.updateSync(target.path);
+        process.stdin.write(jsonEncode([const RenameProject('Unexpected')]));
+        await process.stdin.close();
+        expect(await process.exitCode, 2, reason: await errors);
+        expect(await errors, contains('file_conflict'));
+        expect(await projectFile.readAsString(), original);
+        expect(await other.readAsString(), original);
+        expect(alias.targetSync(), target.path);
+      }
+    },
+    skip: Platform.isWindows ? _linkSkip : false,
   );
 
   test(

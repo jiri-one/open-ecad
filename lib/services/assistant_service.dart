@@ -545,11 +545,11 @@ class AssistantService {
         sheetId: sheetId,
         selectedDeviceIds: selectedDeviceIds,
         insertionPoint: insertionPoint,
-        placement: const _EditorPlacement(),
+        placement: const EditorPlacement(),
       );
       final labels = <LocalizedText>[
         for (final op in plan.operations)
-          if (!AssistantActions.standalone.contains(op))
+          if (plan.standalone == null)
             () => switch (op) {
               'connect' => l10n.connectTerminals,
               'insert_device' || 'insert_project_symbol' => l10n.insertDevice,
@@ -563,6 +563,7 @@ class AssistantService {
               'rename_selected' => l10n.renameDevice,
               'duplicate_selected' => l10n.duplicateSelection,
               'delete_selected' => l10n.deleteSelection,
+              'refresh_line_view' => l10n.lineRefresh,
               _ => l10n.assistantCommand,
             },
       ];
@@ -715,8 +716,8 @@ class AssistantService {
       foldForSearch(value).replaceAll('×', 'x');
 }
 
-class _EditorPlacement extends ActionPlacement {
-  const _EditorPlacement();
+class EditorPlacement extends ActionPlacement {
+  const EditorPlacement();
 
   @override
   List<EcadCommand> place(

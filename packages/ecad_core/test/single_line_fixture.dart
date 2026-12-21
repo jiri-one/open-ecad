@@ -13,7 +13,7 @@ EcadProject feederViews({
       ('Q1', DeviceKind.threePoleBreaker, const Vec2(200, 120)),
       ('K1', DeviceKind.main3, const Vec2(200, 300)),
       ('M1', DeviceKind.motor, const Vec2(320, 480)),
-      if (branch) ('M2', DeviceKind.motor, const Vec2(600, 300)),
+      if (branch) ('M2', DeviceKind.motor, Vec2(single ? 100 : 600, 300)),
     ])
       createBuiltinComponent(
         componentId: id,

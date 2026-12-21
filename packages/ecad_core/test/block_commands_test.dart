@@ -2,6 +2,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/mcp.dart';
 import 'package:test/test.dart';
 
 EcadProject _placed() {
@@ -96,6 +97,25 @@ List<EcadCommand> _samples(EcadProject project) {
     InsertBlock(linked.id, d.revisionId, const SymbolTransform(origin: point)),
     UpdateBlock([b.id], values: {'V': '48'}),
     SaveBlock(linked.id, b.id),
+    SetDesignationProfile(project.designationProfile),
+    TransferFunction(
+      project.id,
+      project.revision,
+      c.id,
+      functionId: device.functionId,
+      targetId: 'target',
+      terminals: {'one': 'two'},
+    ),
+    RemoveWholeComponent(project.id, project.revision, c.id),
+    RefreshLineView(
+      project: project,
+      sheetId: linked.id,
+      sourceId: s.id,
+      before: [],
+      added: [label],
+      updated: [],
+      removed: [],
+    ),
     DefineSheetProfile(profile),
     DeleteSheetProfile(profile.id),
     AssignSheetProfile(id, profile.id),
@@ -270,6 +290,47 @@ void main() {
           'renameProject',
         ]),
       );
+    },
+  );
+
+  test(
+    'live MCP cannot propose a revision switch that drops bindings',
+    () async {
+      final project = _placed();
+      final d = project.blockDefinitions.single;
+      final pinned = project.copyWith(
+        blockDefinitions: [d, d.revise(templates: {})],
+      );
+      final engine = ProjectEngine(pinned);
+      final session = McpSession(
+        current: () => engine.project,
+        busy: () => false,
+        changed: () {},
+      );
+      addTearDown(session.close);
+      final status = await session.call('editor_status', {});
+      final sheet = pinned.pages.last;
+      final edit = {
+        'baseRevision': pinned.revision,
+        'sheetId': sheet.id,
+        'selectedDeviceIds': <String>[],
+        'actions': [
+          {'op': 'update_block', 'instanceId': sheet.blocks.first.id},
+        ],
+      };
+      final preview = await session.call('preview_actions', edit);
+      expect(preview['code'], 'block_editor_required');
+      final proposal = await session.call('propose_actions', {
+        ...edit,
+        'documentId': status['documentId'],
+        'sessionId': status['sessionId'],
+        'requestId': 'refresh',
+        'issuedAt': status['now'],
+      });
+      expect(proposal['code'], 'block_editor_required');
+      expect(session.pending, isNull);
+      expect(engine.project, same(pinned));
+      expect(engine.canUndo, isFalse);
     },
   );
 

@@ -189,9 +189,10 @@ abstract final class SheetTemplates {
       return [
         AddSheet(
           target.copyWith(
+            lineSourceId: sameDocument ? source.lineSourceId : null,
             graphics: [
               for (final item in source.graphics)
-                item.copyWith(id: newId('graphic')),
+                item.copyWith(id: newId('graphic'), lineEnds: null),
             ],
           ),
           copied: true,
@@ -213,6 +214,7 @@ abstract final class SheetTemplates {
       ...copy.dependencies.whereType<AddMountingLayout>(),
       AddSheet(
         target.copyWith(
+          lineSourceId: drawing.lineSourceId,
           mountingView: drawing.mountingView,
           blocks: drawing.blocks,
           devices: drawing.devices,
@@ -226,7 +228,9 @@ abstract final class SheetTemplates {
           (c) => c.articles,
         ),
         electricalLinks: copy.preview.electricalLinks,
-        components: copy.preview.components,
+        components: copy.dependencies.whereType<AddComponent>().map(
+          (c) => c.component,
+        ),
         terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(
           (c) => c.strip,
         ),

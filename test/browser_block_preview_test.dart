@@ -161,8 +161,9 @@ void main() {
           expect(result.changes.members, hasLength(source.pages.length));
           if (i == 0) {
             final engine = ProjectEngine(source);
-            if (count != 360)
+            if (count != 360) {
               expect(result.effects, hasLength(source.pages.length));
+            }
             engine.execute(
               result.commands,
               expectedRevision: source.revision,

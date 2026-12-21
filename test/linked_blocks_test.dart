@@ -1219,7 +1219,6 @@ void main() {
     'capture shows and retains both local texts before confirmation',
     (tester) async {
       final source = _placed(label: true);
-      final sheet = source.pages.single;
       const label = r'Local drawing ${V}', description = r'Local ${V}';
       final initial = _editText(source, description, label);
       final app = await _openEditor(tester, initial);

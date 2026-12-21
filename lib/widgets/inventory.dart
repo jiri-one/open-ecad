@@ -7,6 +7,8 @@ import 'article_search.dart';
 import 'cable_fields.dart';
 export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
+import 'component_operations.dart';
+import 'unplaced_functions.dart';
 import 'property_search.dart';
 import 'sheet_document_files.dart';
 import 'single_line.dart';
@@ -151,10 +153,24 @@ class _InventoryPanelState extends State<InventoryPanel> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: OutlinedButton.icon(
-                  onPressed: () => showDeviceNumbering(context, app),
-                  icon: const Icon(Icons.format_list_numbered, size: 16),
-                  label: Text(l10n.renumberDevices),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showDeviceNumbering(context, app),
+                        icon: const Icon(Icons.format_list_numbered, size: 16),
+                        label: Text(l10n.renumberDevices),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.designationProfile,
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed:
+                          app.readOnly || app.showingProposal
+                              ? null
+                              : () => showDesignationProfile(context, app),
+                    ),
+                  ],
                 ),
               ),
               Padding(
@@ -199,6 +215,17 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           : () => showElectricalLinks(context, app),
                   icon: const Icon(Icons.link, size: 16),
                   label: Text(l10n.electricalLinksTitle),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showUnplacedFunctions(context, app),
+                  icon: const Icon(Icons.playlist_add, size: 16),
+                  label: Text(l10n.unplacedFunctions),
                 ),
               ),
               StructureTree<ComponentRow>(
@@ -291,6 +318,28 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               if (copy == null) return;
                               editComponent(context, app, component: copy);
                             }
+                            switch (v) {
+                              case 'deleteAll':
+                                confirmComponentRemoval(
+                                  context,
+                                  app,
+                                  row.component,
+                                );
+                              case 'transfer':
+                                showFunctionTransfer(
+                                  context,
+                                  app,
+                                  row.component,
+                                );
+                              case 'navigate':
+                                navigateToComponent(
+                                  context,
+                                  app,
+                                  row.component.id,
+                                );
+                              case 'mounting':
+                                navigateToMounting(context, app, row);
+                            }
                             if (v == 'delete') {
                               if (app.resolver.componentInUse(
                                 row.component.id,
@@ -301,9 +350,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 );
                                 return;
                               }
-                              app.executeEdit([
-                                DeleteComponent(row.component.id),
-                              ], () => l10n.componentRemoved);
+                              confirmComponentRemoval(
+                                context,
+                                app,
+                                row.component,
+                              );
                             }
                             if (v.startsWith('goto:')) {
                               final id = v.substring(5);
@@ -335,6 +386,30 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                     child: Text(l10n.placeInMountingLayout),
                                   ),
                                 ],
+                                if (app.resolver.canNavigateToComponent(
+                                  row.component.id,
+                                ))
+                                  PopupMenuItem(
+                                    value: 'navigate',
+                                    child: Text(l10n.chooseSchematicOccurrence),
+                                  ),
+                                if (row.placementId != null &&
+                                    row.mountingSheetIds.isNotEmpty)
+                                  PopupMenuItem(
+                                    value: 'mounting',
+                                    child: Text(l10n.chooseMountingView),
+                                  ),
+                                if (row.component.terminal == null &&
+                                    row
+                                            .component
+                                            .electrical
+                                            ?.functions
+                                            .isNotEmpty ==
+                                        true)
+                                  PopupMenuItem(
+                                    value: 'transfer',
+                                    child: Text(l10n.transferFunction),
+                                  ),
                                 for (final id in {
                                   ...row.occurrences.map((o) => o.sheetId),
                                   ...row.mountingSheetIds,
@@ -360,6 +435,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 PopupMenuItem(
                                   value: 'delete',
                                   child: Text(l10n.deleteUnusedComponent),
+                                ),
+                                PopupMenuItem(
+                                  value: 'deleteAll',
+                                  child: Text(l10n.deleteWholeComponent),
                                 ),
                               ],
                         ),
@@ -1204,6 +1283,9 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       widget.component?.procurement.source ?? ProcurementSource.purchase;
   late String? included = widget.component?.procurement.includedInComponentId;
   late String? articleId = widget.initialArticleId;
+  late SymbolFunction? designationClass = widget.component?.designationClass;
+  late bool designationProtected =
+      widget.component?.designationProtected ?? false;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
   @override
@@ -1231,6 +1313,12 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (widget.wasExisting && current == null) {
         throw FormatException(l10n.originalComponentNoLongerExists);
       }
+      if (current != null &&
+          (current.designationClass != widget.component?.designationClass ||
+              current.designationProtected !=
+                  widget.component?.designationProtected)) {
+        throw FormatException(l10n.numberingOutdated);
+      }
       if (widget.wasExisting &&
           current?.articleId != widget.component?.articleId) {
         throw const EcadException(Msg.articleAssignmentChanged);
@@ -1249,6 +1337,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       final component = Component(
         id: widget.component?.id ?? newId('component'),
         kind: kind,
+        designationClass:
+            kind == ComponentKind.physical ? designationClass : null,
+        designationProtected:
+            kind == ComponentKind.physical && designationProtected,
         designation:
             structured || stripId != null
                 ? widget.isCable
@@ -1471,6 +1563,37 @@ class _ComponentDialogState extends State<_ComponentDialog> {
               key: const ValueKey('full-designation-preview'),
             ),
       ),
+      if (kind == ComponentKind.physical && stripId == null) ...[
+        CheckboxListTile(
+          key: const ValueKey('designation-protected'),
+          value: designationProtected,
+          title: Text(l10n.designationProtected),
+          onChanged: (v) => setState(() => designationProtected = v!),
+        ),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('designation-class'),
+          isExpanded: true,
+          initialValue: designationClass?.name ?? '',
+          decoration: InputDecoration(labelText: l10n.designationClass),
+          items: [
+            DropdownMenuItem(
+              value: '',
+              child: Text(l10n.designationClassUnset),
+            ),
+            for (final item in DesignationProfile.classes)
+              DropdownMenuItem(
+                value: item.name,
+                child: Text(item.text.render()),
+              ),
+          ],
+          onChanged:
+              (v) =>
+                  designationClass =
+                      v == null || v.isEmpty
+                          ? null
+                          : SymbolFunction.values.byName(v),
+        ),
+      ],
       formField(l10n.descriptionLabel, fields[_Field.descriptionLabel]!),
       DropdownButtonFormField<String>(
         itemHeight: null,

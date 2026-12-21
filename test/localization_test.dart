@@ -317,15 +317,11 @@ void main() {
     final custom = electrical.functions.single.copyWith(
       name: name.labelFor('cs'),
     );
+    final renamed = ComponentFunction.fromJson(custom.toJson());
+    expect(renamed.nameFor('en'), name.labelFor('cs'));
+    expect(renamed.symbolKind, DeviceKind.fuse);
     expect(
-      ComponentFunction.fromJson(custom.toJson()).nameFor('en'),
-      name.labelFor('cs'),
-    );
-    expect(
-      () => ComponentFunction.fromJson({
-        ...custom.toJson(),
-        'symbolName': 'fuse',
-      }),
+      () => ComponentFunction.fromJson({...custom.toJson(), 'name': false}),
       throwsA(isA<EcadException>()),
     );
   });

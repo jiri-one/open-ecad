@@ -512,6 +512,12 @@ void main() {
       final graph = ConnectivityIndex.build(p);
       final a = resolver.endpointByDesignation('sheet', '-X1:7:1');
       final b = resolver.endpointByDesignation('sheet', '-X1:7@2:1');
+      expect(resolver.endpointByDesignation('sheet', 'x001:7@2:1'), b);
+      expect(
+        () => resolver.endpointByDesignation('sheet', 'x001:07@2:1'),
+        throwsA(isA<EcadException>()),
+      );
+      expect(designationKey('+CAB01-X1:PIN-01'), '+cab01-x1:pin-01');
       expect(
         graph.connected(graph.portNodes[a]!, graph.portNodes[b]!),
         isFalse,

@@ -40,7 +40,7 @@ class _Records<T extends Object> {
       } else if (item is DrawingElement || item is SheetDocument) {
         yield* _writeFields(out, encode(item));
       } else {
-        final source = jsonEncode(_canonicalJson(encode(item)));
+        final source = jsonEncode(canonicalJson(encode(item)));
         if (item is Component) {
           cache.current[item] = source;
         }
@@ -76,7 +76,7 @@ Iterable<void> _writeFields(
       }
       out.write('"');
     } else {
-      out.write(jsonEncode(_canonicalJson(value)));
+      out.write(jsonEncode(canonicalJson(value)));
     }
   }
   out.write('}');

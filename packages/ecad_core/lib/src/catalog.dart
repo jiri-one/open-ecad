@@ -208,13 +208,12 @@ abstract final class SymbolCatalog {
     DeviceKind kind,
   ) {
     final prefix = definitionFor(kind).prefix.toUpperCase();
-    final used =
-        components
-            .map((device) => (device.designation ?? '').trim().toUpperCase())
-            .toSet();
+    final used = {
+      for (final c in components) designationKey(c.designation ?? ''),
+    };
     var number = 1;
-    while (used.contains('$prefix$number') ||
-        used.contains('-$prefix$number')) {
+    final key = referenceKey(prefix);
+    while (used.contains('$key$number') || used.contains('-$key$number')) {
       number++;
     }
     return '-$prefix$number';
@@ -466,6 +465,10 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     component: Component(
       id: componentId,
       designation: designation,
+      designationClass:
+          DesignationProfile.classes.contains(kind.function)
+              ? kind.function
+              : null,
       articleId: articleId,
       description: description,
       electrical: ElectricalModel(terminals: terminals, functions: [function]),

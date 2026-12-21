@@ -204,12 +204,14 @@ function New-EcadWindowsPortablePackage {
         if ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Release contains a link: $($item.Name)" }
         if ($item.PSIsContainer) {
             if ($item.Name -ne 'data') { throw "Unexpected release directory: $($item.Name). Review the packaging layout first." }
-        } elseif ($item.Name -ne 'open_ecad.exe' -and $item.Extension -notin @('.dll', '.pdb', '.lib', '.exp', '.ilk')) {
+        } elseif ($item.Name -notin @('open_ecad.exe', 'open_ecad_cli.exe') -and $item.Extension -notin @('.dll', '.pdb', '.lib', '.exp', '.ilk')) {
             throw "Unexpected release file: $($item.Name). Only application runtime files can be packaged."
         }
     }
     $exe = Join-Path $release.FullName 'open_ecad.exe'
+    $cli = Join-Path $release.FullName 'open_ecad_cli.exe'
     Assert-EcadX64Binary $exe
+    Assert-EcadX64Binary $cli
     if ([Environment]::OSVersion.Platform -eq [PlatformID]::Win32NT) {
         $exeInfo = [Diagnostics.FileVersionInfo]::GetVersionInfo($exe)
         if ($exeInfo.IsDebug -or $exeInfo.ProductVersion -ne $version) {
@@ -255,7 +257,7 @@ function New-EcadWindowsPortablePackage {
     try {
         $bundle = Join-Path $staging $archiveName
         [void][IO.Directory]::CreateDirectory($bundle)
-        Copy-Item -LiteralPath $exe -Destination $bundle
+        Copy-Item -LiteralPath $exe, $cli -Destination $bundle
         foreach ($dll in Get-ChildItem -LiteralPath $release.FullName -Filter '*.dll' -File -Force) {
             Assert-EcadX64Binary $dll.FullName
             Copy-Item -LiteralPath $dll.FullName -Destination $bundle
@@ -290,6 +292,9 @@ Open ECAD $version - zkušební nativní verze pro Windows x64
 3. V nabídce Soubor zvolte Otevřít ukázkový projekt. Zkuste upravit přístroj, propojit vodič, vrátit změnu a exportovat PDF/SVG.
 4. Ctrl+S uloží .oecad; Ctrl+O jej znovu otevře. Vlastní práci ukládejte do samostatných souborů.
 5. Poznamenejte si verzi Windows, škálování obrazovky, kroky k případné chybě a očekávané chování.
+
+Pro MCP nastavte v klientovi úplnou cestu k open_ecad_cli.exe vedle editoru a argument mcp.
+Párovací kód předejte v proměnné prostředí OPEN_ECAD_PAIR_CODE při spuštění serveru.
 
 Balík obsahuje knihovny Flutteru a Microsoft C++ přímo vedle aplikace. Flutter, Visual Studio ani Python se pro běžnou práci neinstalují.
 Import PDF vyžaduje zvlášť připravený místní převodník s Pythonem/PyMuPDF; tento ZIP jej neobsahuje. Export PDF funguje bez něj. Již převedený .oecad lze otevřít přímo.
@@ -374,6 +379,14 @@ if (-not $SkipBuild) {
         if ($LASTEXITCODE -ne 0) { throw 'flutter pub get failed; no package was created.' }
         & $flutter.Source --no-version-check --suppress-analytics build windows --release --no-pub
         if ($LASTEXITCODE -ne 0) { throw 'flutter build windows failed; no package was created.' }
+    } finally { Pop-Location }
+    $dart = Join-Path (Split-Path -Parent $flutter.Source) 'dart.bat'
+    Push-Location -LiteralPath (Join-Path $project 'packages/ecad_core')
+    try {
+        & $dart pub get
+        if ($LASTEXITCODE -ne 0) { throw 'Core dependency resolution failed.' }
+        & $dart compile exe bin/open_ecad.dart -o (Join-Path $ReleaseDirectory 'open_ecad_cli.exe')
+        if ($LASTEXITCODE -ne 0) { throw 'CLI compilation failed.' }
     } finally { Pop-Location }
 }
 New-EcadWindowsPortablePackage -ProjectDirectory $project -ReleaseDirectory $ReleaseDirectory -OutputDirectory $OutputDirectory -RuntimeDirectory $runtime -IncludeImporter:$IncludeImporter

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/mcp.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -258,6 +259,10 @@ class EditorController extends ChangeNotifier {
     _SaveState.savedLocally => l10n.savedLocally,
   };
   String? get autosaveError => _autosaveFailure?.message;
+  bool get offerSaveCopy => switch (_autosaveFailure?.cause) {
+    EcadException(code: 'file_lock_unavailable' || 'file_lock_timeout') => true,
+    _ => false,
+  };
   String? get recoveryWarning => switch (_interruptedRecovery) {
     final int revision => l10n.interruptedRecovery(revision),
     null => null,
@@ -285,6 +290,78 @@ class EditorController extends ChangeNotifier {
           (currentFile != null ||
               _autosaveFailure?.cause is ProjectStorageConflict));
   AiProviderSettings aiSettings = const AiProviderSettings();
+  McpHost? _mcp;
+  McpHost? get mcp => _mcp;
+  McpProposal? get mcpProposal => _mcp?.session?.pending;
+  bool get mcpBusy =>
+      _disposed ||
+      _initializing ||
+      readOnly ||
+      ioBusy ||
+      busy ||
+      proposal != null ||
+      showingProposal ||
+      pastePreview != null ||
+      viewport.hasActiveGesture ||
+      (mode != CanvasMode.select && mode != CanvasMode.pan);
+
+  Future<void> startMcp() async {
+    if (!McpHost.supported || _mcp != null || mcpBusy) return;
+    final generation = _documentGeneration;
+    final engine = _engine;
+    late final McpHost host;
+    int? hint;
+    void changed() {
+      if (_disposed || !identical(host, _mcp)) return;
+      if (host.closed) _mcp = null;
+      if (!_reportingSaveError && mcpProposal != null) {
+        _setStatus(() => l10n.mcpReview);
+        hint = _statusGeneration;
+      } else if (hint == _statusGeneration) {
+        _setStatus(() => l10n.ready);
+      }
+      notifyListeners();
+    }
+
+    host = McpHost(
+      changed: changed,
+      createSession:
+          () => McpSession(
+            current: () => engine.project,
+            busy: () => !_isCurrentDocument(generation) || mcpBusy,
+            changed: changed,
+            placement: const EditorPlacement(),
+            checkPlacement: checkSchematicPlacement,
+          ),
+    );
+    _mcp = host;
+    notifyListeners();
+    try {
+      await host.start();
+    } catch (_) {
+      if (!_isCurrentDocument(generation)) return;
+      _setStatus(() => l10n.mcpUnavailable);
+      notifyListeners();
+    }
+  }
+
+  void _detachMcp() {
+    final host = _mcp;
+    _mcp = null;
+    host?.close();
+  }
+
+  bool applyMcp(McpProposal pending) =>
+      _mcp?.session?.approve(
+        pending,
+        () => executeEdit(
+          pending.plan.commands,
+          () => l10n.mcpEdit,
+          expectedRevision: pending.before.revision,
+        ),
+      ) ??
+      false;
+
   AssistantProposal? proposal;
   ({String id, int generation, int revision})? _blockReview;
   String? get blockReviewId {
@@ -611,8 +688,9 @@ class EditorController extends ChangeNotifier {
   }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
 
   BlockTextConfirmation _confirmFields(EcadProject source) => (effect) {
-    if (!identical(effect.project, source) || _applyingProposal)
+    if (!identical(effect.project, source) || _applyingProposal) {
       throw staleBlock;
+    }
     return effect.confirm();
   };
 
@@ -670,6 +748,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _changed() {
+    _mcp?.session?.invalidate();
     if (placingSymbol case final symbol?
         when !symbol.same(project.customSymbol(symbol.key))) {
       placingSymbol = null;
@@ -2016,6 +2095,7 @@ class EditorController extends ChangeNotifier {
     }
     final copy = source.copyWith(
       id: newId('component'),
+      designationProtected: false,
       designation: null,
       reference:
           terminal == null && source.designation != null
@@ -2024,7 +2104,10 @@ class EditorController extends ChangeNotifier {
                 localDesignation: nextLocalDesignation(
                   project,
                   sheet.structure,
-                  prefix,
+                  project.designationProfile.prefix(
+                    source.designationClass,
+                    prefix,
+                  ),
                 ),
               )
               : null,
@@ -2340,6 +2423,8 @@ class EditorController extends ChangeNotifier {
     Component component, {
     String? functionId,
     DeviceKind? kind,
+    Map<String, String>? bindings,
+    Set<String>? blockTerminals,
     Vec2? position,
     OccurrenceMode mode = OccurrenceMode.wiring,
     String? sheetId,
@@ -2368,12 +2453,14 @@ class EditorController extends ChangeNotifier {
           component.electrical!.functionById(functionId)?.symbolKind ??
           DeviceKind.terminal;
       if (project.pages.any(
-        (s) => s.devices.any(
-          (d) =>
-              d.componentId == component.id &&
-              d.functionId == functionId &&
-              d.mode == OccurrenceMode.wiring,
-        ),
+        (s) =>
+            project.analyses(s) &&
+            s.devices.any(
+              (d) =>
+                  d.componentId == component.id &&
+                  d.functionId == functionId &&
+                  d.mode == OccurrenceMode.wiring,
+            ),
       )) {
         mode = OccurrenceMode.reference;
       }
@@ -2461,16 +2548,27 @@ class EditorController extends ChangeNotifier {
           sides: terminalSides,
         );
       } else if (kind == null) {
+        final ids =
+            function.terminalIds
+                .where((id) => blockTerminals?.contains(id) ?? true)
+                .toList();
+        if (blockTerminals != null &&
+            (blockTerminals.length != ids.length ||
+                ids.isEmpty && function.terminalIds.isNotEmpty)) {
+          _setStatus(() => Msg.invalidBlockSelection.render());
+          notifyListeners();
+          return false;
+        }
         symbol = PortBlockSpec(
           width: 160,
-          height: (function.terminalIds.length * 28.0 + 28).clamp(120, 1200),
+          height: (ids.length * 28.0 + 28).clamp(120, 1200),
           ports: [
-            for (final (i, id) in function.terminalIds.indexed)
+            for (final (i, id) in ids.indexed)
               BlockPort(
                 id: newId('port'),
                 terminalId: id,
                 side: PortSide.left,
-                fraction: (i + 1) / (function.terminalIds.length + 1),
+                fraction: (i + 1) / (ids.length + 1),
               ),
           ],
         );
@@ -2483,13 +2581,13 @@ class EditorController extends ChangeNotifier {
           notifyListeners();
           return false;
         }
-        symbol = BuiltinSymbolSpec(
-          kind: kind,
-          bindings: {
-            for (final (i, p) in ports.indexed)
-              p.id: function.terminalIds[definition.isFeedthrough ? 0 : i],
-          },
-        );
+        try {
+          symbol = occurrenceSymbol(function, kind, bindings);
+        } on EcadException catch (error) {
+          _setStatus(() => error.message);
+          notifyListeners();
+          return false;
+        }
       }
     }
     var device = Device(
@@ -2686,6 +2784,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _resetDocumentView() {
+    _detachMcp();
     _saveGuard.clear();
     _interruptedRecovery = null;
     viewport.resetCoordinates();
@@ -2827,6 +2926,7 @@ class EditorController extends ChangeNotifier {
       )) {
         return false;
       }
+      _detachMcp();
       _autosavedProject = project;
       _saveGuard.clear();
       _clearSaveIssues();
@@ -3010,6 +3110,11 @@ class EditorController extends ChangeNotifier {
   Future<void> sendPrompt(String input) async {
     final prompt = input.trim();
     if (prompt.isEmpty || busy) return;
+    if (mcpProposal != null) {
+      _setStatus(() => l10n.mcpReviewFirst);
+      notifyListeners();
+      return;
+    }
     final request = ++_requestId;
     final requestSettings = aiSettings;
     _blockReview = null;
@@ -3172,6 +3277,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _detachMcp();
     _saveGuard.dispose();
     _session.dispose();
     _requestId++;

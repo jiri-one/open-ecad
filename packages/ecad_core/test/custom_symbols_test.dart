@@ -65,6 +65,24 @@ void main() {
     expect(result['valid'], isTrue);
     expect(result['newRevision'], 1);
     expect(project.pages.first.devices.first.snapshot, isNull);
+    for (final changeFunction in [false, true]) {
+      final preview = SymbolReplacementPreview(
+        project,
+        's0',
+        ['d0'],
+        custom.kind,
+        snapshot: custom,
+        changeFunction: changeFunction,
+      );
+      expect(preview.mappings.single.ports, {'a1': 'a1', 'a2': 'a2'});
+      final engine = ProjectEngine(project)
+        ..execute(preview.commands, expectedRevision: project.revision);
+      final changed = engine.project.pages.first.devices;
+      expect(changed.first.snapshot!.same(custom), isTrue);
+      expect(changed.last.snapshot, isNull);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(project), isTrue);
+    }
   });
 
   test(

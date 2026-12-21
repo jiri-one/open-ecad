@@ -1,5 +1,100 @@
 {
   "@@locale": "cs",
+  "mcpTitle": "Externí asistent přes MCP",
+  "mcpDocument": "Dokument {name} · {id}",
+  "@mcpDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDesktop": "Živé připojení MCP je dostupné v desktopovém editoru pro Linux a Windows.",
+  "mcpAccess": "Spárovaný klient smí číst tento dokument včetně neuložených úprav a předkládat návrhy. O každé změně rozhodujete zvlášť.",
+  "mcpPair": "Vytvořit párovací kód",
+  "mcpWindowsCommand": "Ve složce s rozbaleným editorem spusťte samostatný server příkazem .\\open_ecad_cli.exe mcp",
+  "mcpSourceCommand": "V adresáři packages/ecad_core spusťte jednou dart pub get. Server spustíte příkazem dart bin/open_ecad.dart mcp",
+  "mcpCode": "Při spuštění předejte serveru kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
+  "mcpConnect": "Povolit tohoto klienta",
+  "mcpClient": "Jméno klienta uvedené žadatelem • {client} · PID {pid}",
+  "@mcpClient": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "pid": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpWait": "Připojeno. Můžete zavřít dialog a pokračovat v kreslení.",
+  "mcpDisconnect": "Odpojit a zrušit spárování",
+  "mcpUnavailable": "Soukromý místní kanál se nepodařilo otevřít.",
+  "mcpReview": "Prohlédnout návrh MCP",
+  "mcpReviewFirst": "Nejprve posuďte nebo zamítněte čekající návrh MCP.",
+  "mcpReject": "Zamítnout návrh",
+  "mcpEdit": "Použít návrh MCP",
+  "mcpStale": "Tento návrh už není k dispozici.",
+  "mcpRevision": "List {sheet} · revize {revision} · požadavek {request}",
+  "@mcpRevision": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "revision": {
+        "type": "int"
+      },
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpTotals": "Dotčeno objektů {count} · smazání {deleted} · změn spojů {wires}",
+  "@mcpTotals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "deleted": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpFindings": "Nové závady {added} · vyřešené {resolved} · beze změny {same}",
+  "@mcpFindings": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "resolved": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpUncompared": "Závady nelze porovnat.",
+  "mcpNew": "Nová závada",
+  "mcpResolved": "Vyřešená závada",
+  "mcpCreated": "Vytvořit",
+  "mcpUpdated": "Změnit",
+  "mcpDeleted": "Smazat",
+  "mcpStrip": "Svorkovnice",
+  "mcpLink": "Spoj pokračování",
+  "mcpFunction": "Funkce",
+  "mcpDevice": "Značka",
+  "mcpMarker": "Značka pokračování",
+  "mcpAutomatic": "Automatický vodič",
+  "mcpBefore": "Před úpravou",
+  "mcpAfter": "Po úpravě",
+  "mcpBusy": "Pro posouzení změny dokončete probíhající operaci.",
   "electricalLinksTitle": "Můstky a konektory",
   "terminalBridges": "Můstky svorek",
   "connectorPairs": "Konektory",
@@ -51,6 +146,12 @@
   "lineDialogTitle": "Jednopólová a vícepólová schémata",
   "lineSourceSheet": "Zdrojový list {name}",
   "lineExplanation": "Zobrazení sdílejí přístroje, funkce a svorky. V jednočarovém znázornění zastupuje jedna čára více vodičů. Vytvořené čáry zachycují současné spoje. Při změně zapojení se samy neupraví.",
+  "lineCompareSource": "Rozdíly proti zdrojovému listu",
+  "lineCurrent": "Přehled odpovídá zdrojovému listu.",
+  "lineRefreshHint": "Obnoví se jen odvozené spojnice. Značky, popisky a ruční kresba zůstanou na místě. Funkce doplňte nebo opravte ručně.",
+  "linePreviewRefresh": "Náhled obnovy spojnic",
+  "lineRefresh": "Obnovit spojnice",
+  "lineRefreshSummary": "List {page} · Změny spojnic {count}",
   "lineNoFunctions": "Na listech zahrnutých do analýzy nejsou podporované silové funkce.",
   "linePreviewSingle": "Náhled jednopólového schématu",
   "linePreviewMulti": "Náhled vícepólového schématu",
@@ -92,7 +193,13 @@
   "drawingAngleStart": "Počáteční úhel (°)",
   "drawingAngleEnd": "Koncový úhel (°)",
   "drawingPointGrip": "Úchyt bodu {number}",
-  "@drawingPointGrip": {"placeholders": {"number": {"type": "int"}}},
+  "@drawingPointGrip": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "drawingTurnGrip": "Úchyt otočení",
   "drawingSizeGrip": "Úchyt velikosti",
   "drawingRadiusGrip": "Úchyt poloměru",
@@ -1527,7 +1634,7 @@
   "devicesRenumbered": "Přístroje přečíslovány",
   "numberingOutdated": "Projekt se mezitím změnil. Otevřete náhled přečíslování znovu.",
   "deviceNumberingHint": "Každá struktura a skupina písmen má vlastní číselnou řadu. Zrušte výběr u přístrojů, které si mají ponechat původní označení.",
-  "noNumberedDevices": "V tomto rozsahu nejsou přístroje k přečíslování. Vyžaduje se strukturované označení jako K1, hlavní výskyt v zapojení a odemčené listy všech výskytů.",
+  "noNumberedDevices": "Ve výběru nejsou žádné přístroje, které lze přečíslovat.",
   "sheetNumbers": "Číslování listů…",
   "sheetNumbersChanged": "Listy přečíslovány",
   "sheetSeparator": "Oddělovač sekce a listu",
@@ -1694,6 +1801,48 @@
   "ollamaResponseLimit": "Odpověď modelu překročila limit 64 KiB.",
   "ollamaInvalidText": "Model vrátil neplatný text návrhu.",
   "drawingUnitCount": "{size, plural, one{1 jednotka výkresu} few{{size} jednotky výkresu} many{{size} jednotky výkresu} other{{size} jednotek výkresu}}",
+  "protectedDesignationNotice": "Označení {name} je chráněné před přečíslováním.",
+  "removedFunctionCount": "Počet odstraňovaných funkcí: {count}",
+  "removedArticleAssignment": "Zruší se přiřazení artiklu {name}.",
+  "functionTypePreview": "Funkce {name} · {before} → {after}",
+  "designationProfile": "Profil označování",
+  "designationProfileDraft": "Verze {version} · Edice normy a číselník tříd jsou návrhy ke schválení. Uložením profilu se stávající označení nezmění.",
+  "designationEdition": "Navržená edice normy (volitelné)",
+  "designationDefaultLetters": "Nevyplněná třída zachová dnešní písmena. Výjimky platí pro nové kusy. Převod stávajících označení vyžaduje samostatný náhled.",
+  "designationClass": "Třída kusu pro označování",
+  "designationClassUnset": "Ponechat stávající písmena",
+  "designationProtected": "Chránit označení před přečíslováním",
+  "designationAboveMaximum": "Vždy začít nad nejvyšším číslem v každé řadě",
+  "convertDesignationProfile": "Převést písmena podle uložených výjimek pro třídy",
+  "designationProfileSaved": "Profil označování uložen",
+  "numberingReferenceMain": "Hlavní výskyt je odkaz. Pro zařazení jej výslovně vyberte.",
+  "unplacedFunctions": "Neumístěné funkce",
+  "withoutWiringImage": "Bez zapojovacího obrázku",
+  "onlyReferences": "Jen odkaz",
+  "onlyDrafts": "Jen koncept",
+  "missingDrawing": "Bez obrázku",
+  "showTemplatesAndSpares": "Včetně šablon artiklů a rezerv",
+  "unusedFunctionTemplate": "Nepoužitá šablona artiklu",
+  "noUnplacedFunctions": "Filtru neodpovídá žádná funkce.",
+  "blockTerminalSelection": "Svorky zobrazené v tomto poli",
+  "blockCutoutHint": "Výřez může použít jen stávající svorky. Nové svorky přidejte v celém poli nebo v nové funkci.",
+  "movePortEarlier": "Posunout vývod nahoru",
+  "movePortLater": "Posunout vývod dolů",
+  "previewPinMapping": "Přiřazení vývodů",
+  "changeFunctionType": "Změnit i typ funkce na kusu",
+  "functionTypeHint": "ID funkce i jejích svorek zůstanou stejná. Zkontrolujte přiřazení na všech dotčených výskytech.",
+  "deleteWholeComponent": "Smazat celý kus",
+  "removeComponentQuestion": "Smazat kus {name} se všemi funkcemi? Zmizí také níže uvedené obrázky, vodiče a montážní umístění.",
+  "removeSheetImpact": "{sheet} · Obrázky {images} · Vodiče {wires}",
+  "removeLayoutImpact": "Montáž · {name}",
+  "transferFunction": "Přenést celou funkci",
+  "transferFunctionHint": "S funkcí se přesunou všechny její obrázky. Přiřaďte výslovně každou svorku. Původní svorky zůstanou na původním kusu.",
+  "transferTarget": "Cílový kus",
+  "transferTerminal": "Cíl pro svorku {name}",
+  "functionTransferred": "Funkce přenesena",
+  "chooseSchematicOccurrence": "Ukázat ve schématu",
+  "chooseMountingView": "Ukázat v montáži",
+  "mainOccurrenceAt": "Hlavní výskyt · {address}",
   "projectSymbols": "Vlastní značky",
   "newProjectSymbol": "Kopírovat značku IEC",
   "editProjectSymbol": "Upravit definici",

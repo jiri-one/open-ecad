@@ -93,17 +93,8 @@ class _PayloadTooLarge extends LocalizedFormatException {
   _PayloadTooLarge() : super(() => l10n.projectExceedsThe128MibLimit);
 }
 
-Object? _canonicalJson(Object? value) {
-  if (value is Map<String, Object?>) {
-    final keys = value.keys.toList()..sort();
-    return {for (final key in keys) key: _canonicalJson(value[key])};
-  }
-  if (value is List) return value.map(_canonicalJson).toList();
-  return value;
-}
-
 String _projectSource(EcadProject project) =>
-    jsonEncode(_canonicalJson(project.toJson()));
+    jsonEncode(canonicalJson(project.toJson()));
 
 EncodedProject _encodeProject(EcadProject project) {
   if (project.description.length > ProjectPersistence.maxFileBytes) {
