@@ -669,7 +669,7 @@ class _CabinetCallouts {
   }
 }
 
-typedef _Obstacle = ({Rect bounds, String? owner});
+typedef _Obstacle = ({Rect bounds, String? owner, _Trace? trace});
 
 class _CalloutSpace {
   _CalloutSpace(this.clip, {this.base});
@@ -687,10 +687,10 @@ class _CalloutSpace {
     }
   }
 
-  void reserve(Rect bounds, {String? owner}) {
+  void reserve(Rect bounds, {String? owner, _Trace? trace}) {
     final r = bounds.intersect(clip);
     if (r.isEmpty) return;
-    final item = (bounds: r.inflate(2), owner: owner);
+    final item = (bounds: r.inflate(2), owner: owner, trace: trace);
     if (r.width > 640 || r.height > 256) {
       _large.add(item);
       return;
@@ -713,30 +713,39 @@ class _CalloutSpace {
     bool foregroundOnly = false,
     bool leader = false,
     Set<String>? except,
+    _Trace? trace,
   }) {
     for (final (layer, replaced) in shared) {
       final hit = layer._blocker(
         r,
         owner,
         except: replaced,
+        trace: trace,
         leader: leader,
         foregroundOnly: foregroundOnly,
       );
       if (hit != null) return hit;
     }
     // An inset mark can share the footprint of a rail hidden by the body.
-    final fixed = foregroundOnly ? null : base?._blocker(r, owner);
+    final fixed =
+        foregroundOnly ? null : base?._blocker(r, owner, trace: trace);
     bool blocks(_Obstacle o) {
       if (owner != null && o.owner == owner ||
           except?.contains(o.owner) == true) {
         return false;
+      }
+      if (!r.overlaps(o.bounds)) return false;
+      if (trace != null) {
+        return o.trace == null
+            ? trace.intersects(o.bounds.deflate(2))
+            : trace.touches(o.trace!);
       }
       if (foregroundOnly) return r.overlaps(o.bounds.deflate(2));
       // A leader needs the stroke clearance, without the extra text margin.
       if (leader && o.owner != null) {
         return r.overlaps(o.bounds.deflate(_PrintableBody.textMargin));
       }
-      return r.overlaps(o.bounds);
+      return true;
     }
 
     if (fixed != null) return fixed;

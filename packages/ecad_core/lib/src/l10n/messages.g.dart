@@ -1417,6 +1417,15 @@ abstract final class Msg {
   static const mountEntryDistance = CoreText._('mountEntryDistance');
   static const mountHeatRises = CoreText._('mountHeatRises');
   static const mountingCableConflict = CoreText._('mountingCableConflict');
+  static const mountMeasureViewport = CoreText._('mountMeasureViewport');
+  static const mountMeasureOverlap = CoreText._('mountMeasureOverlap');
+  static const mountMeasureScale = CoreText._('mountMeasureScale');
+  static const mountHoleViewport = CoreText._('mountHoleViewport');
+  static const mountHoleOverlap = CoreText._('mountHoleOverlap');
+  static const mountHoleScale = CoreText._('mountHoleScale');
+  static const mountHoleCentreScale = CoreText._('mountHoleCentreScale');
+  static const mountHoleCentreOverlap = CoreText._('mountHoleCentreOverlap');
+  static const mountHoleCentrePaper = CoreText._('mountHoleCentrePaper');
   static const mountingSupplyConflict = CoreText._('mountingSupplyConflict');
   static const railDetachRequired = CoreText._('railDetachRequired');
   static const railMoveConflict = CoreText._('railMoveConflict');
@@ -2516,6 +2525,23 @@ const _messages = {
         "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
     'mountingCableConflict':
         "Konec kabelu nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
+    'mountMeasureViewport':
+        "Výřez by ořízl kótu. Celá kóta včetně hodnoty je vynechaná.",
+    'mountMeasureOverlap':
+        "Kóta by se překryla s jinou kresbou. Celá kóta včetně hodnoty je vynechaná.",
+    'mountMeasureScale':
+        "Při tomto měřítku by koncové značky splynuly. Kóta je vynechaná.",
+    'mountHoleViewport': "Výřez by ořízl obrys otvoru. Obrys je vynechaný.",
+    'mountHoleOverlap':
+        "Obrys otvoru by se překryl s jinou kresbou. Obrys je vynechaný.",
+    'mountHoleScale':
+        "Při tomto měřítku by obrys otvoru splynul. Obrys je vynechaný.",
+    'mountHoleCentreScale':
+        "Středový křížek by při tomto měřítku nebyl čitelný. Je vynechaný.",
+    'mountHoleCentreOverlap':
+        "Středový křížek by se překryl s jinou kresbou. Je vynechaný.",
+    'mountHoleCentrePaper':
+        "Papír by ořízl středový křížek. Celý křížek je vynechaný.",
     'mountingSupplyConflict':
         "Cílová skříň nebo deska nemá doloženou dodávku pro vkládané kusy. Zkontrolujte sestavu a počet dodávaných kusů.",
     'railDetachRequired':
@@ -2605,14 +2631,13 @@ const _messages = {
     'mountMeasureDetail':
         "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
     'mountHoleMap': "Poloha otvorů H · bez měřítka",
-    'mountHoleClipped':
-        "Papír ořízl otvor ve výřezu. Ověřte jeho obrys a rozměry.",
+    'mountHoleClipped': "Papír by ořízl obrys otvoru. Obrys je vynechaný.",
     'mountBarClipped':
         "Papír ořízl pás přípojnice ve výřezu. Ověřte jeho délku a průřez.",
     'mountMeasureClipped':
-        "Papír ořízl kótu ve výřezu. Ověřte její čáru a hodnotu.",
+        "Papír by ořízl kótu. Celá kóta včetně hodnoty je vynechaná.",
     'mountHoleCentreMissing':
-        "Střed otvoru leží za ořezem. Středový křížek chybí.",
+        "Výřez by ořízl středový křížek. Celý křížek je vynechaný.",
     'mountHoleKeyMissing':
         "Pro číselný odkaz u otvoru není místo. Polohu ověřte v přehledu otvorů.",
     'mountBarKeyMissing':
@@ -3632,6 +3657,24 @@ const _messages = {
         "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
     'mountingCableConflict':
         "The cable end has no unique match. Check the enclosure and plate of the target surface.",
+    'mountMeasureViewport':
+        "The viewport would clip this dimension. The whole dimension and its value were omitted.",
+    'mountMeasureOverlap':
+        "The dimension would overlap another mark. The whole dimension and its value were omitted.",
+    'mountMeasureScale':
+        "The end marks would merge at this scale. The dimension was omitted.",
+    'mountHoleViewport':
+        "The viewport would clip the opening outline. The outline was omitted.",
+    'mountHoleOverlap':
+        "The opening outline would overlap another mark. The outline was omitted.",
+    'mountHoleScale':
+        "The opening outline would close up at this scale. The outline was omitted.",
+    'mountHoleCentreScale':
+        "The centre mark was omitted because it would be illegible at this scale.",
+    'mountHoleCentreOverlap':
+        "The centre mark was omitted because it would overlap another mark.",
+    'mountHoleCentrePaper':
+        "The paper would clip the centre mark. The whole mark was omitted.",
     'mountingSupplyConflict':
         "The target enclosure or plate does not cover the pasted parts. Check the assembly and the quantities supplied.",
     'railDetachRequired':
@@ -3724,13 +3767,13 @@ const _messages = {
         "Dimension {index} did not fit by its line. See the list of dimensions.",
     'mountHoleMap': "Hole positions H · not to scale",
     'mountHoleClipped':
-        "The paper clips the opening in this view. Check its outline and dimensions.",
+        "The paper would clip the opening outline. The outline was omitted.",
     'mountBarClipped':
         "The paper clips the busbar in this view. Check its length and cross-section.",
     'mountMeasureClipped':
-        "The paper clips the dimension in this view. Check its line and value.",
+        "The paper would clip this dimension. The whole dimension and its value were omitted.",
     'mountHoleCentreMissing':
-        "The centre of the opening lies outside the crop. Its centre mark is omitted.",
+        "The viewport would clip the centre mark. The whole mark was omitted.",
     'mountHoleKeyMissing':
         "The opening key did not fit. Check its position in the list of openings.",
     'mountBarKeyMissing':

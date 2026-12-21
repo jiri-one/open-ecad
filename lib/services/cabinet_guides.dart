@@ -6,6 +6,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/painting.dart';
 
+import '../editor/spatial_index.dart'
+    show distanceToSegment, encloses, segmentIntersects;
 import '../l10n/language.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
@@ -15,6 +17,7 @@ import 'report_layout.dart';
 
 part 'cabinet_callouts.dart';
 part 'mechanical_drawing.dart';
+part 'mechanical_ink.dart';
 
 bool _partGuide(String kind) =>
     kind.startsWith('entry-') || kind.startsWith('component-');
@@ -69,12 +72,12 @@ class GuideLabel {
 }
 
 class CabinetGuides {
-  CabinetGuides(
+  factory CabinetGuides(
     ProjectResolver resolver,
     MountingLayout layout,
     MountingTransform view, {
     double minimumStroke = 0,
-  }) : this._(resolver, layout, view, null, _strokeLimit(view, minimumStroke));
+  }) => CabinetGuides._(resolver, layout, view, null, minimumStroke);
 
   // Switching print presets must not change which details fit on the sheet.
   static double _strokeLimit(MountingTransform view, double requested) =>
@@ -103,6 +106,7 @@ class CabinetGuides {
     final old = cache[sheet];
     if (old != null &&
         old.minimumStroke == limit &&
+        old._lineWidth == math.max(.9, minimumStroke) &&
         identical(old._fonts, ExportFonts.loaded)) {
       yield old;
       return;
@@ -111,7 +115,7 @@ class CabinetGuides {
       resolver,
       resolver.layouts[view.layoutId]!,
       transform,
-      limit,
+      minimumStroke,
     );
     for (final _ in result._build(null)) {
       yield null;
@@ -126,18 +130,22 @@ class CabinetGuides {
   CabinetGuides._empty(
     this._resolver,
     this.layout,
-    this._view,
-    this.minimumStroke,
-  );
+    MountingTransform view,
+    double minimum,
+  ) : _view = view,
+      minimumStroke = _strokeLimit(view, minimum),
+      _lineWidth = math.max(.9, minimum);
 
-  CabinetGuides._(
-    this._resolver,
-    this.layout,
-    this._view,
+  factory CabinetGuides._(
+    ProjectResolver resolver,
+    MountingLayout layout,
+    MountingTransform view,
     CabinetGuides? original,
-    this.minimumStroke,
+    double minimum,
   ) {
-    for (final _ in _build(original)) {}
+    final guides = CabinetGuides._empty(resolver, layout, view, minimum);
+    for (final _ in guides._build(original)) {}
+    return guides;
   }
 
   Iterable<void> _build(CabinetGuides? original) sync* {
@@ -258,7 +266,7 @@ class CabinetGuides {
   final _railLabels = <DinRail, GuideLabel?>{};
   final visible = <MountingPlacement>[];
   final _fonts = ExportFonts.loaded;
-  final double minimumStroke;
+  final double minimumStroke, _lineWidth;
   late final _DrawingObstacles _background;
   late final Map<(String, bool, double), LabelLayout> _metrics;
   final annotations = <MountingAnnotation>[];
@@ -326,15 +334,11 @@ class CabinetGuides {
   CabinetGuides forDrag(MountingLayout moved) {
     if (identical(layout, moved)) return this;
     if (layout.placements.length != moved.placements.length ||
-        layout.rails.length != moved.rails.length) {
-      return CabinetGuides(
-        _resolver,
-        moved,
-        _view,
-        minimumStroke: minimumStroke,
-      );
+        !listEquals(layout.rails, moved.rails) ||
+        !_mechanics.fixed._sameAnchors(moved)) {
+      return CabinetGuides(_resolver, moved, _view, minimumStroke: _lineWidth);
     }
-    return CabinetGuides._(_resolver, moved, _view, this, minimumStroke);
+    return CabinetGuides._(_resolver, moved, _view, this, _lineWidth);
   }
 
   Rect _box(RectUnits b) =>
