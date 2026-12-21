@@ -93,6 +93,13 @@ class SchematicFragment extends SchematicSelection {
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
+      if (sheet.blocks.isNotEmpty)
+        'blocks': sheet.blocks.map((b) => b.toJson()).toList(),
+      if (data.blockDefinitions.isNotEmpty)
+        'blockDefinitions':
+            data.blockDefinitions.map((d) => d.portable.toJson()).toList(),
+      if (data.customSymbols.isNotEmpty)
+        'customSymbols': data.customSymbols.map((s) => s.toJson()).toList(),
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
       if (pairs.isNotEmpty) 'pairs': pairs,
@@ -159,6 +166,9 @@ class SchematicFragment extends SchematicSelection {
         'session',
         'generation',
         'anchor',
+        'blocks',
+        'blockDefinitions',
+        'customSymbols',
         'devices',
         'markers',
         'pairs',
@@ -193,6 +203,14 @@ class SchematicFragment extends SchematicSelection {
             'articles',
             max: ProjectLimits.maxArticles,
           ).map(Article.fromJson).toList(),
+      blockDefinitions:
+          map.containsKey('blockDefinitions')
+              ? read('blockDefinitions', BlockDefinition.fromJson)
+              : const [],
+      customSymbols:
+          map.containsKey('customSymbols')
+              ? read('customSymbols', CustomSymbol.fromJson)
+              : const [],
       components: read('components', Component.fromJson),
       electricalLinks:
           map.containsKey('electricalLinks')
@@ -210,6 +228,10 @@ class SchematicFragment extends SchematicSelection {
           id: jsonString(map, 'fragment', max: 128),
           name: l10n.clipboard,
           number: '1',
+          blocks:
+              map.containsKey('blocks')
+                  ? read('blocks', BlockInstance.fromJson)
+                  : const [],
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
           corners: read('corners', ConnectionCorner.fromJson),
@@ -299,6 +321,14 @@ class SchematicFragment extends SchematicSelection {
 
     if (sheet.protectedGraphics.isNotEmpty ||
         !exact(
+          data.blockDefinitions.map((d) => d.revisionId),
+          sheet.blocks.map((b) => b.revisionId),
+        ) ||
+        data.blockDefinitions.any((d) => !d.same(d.portable)) ||
+        data.customSymbols.any(
+          (s) => !sheet.devices.any((d) => d.snapshot?.key == s.key),
+        ) ||
+        !exact(
           sheet.drawingLayers.map((l) => l.id),
           sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
         ) ||
@@ -308,11 +338,21 @@ class SchematicFragment extends SchematicSelection {
             data,
             sheet.devices,
             includeSuppliers: cut,
+            requiredComponents: SchematicSelection.blockComponents(
+              data,
+              sheet.blocks,
+            ),
           ).map((c) => c.id),
         ) ||
         !exact(
           data.articles.map((v) => v.id),
-          ArticleRelations(data).usedBy(data.components),
+          ArticleRelations(data).usedBy(
+            data.components,
+            extra: SchematicSelection.blockArticles(
+              data.blockDefinitions,
+              sheet.blocks,
+            ),
+          ),
         ) ||
         !exact(
           data.terminalStrips.map((v) => v.id),

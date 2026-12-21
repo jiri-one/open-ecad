@@ -6,9 +6,217 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+EcadProject _blank() => EcadProject(
+  id: 'target',
+  name: 'Target',
+  pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
+);
+
+EcadProject _library() {
+  final seed = createBuiltinComponent(
+    componentId: 'coil',
+    deviceId: 'pin',
+    kind: DeviceKind.coil,
+    designation: '-K1',
+    position: const Vec2(200, 200),
+    description: r'Pump ${V} V',
+  );
+  final symbol = CustomSymbol(
+    key: 'library-coil',
+    name: 'Coil',
+    library: 'Motors',
+    revision: 1,
+    drawing: definitionFor(DeviceKind.coil),
+  );
+  final original = ProjectEngine(
+    _blank().copyWith(
+      components: [seed.component],
+      articles: const [
+        Article(id: 'catalog-article', name: 'Pilot', unit: QuantityUnit.piece),
+      ],
+      pages: [
+        _blank().pages.single.copyWith(devices: [seed.device]),
+      ],
+    ),
+  );
+  original.execute(
+    symbolUpdate(original.project, symbol, copyFrom: DeviceKind.coil),
+    expectedRevision: 0,
+  );
+  final definition = BlockDefinition.capture(
+    original.project,
+    original.project.pages.single,
+    {'pin'},
+    name: 'Pump',
+    variant: 'A',
+    parameters: const [
+      BlockParameter('V', BlockValue.number, initial: 24),
+      BlockParameter(
+        'PART',
+        BlockValue.article,
+        initial: 'catalog-article',
+        target: 'coil',
+      ),
+    ],
+  );
+  return _blank().copyWith(blockDefinitions: [definition]);
+}
+
+EcadProject _placed() {
+  final engine = ProjectEngine(_library());
+  engine.execute([
+    InsertBlock(
+      's',
+      engine.project.blockDefinitions.single.revisionId,
+      const SymbolTransform(origin: Vec2(200, 200)),
+      values: {'V': 12},
+    ),
+  ], expectedRevision: 0);
+  return engine.project;
+}
+
 void main() {
+  test(
+    'clipboard, sheet duplication and transfer retain links with fresh member and article IDs',
+    () {
+      final original = _placed();
+      final page = original.pages.single;
+      final initial = page.blocks.single;
+      void check(EcadProject project, Sheet sheet, Vec2 origin) {
+        final clone = sheet.blocks.last;
+        expect(clone.id, isNot(initial.id));
+        expect(clone.revisionId, initial.revisionId);
+        expect(
+          clone.ids.values.toSet().intersection(initial.ids.values.toSet()),
+          isEmpty,
+        );
+        expect(clone.transform.origin, origin);
+        expect(clone.values['V'], 12);
+        final component = project.componentById(clone.ids['coil']!)!;
+        expect(component.articleId, clone.values['PART']);
+        expect(project.articleById(component.articleId!)!.name, 'Pilot');
+        expect(sheet.deviceById(clone.ids['pin']!)!.componentId, component.id);
+        expect(project.blockDefinitions.single.revisionId, initial.revisionId);
+        requireValidProject(project);
+      }
+
+      final fragment = SchematicFragment.capture(
+        project: original,
+        sheet: page,
+        selectedIds: {page.devices.single.id},
+        sessionId: 'session',
+        instanceId: 'app',
+        generation: 0,
+      );
+      for (final local in [true, false]) {
+        final engine = ProjectEngine(local ? original : _blank());
+        final copy = SchematicFragment.decode(fragment.encode()).prepare(
+          project: engine.project,
+          target: engine.project.pages.single,
+          sessionId: local ? 'session' : 'new',
+          instanceId: 'app',
+          generation: 0,
+        );
+        engine.execute(
+          copy.commandsAt(const Vec2(500, 400)),
+          expectedRevision: engine.project.revision,
+        );
+        check(
+          engine.project,
+          engine.project.pages.single,
+          const Vec2(500, 400),
+        );
+        engine.undo();
+        expect(engine.project.pages.single.blocks.length, local ? 1 : 0);
+      }
+      final app = EditorController(
+        initialProject: original,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(app.duplicateSheet(), isTrue, reason: app.status);
+      check(app.project, app.sheet, initial.transform.origin);
+      app.undo();
+      expect(app.project.pages, hasLength(1));
+      final imported = EditorController(
+        initialProject: _blank().copyWith(
+          articles: [
+            Article(
+              id: initial.values['PART']! as String,
+              name: 'Other',
+              unit: QuantityUnit.piece,
+            ),
+          ],
+        ),
+        autosaveEnabled: false,
+      );
+      addTearDown(imported.dispose);
+      expect(
+        imported.copySheetFrom(original, page.id),
+        isTrue,
+        reason: imported.status,
+      );
+      check(imported.project, imported.sheet, initial.transform.origin);
+      expect(
+        imported.sheet.blocks.single.values['PART'],
+        isNot(initial.values['PART']),
+      );
+      imported.undo();
+      expect(imported.project.blockDefinitions, isEmpty);
+      expect(imported.project.pages, hasLength(1));
+      final template = SheetTemplates.capture(original, page, 'Pump');
+      requireValidProject(SheetTemplate.fromJson(template.toJson()).content);
+      final d = original.blockDefinitions.single;
+      final conflict = _blank().copyWith(
+        blockDefinitions: [d.revise(name: 'Other', revisionId: d.revisionId)],
+      );
+      expect(
+        () => fragment.prepare(
+          project: conflict,
+          target: conflict.pages.single,
+          sessionId: 'new',
+          instanceId: 'app',
+          generation: 0,
+        ),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'block_name_conflict',
+          ),
+        ),
+      );
+    },
+  );
+
+  test(
+    'copying a sheet installs its named library and preserves snapshots on conflict in one undo step',
+    () {
+      final original = _placed();
+      final pinned = original.pages.single.devices.single.snapshot!;
+      final active = pinned.copyWith(scale: 2, revision: 2);
+      final origin = original.copyWith(customSymbols: [active]);
+      for (final local in [false, true]) {
+        final target = _blank().copyWith(customSymbols: [if (local) pinned]);
+        final app = EditorController(
+          initialProject: target,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        expect(app.copySheetFrom(origin, 's'), isTrue, reason: app.status);
+        final installed = app.project.customSymbol(pinned.key)!;
+        expect(installed.library, 'Motors');
+        expect(installed.revision, local ? 1 : 2);
+        expect(app.sheet.devices.single.snapshot!.same(pinned), isTrue);
+        app.undo();
+        expect(app.project.sameContent(target), isTrue);
+      }
+    },
+  );
+
   testWidgets(
     'capture, review, rotate, place and detach as independent undo steps',
     (tester) async {

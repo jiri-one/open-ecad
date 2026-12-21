@@ -1123,9 +1123,7 @@ class SheetTemplate {
 
   factory SheetTemplate.fromJson(Object? value) {
     // Limit nesting before the project decoder descends into another template.
-    if (value is Map &&
-        (value.containsKey('sheetTemplates') ||
-            value.containsKey('blockDefinitions'))) {
+    if (value is Map && value.containsKey('sheetTemplates')) {
       throw const EcadException(
         Msg.invalidSheetTemplate,
         code: 'invalid_sheet_template',

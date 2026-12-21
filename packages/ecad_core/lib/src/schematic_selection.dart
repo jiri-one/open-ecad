@@ -57,6 +57,55 @@ class SchematicSelection {
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
 
+  static List<CustomSymbol> selectedSymbols(
+    EcadProject project,
+    List<Device> devices,
+  ) {
+    final keys = {for (final d in devices) d.snapshot?.key};
+    return [
+      for (final s in project.customSymbols)
+        if (keys.contains(s.key)) s,
+    ];
+  }
+
+  static List<BlockDefinition> selectedBlocks(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    final revisions = blocks.map((b) => b.revisionId).toSet();
+    return [
+      for (final d in project.blockDefinitions)
+        if (revisions.contains(d.revisionId)) d.portable,
+    ];
+  }
+
+  static Iterable<String> blockArticles(
+    List<BlockDefinition> definitions,
+    List<BlockInstance> blocks,
+  ) sync* {
+    final parameters = {
+      for (final d in definitions) d.revisionId: d.parameters,
+    };
+    for (final b in blocks) {
+      for (final p in parameters[b.revisionId] ?? const <BlockParameter>[]) {
+        if (p.type != BlockValue.article) continue;
+        if (b.values[p.key] case final String id when id.isNotEmpty) yield id;
+      }
+    }
+  }
+
+  static Set<String> blockComponents(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    if (blocks.isEmpty) return const {};
+    final owned = {for (final b in blocks) ...b.ids.values};
+    return {
+      for (final c in project.components)
+        if (owned.contains(c.id)) c.id,
+    };
+  }
+
   static List<Component> selectedComponents(
     EcadProject project,
     List<Device> devices, {
@@ -144,6 +193,7 @@ class SchematicSelection {
     Sheet sheet,
     Set<String> selectedIds, {
     bool includeSuppliers = false,
+    bool preserveBlocks = true,
   }) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
@@ -189,12 +239,29 @@ class SchematicSelection {
         code: 'selection_required',
       );
     }
+    final drawing = {
+      for (final d in sheet.devices) d.id,
+      for (final m in sheet.continuations) m.id,
+      for (final c in sheet.corners) c.id,
+      for (final g in sheet.graphics) g.id,
+    };
+    final blocks = [
+      for (final b in sheet.blocks)
+        if (preserveBlocks &&
+            b.ids.values.any(ids.contains) &&
+            b.ids.values.where(drawing.contains).every(ids.contains))
+          b,
+    ];
+    final definitions = selectedBlocks(project, blocks);
     final components = selectedComponents(
       project,
       devices,
       includeSuppliers: includeSuppliers,
+      requiredComponents: blockComponents(project, blocks),
     );
-    final articleIds = ArticleRelations(project).usedBy(components);
+    final articleIds = ArticleRelations(
+      project,
+    ).usedBy(components, extra: blockArticles(definitions, blocks));
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
     final pairs = <String, String>{};
@@ -221,6 +288,7 @@ class SchematicSelection {
       id: newId('clipboard-sheet'),
       name: Msg.clipboard.render(),
       number: '1',
+      blocks: blocks,
       devices: devices,
       continuations: markers,
       corners: corners,
@@ -241,6 +309,8 @@ class SchematicSelection {
       EcadProject(
         id: newId('clipboard'),
         name: Msg.clipboard.render(),
+        blockDefinitions: definitions,
+        customSymbols: selectedSymbols(project, devices),
         components: components,
         articles:
             project.articles
@@ -350,6 +420,8 @@ class SchematicSelection {
     );
     return SchematicSelection(
       data.copyWith(
+        blockDefinitions: const [],
+        pages: [sheet.copyWith(blocks: const [])],
         components: [for (final c in data.components) c.copyWith(note: '')],
         articles: [
           for (final a in catalogue.values)
@@ -440,7 +512,10 @@ class SchematicSelection {
         ],
       );
     }
-    final isolated = data.copyWith(pages: [fragment]);
+    final isolated = data.copyWith(
+      blockDefinitions: const [],
+      pages: [fragment.copyWith(blocks: const [])],
+    );
     // Sharing a continuation with the source would join two copies electrically.
     return SchematicSelection(isolated, anchor).prepareCopy(
       project,
@@ -455,6 +530,7 @@ class SchematicSelection {
   SchematicCopy prepareMove(EcadProject project, Sheet target) {
     _requireTarget(target);
     final moved = target.copyWith(
+      blocks: sheet.blocks,
       devices: sheet.devices,
       continuations: sheet.continuations,
       corners: sheet.corners,
@@ -486,11 +562,30 @@ class SchematicSelection {
     _requireTarget(target, view: view);
     final imported = <String>{};
     final commands = <EcadCommand>[
+      for (final s in data.customSymbols)
+        if (imported.add(s.key) && project.symbolConflict(s) == null)
+          InstallSymbol(s, conflict: LibraryConflict.keep),
       for (final d in sheet.devices)
         if (d.snapshot case final s?
             when imported.add(s.key) && project.symbolConflict(s) == null)
           InstallSymbol(s, conflict: LibraryConflict.keep),
     ];
+    final incomingRevisions = <String, String>{};
+    for (final d in data.blockDefinitions) {
+      final match =
+          project.blockDefinitions
+              .where((item) => item.revisionId == d.revisionId)
+              .firstOrNull;
+      if (match != null && match.portable.same(d.portable)) continue;
+      if (match != null || project.blockConflictFor(d) != null) {
+        throw EcadException(
+          Msg.blockNameConflict(d.name),
+          code: 'block_name_conflict',
+        );
+      }
+      commands.add(DefineBlock(d, basedOn: incomingRevisions[d.variantId]));
+      incomingRevisions[d.variantId] = d.revisionId;
+    }
     final articles = <Article>[];
     final articleIds = mappedArticles ?? <String, String>{};
     String articleKey(Article a) =>
@@ -711,11 +806,13 @@ class SchematicSelection {
     }
     final links = <ContinuationLink>[];
     final linkIds = <String, String>{};
+    final linked = {for (final b in sheet.blocks) ...b.ids.values};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
       // Reusing the link would wire independent copies to the original circuit.
       if (!wholeSheet &&
           !independentLinks &&
+          !linked.contains(link.id) &&
           sameDocument &&
           project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
@@ -748,7 +845,37 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
+    final mapped = {
+      ...componentIds,
+      ...terminals,
+      ...functions,
+      ...linkIds,
+      ...ids,
+    };
+    BlockInstance cloneBlock(BlockInstance b) {
+      final articles = {
+        for (final p in data.blockRevision(b.revisionId).parameters)
+          if (p.type == BlockValue.article) p.key,
+      };
+      return BlockInstance(
+        id: newId('instance'),
+        revisionId: b.revisionId,
+        transform: b.transform,
+        language: b.language,
+        ids: b.ids.map((k, id) => MapEntry(k, mapped[id] ?? newId('deleted'))),
+        values: b.values.map(
+          (key, value) => MapEntry(
+            key,
+            articles.contains(key) && value != ''
+                ? articleIds[value] ?? (throw invalidBlock)
+                : value,
+          ),
+        ),
+      );
+    }
+
     final cloned = Sheet(
+      blocks: sheet.blocks.map(cloneBlock).toList(),
       id: target.id,
       name: target.name,
       number: target.number,
@@ -804,6 +931,8 @@ class SchematicSelection {
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
+      blockDefinitions: data.blockDefinitions,
+      customSymbols: data.customSymbols,
       name: Msg.clipboard.render(),
       components: components,
       articles: selected.values.toList(),
@@ -883,6 +1012,8 @@ List<EcadCommand> insertSchematicObjects(
           toLeadLimit: w.toLeadLimit,
         ),
       ),
+    for (final b in source.blocks)
+      LinkBlock(source.id, b.transformed(SymbolTransform(origin: delta))),
   ];
 }
 

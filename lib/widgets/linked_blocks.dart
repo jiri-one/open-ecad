@@ -249,6 +249,7 @@ class _BlocksState extends State<_Blocks> {
             page,
             widget.selection,
             includeSuppliers: true,
+            preserveBlocks: false,
           );
       setState(() {
         editing = d;

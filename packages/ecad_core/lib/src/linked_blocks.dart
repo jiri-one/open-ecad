@@ -256,10 +256,13 @@ BlockDefinition saveBlockRevision(
     for (final g in page.graphics) g.id,
     for (final c in page.corners) c.id,
   });
-  final captured = SchematicSelection.capture(project, page, {
-    ...selected,
-    ...additional,
-  }, includeSuppliers: true);
+  final captured = SchematicSelection.capture(
+    project,
+    page,
+    {...selected, ...additional},
+    includeSuppliers: true,
+    preserveBlocks: false,
+  );
   final pose = instance.transform;
   final inverse = SymbolTransform(
     rotation: pose.mirrored ? pose.rotation : (-pose.rotation) % 360,

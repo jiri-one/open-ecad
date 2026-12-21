@@ -1675,7 +1675,10 @@ class EditorController extends ChangeNotifier {
       if (!cut) {
         reportLocalized(() => l10n.selectionCopiedToClipboard);
       } else if (executeEdit(
-        _selectionDeletion(),
+        [
+          for (final b in fragment.sheet.blocks) DetachBlock(sheet.id, b.id),
+          ..._selectionDeletion(),
+        ],
         () => l10n.selectionCut,
         expectedRevision: revision,
       )) {

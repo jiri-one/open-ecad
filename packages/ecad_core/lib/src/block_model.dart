@@ -215,6 +215,7 @@ final class BlockDefinition {
         page,
         ids,
         includeSuppliers: true,
+        preserveBlocks: false,
       ).forBlock(project, parameters),
       parameters: parameters,
       pins: pins,
