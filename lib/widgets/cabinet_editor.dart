@@ -261,21 +261,38 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
   late String? plate = original.surfaceComponentId,
       box = original.enclosureComponentId;
   late final rails = original.rails.toList();
+  late final zones = original.keepoutsMm.toList();
+  bool detachConfirmed = false;
+  MountingLayout get geometry => UpdateMountingLayout(
+    original.copyWith(rails: rails, keepoutsMm: zones),
+    detachRemovedRails: detachConfirmed,
+  ).resolve(original);
   late final placed = original.placements.map((p) => p.componentId).toSet();
   bool support(Component c) => c.canBeCabinetPart && !placed.contains(c.id);
 
-  MountingLayout draft(List<DinRail> items) => original.copyWith(
-    name: itemName,
-    marginsMm: margins,
-    usableDepthMm: optional('depth'),
-    surfaceComponentId: plate,
-    enclosureComponentId: box,
-    rails: items,
+  UpdateMountingLayout editCommand({
+    List<DinRail>? profiles,
+    List<RectUnits>? areas,
+  }) => UpdateMountingLayout(
+    original.copyWith(
+      name: itemName,
+      marginsMm: margins,
+      usableDepthMm: optional('depth'),
+      floorOffsetMm: optional('floor'),
+      surfaceComponentId: plate,
+      enclosureComponentId: box,
+      rails: profiles ?? rails,
+      keepoutsMm: areas ?? zones,
+    ),
+    detachRemovedRails: detachConfirmed,
   );
+
+  void check(UpdateMountingLayout command) =>
+      requireValidProject(source.withLayout(command.resolve(original)));
 
   void save() => commit(
     source.app.executeEdit(
-      [UpdateMountingLayout(draft(rails))],
+      [editCommand()],
       () => l10n.cabinetSaved,
       expectedRevision: source.guard.project.revision,
     ),
@@ -293,8 +310,8 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
           (_) => _RailEditor(
             source,
             rail,
-            (next) =>
-                requireValidProject(source.withLayout(draft(replace(next)))),
+            CabinetAnalysis(source.resolver, geometry),
+            (next) => check(editCommand(profiles: replace(next))),
           ),
     );
     if (!mounted || result == null) return;
@@ -307,11 +324,61 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
     });
   }
 
+  Future<void> remove(DinRail rail) async {
+    final count = original.placements.where((p) => p.railId == rail.id).length;
+    final occupied = count > 0;
+    if (occupied) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => editorDialog(
+              context,
+              title: l10n.cabinetRailRemove,
+              children: [Text(l10n.cabinetConfirmDetach(rail.name, '$count'))],
+              saveLabel: l10n.cabinetDetach,
+              save: () => Navigator.pop(context, true),
+            ),
+      );
+      if (!mounted || confirmed != true) return;
+    }
+    attempt(
+      () => setState(() {
+        detachConfirmed |= occupied;
+        rails.remove(rail);
+        error = null;
+      }),
+    );
+  }
+
+  Future<void> editZone([int? index]) async {
+    List<RectUnits> replace(RectUnits zone) => [
+      for (final (i, area) in zones.indexed) i == index ? zone : area,
+      if (index == null) zone,
+    ];
+    final result = await showDialog<RectUnits>(
+      context: context,
+      builder:
+          (_) => _ZoneEditor(
+            source,
+            index == null ? null : zones[index],
+            (zone) => check(editCommand(areas: replace(zone))),
+          ),
+    );
+    if (!mounted || result == null) return;
+    final updated = replace(result);
+    setState(() {
+      zones
+        ..clear()
+        ..addAll(updated);
+      error = null;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final cuts = CabinetAnalysis.cutLengths(
-      source.withLayout(original.copyWith(rails: rails)),
-    );
+    final preview = geometry;
+    final analysis = CabinetAnalysis(source.resolver, preview);
+    final cuts = CabinetAnalysis.cutLengths(source.withLayout(preview));
     final unknown =
         original.placements
             .where((p) => p.requirements.lossWatts == null)
@@ -330,6 +397,7 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
         choosePart(l10n.cabinetPart, box, support, (id) => box = id),
         choosePart(l10n.cabinetPlate, plate, support, (id) => plate = id),
         field('depth', l10n.cabinetDepth, original.usableDepthMm),
+        field('floor', l10n.cabinetFloor, original.floorOffsetMm),
         Text(l10n.cabinetMargins),
         edges(original.marginsMm),
         const Divider(),
@@ -345,10 +413,12 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
               itemCount: rails.length,
               itemBuilder: (context, index) {
                 final rail = rails[index];
-                final space = source.analysis.space(rail);
+                final space = analysis.space(rail);
                 final stock =
                     source.resolver.components[rail.materialComponentId];
                 final amount = stock?.quantity.baseUnits;
+                final cut = cuts[stock?.id];
+                final status = RailStockStatus.compare(cut, amount);
                 return ListTile(
                   contentPadding: EdgeInsets.zero,
                   title: Text(rail.name),
@@ -361,47 +431,118 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
                       ),
                       if (stock == null)
                         Msg.railStockMissing(rail.name).render()
-                      else
+                      else if (status == RailStockStatus.exact ||
+                          status == RailStockStatus.unknown)
                         l10n.cabinetProfileTotal(
-                          _mm(cuts[stock.id]),
+                          _mm(cut),
                           amount == null ? l10n.unspecified : _mm(amount),
                         ),
-                      if (stock != null && amount == null)
-                        Msg.railStockUnknown.render()
-                      else if (stock != null &&
-                          cuts[stock.id]! > amount! + mountingTolerance)
-                        Msg.railStockShort.render(),
+                      if (RailStockStatus.message(cut, amount) case final msg?)
+                        msg.render(),
                     ].join('\n'),
                   ),
                   onTap: () => edit(rail),
                   trailing: IconButton(
                     tooltip: l10n.cabinetRailRemove,
                     icon: const Icon(Icons.delete_outline),
-                    onPressed:
-                        () => attempt(() {
-                          if (original.placements.any(
-                            (p) => p.railId == rail.id,
-                          )) {
-                            throw const EcadException(Msg.railNotOnSurface);
-                          }
-                          setState(() {
-                            rails.remove(rail);
-                            error = null;
-                          });
-                        }),
+                    onPressed: () => remove(rail),
                   ),
                 );
               },
             ),
           ),
         if (unknown > 0) Text(l10n.cabinetLossUnknown('$unknown')),
+        const Divider(),
+        OutlinedButton.icon(
+          onPressed: () => editZone(),
+          icon: const Icon(Icons.block),
+          label: Text(l10n.cabinetZoneAdd),
+        ),
+        if (zones.isNotEmpty)
+          SizedBox(
+            height: zones.length == 1 ? 80 : 160,
+            child: ListView.builder(
+              itemCount: zones.length,
+              itemBuilder: (_, index) {
+                final zone = zones[index];
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(
+                    l10n.cabinetZonePosition(
+                      _mm(zone.x),
+                      _mm(zone.y),
+                      _mm(zone.width),
+                      _mm(zone.height),
+                    ),
+                  ),
+                  onTap: () => editZone(index),
+                  trailing: IconButton(
+                    tooltip: l10n.cabinetZoneDelete,
+                    onPressed:
+                        () => attempt(
+                          () => setState(() {
+                            zones.removeAt(index);
+                            error = null;
+                          }),
+                        ),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                );
+              },
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ZoneEditor extends StatefulWidget {
+  const _ZoneEditor(this.source, this.original, this.check);
+  final _Snapshot source;
+  final RectUnits? original;
+  final void Function(RectUnits) check;
+  @override
+  State<_ZoneEditor> createState() => _ZoneEditorState();
+}
+
+class _ZoneEditorState extends _Form<_ZoneEditor> {
+  @override
+  _Snapshot get source => widget.source;
+
+  void save() {
+    final zone = RectUnits(
+      x: number('x'),
+      y: number('y'),
+      width: number('width'),
+      height: number('height'),
+    );
+    widget.check(zone);
+    Navigator.pop(context, zone);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final old = widget.original;
+    return editorDialog(
+      context,
+      title: old == null ? l10n.cabinetZoneAdd : l10n.cabinetZoneEdit,
+      error: error,
+      errorKey: errorKey,
+      save: () => attempt(save),
+      children: [
+        Text(l10n.cabinetZoneDescription),
+        field('x', l10n.cabinetZoneX, old?.x),
+        field('y', l10n.cabinetZoneY, old?.y),
+        field('width', l10n.cabinetZoneWidth, old?.width),
+        field('height', l10n.cabinetZoneHeight, old?.height),
       ],
     );
   }
 }
 
 class _RailEditor extends StatefulWidget {
-  const _RailEditor(this.source, this.original, this.check);
+  const _RailEditor(this.source, this.original, this.analysis, this.check);
+  final CabinetAnalysis analysis;
   final _Snapshot source;
   final DinRail? original;
   final void Function(DinRail) check;
@@ -422,6 +563,7 @@ class _RailEditorState extends _Form<_RailEditor> {
       id: id,
       name: itemName,
       axis: axis,
+      profileType: optionalText(read('profile')),
       startMm: Vec2(number('x'), number('y')),
       lengthMm: number('length'),
       widthMm: number('width'),
@@ -458,10 +600,14 @@ class _RailEditorState extends _Form<_RailEditor> {
         ],
         onChanged: (v) => axis = v!,
       ),
+      if (old != null &&
+          source.layout.placements.any((p) => p.railId == old!.id))
+        Text(l10n.cabinetMoveHint),
       field('x', l10n.cabinetRailStartX, old?.startMm.x),
       field('y', l10n.cabinetRailStartY, old?.startMm.y),
       field('length', l10n.cabinetLength, old?.lengthMm),
       field('width', l10n.cabinetWidth, old?.widthMm),
+      field('profile', l10n.cabinetRailType, old?.profileType),
       field('depth', l10n.cabinetRise, old?.depthMm),
       field('start', l10n.cabinetRailStart, old?.reserveStartMm ?? 0),
       field('end', l10n.cabinetRailEnd, old?.reserveEndMm ?? 0),
@@ -474,7 +620,7 @@ class _RailEditorState extends _Form<_RailEditor> {
       Text(l10n.cabinetProfileHint),
       if (old case final rail?) ...[
         Text(l10n.cabinetRailGaps),
-        if (source.analysis.space(rail).spans case final spans
+        if (widget.analysis.space(rail).spans case final spans
             when spans.isNotEmpty)
           SelectableText(
             spans.map((s) => '${_mm(s.start)}–${_mm(s.end)}').join(' · '),
@@ -506,7 +652,27 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
       railId = old?.railId;
   late double rotation = old?.rotation ?? 0;
   late bool sensitive = initial.heatSensitive;
-  late CableEntry? entry = initial.entry;
+  late CableEntry? entry = initial.entry ?? defaultEntry;
+  CableEntry? get defaultEntry =>
+      source.resolver.requiresCableEntry(part) ? CableEntry.unknown : null;
+  bool proposed = false;
+
+  void change(VoidCallback action) {
+    setState(() {
+      proposed = false;
+      action();
+    });
+  }
+
+  @override
+  Widget field(String key, String label, Object? value) => formField(
+    label,
+    input(key, value),
+    onChanged: (_) {
+      if (proposed) setState(() => proposed = false);
+    },
+  );
+
   late final unavailable = {
     for (final l in source.guard.project.mountingLayouts) ...[
       ...l.supportIds,
@@ -530,10 +696,19 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
         clearanceMm: margins,
         frontMm: number('front'),
         lossWatts: optional('loss'),
+        railType: optionalText(read('profile')),
+        minHeightMm: optional('minHeight'),
+        maxHeightMm: optional('maxHeight'),
         heatSensitive: sensitive,
         entry: entry,
       ),
     );
+    if (!placement.requirements.validHeight) {
+      throw const EcadException(Msg.cabinetHeightInvalid);
+    }
+    if (!placement.requirements.validType) {
+      throw const EcadException(Msg.railTypeInvalid);
+    }
     if (!placement.requirements.valid) {
       throw const EcadException(Msg.mountingNeedsInvalid);
     }
@@ -551,8 +726,21 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
   }
 
   void suggest({bool nearest = false}) {
+    final candidate = draft(forSuggestion: true);
+    if (candidate.requirements.requiresHeight &&
+        source.layout.floorOffsetMm == null) {
+      throw const EcadException(Msg.cabinetFloorUnknown);
+    }
+    final selected = source.analysis.rails[railId];
+    if (selected != null && !candidate.requirements.accepts(selected)) {
+      throw EcadException(
+        selected.profileType == null
+            ? Msg.railTypeUnspecified
+            : Msg.railTypeMismatch,
+      );
+    }
     final p = source.analysis.suggest(
-      draft(forSuggestion: true),
+      candidate,
       railId: railId,
       near: nearest ? Vec2(number('x'), number('y')) : null,
     );
@@ -562,6 +750,7 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
       railId = p.railId;
       fields['x']!.text = decimal(p.centerMm.x);
       fields['y']!.text = decimal(p.centerMm.y);
+      proposed = true;
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (proposal.currentContext case final target?) {
@@ -597,7 +786,11 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
             l10n.component,
             part,
             (c) => c.canBeCabinetPart && !unavailable.contains(c.id),
-            (v) => part = v,
+            (v) {
+              part = v;
+              proposed = false;
+              entry = defaultEntry;
+            },
             required: true,
           )
         else
@@ -612,11 +805,11 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
             for (final v in [0, 90, 180, 270])
               DropdownMenuItem(value: v.toDouble(), child: Text('$v°')),
           ],
-          onChanged: (v) => setState(() => rotation = v!),
+          onChanged: (v) => change(() => rotation = v!),
         ),
         if (source.layout.rails.isNotEmpty) ...[
           DropdownButtonFormField<String>(
-            key: ValueKey(('rail-choice', railId)),
+            key: const ValueKey('cabinet-rail-choice'),
             initialValue: railId ?? '',
             isExpanded: true,
             decoration: InputDecoration(labelText: l10n.cabinetRail),
@@ -631,7 +824,7 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
                   ),
                 ),
             ],
-            onChanged: (v) => setState(() => railId = optionalText(v!)),
+            onChanged: (v) => change(() => railId = optionalText(v!)),
           ),
           if (rail != null && space != null) ...[
             Text(
@@ -653,7 +846,8 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
           isExpanded: true,
           decoration: InputDecoration(labelText: l10n.cabinetEntry),
           items: [
-            DropdownMenuItem(value: '', child: Text(l10n.cabinetEntryNone)),
+            if (defaultEntry == null)
+              DropdownMenuItem(value: '', child: Text(l10n.cabinetEntryNone)),
             DropdownMenuItem(
               value: 'unknown',
               child: Text(l10n.cabinetEntryUnknown),
@@ -665,10 +859,26 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
             ),
           ],
           onChanged:
-              (v) => setState(
+              (v) => change(
                 () => entry = v!.isEmpty ? null : CableEntry.values.byName(v),
               ),
         ),
+        field('profile', l10n.cabinetRequiredType, initial.railType),
+        field('minHeight', l10n.cabinetMinHeight, initial.minHeightMm),
+        field('maxHeight', l10n.cabinetMaxHeight, initial.maxHeightMm),
+        if (source.layout.floorOffsetMm != null)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: fields['y']!,
+            builder: (_, value, _) {
+              final y = double.tryParse(value.text.replaceAll(',', '.'));
+              if (y == null || !y.isFinite) return const SizedBox.shrink();
+              return Text(
+                l10n.cabinetHeight(
+                  _mm(source.layout.heightAboveFloor(Vec2(0, y))),
+                ),
+              );
+            },
+          ),
         Text(l10n.cabinetClearance),
         edges(initial.clearanceMm),
         field('front', l10n.cabinetFront, initial.frontMm),
@@ -676,19 +886,15 @@ class _PlacementEditorState extends _Form<_PlacementEditor> {
         Text(l10n.cabinetLossHint),
         CheckboxListTile(
           value: sensitive,
-          onChanged: (v) => setState(() => sensitive = v!),
+          onChanged: (v) => change(() => sensitive = v!),
           title: Text(l10n.cabinetSensitive),
         ),
         if (source.layout.rails.isNotEmpty) ...[
           Text(l10n.cabinetSuggestHint),
-          if (rail != null)
-            ListenableBuilder(
-              listenable: Listenable.merge([fields['x'], fields['y']]),
-              builder:
-                  (_, _) => Text(
-                    l10n.cabinetProposal(rail.name, read('x'), read('y')),
-                    key: proposal,
-                  ),
+          if (proposed && rail != null)
+            Text(
+              l10n.cabinetProposal(rail.name, read('x'), read('y')),
+              key: proposal,
             ),
         ],
         if (current != null &&

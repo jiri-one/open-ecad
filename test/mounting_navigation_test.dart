@@ -435,6 +435,44 @@ void main() {
       await finish(tester);
     },
   );
+  testWidgets(
+    'dragging a free part of an occupied rail moves the entire row once',
+    (tester) async {
+      final project = cabinetProject();
+      final app = await mount(tester, project: project, sheetId: 'front');
+      final surface = tester.renderObject<RenderBox>(
+        find.byKey(const ValueKey('mounting-surface')),
+      );
+      final point = MountingTransform(
+        app.sheet,
+        app.sheet.mountingView!,
+      ).toSheet(const Vec2(150, 50));
+      final start = surface.localToGlobal(
+        Offset(point.x, point.y) * (surface.size.width / app.sheet.width),
+      );
+      final drag = await tester.startGesture(start);
+      await drag.moveBy(const Offset(6, 70));
+      await tester.pump();
+      expect(app.project, same(project));
+      final preview =
+          painter(tester, '_MountingPainter').layout as MountingLayout;
+      final delta = preview.rails.first.startMm - benchRail().startMm;
+      expect(delta.y, greaterThan(0));
+      expect(preview.placements.single.centerMm, benchItem.centerMm + delta);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(app.activeLayout!.toJson(), preview.toJson());
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(project), isTrue);
+      final original = app.project;
+      await tester.dragFrom(start, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      await finish(tester);
+    },
+  );
+
   testWidgets('a drag follows its rail and rejects the reserved end', (
     tester,
   ) async {

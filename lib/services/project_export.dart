@@ -565,20 +565,27 @@ class _PageRenderer {
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
     final guides = CabinetGuides(resolver, layout, transform);
-    for (final line in guides.lines) {
-      final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
-      final ink = line.kind.startsWith('entry-') ? _symbol : _muted;
-      buffer.writeln(
-        '<path data-${line.kind}="${_xml(line.id)}" d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
-      );
+    void drawGuides({required bool entries}) {
+      for (final line in guides.lines) {
+        if (line.kind.startsWith('entry-') != entries) continue;
+        final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
+        final ink = entries ? _symbol : _muted;
+        buffer.writeln(
+          '<path data-${line.kind}="${_xml(line.id)}" d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
+        );
+      }
+      for (final label in guides.labels) {
+        if ((label.kind == 'entry-label') != entries) continue;
+        final ink = entries ? _symbol : _muted;
+        buffer.writeln(
+          '<g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0})">'
+          '<text x="0" y="${_n(label.baseline)}" font-size="${_n(CabinetGuides.labelSize)}" fill="$ink">${_xml(label.text)}</text></g>',
+        );
+      }
     }
-    for (final label in guides.labels) {
-      buffer.writeln(
-        '<g data-rail-label="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0})">'
-        '<text x="0" y="${_n(label.baseline)}" font-size="${_n(CabinetGuides.labelSize)}" fill="$_muted">${_xml(label.text)}</text></g>',
-      );
-    }
-    for (final placement in layout.placements) {
+
+    drawGuides(entries: false);
+    for (final placement in guides.visible) {
       final component = resolver.components[placement.componentId]!;
       final size = resolver.dimensionsFor(component);
       if (size.width == null || size.height == null) {
@@ -602,7 +609,12 @@ class _PageRenderer {
         );
       }
     }
-    final annotations = layoutMountingAnnotations(resolver, sheet);
+    final annotations = layoutMountingAnnotations(
+      resolver,
+      sheet,
+      placements: guides.visible,
+    );
+    final placements = {for (final p in guides.visible) p.id: p};
     for (final a in annotations) {
       if (a.leaderStart case final start?) {
         buffer.writeln(
@@ -611,9 +623,7 @@ class _PageRenderer {
       }
     }
     for (final a in annotations) {
-      final placement = layout.placements.firstWhere(
-        (p) => p.id == a.placementId,
-      );
+      final placement = placements[a.placementId]!;
       final target = resolver.schematicOccurrence(placement.componentId);
       if (target != null) {
         links?.add(
@@ -643,6 +653,7 @@ class _PageRenderer {
         '<text x="0" y="${_n(a.baseline)}" font-family="Noto Sans" font-size="${_n(mountingLabelSize)}" font-weight="600" textLength="${_n(a.textSize.width)}" lengthAdjust="spacingAndGlyphs">${_xml(a.text)}</text></g>',
       );
     }
+    drawGuides(entries: true);
     buffer.writeln('</g>');
     if (view.showSurfaceDimensions) {
       final caption = mountingSurfaceCaption(

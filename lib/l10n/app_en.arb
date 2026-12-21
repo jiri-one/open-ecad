@@ -3596,5 +3596,57 @@
         "type": "String"
       }
     }
-  }
+  },
+  "cabinetFloor": "Bottom edge of the surface above the floor (mm)",
+  "cabinetMinHeight": "Minimum centre height above the floor (mm)",
+  "cabinetMaxHeight": "Maximum centre height above the floor (mm)",
+  "cabinetHeight": "Centre height above the floor · {height} mm",
+  "@cabinetHeight": {
+    "placeholders": {
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetRailType": "Rail profile type",
+  "cabinetRequiredType": "Required rail type",
+  "cabinetZoneAdd": "Add restricted area",
+  "cabinetZoneEdit": "Edit restricted area",
+  "cabinetZoneDelete": "Remove restricted area",
+  "cabinetZoneDescription": "Keep components out of this area. Allow clearance from its edges.",
+  "cabinetZonePosition": "Area from ({x} • {y}) mm · {width} × {height} mm",
+  "@cabinetZonePosition": {
+    "placeholders": {
+      "x": {
+        "type": "String"
+      },
+      "y": {
+        "type": "String"
+      },
+      "width": {
+        "type": "String"
+      },
+      "height": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetZoneX": "Left edge X (mm)",
+  "cabinetZoneY": "Top edge Y (mm)",
+  "cabinetZoneWidth": "Area width (mm)",
+  "cabinetZoneHeight": "Area height (mm)",
+  "cabinetMoveHint": "Changing the start point moves all attached components with the rail.",
+  "cabinetMoveDone": "Rail and attached components moved",
+  "cabinetConfirmDetach": "Remove the occupied rail “{rail}”? Attached components ({count}) will stay in place without a rail assignment.",
+  "@cabinetConfirmDetach": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      },
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "cabinetDetach": "Detach components and remove rail"
 }
