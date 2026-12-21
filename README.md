@@ -477,6 +477,8 @@ To reuse a circuit, select it, press **Ctrl+C** and choose **Paste as
 independent block** in the drawing menu or command palette (**Ctrl+K**).
 Click or press **Enter** to place each copy, even on a different sheet.
 Each copy keeps its internal wiring and has its own continuation links.
+Paired markers keep their partners through rotation and mirroring. If you
+select only one end of a pair, the copy has no partner.
 Free pins stay open for manual wiring. You can edit the pasted objects
 individually. Changes to the source do not update earlier copies.
 

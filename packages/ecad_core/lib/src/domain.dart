@@ -1049,6 +1049,7 @@ class ContinuationMarker {
   const ContinuationMarker({
     required this.id,
     required this.linkId,
+    this.pairGroup,
     required this.position,
     this.direction = PortSide.left,
     this.glyph = ContinuationGlyph.arrow,
@@ -1065,6 +1066,7 @@ class ContinuationMarker {
   });
   final String id;
   final String linkId;
+  final String? pairGroup;
   final Vec2 position;
   final PortSide direction;
   final ContinuationGlyph glyph;
@@ -1155,6 +1157,7 @@ class ContinuationMarker {
   ContinuationMarker copyWith({
     String? id,
     String? linkId,
+    Object? pairGroup = unchanged,
     Vec2? position,
     PortSide? direction,
     ContinuationGlyph? glyph,
@@ -1171,6 +1174,10 @@ class ContinuationMarker {
   }) => ContinuationMarker(
     id: id ?? this.id,
     linkId: linkId ?? this.linkId,
+    pairGroup:
+        identical(pairGroup, unchanged)
+            ? (linkId == null || linkId == this.linkId ? this.pairGroup : null)
+            : pairGroup as String?,
     position: position ?? this.position,
     direction: direction ?? this.direction,
     glyph: glyph ?? this.glyph,
@@ -1205,6 +1212,7 @@ class ContinuationMarker {
   Map<String, Object?> toJson() => {
     'id': id,
     'linkId': linkId,
+    if (pairGroup != null) 'pairGroup': pairGroup,
     'position': position.toJson(),
     'direction': direction.name,
     'glyph': glyph.name,
@@ -1227,6 +1235,7 @@ class ContinuationMarker {
       allowed: const {
         'id',
         'linkId',
+        'pairGroup',
         'position',
         'direction',
         'glyph',
@@ -1245,6 +1254,10 @@ class ContinuationMarker {
     return ContinuationMarker(
       id: jsonString(map, 'id', max: 128),
       linkId: jsonString(map, 'linkId', max: 128),
+      pairGroup:
+          map.containsKey('pairGroup')
+              ? jsonString(map, 'pairGroup', max: 128)
+              : null,
       position: Vec2.fromJson(map['position']),
       direction: jsonEnum(map, 'direction', PortSide.values),
       glyph: jsonEnum(map, 'glyph', ContinuationGlyph.values),

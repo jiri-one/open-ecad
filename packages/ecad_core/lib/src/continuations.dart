@@ -121,6 +121,20 @@ class ContinuationIndex {
 
   void _resolve() {
     _byLink.updateAll((id, targets) {
+      if (_modes[id] == ContinuationMode.pairs) {
+        // Block pairs share a net but keep their partners through rotation and cuts.
+        final pending = <String?, ContinuationTarget>{};
+        for (final target in targets) {
+          final group = target.marker.pairGroup;
+          final partner = pending.remove(group);
+          if (partner == null) {
+            pending[group] = target;
+          } else {
+            _adjacent[partner.marker.id] = List.unmodifiable([target]);
+            _adjacent[target.marker.id] = List.unmodifiable([partner]);
+          }
+        }
+      }
       if (_modes[id] == ContinuationMode.chain) _chain(targets);
       if (_modes[id] == ContinuationMode.all &&
           targets.length - 1 > _directReferences) {
@@ -238,7 +252,7 @@ class ContinuationIndex {
   bool hasCounterpart(ContinuationMarker marker) {
     final count = occurrences(marker.linkId).length;
     if (_modes[marker.linkId] == ContinuationMode.pairs) {
-      return ((_positions[marker.id] ?? count) ^ 1) < count;
+      return _adjacent.containsKey(marker.id);
     }
     return count > 1;
   }
@@ -259,10 +273,7 @@ class ContinuationIndex {
     final at = _positions[marker.id]!;
     switch (_modes[marker.linkId]!) {
       case ContinuationMode.pairs:
-        final other = at ^ 1;
-        return other < group.length
-            ? List.unmodifiable([group[other]])
-            : const [];
+        return _adjacent[marker.id] ?? const [];
       case ContinuationMode.star when at > 0:
         return List.unmodifiable([group.first]);
       case ContinuationMode.chain when _adjacent.containsKey(marker.id):

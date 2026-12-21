@@ -350,6 +350,13 @@ pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zan
 `DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
 kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
 
+Při zachycení výběru ukládá schránka do `pairs` jen dvojice značek
+pokračování, které mají oba členy ve výběru. Samostatný blok dostane nový
+`linkId` pro celou síť. V režimu dvojic navíc dostane každá dvojice i každá
+osamocená značka vlastní `pairGroup`. Tím zůstává párování při otočení
+nezávislé na poloze. Značky bez této hodnoty se dál párují podle polohy.
+Při změně odkazu se značka z původní dvojice uvolní.
+
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
 ```json

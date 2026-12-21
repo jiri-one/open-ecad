@@ -1370,6 +1370,7 @@
   "incompatibleReplacement": "Choose a compatible symbol with the same number of connection points.",
   "unchangedReplacement": "Choose a different symbol.",
   "replacementChangesWiring": "Replacing these symbols would create an unintended connection.",
+  "invalidClipboardPair": "The clipboard contains an invalid pair of continuation markers.",
   "invalidContinuationTurn": "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
   "invalidContinuationFormat": "Enter a reference format of 1–200 characters.",
   "continuationNoEarlierSheet": "No earlier sheet has a counterpart for this incoming marker.",

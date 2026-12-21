@@ -22,7 +22,7 @@ SchematicSelection _capture(EcadProject project) {
 
 void _place(ProjectEngine engine, SchematicSelection block, Vec2 delta) {
   final target = engine.project.pages.single;
-  final copy = block.prepareBlock(engine.project, target);
+  final copy = block.prepareBlock(engine.project, target, sameDocument: false);
   final incoming = copy.preview.pages.single;
   final check = SchematicConnections(target, incoming);
   final commands = [
@@ -168,7 +168,11 @@ void main() {
         final selection = _capture(obstacleInTarget ? pair : obstacle);
         final before = engine.project;
         final target = before.pages.single;
-        final copy = selection.prepareBlock(before, target);
+        final copy = selection.prepareBlock(
+          before,
+          target,
+          sameDocument: false,
+        );
         final incoming = copy.preview.pages.single;
         final check = SchematicConnections(target, incoming);
         final commands = [

@@ -511,6 +511,7 @@
   "incompatibleReplacement": "Vyberte slučitelnou značku se stejným počtem připojovacích bodů.",
   "unchangedReplacement": "Vyberte jinou značku.",
   "replacementChangesWiring": "Výměnou těchto značek by vznikl nechtěný spoj.",
+  "invalidClipboardPair": "Schránka obsahuje neplatnou dvojici značek pokračování.",
   "invalidContinuationTurn": "Automatické otočení vyžaduje svislou značku, automatickou polohu a otočení o čtvrt otáčky.",
   "invalidContinuationFormat": "Zadejte formát odkazu o délce 1 až 200 znaků.",
   "continuationNoEarlierSheet": "Na předchozích listech chybí protějšek příchozí značky.",

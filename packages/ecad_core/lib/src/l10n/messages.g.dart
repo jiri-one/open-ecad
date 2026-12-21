@@ -1065,6 +1065,7 @@ abstract final class Msg {
   static const replacementChangesWiring = CoreText._(
     'replacementChangesWiring',
   );
+  static const invalidClipboardPair = CoreText._('invalidClipboardPair');
   static const invalidContinuationTurn = CoreText._('invalidContinuationTurn');
   static const invalidContinuationFormat = CoreText._(
     'invalidContinuationFormat',
@@ -1827,6 +1828,8 @@ const _messages = {
     'unchangedReplacement': "Vyberte jinou značku.",
     'replacementChangesWiring':
         "Výměnou těchto značek by vznikl nechtěný spoj.",
+    'invalidClipboardPair':
+        "Schránka obsahuje neplatnou dvojici značek pokračování.",
     'invalidContinuationTurn':
         "Automatické otočení vyžaduje svislou značku, automatickou polohu a otočení o čtvrt otáčky.",
     'invalidContinuationFormat':
@@ -2591,6 +2594,8 @@ const _messages = {
     'unchangedReplacement': "Choose a different symbol.",
     'replacementChangesWiring':
         "Replacing these symbols would create an unintended connection.",
+    'invalidClipboardPair':
+        "The clipboard contains an invalid pair of continuation markers.",
     'invalidContinuationTurn':
         "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
     'invalidContinuationFormat':

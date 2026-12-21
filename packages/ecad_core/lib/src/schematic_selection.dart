@@ -5,6 +5,7 @@ import 'dart:math' as math;
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
@@ -20,8 +21,37 @@ typedef SchematicCopy =
     });
 
 class SchematicSelection {
-  SchematicSelection(this.data, this.anchor);
+  SchematicSelection(
+    this.data,
+    this.anchor, {
+    Map<String, String> pairs = const {},
+  }) : pairs = Map.unmodifiable(pairs) {
+    if (pairs.isEmpty) return;
+    final links = _pairedLinks(data);
+    final markers = {
+      for (final m in sheet.continuations)
+        if (links.contains(m.linkId)) m.id: m.linkId,
+    };
+    final used = <String>{};
+    for (final MapEntry(key: a, value: b) in pairs.entries) {
+      if (!markers.containsKey(a) ||
+          markers[a] != markers[b] ||
+          !used.add(a) ||
+          !used.add(b)) {
+        throw const EcadException(
+          Msg.invalidClipboardPair,
+          code: 'invalid_schema',
+        );
+      }
+    }
+  }
 
+  static Set<String> _pairedLinks(EcadProject project) => {
+    for (final link in project.continuationLinks)
+      if (link.mode == ContinuationMode.pairs) link.id,
+  };
+
+  final Map<String, String> pairs;
   final EcadProject data;
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
@@ -125,6 +155,20 @@ class SchematicSelection {
     final articleIds = components.map((c) => c.articleId).toSet();
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
+    final pairs = <String, String>{};
+    if (markers.isNotEmpty) {
+      final paired = _pairedLinks(project);
+      late final index = ContinuationIndex(project);
+      for (final marker in markers) {
+        if (!paired.contains(marker.linkId)) continue;
+        final partner = index.counterparts(marker).singleOrNull?.marker.id;
+        if (partner != null &&
+            ids.contains(partner) &&
+            marker.id.compareTo(partner) < 0) {
+          pairs[marker.id] = partner;
+        }
+      }
+    }
     final positions = [
       for (final d in devices) d.position,
       for (final m in markers) m.position,
@@ -176,6 +220,7 @@ class SchematicSelection {
         positions.map((p) => p.x).reduce(math.min),
         positions.map((p) => p.y).reduce(math.min),
       ),
+      pairs: pairs,
     );
   }
 
@@ -285,19 +330,38 @@ class SchematicSelection {
     );
   }
 
-  SchematicCopy prepareBlock(EcadProject project, Sheet target) {
+  SchematicCopy prepareBlock(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) {
     requireValidProject(data);
     final free = SheetRouting(sheet).ports.keys.toSet();
     for (final wire in AutoConnect.wires(sheet)) {
       free.remove(wire.from);
       free.remove(wire.to);
     }
-    final isolated = data.copyWith(pages: [_manualEnds(sheet, free)]);
+    final paired = _pairedLinks(data);
+    var fragment = _manualEnds(sheet, free);
+    if (paired.isNotEmpty) {
+      fragment = fragment.copyWith(
+        continuations: [
+          for (final m in fragment.continuations)
+            if (paired.contains(m.linkId))
+              m.copyWith(pairGroup: pairs[m.id] ?? m.id)
+            else
+              m,
+        ],
+      );
+    }
+    final isolated = data.copyWith(pages: [fragment]);
     // Sharing a continuation with the source would join two copies electrically.
-    return SchematicSelection(
-      isolated,
-      anchor,
-    ).prepareCopy(project, target, sameDocument: false);
+    return SchematicSelection(isolated, anchor).prepareCopy(
+      project,
+      target,
+      sameDocument: sameDocument,
+      independentLinks: true,
+    );
   }
 
   SchematicCopy prepareMove(EcadProject project, Sheet target) {
@@ -545,6 +609,7 @@ class SchematicSelection {
       ContinuationRef e => ContinuationRef(markerId: ids[e.markerId]!),
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
+    final pairGroups = <String, String>{};
     final cloned = Sheet(
       id: target.id,
       name: target.name,
@@ -576,7 +641,14 @@ class SchematicSelection {
       ],
       continuations: [
         for (final m in sheet.continuations)
-          m.copyWith(id: ids[m.id], linkId: linkIds[m.linkId]),
+          m.copyWith(
+            id: ids[m.id],
+            linkId: linkIds[m.linkId],
+            pairGroup:
+                m.pairGroup == null
+                    ? null
+                    : pairGroups.putIfAbsent(m.pairGroup!, () => newId('pair')),
+          ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
       drawingLayers: target.drawingLayers,
@@ -677,6 +749,7 @@ class SchematicConnections {
 
   final Sheet target, incoming;
   late final _index = PasteWiringIndex(target);
+  late final _routing = SheetRouting(target);
   late final _internal = {
     for (final wire in AutoConnect.automaticWires(incoming)) wire.id,
   };
@@ -729,6 +802,14 @@ class SchematicConnections {
     final cached = _positions[delta];
     if (cached != null) return cached;
     if (_positions.length >= 64) _positions.remove(_positions.keys.first);
+    for (final wire in incoming.wires) {
+      for (final waypoint in wire.waypoints) {
+        final point = waypoint + delta;
+        if (_routing.obstruction(point, point) != null) {
+          return _positions[delta] = false;
+        }
+      }
+    }
     return _positions[delta] =
         _moving.separateFrom(_fixed, delta) ||
         _index.allows(

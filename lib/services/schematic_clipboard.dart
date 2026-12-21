@@ -16,8 +16,9 @@ class SchematicFragment extends SchematicSelection {
     this.sourceSheetId,
     this.cut,
     super.data,
-    super.anchor,
-  );
+    super.anchor, {
+    required super.pairs,
+  });
 
   static const begin = 'OPEN_ECAD_FRAGMENT/1\n';
   static const end = '\nEND_OPEN_ECAD_FRAGMENT';
@@ -77,6 +78,7 @@ class SchematicFragment extends SchematicSelection {
         components: [for (final c in data.components) c.copyWith(note: '')],
       ),
       selection.anchor,
+      pairs: selection.pairs,
     );
     fragment._validate();
     return decode(fragment.encode());
@@ -93,6 +95,7 @@ class SchematicFragment extends SchematicSelection {
       'anchor': anchor.toJson(),
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
+      if (pairs.isNotEmpty) 'pairs': pairs,
       'corners': sheet.corners.map((v) => v.toJson()).toList(),
       if (sheet.drawingLayers.isNotEmpty)
         'drawingLayers': sheet.drawingLayers.map((v) => v.toJson()).toList(),
@@ -156,6 +159,7 @@ class SchematicFragment extends SchematicSelection {
         'anchor',
         'devices',
         'markers',
+        'pairs',
         'corners',
         'graphics',
         'drawingLayers',
@@ -206,6 +210,16 @@ class SchematicFragment extends SchematicSelection {
         ),
       ],
     );
+    final pairs =
+        map.containsKey('pairs')
+            ? jsonObject(map['pairs'], Msg.schemaClipboard)
+            : const <String, Object?>{};
+    if (pairs.length * 2 > data.pages.single.continuations.length) {
+      throw const EcadException(
+        Msg.invalidClipboardPair,
+        code: 'invalid_schema',
+      );
+    }
     final fragment = SchematicFragment._(
       jsonString(map, 'session', max: 128),
       generation,
@@ -214,6 +228,7 @@ class SchematicFragment extends SchematicSelection {
       jsonBool(map, 'cut', fallback: false),
       data,
       Vec2.fromJson(map['anchor']),
+      pairs: {for (final id in pairs.keys) id: jsonString(pairs, id, max: 128)},
     );
     fragment._validate();
     return fragment;
@@ -306,8 +321,12 @@ class SchematicFragment extends SchematicSelection {
       instance == instanceId &&
       documentGeneration == generation;
 
-  ClipboardPlacement independentBlock(EcadProject project, Sheet target) {
-    final copy = prepareBlock(project, target);
+  ClipboardPlacement independentBlock(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) {
+    final copy = prepareBlock(project, target, sameDocument: sameDocument);
     return ClipboardPlacement._(
       copy.preview,
       anchor,

@@ -465,7 +465,9 @@ Chcete-li zapojení použít opakovaně, vyberte ho, stiskněte **Ctrl+C**
 a v nabídce kreslení nebo v paletě příkazů (**Ctrl+K**) zvolte **Vložit jako
 samostatný blok**. Každou kopii i na jiném listu umístíte kliknutím nebo
 klávesou **Enter**. Kopie si zachová vnitřní zapojení a dostane vlastní
-odkazy pokračování. Volné vývody zůstanou otevřené pro ruční připojení.
+odkazy pokračování. Dvojice značek pokračování zůstanou spolu i po otočení
+nebo zrcadlení. Vyberete-li jen jednu značku z dvojice, její kopie zůstane
+bez protějšku. Volné vývody zůstanou otevřené pro ruční připojení.
 Vložené objekty můžete upravovat jednotlivě. Změny předlohy se do dříve
 vložených kopií nepromítnou.
 
