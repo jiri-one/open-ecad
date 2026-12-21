@@ -219,6 +219,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
@@ -406,6 +407,19 @@ beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
 síť nebo výslovně vyberte existující síť. Pokračovací odkazy téže sítě propojí připojené
 vodiče i mezi listy. Samotná shoda textu elektrický spoj nevytvoří.
+
+Zvolte značku **Potenciál** nebo **Ochranné pokračování PE** a připojte
+ji k vodiči. Ve **Vlastnostech** vybraného vodiče uvidíte jméno potenciálu,
+zdrojovou značku, list a případný rozsah. Samotná šipka, nezapojená značka
+ani značka na listu vyřazeném z analýzy jméno nedodá.
+
+Jméno může pokračovat přes póly jističů, pojistek, proudových chráničů,
+ochran proti přetížení, motorových ochran a hlavních kontaktů. Přitom
+zůstanou sítě oddělené. Přenos se zastaví u pomocného kontaktu a neplatí
+pro ochrannou značku ani názvy PE a PEN. Přednost má zdroj v dané síti,
+pak nejbližší podle počtu pólů. Při dvou různých stejně blízkých jménech
+uvidíte **Konflikt potenciálů** a oba zdroje. Zkontrolujte připojení
+a názvy značek. Sporné jméno se dál nepřenáší.
 
 Při výběru sítě, protějšku nebo cílového listu můžete procházet strom struktur
 nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete

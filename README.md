@@ -216,6 +216,7 @@ For a structurally valid project, use these additional tools.
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
@@ -414,6 +415,20 @@ Choose **Insert continuation** and click in the schematic. Name a new net
 or explicitly select an existing one. Markers on the same net connect the wires
 attached to them, even across sheets. Matching text alone has no electrical
 effect.
+
+Choose **Potential** or **Protective earth continuation** and connect the
+marker to a wire. Select a wire to see its potential name, source marker,
+sheet and scope in **Properties**. An arrow alone, an unwired marker or
+a marker on a sheet excluded from analysis supplies no name.
+
+Names can pass through poles of circuit breakers, fuses, residual current
+devices, overload and motor protection devices, and main contacts. The
+nets remain separate. Auxiliary contacts block the name. Protective earth
+markers and the names PE and PEN stay on their own nets. A source on the
+net takes precedence, followed by the nearest source by pole count. If
+two different names are equally near, **Potential conflict** identifies
+both sources. Check the wiring and marker names. The conflicting names
+stop at that net.
 
 When choosing a net, a matching marker or a target sheet, browse the structure
 tree or search by name, full designation, structure or ID. Use the arrow keys

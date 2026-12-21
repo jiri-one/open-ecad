@@ -22,6 +22,7 @@ export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
 export 'src/physical_connections.dart';
+export 'src/potentials.dart';
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;

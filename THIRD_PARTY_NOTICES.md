@@ -64,7 +64,7 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, drawing and export test scenarios are
+numbering, port blocks, function queries, potential, drawing and export tests are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -178,6 +178,8 @@ the repository root.
 | Widget `test/export_selection_test.dart` | `crates/openecraft-core/src/page_select/tests.rs` | Reversed and mixed ranges, duplicate and hyphenated numbers, structure paths, document codes and ambiguous selections |
 | Widget `test/project_export_navigation_test.dart` | `crates/openecraft-pdf/src/pdf/tests.rs` | Links and destinations limited to selected sheets in project order |
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
+| `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (73, 196, 309, 325, 342, 364, 381, 399) | Names across feed-through terminals and main poles, independent poles, renamed pins, auxiliary contacts, protective conductors and conflicting names |
+| Widget `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (292), `crates/openecraft-core/src/render/potential/tests.rs` (60, 100, 117) | Showing the source, keeping names clear of rotated glyphs, the frame and neighbouring conductors |
 | `test/physical_connections_test.dart` | `cli/src/session/tests.rs` (276), `crates/openecraft-session/src/session/tests.rs` (1325) | Comparing a sequence of edits and undo with a fresh analysis |
 | `test/physical_connections_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` (109, 298, 309, 320), `crates/openecraft-design/src/netlist/contacts/tests.rs` (59, 78, 161), `crates/openecraft-design/src/netlist/paths/contacts/tests.rs` (23) | Separate crossings, reference symbols and explicit pins on a through line |
 | `test/physical_connections_test.dart` | `crates/openecraft-design/src/netlist/paths/tests.rs` (7, 28, 43, 51, 84, 92, 111), `crates/openecraft-design/src/netlist/ends/tests.rs` (139, 154), `crates/openecraft-model/src/model/connection/tests.rs` (4) | Local ends, branches, cycles, internal continuity, lookup and reading a route in either direction |

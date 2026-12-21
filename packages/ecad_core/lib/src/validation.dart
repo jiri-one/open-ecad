@@ -3,6 +3,7 @@ import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
@@ -1203,6 +1204,17 @@ class _Validation {
         }
       }
       yield null;
+    }
+    for (final issue in PotentialIndex(project).conflicts) {
+      final p = issue.potential;
+      add(
+        'potential_conflict',
+        Msg.potentialConflict(p.source.name, p.conflict!.name),
+        warning: true,
+        sheetId: issue.sheetId,
+        markerId: issue.markerId,
+        wireId: issue.wireId,
+      );
     }
     for (final (i, sheet) in analysed.indexed) {
       final data = sheets[i];

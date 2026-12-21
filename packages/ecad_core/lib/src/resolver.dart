@@ -557,6 +557,22 @@ class ConnectivityIndex {
   final Map<ElectricalNode, ElectricalNode> _roots;
   final Set<ElectricalNode> wiredNodes;
 
+  // Union roots depend on wire order. Public net IDs must survive reordering.
+  late final _netIds = () {
+    final ids = <ElectricalNode, String>{};
+    for (final node in wiredNodes) {
+      final root = _roots[node]!;
+      final candidate = node.terminalId ?? node.linkId ?? node.cornerId!;
+      final previous = ids[root];
+      if (previous == null || candidate.compareTo(previous) < 0) {
+        ids[root] = candidate;
+      }
+    }
+    return ids;
+  }();
+
+  String? netId(ElectricalNode? node) => _netIds[_roots[node]];
+
   late final _sections = () {
     if (!wires.any((w) => w.crossSectionMm2 != null))
       return const <String, double>{};

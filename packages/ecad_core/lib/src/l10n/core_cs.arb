@@ -553,5 +553,6 @@
   "templateFrequency": "Jmenovitý kmitočet (Hz)",
   "templateIcc": "Jmenovitý podmíněný zkratový proud (kA)",
   "templateRatingInvalid": "Pro každý jmenovitý údaj zadejte kladné číslo.",
+  "potentialConflict": "Konflikt potenciálů „{first}“ a „{second}“ na jedné síti.",
   "templateBoardLocation": "+DB1"
 }

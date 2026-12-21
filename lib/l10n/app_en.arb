@@ -320,6 +320,20 @@
   "wireStraightened": "Wire straightened",
   "wireReshaped": "Wire route changed",
   "dragWireSegment": "Drag a segment perpendicular to the wire. Press Esc to cancel.",
+  "potentialSource": "Source on sheet {sheet} · {marker}",
+  "@potentialSource": {
+    "placeholders": {
+      "sheet": { "type": "String" },
+      "marker": { "type": "String" }
+    }
+  },
+  "potentialPassages": "Poles crossed · {count}",
+  "@potentialPassages": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "protectiveConductor": "Protective conductor",
   "localWireEnds": "Physical endpoints on this sheet",
   "closedWireLoop": "Closed loop without terminals",
   "wireConnected": "Wire connected",
