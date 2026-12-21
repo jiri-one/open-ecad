@@ -80,6 +80,70 @@ void main() {
   );
 
   test(
+    'wire edits keep device names and local pin IDs in the current index',
+    () {
+      for (final p in [
+        localPortShadow('cs', pin: 'A1', block: true),
+        nameCollision('en', accent: true, block: true),
+      ]) {
+        final engine = ProjectEngine(p)
+          ..execute([WireNumbering(p).preview().command]);
+        final original = ProjectResolver(engine.project);
+        final names = {
+          for (final c in p.components) c.id: original.fullDesignation(c),
+        };
+        final sheet = p.pages.last;
+        final wire = sheet.wires.single;
+        final expected = original.addresses.endpoint(wire.to)!;
+        void check() {
+          final current = engine.project;
+          final resolver = ProjectResolver(current);
+          expect(resolver.addressesReady, isTrue);
+          final copy = ProjectResolver(
+            EcadProject.fromJson(jsonDecode(jsonEncode(current))),
+          );
+          for (final index in [resolver, copy]) {
+            final page = index.requireSheet(sheet.id);
+            expect(index.addresses.endpoint(wire.to), expected);
+            for (final c in index.project.components) {
+              final name = index.fullDesignation(c);
+              expect(name, names[c.id]);
+              final owner =
+                  index.addresses.occurrences(csvCellText(name)).first;
+              expect(owner.sheet, same(index.requireSheet(owner.sheet.id)));
+              expect(
+                owner.sheet.deviceById(owner.ref.ownerId)!.componentId,
+                c.id,
+              );
+            }
+            if (sheet.id == 'source') {
+              final landing =
+                  index.project.pages.first.wires.single.to as TerminalRef;
+              final label = index.addresses.relativePort(landing, page)!;
+              expect(label, '=A-XA:A1');
+              expect(index.endpointByDesignation(page.id, label), landing);
+              expect(index.endpointByDesignation(page.id, '-XA:A1'), wire.to);
+              expect(
+                () => index.endpointByDesignation(null, '-XA:A1'),
+                throwsA(isA<AmbiguousPort>()),
+              );
+            } else {
+              expect(index.addresses.conflicts, hasLength(2));
+            }
+          }
+        }
+
+        engine.execute([UpdateWire(sheet.id, wire.copyWith(colorCode: 'BN'))]);
+        check();
+        engine.undo();
+        check();
+        engine.redo();
+        check();
+      }
+    },
+  );
+
+  test(
     'wire-only edits reuse issued names and resolve their current sheets',
     () {
       final p = pairedBook();
