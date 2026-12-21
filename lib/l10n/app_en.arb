@@ -3613,5 +3613,13 @@
   },
   "blockUseTemplate": "Keep parameters and use edited template",
   "blockReviewText": "Review block text",
-  "blockInsertParameter": "Insert parameter after text"
+  "blockInsertParameter": "Insert parameter after text",
+  "blockCapturedOverride": "The new instance keeps this local text until you edit the template here. “{text}”",
+  "@blockCapturedOverride": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  }
 }

@@ -772,5 +772,13 @@
         "type": "String"
       }
     }
+  },
+  "blockEditorRequired": "Změnu pole {id} potvrďte v editoru bloku.",
+  "@blockEditorRequired": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
   }
 }

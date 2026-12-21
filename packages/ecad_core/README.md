@@ -212,9 +212,14 @@ transferred revision. Each omitted field defaults to the corresponding
 local ID. Instances refer to the local `revisionId`.
 
 The definition's `templates` object maps stable member keys to structured
-text. For example, ${"literals":["Pump "," V"],"parameters":["V"]}` inserts
+text. For example, `{"literals":["Pump "," V"],"parameters":["V"]}` inserts
 one value between two literal spans. Unbound descriptions and labels are
 literal, including any text that looks like a placeholder.
+`initialOverrides` stores literal local text for newly placed instances.
+Creating or publishing a local override or changing a parameter binding
+requires confirmation in the editor. The engine checks the combined effect
+of the transaction. CLI, MCP and assistant requests cannot supply this
+confirmation and return `block_editor_required` when it is missing.
 
 Use decimal strings for numeric defaults and values, including in CLI,
 MCP and assistant requests. For example, `"12,0"` and `"1.2e1"` both become

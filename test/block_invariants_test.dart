@@ -45,7 +45,11 @@ Map<String, Object?> _content(EcadProject project) =>
 void _step(ProjectEngine engine, List<EcadCommand> commands) {
   final before = _content(engine.project);
   final revision = engine.project.revision;
-  engine.execute(commands, expectedRevision: revision);
+  engine.execute(
+    commands,
+    expectedRevision: revision,
+    confirmBlockText: (effect) => effect.confirm(),
+  );
   final after = _content(engine.project);
   if (engine.project.revision == revision) {
     expect(after, before);
@@ -58,8 +62,202 @@ void _step(ProjectEngine engine, List<EcadCommand> commands) {
   expect(engine.project.revision, revision + 3);
 }
 
+final _editorOnly = throwsA(
+  isA<EcadException>().having((e) => e.code, 'code', 'block_editor_required'),
+);
+
+void _denied(EcadProject project, List<EcadCommand> commands) {
+  for (final batch in [
+    commands,
+    [for (final c in commands) EcadCommand.fromJson(jsonDecode(jsonEncode(c)))],
+  ]) {
+    final e = ProjectEngine(project);
+    expect(
+      () => e.execute(batch, expectedRevision: project.revision),
+      _editorOnly,
+      reason: batch.map((c) => c.runtimeType).join(', '),
+    );
+    expect(e.project, same(project));
+    expect(e.canUndo, isFalse);
+  }
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'generated command batches cannot grant field approvals to themselves',
+    () {
+      final assistant = AssistantService();
+      for (final value in [r'Local ${V}', '', 'Pump 12e-3 V']) {
+        final library = blockLibrary();
+        final original = library.blockDefinitions.single;
+        final data = original.source;
+        final text = DrawingElement(
+          id: 'label',
+          kind: DrawingKind.text,
+          text: r'Code ${V}',
+          width: 120,
+          height: 20,
+          position: const Vec2(300, 240),
+        );
+        final d = original.revise(
+          source: SchematicSelection(
+            data.data.copyWith(
+              pages: [
+                data.sheet.copyWith(graphics: [text]),
+              ],
+            ),
+            data.anchor,
+          ),
+          templates: {
+            ...original.templates,
+            'label': BlockTextTemplate(['Code ', ''], ['V']),
+          },
+        );
+        final base = library.copyWith(blockDefinitions: [d]);
+        final insert = InsertBlock(
+          's',
+          d.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        );
+        final engine = ProjectEngine(base)..execute([insert]);
+        final source = engine.project, page = source.pages.single;
+        final b = page.blocks.single, component = source.components.single;
+        final label = page.graphics.single.copyWith(text: value);
+        final edited = component.copyWith(description: value);
+        final graphic = UpdateGraphic('s', label);
+        final description = UpdateComponent(edited);
+        final changed = page.copyWith(graphics: [label]);
+        final edit = [description, graphic];
+        final instance = b.copyWith(values: {...b.values, 'V': '48'});
+        for (final commands in <List<EcadCommand>>[
+          [description],
+          [graphic],
+          [
+            UpdateGraphics('s', [label]),
+          ],
+          [UpdateSheet(changed)],
+          [DetachBlock('s', b.id), LinkBlock('s', instance)],
+          [
+            UpdateSheet(page.copyWith(blocks: [instance])),
+          ],
+          [DetachBlock('s', b.id), ...edit, LinkBlock('s', b)],
+          [
+            DeleteGraphics('s', {label.id}),
+            AddGraphics('s', [label]),
+          ],
+          [SetProjectDescription(value), ...edit],
+        ]) {
+          _denied(source, commands);
+        }
+        final approvals = <BlockTextApproval>[];
+        engine.execute(
+          edit,
+          confirmBlockText: (effect) {
+            expect(effect.project, same(source));
+            expect(effect.revision, source.revision);
+            expect(effect.instanceId, b.id);
+            expect(effect.sheetId, page.id);
+            expect(effect.memberId, b.ids[effect.key]);
+            expect(effect.kind, BlockTextEffectKind.local);
+            expect(effect.after, value);
+            approvals.add(effect.confirm());
+            return approvals.last;
+          },
+        );
+        expect(approvals, hasLength(2));
+        for (final project in [
+          source,
+          source.copyWith(id: 'another'),
+          source.copyWith(revision: 90),
+        ]) {
+          final replay = ProjectEngine(project);
+          expect(
+            () =>
+                replay.execute(edit, confirmBlockText: (_) => approvals.first),
+            throwsA(same(staleBlock)),
+          );
+          expect(replay.project, same(project));
+        }
+        final local = engine.project;
+        final template = SheetTemplates.capture(
+          local,
+          local.pages.single,
+          'Local',
+        );
+        _denied(emptyBlockProject(), [AddSheetTemplate(template)]);
+        _denied(local, [AddSheetTemplate(template)]);
+        final foreign = emptyBlockProject().copyWith(
+          blockDefinitions: [d],
+          customSymbols: source.customSymbols,
+          articles: source.articles,
+        );
+        _denied(foreign, [
+          AddSheet(
+            changed.copyWith(id: 'second', number: '2'),
+            components: [edited],
+          ),
+        ]);
+        final captured = BlockDefinition.capture(
+          local,
+          local.pages.single,
+          {page.devices.single.id, label.id},
+          name: 'Other',
+          variant: 'Copy',
+        );
+        final package = BlockDefinition.decode(captured.encode());
+        _denied(local, [DefineBlock(package)]);
+        final target = library.copyWith(blockDefinitions: [package]);
+        final place = InsertBlock(
+          's',
+          package.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        );
+        _denied(target, [place]);
+        _denied(target, expandBlock(target, place));
+        final action = {
+          'op': 'insert_block',
+          'revisionId': package.revisionId,
+          'x': 200,
+          'y': 200,
+        };
+        expect(
+          () => ProjectReadTools(target).call('preview_actions', {
+            'baseRevision': target.revision,
+            'sheetId': 's',
+            'actions': [action],
+          }),
+          _editorOnly,
+        );
+        final proposal = assistant.fromActions(
+          [action],
+          project: target,
+          sheetId: 's',
+        );
+        expect(proposal.commands, isEmpty);
+        expect(proposal.code, 'block_editor_required');
+        final literal = d.revise(templates: const {});
+        final unbound = library.copyWith(blockDefinitions: [literal]);
+        _denied(unbound, [DefineBlock(d, basedOn: literal.revisionId)]);
+        _denied(unbound, [DeleteBlock(literal.variantId), DefineBlock(d)]);
+        _denied(unbound, [
+          DefineBlock(d, basedOn: literal.revisionId, historical: true),
+        ]);
+        final published = d.revise(
+          source: BlockDefinition.withText(d.source, {
+            'label': BlockTextTemplate([value], []),
+          }),
+          templates: {'coil': d.templates['coil']!},
+        );
+        _denied(local, [DefineBlock(published, basedOn: d.revisionId)]);
+        _denied(local, [
+          DetachBlock('s', b.id),
+          DefineBlock(published, basedOn: d.revisionId),
+        ]);
+      }
+    },
+  );
+
   final badNumber = throwsA(
     isA<EcadException>().having((e) => e.code, 'code', 'block_decimal'),
   );
@@ -261,9 +459,11 @@ void main() {
                 '$raw$value$value · ${Languages.decimal(_valid[input]!, project.documentLanguage)}',
               );
             case 1:
-              _step(engine, [
-                UpdateComponent(member.copyWith(description: '$value / $i')),
-              ]);
+              final edit = UpdateComponent(
+                member.copyWith(description: '$value / $i'),
+              );
+              _denied(project, [edit]);
+              _step(engine, [edit]);
               final edited = engine.project;
               final save = SaveBlock('s', key);
               try {
@@ -271,6 +471,12 @@ void main() {
                 fail('Local edit accepted without review');
               } on BlockTextConflict catch (error) {
                 expect(error.id, member.id);
+                final publish = expandBlock(
+                  edited,
+                  save.confirm(error.fixed()),
+                );
+                _denied(edited, [publish.first]);
+                _denied(edited, publish);
                 final action = {'op': 'save_block', 'instanceId': key};
                 final proposal = assistant.fromActions(
                   [action],
@@ -372,12 +578,11 @@ void main() {
                   instanceId: 'app',
                   generation: 0,
                 );
-                _step(
-                  receiver,
-                  prepared.commandsAt(
-                    Vec2(100 + 150.0 * target.components.length, 400),
-                  ),
+                final paste = prepared.commandsAt(
+                  Vec2(100 + 150.0 * target.components.length, 400),
                 );
+                if (target.blockDefinitions.isEmpty) _denied(target, paste);
+                _step(receiver, paste);
                 target = EcadProject.fromJson(
                   jsonDecode(jsonEncode(receiver.project)),
                 );

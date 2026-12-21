@@ -1899,5 +1899,13 @@
         "type": "String"
       }
     }
+  },
+  "blockEditorRequired": "Confirm the change to field {id} in the block editor.",
+  "@blockEditorRequired": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
   }
 }

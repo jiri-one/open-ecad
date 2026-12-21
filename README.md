@@ -722,6 +722,11 @@ Use **Edit block definition** to change the words around a parameter. Each
 placeholder stays intact. For example, change the text before `${V}` from
 **Pump** to **Main cooling Pump** and keep the trailing space.
 
+Capturing an instance as a new block preserves its printed descriptions and
+labels. The editor shows each local override alongside the original template.
+New instances start with the captured text. Editing the template for that
+field during capture clears the override.
+
 Editing a displayed value on the canvas changes only that instance. Saving
 the instance requires a separate decision for each modified parameterised
 field. Compare the template, the original text and the edit. **Keep original
@@ -732,7 +737,9 @@ Review all decisions before applying the revision.
 A `preview_actions` request for `save_block` reports `block_text_conflict`
 when this decision is pending. In the editor, choose **Review block text**
 after the local `Try` command. Only the editor can confirm each choice. The
-CLI, MCP and assistant can report conflicts and propose changes.
+CLI, MCP and assistant can report conflicts and propose changes. Creating
+or publishing a local override or adding a parameter binding requires editor
+confirmation, including during import and paste.
 
 Use **Update block** to bring a copy up to date or **Update all instances**
 to review changes across sheets. Local placement, designations and parameter

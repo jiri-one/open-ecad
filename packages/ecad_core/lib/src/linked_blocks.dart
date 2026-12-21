@@ -59,7 +59,11 @@ LinkedPlacement prepareLinkedBlock(
   };
   final mappedArticles = <String, String>{};
   final language = renderLanguage ?? project.documentLanguage;
-  final rendered = definition.render(resolved, language);
+  final rendered = definition.render(
+    resolved,
+    language,
+    initial: previous == null,
+  );
   final bound = {
     for (final p in definition.parameters)
       if (p.type == BlockValue.article && resolved.containsKey(p.key))
@@ -404,6 +408,7 @@ BlockDefinition saveBlockRevision(
     revisionId: revisionId,
     source: source,
     templates: templates,
+    initialOverrides: const {},
     keys: {
       for (final id in BlockDefinition.memberIds(source))
         if (back.containsKey(id)) id: back[id]!,

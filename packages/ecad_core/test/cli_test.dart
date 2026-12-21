@@ -32,6 +32,28 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test('the CLI guide contains valid JSON and executable command examples', () {
+    final guide = File('README.md').readAsStringSync();
+    final examples = [
+      for (final match in RegExp(r'```json\s+([\s\S]*?)```').allMatches(guide))
+        jsonDecode(match[1]!),
+      for (final match in RegExp(r'`(\{"[^`]+\})`').allMatches(guide))
+        jsonDecode(match[1]!),
+    ];
+    expect(examples, hasLength(greaterThanOrEqualTo(4)));
+    final template = examples.singleWhere((e) => e.containsKey('literals'));
+    expect(BlockTextTemplate.fromJson(template).original, r'Pump ${V} V');
+    for (final example in examples) {
+      if (example.containsKey('commands')) {
+        for (final operation in example['commands']) {
+          EcadCommand.fromJson(operation);
+        }
+      } else if (example.containsKey('type')) {
+        EcadCommand.fromJson(example);
+      }
+    }
+  });
+
   test('apply can report a local block edit but cannot approve it', () async {
     final seed = createBuiltinComponent(
       componentId: 'coil',
@@ -59,7 +81,7 @@ void main() {
         'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
       },
     );
-    final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
     engine.execute([
       InsertBlock(
         's',
@@ -73,12 +95,71 @@ void main() {
       UpdateComponent(
         engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
       ),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
     final original = jsonEncode(engine.project);
     await projectFile.writeAsString(original);
     final commands = File('${directory.path}/commands.json');
     final output = File('${directory.path}/output.json');
     final save = SaveBlock('s', b.id);
+    final edited = engine.project;
+    final local = edited.componentById(id)!;
+    final published = d.revise(
+      source: BlockDefinition.withText(d.source, {
+        'coil': BlockTextTemplate([local.description], []),
+      }),
+      templates: {},
+    );
+    final unbound = d.revise(templates: {});
+    final literal = source.copyWith(blockDefinitions: [unbound]);
+    final history = d.revise();
+    final historical = DefineBlock(
+      d,
+      historical: true,
+      basedOn: history.revisionId,
+    );
+    for (final (project, command) in <(EcadProject, EcadCommand)>[
+      (edited, UpdateComponent(local.copyWith(description: r'Local ${V}'))),
+      (edited, DefineBlock(published, basedOn: d.revisionId)),
+      (literal, DefineBlock(d, basedOn: unbound.revisionId)),
+      (source, DefineBlock(d)),
+    ]) {
+      await projectFile.writeAsString(jsonEncode(project));
+      await commands.writeAsString(jsonEncode([command]));
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${project.revision}',
+      ]);
+      expect(result.exitCode, 2, reason: result.stderr.toString());
+      expect(result.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(project));
+    }
+    await commands.writeAsString(jsonEncode([historical]));
+    var active = source.copyWith(blockDefinitions: [history]);
+    for (var attempt = 0; attempt < 2; attempt++) {
+      await projectFile.writeAsString(jsonEncode(active));
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${active.revision}',
+      ]);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      active = EcadProject.fromJson(jsonDecode(await output.readAsString()));
+      await output.delete();
+      expect(active.revision, 1);
+      expect(active.blockDefinitions.map((v) => v.revisionId), [
+        d.revisionId,
+        history.revisionId,
+      ]);
+    }
+    await projectFile.writeAsString(original);
     for (final input in [
       '1,25e-325',
       '1e309',

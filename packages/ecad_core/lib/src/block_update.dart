@@ -142,6 +142,10 @@ Iterable<Null> _refresh(
   }
   if (!after.wiring.matches(after.sheet)) throw _wiring;
   final a = before.sheet, b = after.sheet;
+  final seeded = {
+    for (final entry in old.initialOverrides.entries)
+      instance.ids[entry.key]!: entry.value,
+  };
   final devices = <Device>[];
   yield* _mergeMembers<Device>(
     devices,
@@ -161,6 +165,13 @@ Iterable<Null> _refresh(
     (g) => g.id,
     (g) => g.toJson(),
     DrawingElement.fromJson,
+    localize:
+        seeded.isEmpty
+            ? null
+            : (g, local) =>
+                seeded[local.id] == local.text
+                    ? g.copyWith(text: local.text)
+                    : g,
   );
   final markers = <ContinuationMarker>[];
   yield* _mergeMembers<ContinuationMarker>(
@@ -197,7 +208,12 @@ Iterable<Null> _refresh(
     (c) => c.id,
     (c) => c.toJson(),
     Component.fromJson,
-    localize: _keepTag,
+    localize: (c, local) {
+      final tagged = _keepTag(c, local);
+      return seeded[local.id] == local.description
+          ? tagged.copyWith(description: local.description)
+          : tagged;
+    },
   );
   final wires = <Wire>[];
   yield* _mergeMembers<Wire>(

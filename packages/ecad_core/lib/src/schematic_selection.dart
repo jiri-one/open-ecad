@@ -34,8 +34,10 @@ final class _BlockTransfer {
     final active = project.latestBlocks;
     final index = BlockTransferIndex(project);
     final additions = <BlockDefinition>[];
+    // A pinned revision can identify the destination of a newer, locally edited revision.
+    final targets = index.targetsFor(incoming);
     for (final d in incoming) {
-      final imported = index.resolve(d);
+      final imported = index.resolve(d, adopt: targets[d.variantId]);
       final current = active[imported.variantId];
       if (current != null && current.familyId != imported.familyId)
         throw EcadException(

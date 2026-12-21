@@ -1338,6 +1338,8 @@ abstract final class Msg {
   static const blockTemplateTokens = CoreText._('blockTemplateTokens');
   static CoreText blockDecimalInvalid(String limit) =>
       CoreText._('blockDecimalInvalid', {'limit': limit});
+  static CoreText blockEditorRequired(String id) =>
+      CoreText._('blockEditorRequired', {'id': id});
 }
 
 const _messages = {
@@ -2285,6 +2287,7 @@ const _messages = {
         "Zkontrolujte části textu a parametry šablony bloku.",
     'blockDecimalInvalid':
         "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
+    'blockEditorRequired': "Změnu pole {id} potvrďte v editoru bloku.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3230,6 +3233,8 @@ const _messages = {
         "Check the text segments and parameters of the block template.",
     'blockDecimalInvalid':
         "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
+    'blockEditorRequired':
+        "Confirm the change to field {id} in the block editor.",
   },
 };
 const _symbols = {

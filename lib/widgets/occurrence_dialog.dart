@@ -576,7 +576,7 @@ class _PortsDialogState extends State<_PortsDialog> {
           manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
         );
       }
-      final ok = widget.app.executeEdit([
+      final ok = widget.app.confirmBlockEdit([
         UpdateComponent(updated),
         UpdateDevice(widget.sheetId, device),
       ], () => l10n.terminalsAndFunctionsUpdated);

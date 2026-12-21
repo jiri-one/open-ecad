@@ -301,6 +301,7 @@ final class BlockDefinition {
     required this.variant,
     required this.source,
     Map<String, BlockTextTemplate> templates = const {},
+    Map<String, String> initialOverrides = const {},
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
@@ -308,6 +309,7 @@ final class BlockDefinition {
        sourceVariantId = sourceVariantId ?? variantId,
        sourceRevisionId = sourceRevisionId ?? revisionId,
        templates = Map.unmodifiable(templates),
+       initialOverrides = Map.unmodifiable(initialOverrides),
        parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
        keys = Map.unmodifiable(keys) {
@@ -376,9 +378,17 @@ final class BlockDefinition {
       for (final p in parameters)
         if (!p.binding) p.key,
     };
-    final fields = {
-      for (final e in textFields(data).entries) key(e.key): e.value,
-    };
+    final fields = textByKey;
+    for (final entry in initialOverrides.entries) {
+      final limit =
+          components.contains(entry.key)
+              ? ProjectLimits.maxComponentDescription
+              : ProjectLimits.maxDrawingText;
+      if (!fields.containsKey(entry.key) ||
+          entry.value.length > limit ||
+          entry.value.contains('\x00'))
+        throw invalidBlock;
+    }
     for (final entry in templates.entries) {
       final template = entry.value;
       if (fields[entry.key] != template.original || template.parameters.isEmpty)
@@ -421,7 +431,18 @@ final class BlockDefinition {
       variant: variant,
       source: withText(selection, fields).forBlock(project, params),
       parameters: params,
-      templates: fields,
+      templates: {
+        for (final e in fields.entries)
+          if (e.value.parameters.isNotEmpty) e.key: e.value,
+      },
+      initialOverrides: {
+        for (final e in inherited.overrides.entries)
+          if (sameJson(
+            fields[e.key]?.toJson(),
+            inherited.templates[e.key]?.toJson(),
+          ))
+            e.key: e.value,
+      },
       pins: pins,
     );
   }
@@ -429,17 +450,35 @@ final class BlockDefinition {
   static ({
     Map<String, BlockTextTemplate> templates,
     List<BlockParameter> parameters,
+    Map<String, String> overrides,
   })
   inheritedText(EcadProject project, Sheet page, SchematicSelection selection) {
     final fields = textFields(selection.data);
     final templates = <String, BlockTextTemplate>{};
     final params = <String, BlockParameter>{};
+    final overrides = <String, String>{};
     for (final instance in page.blocks) {
       final definition = project.blockRevision(instance.revisionId);
-      for (final e in definition.templates.entries) {
+      for (final e in definition.textByKey.entries) {
         final id = instance.ids[e.key];
-        if (id == null || !fields.containsKey(id)) continue;
-        final t = e.value;
+        if (id == null) continue;
+        final actual = fields[id];
+        if (actual == null) continue;
+        final binding = definition.templates[e.key];
+        final expected =
+            binding?.render(
+              instance.values,
+              project.documentLanguage,
+              definition.numberKeys,
+            ) ??
+            e.value;
+        if (actual != expected) overrides[id] = actual;
+        if (binding == null) {
+          if (actual != expected)
+            templates[id] = BlockTextTemplate([e.value], []);
+          continue;
+        }
+        final t = binding;
         final renamed = <String, String>{};
         for (final key in t.parameters.toSet()) {
           final p = definition.parameters.firstWhere((p) => p.key == key);
@@ -467,7 +506,11 @@ final class BlockDefinition {
         ]);
       }
     }
-    return (templates: templates, parameters: params.values.toList());
+    return (
+      templates: templates,
+      parameters: params.values.toList(),
+      overrides: overrides,
+    );
   }
 
   final String familyId, variantId, revisionId, name, variant;
@@ -480,6 +523,10 @@ final class BlockDefinition {
   (String, String) get nameKey => (name.toLowerCase(), variant.toLowerCase());
   final SchematicSelection source;
   final Map<String, BlockTextTemplate> templates;
+  final Map<String, String> initialOverrides;
+  late final textByKey = Map<String, String>.unmodifiable({
+    for (final e in textFields(source.data).entries) key(e.key): e.value,
+  });
   final Map<String, TerminalRef> pins;
   final List<BlockParameter> parameters;
   // A save from an instance has project IDs distinct from the original member keys.
@@ -501,10 +548,13 @@ final class BlockDefinition {
     Map<String, BlockTextTemplate> fields, {
     Map<String, String> keys = const {},
     String Function(BlockTextTemplate)? render,
+    Map<String, String> overrides = const {},
   }) {
-    if (fields.isEmpty) return source;
+    if (fields.isEmpty && overrides.isEmpty) return source;
     String text(String id, String fallback) {
-      final binding = fields[keys[id] ?? id];
+      final key = keys[id] ?? id;
+      if (overrides[key] case final text?) return text;
+      final binding = fields[key];
       return binding == null
           ? fallback
           : render?.call(binding) ?? binding.original;
@@ -556,16 +606,21 @@ final class BlockDefinition {
     return result;
   }
 
-  SchematicSelection render(Map<String, Object> values, String language) =>
-      withText(
-        source,
-        templates,
-        keys: keys,
-        render: (t) => t.render(values, language, numberKeys),
-      );
+  SchematicSelection render(
+    Map<String, Object> values,
+    String language, {
+    bool initial = true,
+  }) => withText(
+    source,
+    templates,
+    keys: keys,
+    overrides: initial ? initialOverrides : const {},
+    render: (t) => t.render(values, language, numberKeys),
+  );
 
   BlockDefinition revise({
     Map<String, BlockTextTemplate>? templates,
+    Map<String, String>? initialOverrides,
     SchematicSelection? source,
     Map<String, String>? keys,
     Map<String, TerminalRef>? pins,
@@ -598,6 +653,7 @@ final class BlockDefinition {
     keys: keys ?? this.keys,
     parameters: parameters ?? this.parameters,
     templates: templates ?? this.templates,
+    initialOverrides: initialOverrides ?? this.initialOverrides,
   );
 
   Map<String, Object?> toJson() => {
@@ -614,6 +670,7 @@ final class BlockDefinition {
     'pairs': source.pairs,
     'keys': keys,
     'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
+    if (initialOverrides.isNotEmpty) 'initialOverrides': initialOverrides,
     'parameters': parameters.map((v) => v.toJson()).toList(),
     'pins': pins.map((k, v) => MapEntry(k, v.toJson())),
   };
@@ -635,6 +692,7 @@ final class BlockDefinition {
         'pairs',
         'keys',
         'templates',
+        'initialOverrides',
         'parameters',
         'pins',
       },
@@ -664,6 +722,11 @@ final class BlockDefinition {
         pairs: jsonStringMap(m['pairs'], _limit),
       ),
       keys: jsonStringMap(m['keys'], _limit),
+      initialOverrides: jsonStringMap(
+        m['initialOverrides'] ?? const {},
+        _limit,
+        maxLength: ProjectLimits.maxDrawingText,
+      ),
       templates: jsonObject(
         m['templates'],
         Msg.invalidLinkedBlock,
@@ -711,52 +774,92 @@ final class BlockDefinition {
 final class BlockTransferIndex {
   BlockTransferIndex(EcadProject project)
     : _installed = {for (final d in project.blockDefinitions) d.revisionKey: d},
-      _variants = {
-        for (final d in project.blockDefinitions)
-          (d.sourceFamilyId, d.sourceVariantId): d,
-      },
       _reserved = {
         ...projectIds(project),
         for (final d in project.blockDefinitions) ...[d.familyId, d.variantId],
         for (final s in project.pages)
           for (final b in s.blocks) ...b.ids.values,
-      };
+      } {
+    for (final d in project.blockDefinitions) {
+      for (final identity in {
+        (d.familyId, d.variantId),
+        (d.sourceFamilyId, d.sourceVariantId),
+      }) {
+        (_variants[identity] ??= {})[d.variantId] = d;
+      }
+    }
+  }
 
   final Map<(String, String, String), BlockDefinition> _installed;
-  final Map<(String, String), BlockDefinition> _variants;
+  final _variants = <(String, String), Map<String, BlockDefinition>>{};
   final Set<String> _reserved;
 
   bool contains(BlockDefinition d) => _installed.containsKey(d.revisionKey);
 
-  BlockDefinition resolve(BlockDefinition d, {BlockDefinition? adopt}) {
-    final match = _installed[d.revisionKey];
-    final local =
-        match ?? adopt ?? _variants[(d.sourceFamilyId, d.sourceVariantId)];
-    final family = local?.familyId ?? d.familyId;
-    final variant = local?.variantId ?? d.variantId;
-    final localId =
-        match?.revisionId ??
-        (_reserved.contains(d.revisionId) ? newId('revision') : d.revisionId);
-    final imported =
-        localId == d.revisionId &&
-                family == d.familyId &&
-                variant == d.variantId
-            ? d
-            : d.revise(
-              familyId: family,
-              variantId: variant,
-              revisionId: localId,
-              sourceFamilyId: d.sourceFamilyId,
-              sourceVariantId: d.sourceVariantId,
-              sourceRevisionId: d.sourceRevisionId,
-            );
-    if (match != null && !match.portable.same(imported.portable))
+  static Never _conflict(BlockDefinition d) =>
       throw EcadException(
         Msg.blockNameConflict(d.name),
         code: 'block_name_conflict',
       );
-    _reserved.add(localId);
-    return match ?? imported;
+
+  Map<String, BlockDefinition> targetsFor(Iterable<BlockDefinition> incoming) {
+    final targets = <String, BlockDefinition>{};
+    for (final d in incoming) {
+      for (final identity in {
+        (d.familyId, d.variantId),
+        (d.sourceFamilyId, d.sourceVariantId),
+      }) {
+        final options = _variants[identity];
+        if (options == null) continue;
+        for (final target in options.values) {
+          final previous = targets.putIfAbsent(d.variantId, () => target);
+          if (previous.variantId != target.variantId) _conflict(d);
+        }
+      }
+    }
+    return targets;
+  }
+
+  static BlockDefinition _map(
+    BlockDefinition d,
+    BlockDefinition target,
+    String id,
+  ) {
+    if (id == d.revisionId &&
+        target.familyId == d.familyId &&
+        target.variantId == d.variantId)
+      return d;
+    return d.revise(
+      familyId: target.familyId,
+      variantId: target.variantId,
+      revisionId: id,
+      sourceFamilyId: d.sourceFamilyId,
+      sourceVariantId: d.sourceVariantId,
+      sourceRevisionId: d.sourceRevisionId,
+    );
+  }
+
+  static BlockDefinition match(
+    BlockDefinition incoming,
+    BlockDefinition installed,
+  ) {
+    if (!identical(incoming, installed) &&
+        !installed.portable.same(
+          _map(incoming, installed, installed.revisionId).portable,
+        )) {
+      _conflict(incoming);
+    }
+    return installed;
+  }
+
+  BlockDefinition resolve(BlockDefinition d, {BlockDefinition? adopt}) {
+    final existing = _installed[d.revisionKey];
+    if (existing != null) return match(d, existing);
+    final target = adopt ?? targetsFor([d])[d.variantId] ?? d;
+    final id =
+        _reserved.contains(d.revisionId) ? newId('revision') : d.revisionId;
+    _reserved.add(id);
+    return _map(d, target, id);
   }
 }
 

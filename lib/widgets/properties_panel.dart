@@ -684,7 +684,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           component.terminal == null
               ? component
               : component.withTerminalLevel(widget.device.functionId, level);
-      final ok = widget.controller.executeEdit([
+      final ok = widget.controller.confirmBlockEdit([
         UpdateComponent(
           current.copyWith(
             designation:

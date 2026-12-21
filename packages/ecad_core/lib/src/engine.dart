@@ -28,6 +28,8 @@ import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
 
+part 'block_effects.dart';
+
 void requireRevision(EcadProject project, int? expectedRevision) {
   if (expectedRevision != null && expectedRevision != project.revision) {
     throw EcadException(
@@ -264,6 +266,7 @@ class ProjectEngine {
     String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
+    BlockTextConfirmation? confirmBlockText,
   }) {
     for (final _ in _executeSteps(
       commands,
@@ -271,6 +274,7 @@ class ProjectEngine {
       renderLabel: renderLabel,
       expectedRevision: expectedRevision,
       validateCandidate: validateCandidate,
+      confirmBlockText: confirmBlockText,
     )) {}
   }
 
@@ -280,10 +284,12 @@ class ProjectEngine {
     String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
+    BlockTextConfirmation? confirmBlockText,
     bool cooperative = false,
   }) sync* {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
+    final requested = commands.singleOrNull;
     if (commands.any((c) => c is BlockOperation)) {
       if (commands.length != 1) throw invalidBlock;
       commands = expandBlock(_project, commands.single as BlockOperation);
@@ -474,6 +480,14 @@ class ProjectEngine {
       delta: delta,
       cooperative: cooperative,
     );
+    final source = _project;
+    yield* _checkBlockEffects(
+      source,
+      candidate,
+      confirmBlockText,
+      requested is SaveBlock ? requested : null,
+    );
+    if (!identical(source, _project)) throw staleBlock;
     // Nothing observable changes until every command and the final graph pass.
     _commit(
       candidate,
@@ -664,9 +678,18 @@ class _Draft {
       case DefineBlock(:final definition, :final basedOn):
         final active = {for (final d in _blocks) d.variantId: d};
         final local = active[definition.variantId];
-        if (local?.revisionId == definition.revisionId &&
-            local!.same(definition))
+        final installed =
+            _blocks
+                .where((d) => d.revisionKey == definition.revisionKey)
+                .firstOrNull;
+        if (installed != null) {
+          BlockTransferIndex.match(definition, installed);
+          if (command.historical &&
+              active[installed.variantId]?.revisionId != basedOn) {
+            throw staleBlock;
+          }
           break;
+        }
         if (local?.revisionId != basedOn) {
           if (basedOn != null) throw staleBlock;
           throw EcadException(

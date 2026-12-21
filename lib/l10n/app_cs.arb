@@ -1823,5 +1823,13 @@
   },
   "blockUseTemplate": "Zachovat parametry a použít upravenou šablonu",
   "blockReviewText": "Posoudit text bloku",
-  "blockInsertParameter": "Vložit parametr za text"
+  "blockInsertParameter": "Vložit parametr za text",
+  "blockCapturedOverride": "Nový výskyt si ponechá místní znění „{text}“, dokud zde neupravíte šablonu.",
+  "@blockCapturedOverride": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  }
 }

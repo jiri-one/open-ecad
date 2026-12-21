@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
@@ -70,7 +71,7 @@ BlockTextConflict _conflict(EcadProject project, SaveBlock operation) {
 
 ProjectEngine _setup(BlockDefinition d) {
   final e = ProjectEngine(base);
-  e.execute([DefineBlock(d)], expectedRevision: 0);
+  e.edit([DefineBlock(d)], expectedRevision: 0);
   e.execute([
     InsertBlock(
       's',
@@ -93,7 +94,52 @@ ProjectEngine _setup(BlockDefinition d) {
   return e;
 }
 
+extension _EditorFixture on ProjectEngine {
+  void edit(List<EcadCommand> commands, {int? expectedRevision}) => execute(
+    commands,
+    expectedRevision: expectedRevision ?? project.revision,
+    confirmBlockText: (effect) => effect.confirm(),
+  );
+}
+
 void main() {
+  test('no command or assistant action accepts a serialized approval', () {
+    final source = File('lib/src/commands.dart').readAsStringSync();
+    final types =
+        RegExp(
+          r"case '([a-zA-Z]+)':",
+        ).allMatches(source).map((m) => m[1]!).toSet();
+    expect(
+      types,
+      containsAll(['defineBlock', 'updateComponent', 'linkBlock', 'saveBlock']),
+    );
+    for (final key in [
+      'literalText',
+      'decisions',
+      'confirmBlockText',
+      'approval',
+      'preserveText',
+    ]) {
+      final approval = {
+        key: {'instanceId': 'one', 'memberId': 'c1', 'revision': 1},
+      };
+      for (final type in types) {
+        expect(
+          () => EcadCommand.fromJson({'type': type, ...approval}),
+          fails('invalid_schema'),
+          reason: '$type / $key',
+        );
+      }
+      for (final op in AssistantActions.schemas.keys) {
+        expect(
+          () => AssistantActions.decode({'op': op, ...approval}),
+          fails('invalid_schema'),
+          reason: '$op / $key',
+        );
+      }
+    }
+  });
+
   test('the editor and MCP both stop on an exponent or a new prefix', () {
     const template = r'Pump ${V} V';
     final d = _change(_definition(), BlockTextTemplate(['Pump ', ' V'], ['V']));
@@ -105,7 +151,7 @@ void main() {
       final e = _setup(d);
       final a = e.project.pages.first.blocks.single;
       final id = a.ids['c1']!;
-      e.execute([
+      e.edit([
         UpdateComponent(
           e.project.componentById(id)!.copyWith(description: edited),
         ),
@@ -195,7 +241,7 @@ void main() {
       final d = _definition(), e = _setup(d);
       final a = e.project.pages.first.blocks.single;
       final id = a.ids['c1']!;
-      e.execute([
+      e.edit([
         UpdateComponent(
           e.project.componentById(id)!.copyWith(description: r'${V}'),
         ),
@@ -256,7 +302,7 @@ void main() {
     e.execute([
       UpdateBlock([b.id], values: {'V': '48'}),
     ]);
-    e.execute([
+    e.edit([
       UpdateComponent(e.project.componentById(id)!.copyWith(description: note)),
     ]);
     final before = e.project;
@@ -441,13 +487,13 @@ void main() {
       final a = e.project.pages.first.blocks.single;
       final local = e.project.componentById(a.ids['c1']!)!;
       final position = e.project.pages.first.deviceById(a.ids['d1']!)!.position;
-      e.execute([
+      e.edit([
         UpdateComponent(
           local.copyWith(reference: null, designation: '-K98', location: 'A'),
         ),
       ]);
       final changed = _change(d, BlockTextTemplate(['Motor ', ''], ['V']));
-      e.execute([DefineBlock(changed, basedOn: d.revisionId)]);
+      e.edit([DefineBlock(changed, basedOn: d.revisionId)]);
       final before = e.project;
       expect(() => e.execute([SaveBlock('s', a.id)]), fails('stale_block'));
       e.execute([UpdateBlock(ids)], expectedRevision: before.revision);
@@ -479,7 +525,7 @@ void main() {
           b = e.project.pages.last.blocks.single;
       Component member(BlockInstance i) =>
           e.project.componentById(i.ids['c2']!)!;
-      e.execute([
+      e.edit([
         UpdateComponent(member(a).copyWith(description: 'Changed')),
         UpdateComponent(member(b).copyWith(description: 'Other')),
       ]);
@@ -535,7 +581,7 @@ void main() {
         ),
       ]);
       final next = d.revise(pins: {'line': d.pins['P2']!, 'P2': d.pins['P1']!});
-      e.execute([DefineBlock(next, basedOn: d.revisionId)]);
+      e.edit([DefineBlock(next, basedOn: d.revisionId)]);
       expect(
         () => e.execute([
           UpdateBlock([b.id]),
@@ -562,7 +608,7 @@ void main() {
   );
   test('locked sheet rolls back cross-sheet update and deletion', () {
     final d = _definition(), e = _setup(d);
-    e.execute([
+    e.edit([
       DefineBlock(
         _change(d, BlockTextTemplate(['revision'], [])),
         basedOn: d.revisionId,
@@ -631,7 +677,7 @@ void main() {
             Article(id: 'part', name: 'Local fuse', unit: QuantityUnit.piece),
           ],
         ),
-      )..execute([DefineBlock(d)]);
+      )..edit([DefineBlock(d)]);
       final before = e.project;
       const pose = SymbolTransform(origin: Vec2(440, 240));
       expect(
@@ -875,7 +921,7 @@ void main() {
           d.source.anchor,
         ),
       );
-      engine.execute([DefineBlock(next, basedOn: d.revisionId)]);
+      engine.edit([DefineBlock(next, basedOn: d.revisionId)]);
       final before = engine.project;
       engine.execute([
         UpdateBlock(before.pages.last.blocks.map((b) => b.id)),
@@ -905,7 +951,7 @@ void main() {
     () {
       final d = _definition(), e = _setup(d);
       final second = d.revise(variantId: 'alt', variant: 'B');
-      e.execute([DefineBlock(second)]);
+      e.edit([DefineBlock(second)]);
       final before = e.project;
       final read = ProjectReadTools(before);
       expect(read.call('list_blocks')['items'], hasLength(2));
@@ -1134,7 +1180,7 @@ void main() {
         'definition': original.toJson(),
       });
       final imported = BlockDefinition.decode(raw);
-      final engine = ProjectEngine(base)..execute([DefineBlock(imported)]);
+      final engine = ProjectEngine(base)..edit([DefineBlock(imported)]);
       final stored = engine.project.blockDefinitions.single;
       expect(stored.same(original), isTrue);
       expect(jsonEncode(engine.project), contains('private memo'));
@@ -1189,7 +1235,7 @@ void main() {
       final a = e.project.pages.last.blocks.single,
           b = e.project.pages.first.blocks.single;
       final g = e.project.pages.last.graphicById(a.ids['label']!)!;
-      e.execute([
+      e.edit([
         UpdateComponent(
           e.project
               .componentById(a.ids['c1']!)!
@@ -1241,7 +1287,7 @@ void main() {
         'Voltage 24 V or 24 V',
       ]) {
         final modified = ProjectEngine(before)
-          ..execute([UpdateGraphic('t', g.copyWith(text: text))]);
+          ..edit([UpdateGraphic('t', g.copyWith(text: text))]);
         expect(_conflict(modified.project, op).edited, text);
       }
     },
@@ -1253,7 +1299,7 @@ void main() {
       final d = _definition();
       final e =
           ProjectEngine(base.copyWith(documentLanguage: 'en'))
-            ..execute([DefineBlock(d)])
+            ..edit([DefineBlock(d)])
             ..execute([
               InsertBlock(
                 't',
@@ -1264,7 +1310,7 @@ void main() {
             ]);
       final b = e.project.pages.last.blocks.single;
       expect(e.project.componentById(b.ids['c1']!)!.description, 'Drive 12.5');
-      e.execute([
+      e.edit([
         const SetDocumentLanguage('cs'),
         DefineBlock(
           _change(d, BlockTextTemplate(['Main ', ' V'], ['V'])),
@@ -1314,7 +1360,7 @@ void main() {
       );
       final e =
           ProjectEngine(src)
-            ..execute([DefineBlock(d)])
+            ..edit([DefineBlock(d)])
             ..execute([
               InsertBlock(
                 't',
@@ -1354,7 +1400,7 @@ void main() {
         familyId: d.familyId,
         variantId: d.variantId,
       );
-      e.execute([DefineBlock(captured, basedOn: d.revisionId)]);
+      e.edit([DefineBlock(captured, basedOn: d.revisionId)]);
       e.execute([
         UpdateBlock([a.id]),
       ]);

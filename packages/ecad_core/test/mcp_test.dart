@@ -629,7 +629,7 @@ void main() {
       },
       parameters: const [BlockParameter('V', BlockValue.number, initial: '12')],
     );
-    final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
     engine.execute([
       InsertBlock(
         's',
@@ -643,7 +643,7 @@ void main() {
       UpdateComponent(
         engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
       ),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
     final before = jsonEncode(engine.project.copyWith(revision: 7));
     await file.writeAsString(before);
     final client = await start();

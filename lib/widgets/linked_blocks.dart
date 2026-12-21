@@ -235,6 +235,7 @@ class _BlocksState extends State<_Blocks> {
   bool checking = false;
   int _previewGeneration = 0;
   List<String> details = [];
+  Map<String, String> initialOverrides = const {};
   String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
       ProjectResolver(data).components[id]?.designation ?? id;
@@ -312,14 +313,23 @@ class _BlocksState extends State<_Blocks> {
       confirmTextBinding(op, conflict, action, info);
       return;
     }
-    final engine = ProjectEngine(project, prepareIndex: false)
-      ..execute(batch, expectedRevision: project.revision);
+    final effects = <String>[];
+    final engine = ProjectEngine(project, prepareIndex: false)..execute(
+      batch,
+      expectedRevision: project.revision,
+      confirmBlockText: (effect) {
+        effects.add(
+          '${effect.memberId ?? effect.key} · ${effect.before ?? '—'} → ${effect.after ?? '—'}',
+        );
+        return effect.confirm();
+      },
+    );
     final changes = BlockReview(project, engine.project);
     setState(() {
       preview = changes;
       pending = op is SaveBlock ? commands : batch;
       label = action;
-      details = info;
+      details = [...info, ...effects];
     });
   }
 
@@ -440,7 +450,7 @@ class _BlocksState extends State<_Blocks> {
     if (placement case final insert?) {
       Navigator.pop(context);
       app.beginLinkedBlock(insert);
-    } else if (app.executeEdit(
+    } else if (app.confirmBlockEdit(
       pending!,
       label!,
       expectedRevision: project.revision,
@@ -475,6 +485,7 @@ class _BlocksState extends State<_Blocks> {
                 ? BlockDefinition.inheritedText(project, page, selection)
                 : null;
         final fields = d?.templates ?? inherited!.templates;
+        initialOverrides = d?.initialOverrides ?? inherited!.overrides;
         templates.clear();
         for (final e in BlockDefinition.textFields(selection.data).entries) {
           templates[e.key] = _TemplateDraft(
@@ -527,6 +538,12 @@ class _BlocksState extends State<_Blocks> {
       templates: {
         for (final e in fields.entries)
           if (e.value.parameters.isNotEmpty) e.key: e.value,
+      },
+      initialOverrides: {
+        for (final e in templates.entries)
+          if (!e.value.changed)
+            if (initialOverrides[d?.key(e.key) ?? e.key] case final value?)
+              d?.key(e.key) ?? e.key: value,
       },
       name: name.trim(),
       variant: variant.trim(),
@@ -828,6 +845,8 @@ class _BlocksState extends State<_Blocks> {
         Text(l10n.blockTemplateHint),
         for (final e in templates.entries) ...[
           heading(tag(data, e.key)),
+          if (initialOverrides[editing?.key(e.key) ?? e.key] case final local?)
+            Text(l10n.blockCapturedOverride(local)),
           _TemplateEditor(
             id: e.key,
             draft: e.value,

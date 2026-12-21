@@ -610,10 +610,36 @@ class EditorController extends ChangeNotifier {
     int? expectedRevision,
   }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
 
+  bool confirmBlockEdit(
+    List<EcadCommand> commands,
+    LocalizedText label, {
+    int? expectedRevision,
+  }) {
+    final source = project;
+    return _executeEdit(
+      commands,
+      label,
+      expectedRevision: expectedRevision ?? source.revision,
+      confirmBlockText: (effect) {
+        if (!identical(effect.project, source) || _applyingProposal) {
+          throw staleBlock;
+        }
+        return effect.confirm();
+      },
+    );
+  }
+
   bool executeEdit(
     List<EcadCommand> commands,
     LocalizedText label, {
     int? expectedRevision,
+  }) => _executeEdit(commands, label, expectedRevision: expectedRevision);
+
+  bool _executeEdit(
+    List<EcadCommand> commands,
+    LocalizedText label, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -627,6 +653,7 @@ class EditorController extends ChangeNotifier {
         commands,
         renderLabel: label,
         expectedRevision: expectedRevision,
+        confirmBlockText: _applyingProposal ? null : confirmBlockText,
         validateCandidate:
             (candidate) => checkSchematicPlacement(before, candidate, commands),
       );
@@ -996,7 +1023,7 @@ class EditorController extends ChangeNotifier {
     if (current != null && jsonEncode(current) == jsonEncode(graphic)) {
       return true;
     }
-    return executeEdit([
+    return confirmBlockEdit([
       UpdateGraphic(activeSheetId, graphic),
     ], () => l10n.graphicPropertiesUpdated);
   }
@@ -1838,7 +1865,7 @@ class EditorController extends ChangeNotifier {
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
-      if (executeEdit(
+      if (confirmBlockEdit(
         commands,
         () =>
             placement.link != null
@@ -1884,7 +1911,7 @@ class EditorController extends ChangeNotifier {
     }
     try {
       if (multiple == null) {
-        executeEdit(
+        confirmBlockEdit(
           duplicateSchematicSelection(project, sheet, selectedIds),
           () => l10n.selectionDuplicated,
         );
@@ -1896,7 +1923,10 @@ class EditorController extends ChangeNotifier {
           multiple.count,
           multiple.step,
         );
-        if (executeEdit(batch.commands, () => l10n.multipleCopiesCreated)) {
+        if (confirmBlockEdit(
+          batch.commands,
+          () => l10n.multipleCopiesCreated,
+        )) {
           select(batch.selectedIds);
         }
       }
@@ -1940,7 +1970,7 @@ class EditorController extends ChangeNotifier {
     else
       UpdateArticle(article),
   ], () => l10n.articleSaved);
-  bool saveComponent(Component component) => executeEdit([
+  bool saveComponent(Component component) => confirmBlockEdit([
     if (project.componentById(component.id) == null)
       AddComponent(component)
     else
@@ -2066,7 +2096,7 @@ class EditorController extends ChangeNotifier {
       final next = project.pages.indexWhere((p) => ranks[p.sectionId]! > rank);
       if (next >= 0) index = next;
     }
-    if (!executeEdit([
+    if (!confirmBlockEdit([
       ...edits,
       if (index < ids.length) ReorderSheets(ids..insert(index, page.id)),
     ], label)) {
@@ -2120,7 +2150,7 @@ class EditorController extends ChangeNotifier {
   bool saveSheetTemplate(String id, String name) {
     final source = project.sheetById(id);
     if (source == null) return false;
-    return executeEdit([
+    return confirmBlockEdit([
       AddSheetTemplate(SheetTemplates.capture(project, source, name)),
     ], () => l10n.sheetTemplateSaved);
   }
