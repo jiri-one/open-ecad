@@ -77,6 +77,13 @@ extension ContactImages on ProjectResolver {
 
   List<DeviceOccurrence> _drawingTargets(Device source) {
     final targets = otherOccurrences(source).where(_included).toList();
+    final main = mainTarget(source.componentId);
+    if (main != null &&
+        targets.isNotEmpty &&
+        targets.first != main &&
+        targets.remove(main)) {
+      targets.insert(0, main);
+    }
     if (!project.referenceSettings.firstOnly) return targets;
     (String, SheetType, OccurrenceMode) group(DeviceOccurrence o) => (
       o.device.functionId,
@@ -110,7 +117,7 @@ extension ContactImages on ProjectResolver {
         !represented.contains(o.device.id) &&
         (!contact ||
             o.device.functionId == source.functionId ||
-            isMainFunction(o.device));
+            o == mainTarget(source.componentId));
     return (
       text: visible ? targets.where(textTarget).toList() : const [],
       contacts: contacts,

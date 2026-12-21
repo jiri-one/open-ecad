@@ -21,6 +21,7 @@ import 'package:pdf/pdf.dart';
 import '../packages/ecad_core/test/contact_image_fixture.dart';
 import 'function_reference_fixture.dart';
 import 'localization_test.dart' show pdfText;
+import 'mounting_navigation_test.dart' show navigationProject;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -719,6 +720,59 @@ void main() {
   });
 
   test(
+    'report and mounting PDF targets follow the same draft filter',
+    () async {
+      final seed = navigationProject();
+      for (final explicit in [false, true]) {
+        for (final include in [false, true]) {
+          final project = seed.copyWith(
+            sheetProfiles: const [
+              SheetProfile(
+                id: 'draft',
+                name: 'Draft',
+                base: SheetType.multiLine,
+                analysed: false,
+              ),
+            ],
+            referenceSettings: ReferenceSettings(includeDrafts: include),
+            pages: [
+              for (final sheet in seed.pages)
+                if (sheet.id == 'auxiliary')
+                  sheet.copyWith(
+                    profileId: 'draft',
+                    devices: [
+                      sheet.devices.single.copyWith(
+                        mode: OccurrenceMode.wiring,
+                        isMainFunction: explicit,
+                      ),
+                    ],
+                  )
+                else if (sheet.id == 'schematic')
+                  sheet.copyWith(
+                    devices: [
+                      sheet.devices.single.copyWith(isMainFunction: false),
+                    ],
+                  )
+                else
+                  sheet,
+            ],
+          );
+          final expected = include ? 'aux' : 'main';
+          final document = layoutDocument(project);
+          final pdf = _PdfNavigation(await exporter.pdf(project));
+          for (final id in ['mounting', 'report']) {
+            final index = document.firstPageFor(id).index;
+            final links = pdf.links.where((l) => l.page == index);
+            expect(links.map((l) => l.target).where({'main', 'aux'}.contains), [
+              expected,
+            ]);
+          }
+        }
+      }
+    },
+  );
+
+  test(
     'mounting and terminal plans link exact labels to designated schematic identities',
     () async {
       final project = _project();
@@ -741,7 +795,7 @@ void main() {
           final placement = placements.singleWhere(
             (p) => p.id == annotation.placementId,
           );
-          final target = resolver.schematicOccurrence(placement.componentId);
+          final target = resolver.navigationTarget(placement.componentId);
           if (target == null) continue;
           final viewport = sheet.mountingView!.viewport;
           final bounds = annotation.bounds.intersect(
@@ -758,12 +812,12 @@ void main() {
           );
         }
       }
-      expect(resolver.schematicOccurrence('relay')!.device.id, 'main');
+      expect(resolver.navigationTarget('relay')!.device.id, 'main');
       expect(
-        resolver.schematicOccurrence('relay')!.device.mode,
+        resolver.navigationTarget('relay')!.device.mode,
         OccurrenceMode.reference,
       );
-      expect(resolver.schematicOccurrence('ambiguous'), isNull);
+      expect(resolver.navigationTarget('ambiguous'), isNull);
       expect(
         _PdfNavigation(await exporter.pdf(project, sheetId: 'mounting')).links,
         isEmpty,

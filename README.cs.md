@@ -585,9 +585,9 @@ odkazů. Obě podoby zachovávají čísla svorek. Automatický obraz můžete p
 nebo obnovit jeho výchozí polohu. Viditelnost se dál dědí.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
-otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.
-Koncepty zůstávají v seznamu cílů. Při více možnostech
-vyberte funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
+použije stejný přednostní výskyt i filtr konceptů jako výkres. Když není
+výslovně určený hlavní výskyt a zbývá víc zapojovacích funkcí, vyberte
+funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
 zvýrazní umístění kusu. Pokud ho ukazuje více pohledů, vyberte jeden z nich.
 
 Smazáním značky zmizí i její vodiče, kus s funkcemi, artiklem a montáží zůstane.

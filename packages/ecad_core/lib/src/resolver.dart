@@ -463,13 +463,12 @@ class ProjectResolver {
   }
 
   bool _included(DeviceOccurrence view) =>
-      project.referenceSettings.includeDrafts || project.analyses(view.sheet);
+      view.sheet.type.electrical &&
+      (project.referenceSettings.includeDrafts || project.analyses(view.sheet));
 
   DeviceOccurrence _prefer(DeviceOccurrence a, DeviceOccurrence b) {
     final x = a.device, y = b.device;
     if (x.isMainFunction != y.isMainFunction) return x.isMainFunction ? a : b;
-    final included = _included(a);
-    if (included != _included(b)) return included ? a : b;
     if (x.preferred != y.preferred) return x.preferred ? a : b;
     if (x.mode != y.mode) return x.mode == OccurrenceMode.wiring ? a : b;
     // Sheet order is shared, but device storage order can differ from drawing order.
@@ -491,14 +490,49 @@ class ProjectResolver {
 
   final _preferences = <String, Map<String, DeviceOccurrence>>{};
 
-  DeviceOccurrence? preferredOccurrence(String componentId, String functionId) {
+  Map<String, DeviceOccurrence> _targets(String id) =>
+      _preferences[id] ??= _targetsBy(
+        (_occurrences[id] ?? const <DeviceOccurrence>[]).where(_included),
+        (o) => o.device.functionId,
+      );
+
+  DeviceOccurrence? preferredOccurrence(
+    String componentId,
+    String functionId,
+  ) => _targets(componentId)[functionId];
+
+  DeviceOccurrence? mainTarget(String id) =>
+      _targets(id)[mainOccurrence(id)?.device.functionId];
+
+  List<DeviceOccurrence> navigationTargets(String id, {String? terminalId}) {
+    final main = mainOccurrence(id);
+    if (main == null || !components.containsKey(id)) return const [];
     final targets =
-        _preferences[componentId] ??= _targetsBy(
-          _occurrences[componentId] ?? const [],
-          (o) => o.device.functionId,
-        );
-    return targets[functionId];
+        terminalId == null
+            ? _targets(id)
+            : _targetsBy(
+              _occurrences[id]!.where(
+                (o) =>
+                    _included(o) &&
+                    boundTerminals(o.device).contains(terminalId),
+              ),
+              (o) => o.device.functionId,
+            );
+    if (main.device.preferred) {
+      final target = targets[main.device.functionId];
+      return [if (target != null) target];
+    }
+    // A report identifies the component, so different wiring functions need a choice.
+    return [
+      for (final o in targets.values)
+        if (o.device.mode == OccurrenceMode.wiring || o.device.preferred) o,
+    ];
   }
+
+  DeviceOccurrence? navigationTarget(String id, {String? terminalId}) =>
+      navigationTargets(id, terminalId: terminalId).singleOrNull;
+
+  bool canNavigateToComponent(String id) => navigationTargets(id).isNotEmpty;
 
   List<FunctionUse> functionsOf(String componentId) {
     final model = components[componentId]?.electrical;
@@ -547,41 +581,6 @@ class ProjectResolver {
         (c.cable?.from.references(componentId) ?? false) ||
         (c.cable?.to.references(componentId) ?? false),
   );
-
-  bool canNavigateToComponent(String id) =>
-      (_occurrences[id]?.length ?? 0) > 1 || schematicOccurrence(id) != null;
-
-  DeviceOccurrence? schematicOccurrence(
-    String componentId, {
-    String? terminalId,
-  }) {
-    if (!components.containsKey(componentId)) return null;
-    final all = _occurrences[componentId] ?? const <DeviceOccurrence>[];
-    bool eligible(DeviceOccurrence o) =>
-        (o.sheet.type == SheetType.multiLine ||
-            o.sheet.type == SheetType.singleLine) &&
-        (terminalId == null ||
-            ports(o.device).any((p) => p.node.terminalId == terminalId));
-    final explicit = all.where((o) => o.device.isMainFunction).toList();
-    if (explicit.isNotEmpty) {
-      return explicit.length == 1 && eligible(explicit.single)
-          ? explicit.single
-          : null;
-    }
-    final main = mainOccurrence(componentId);
-    if (main != null && main.device.preferred)
-      return eligible(main) ? main : null;
-    final candidates =
-        all
-            .where(
-              (o) =>
-                  project.analyses(o.sheet) &&
-                  eligible(o) &&
-                  o.device.mode == OccurrenceMode.wiring,
-            )
-            .toList();
-    return candidates.length == 1 ? candidates.single : null;
-  }
 
   bool isMainFunction(Device device) =>
       mainOccurrence(device.componentId)?.device.id == device.id;

@@ -125,7 +125,7 @@ List<ReportNavigationLink> layoutReportNavigationLinks(
   ReportPage page,
 ) => [
   for (final link in reportComponentLinks(layout, page))
-    if (resolver.schematicOccurrence(link.componentId) case final target?)
+    if (resolver.navigationTarget(link.componentId) case final target?)
       ReportNavigationLink(link.bounds, target),
 ];
 

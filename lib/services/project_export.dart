@@ -605,7 +605,7 @@ class _PageRenderer {
       final placement = layout.placements.firstWhere(
         (p) => p.id == a.placementId,
       );
-      final target = resolver.schematicOccurrence(placement.componentId);
+      final target = resolver.navigationTarget(placement.componentId);
       if (target != null) {
         links?.add(
           target.device.id,

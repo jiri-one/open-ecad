@@ -262,28 +262,25 @@ Future<void> navigateToComponent(
   final guard = FrameEditGuard(app);
   final resolver = app.resolver;
   final model = resolver.components[id]?.electrical;
+  final targets = resolver.navigationTargets(id);
+  if (targets.isEmpty) return;
   final selected =
-      resolver.schematicOccurrence(id) ??
-      await _choose(
-        context,
-        l10n.chooseSchematicOccurrence,
-        resolver.occurrencesOf(id),
-        (item) {
-          final d = item.device;
-          return Text(
-            [
-              model?.functionById(d.functionId)?.name ?? d.functionId,
-              occurrenceAddress(resolver, item),
-              if (!resolver.project.analyses(item.sheet)) l10n.onlyDrafts,
-              d.mode == OccurrenceMode.wiring
-                  ? l10n.wiringOccurrence
-                  : l10n.referenceOccurrenceNoWires,
-              '(${decimal(d.position.x)}, ${decimal(d.position.y)})',
-            ].join(' · '),
-            key: ValueKey('target-${d.id}'),
-          );
-        },
-      );
+      targets.singleOrNull ??
+      await _choose(context, l10n.chooseSchematicOccurrence, targets, (item) {
+        final d = item.device;
+        return Text(
+          [
+            model?.functionById(d.functionId)?.name ?? d.functionId,
+            occurrenceAddress(resolver, item),
+            if (!resolver.project.analyses(item.sheet)) l10n.onlyDrafts,
+            d.mode == OccurrenceMode.wiring
+                ? l10n.wiringOccurrence
+                : l10n.referenceOccurrenceNoWires,
+            '(${decimal(d.position.x)}, ${decimal(d.position.y)})',
+          ].join(' · '),
+          key: ValueKey('target-${d.id}'),
+        );
+      });
   if (selected != null && context.mounted && guard.current) {
     app.navigateToDevice(selected.sheet.id, selected.device.id);
   }

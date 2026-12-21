@@ -588,9 +588,9 @@ drag an automatic image or reset its position while keeping the inherited
 visibility setting.
 
 **Ctrl+click** a placement in a mounting view or a designation in a component
-report to jump to the chosen main occurrence or the only wiring occurrence
-on an analysed sheet. Drafts remain available in the list of targets.
-If several targets remain, choose a function and sheet. **Show in mounting
+report to follow the same preferred view and draft filter as the drawing.
+If there is no explicit main and several wiring functions remain, choose
+the function and sheet. **Show in mounting
 layout** in the schematic properties selects the placement. If several views
 show it, choose one of those views.
 

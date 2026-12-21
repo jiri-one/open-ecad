@@ -113,6 +113,52 @@ Iterable<EcadProject> _drawings() sync* {
 
 void main() {
   test(
+    'a hidden main keeps its role and contacts link to its visible view',
+    () {
+      final p = contactProject(image: null);
+      final coil = p.pages.first.devices.single;
+      final project = p.copyWith(
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+        referenceSettings: const ReferenceSettings(
+          includeDrafts: false,
+          firstOnly: true,
+        ),
+        pages: [
+          p.pages.first.copyWith(profileId: 'draft'),
+          p.pages.last,
+          Sheet(
+            id: 'issued',
+            number: '3',
+            name: 'Issued',
+            devices: [coil.copyWith(id: 'issued_coil', isMainFunction: false)],
+          ),
+        ],
+      );
+      requireValidProject(project);
+      final resolver = ProjectResolver(project);
+      expect(resolver.mainOccurrence('relay')!.device.id, coil.id);
+      expect(resolver.navigationTarget('relay')!.device.id, 'issued_coil');
+      final query = ProjectQueries(project);
+      expect(query.referenceRows('dev_open').map((r) => r['deviceId']), [
+        'issued_coil',
+      ]);
+      final views = query
+          .occurrences('relay')
+          .items
+          .where((o) => o.functionId == 'coil');
+      expect(views.singleWhere((o) => o.isMain).deviceId, coil.id);
+      expect(views.singleWhere((o) => o.isPreferred).deviceId, 'issued_coil');
+    },
+  );
+
+  test(
     'both image forms agree with text, navigation and unplaced functions',
     () {
       var count = 0;
