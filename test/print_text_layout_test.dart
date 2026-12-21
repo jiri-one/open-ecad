@@ -130,8 +130,8 @@ data = json.load(sys.stdin)
 ET.fromstring(data["svg"])
 doc = pdf.open(stream=base64.b64decode(data["pdf"]), filetype="pdf")
 page = doc[0]
-# Every space is explicit. Distance heuristics can invent a space between marks.
-lines = page.get_text(flags=pdf.TEXT_INHIBIT_SPACES).splitlines()
+# PyMuPDF's default fallback for U+FFFD is a numeric CID.
+lines = page.get_text(flags=0).splitlines()
 assert lines == data["lines"], lines
 trace = "".join(chr(c[0]) for s in page.get_texttrace() for c in s["chars"])
 assert trace == "".join(data["lines"]), trace

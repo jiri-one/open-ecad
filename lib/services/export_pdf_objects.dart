@@ -64,7 +64,8 @@ class CompressedPdfImage extends PdfObjectStream implements PdfImage {
   PdfImageOrientation get orientation => PdfImageOrientation.topLeft;
 }
 
-typedef PrintedGlyph = ({int code, double xEm, double rise});
+typedef PrintedGlyph =
+    ({int code, double xEm, double rise, String? actualText});
 
 class PositionedPdfFont extends pw.TtfFont {
   PositionedPdfFont(super.data);
@@ -98,12 +99,6 @@ class _PositionedFont extends PdfTtfFont {
   @override
   void putText(PdfStream stream, String text) {
     final run = runs[int.parse(text)];
-    final marked = run.any((g) => g.rise != 0);
-    if (marked) {
-      final units = String.fromCharCodes(run.map((g) => g.code)).codeUnits;
-      final hex = units.map((n) => n.toRadixString(16).padLeft(4, '0')).join();
-      stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC [');
-    }
     var cursor = 0, rise = 0.0;
     final buffer = StringBuffer();
     void flush() {
@@ -123,11 +118,22 @@ class _PositionedFont extends PdfTtfFont {
         flush();
         stream.putString(' ${cursor - x} ');
       }
-      buffer.writeCharCode(glyph.code);
+      if (glyph.actualText case final actual?) {
+        // Readers can infer a space or a line break between displaced accents.
+        flush();
+        final hex =
+            actual.codeUnits
+                .map((n) => n.toRadixString(16).padLeft(4, '0'))
+                .join();
+        stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC [');
+        super.putText(stream, String.fromCharCode(glyph.code));
+        stream.putString(']TJ\nEMC [');
+      } else {
+        buffer.writeCharCode(glyph.code);
+      }
       cursor = x + (1000 * glyphMetrics(glyph.code).advanceWidth).toInt();
     }
     flush();
     if (rise != 0) stream.putString(']TJ 0 Ts [');
-    if (marked) stream.putString(']TJ\nEMC [');
   }
 }

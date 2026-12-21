@@ -171,6 +171,7 @@ class _PdfFonts {
       int? base, previous;
       var last = origin;
       final baseFamily = assets.symbolFamily[cluster.text.runes.first];
+      String? actualText = cluster.text.runes.length > 1 ? cluster.text : null;
       for (final code in cluster.text.runes) {
         final next = assets.symbolFamily[code];
         final face =
@@ -205,7 +206,9 @@ class _PdfFonts {
           code: code,
           xEm: (at.dx - start) / line.size,
           rise: line.y - at.dy,
+          actualText: actualText,
         ));
+        if (actualText != null) actualText = '';
       }
     }
     flush();
