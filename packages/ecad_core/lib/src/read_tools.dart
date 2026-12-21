@@ -129,7 +129,15 @@ class ProjectReadTools {
       'code': error.code,
       'message': error.message,
       if (name == 'get_net' && error is AmbiguousPort) ...{
-        'candidates': [for (final ref in error.candidates) ref.toJson()],
+        'candidates': [
+          for (final ref in error.candidates) ref.toJson(),
+          for (final owner in error.unplaced)
+            {
+              'designation': owner.designation,
+              if (owner.stripId != null) 'stripId': owner.stripId,
+              if (owner.componentId != null) 'componentId': owner.componentId,
+            },
+        ],
         if (error.wireCandidates.isNotEmpty)
           'wireCandidates': [
             for (final wire in error.wireCandidates) wire.toJson(),

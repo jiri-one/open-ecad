@@ -7,6 +7,7 @@ import 'findings.dart';
 import 'model.dart';
 import 'physical_connections.dart';
 import 'potentials.dart';
+import 'printed_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
 import 'wire_properties.dart';
@@ -281,24 +282,21 @@ class ProjectQueries {
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
-    final key =
-        designation == null
-            ? null
-            : designationKey(
-              _resolver.addresses.printedDesignation(designation),
-            );
-    if (key == '') {
+    if (designation != null && printedText(designation).isEmpty) {
       throw const EcadException(
         Msg.designationRequired,
         code: 'invalid_schema',
       );
     }
+    final owners =
+        designation == null
+            ? null
+            : _resolver.addresses.componentIds(designation);
     final rows = _components.values.where((row) {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
           (cable == null || (c.cable != null) == cable) &&
-          (key == null ||
-              designationKey(_resolver.fullDesignation(c)) == key) &&
+          (owners == null || owners.contains(c.id)) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
           (articleId == null || c.articleId == articleId) &&

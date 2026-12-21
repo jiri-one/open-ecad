@@ -538,7 +538,18 @@ class Tool {
           {..._identity, ...error, 'code': _string, 'message': _string},
           {
             if (name == 'get_net') ...{
-              'candidates': {'type': 'array', 'items': _endpoint},
+              'candidates': {
+                'type': 'array',
+                'items': {
+                  'oneOf': [
+                    _endpoint,
+                    _object(
+                      {'designation': _string},
+                      {'stripId': _id, 'componentId': _id},
+                    ),
+                  ],
+                },
+              },
               'wireCandidates': {'type': 'array', 'items': _wireMatch},
             },
           },

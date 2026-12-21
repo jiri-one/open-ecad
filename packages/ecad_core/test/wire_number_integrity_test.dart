@@ -34,8 +34,16 @@ void main() {
       final signal = addresses.continuation('link_signal')!;
       final earth = addresses.continuation('link_earth')!;
       expect(printedTextKey(signal), isNot(printedTextKey(earth)));
-      expect(addresses.printedDesignation(signal.replaceAll('Đ', 'Ɖ')), signal);
-      expect(addresses.printedDesignation(earth.replaceAll('Ð', 'Đ')), earth);
+      expect(
+        addresses
+            .occurrences(signal.replaceAll('Đ', 'Ɖ'))
+            .map((h) => h.ref.ownerId),
+        unorderedEquals(['marker_a', 'marker_b']),
+      );
+      expect(
+        addresses.occurrences(earth.replaceAll('Ð', 'Đ')).single.ref.ownerId,
+        'marker_pe',
+      );
     },
   );
 

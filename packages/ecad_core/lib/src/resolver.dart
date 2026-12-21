@@ -17,18 +17,43 @@ import 'wire_properties.dart';
 
 part 'connection_addresses.dart';
 
+typedef UnplacedAddress =
+    ({String designation, String? stripId, String? componentId});
+
 final class AmbiguousPort extends EcadException {
   AmbiguousPort(
     String text,
     Iterable<WireEndpoint> matches, {
     List<WireNumberHit> wires = const [],
+    List<UnplacedAddress> unplaced = const [],
   }) : candidates = List.unmodifiable(matches),
        wireCandidates = List.unmodifiable(wires),
+       unplaced = List.unmodifiable(unplaced),
        super(
          wires.isEmpty ? Msg.ambiguousPort(text) : Msg.ambiguousWireLookup,
          code: 'ambiguous_port',
        );
 
+  AmbiguousPort._fromHits(
+    String text,
+    List<_AddressHit> hits, {
+    List<WireNumberHit> wires = const [],
+  }) : this(
+         text,
+         hits.map((h) => h.site?.$2).nonNulls,
+         wires: wires,
+         unplaced: [
+           for (final hit in hits)
+             if (hit.site == null)
+               (
+                 designation: hit.owner.text,
+                 stripId: hit.owner.stripId,
+                 componentId: hit.owner.componentId,
+               ),
+         ],
+       );
+
+  final List<UnplacedAddress> unplaced;
   final List<WireEndpoint> candidates;
   final List<WireNumberHit> wireCandidates;
 }
@@ -430,13 +455,12 @@ class ProjectResolver {
         wire: null,
       );
     }
-    final ports = <WireEndpoint>{
-      if (!numberOnly)
-        for (final hit in addresses._lookup(text, sheetId, forNet: true))
-          hit.ref,
-    };
-    if (wires.length != 1 || ports.isNotEmpty) {
-      throw AmbiguousPort(text, ports, wires: wires);
+    final hits =
+        numberOnly
+            ? const <_AddressHit>[]
+            : addresses._lookup(text, sheetId, forNet: true);
+    if (wires.length != 1 || hits.isNotEmpty) {
+      throw AmbiguousPort._fromHits(text, hits, wires: wires);
     }
     return (endpoint: wires.single.path.steps.first.from, wire: wires.single);
   }
