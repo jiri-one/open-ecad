@@ -42,6 +42,31 @@ Matcher code(String value) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', value));
 
 void main() {
+  test('a custom replacement of the same kind is previewed by library key', () {
+    final custom = coil(key: 'library-coil');
+    final project = _source().copyWith(customSymbols: [custom]);
+    final tools = ProjectReadTools(project);
+    final items =
+        tools.call('list_symbol_replacements', {
+              'sheetId': 's0',
+              'deviceIds': ['d0'],
+            })['items']
+            as List;
+    final row = items.singleWhere((s) => s['key'] == custom.key);
+    expect(row['kind'], 'coil');
+    final result = tools.call('preview_actions', {
+      'baseRevision': project.revision,
+      'sheetId': 's0',
+      'selectedDeviceIds': ['d0'],
+      'actions': [
+        {'op': 'replace_selected_symbol', 'key': row['key']},
+      ],
+    });
+    expect(result['valid'], isTrue);
+    expect(result['newRevision'], 1);
+    expect(project.pages.first.devices.first.snapshot, isNull);
+  });
+
   test(
     'IEC drawings, functions, pin grid, text size and manual order survive a library file',
     () {

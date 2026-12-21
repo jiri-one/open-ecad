@@ -193,6 +193,9 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+For symbol library edits, symbol replacements and linked block operations,
+`apply` requires `--expected-revision` or `expectedRevision` in the transaction.
+
 `installSymbol` accepts a custom IEC drawing in `symbol`. On a conflict, pass
 `conflict` as `keep` or `replace` after reviewing the drawings. `moveSymbol`
 changes the order within a library. `moveSymbolLibrary` takes a library name in
@@ -207,7 +210,9 @@ the following operations as the only command in a revision-checked transaction.
 - `insertBlock` takes `revisionId`, `sheetId`, `position`, optional `rotation`,
   `mirrored` and a `values` object keyed by parameter name.
 - `saveBlock` takes `sheetId` and `instanceId`. Optional `members` lists extra
-  drawing object IDs to include in the new revision.
+  drawing object IDs to include in the new revision. When a parameter can no
+  longer be located unambiguously, review the edited text before adding its
+  component or graphic ID to `literalText` to accept a fixed value.
 - `updateBlock` takes an array of `instances` and optional `values` and `ports`
   maps. Use `ports` to confirm a new interface key for an occupied pin.
 

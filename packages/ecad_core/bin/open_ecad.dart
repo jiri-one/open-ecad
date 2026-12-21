@@ -227,9 +227,43 @@ Future<int> _run(List<String> arguments) async {
           expectedRevision = declaredRevision;
         }
       }
+      final commands = decodeCommands(commandData);
+      if (expectedRevision == null &&
+          commands.any(
+            (command) => switch (command) {
+              BlockOperation() ||
+              DefineBlock() ||
+              LinkBlock() ||
+              DetachBlock() ||
+              DeleteBlock() ||
+              InstallSymbol() ||
+              MoveSymbol() ||
+              MoveSymbolLibrary() ||
+              RemoveSymbol() ||
+              ReplaceSymbols() => true,
+              AddDevice(:final device) ||
+              UpdateDevice(:final device) => device.snapshot != null,
+              UpdateDevices(:final devices) => devices.any(
+                (d) => d.snapshot != null,
+              ),
+              AddSheet(:final sheet) || UpdateSheet(:final sheet) =>
+                sheet.blocks.isNotEmpty ||
+                    sheet.devices.any((d) => d.snapshot != null) ||
+                    project.sheetById(sheet.id)?.blocks.isNotEmpty == true,
+              AddSheetTemplate(:final template) =>
+                template.content.blockDefinitions.isNotEmpty ||
+                    template.content.customSymbols.isNotEmpty,
+              _ => false,
+            },
+          )) {
+        throw const EcadException(
+          Msg.libraryRevisionRequired,
+          code: 'missing_revision',
+        );
+      }
       final engine = ProjectEngine(project);
       engine.execute(
-        decodeCommands(commandData),
+        commands,
         label: label,
         expectedRevision: expectedRevision,
       );

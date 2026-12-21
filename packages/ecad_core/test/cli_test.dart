@@ -32,6 +32,101 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test(
+    'library commands require a revision and a custom replacement uses its snapshot',
+    () async {
+      final seed = createBuiltinComponent(
+        componentId: 'coil',
+        deviceId: 'pin',
+        kind: DeviceKind.coil,
+        designation: '-K1',
+        position: const Vec2(200, 200),
+      );
+      final symbol = CustomSymbol(
+        key: 'library-coil',
+        name: 'Local',
+        revision: 1,
+        drawing: definitionFor(DeviceKind.coil),
+      );
+      final sheet = Sheet(
+        id: 's',
+        name: 'S',
+        number: '1',
+        devices: [seed.device],
+      );
+      final project = EcadProject(
+        id: 'p',
+        name: 'P',
+        revision: 7,
+        components: [seed.component],
+        pages: [sheet],
+        customSymbols: [symbol],
+      );
+      final block = BlockDefinition.capture(
+        project,
+        sheet,
+        {'pin'},
+        name: 'Pump',
+        variant: 'A',
+      );
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/updated.ecad.json');
+      final args = ['apply', projectFile.path, commands.path, output.path];
+      await projectFile.writeAsString(jsonEncode(project));
+      for (final change in [
+        DefineBlock(block),
+        const RemoveSymbol('library-coil'),
+        InsertBlock('s', 'missing', const SymbolTransform()),
+        ReplaceSymbols('s', ['pin'], DeviceKind.coil, snapshot: symbol),
+      ]) {
+        await commands.writeAsString(jsonEncode([change]));
+        final missing = await run(args);
+        expect(missing.exitCode, 2);
+        expect(missing.stderr, contains('missing_revision'));
+        final stale = await run([...args, '--expected-revision', '6']);
+        expect(stale.stderr, contains('stale_revision'));
+        expect(output.existsSync(), isFalse);
+      }
+      final applied = await run([...args, '--expected-revision', '7']);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final copy = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(copy.pages.single.devices.single.snapshot!.same(symbol), isTrue);
+      await commands.writeAsString(
+        jsonEncode({
+          'expectedRevision': 7,
+          'commands': [DefineBlock(block)],
+        }),
+      );
+      final defined = await run(args);
+      expect(defined.exitCode, 0, reason: defined.stderr.toString());
+      final updated = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(updated.revision, 8);
+      expect(updated.blockDefinitions.single.same(block), isTrue);
+      await projectFile.writeAsString(
+        jsonEncode(project.copyWith(pages: [sheet.copyWith(locked: true)])),
+      );
+      await commands.writeAsString(
+        jsonEncode([
+          DefineBlock(block),
+          ReplaceSymbols('s', ['pin'], DeviceKind.coil, snapshot: symbol),
+        ]),
+      );
+      final locked = await run([...args, '--expected-revision', '7']);
+      expect(locked.exitCode, 2);
+      expect(locked.stderr, contains('locked_sheet'));
+      expect(
+        EcadProject.fromJson(
+          jsonDecode(await output.readAsString()),
+        ).sameContent(updated),
+        isTrue,
+      );
+    },
+  );
+
   test('strip report includes bridge ends and paired pins', () async {
     final p = contactProject(linked: true);
     await projectFile.writeAsString(jsonEncode(p));
