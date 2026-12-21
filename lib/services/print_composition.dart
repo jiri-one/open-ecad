@@ -288,10 +288,10 @@ class _PrintComposer {
         ),
       );
     }
-    for (final (i, t) in report.texts.indexed) {
+    for (final t in report.texts) {
       yield null;
       _row(
-        ('${sheet.id}.${i + 1}', 'report'),
+        ('${sheet.id}.${t.object + 1}', 'report'),
         t.text,
         t.fontSize,
         t.x,
@@ -300,6 +300,7 @@ class _PrintComposer {
         bold: t.bold,
         fixed: true,
         run: t.run,
+        searchText: t.source,
         fill: resources.ink(_color(t.color)),
       );
     }

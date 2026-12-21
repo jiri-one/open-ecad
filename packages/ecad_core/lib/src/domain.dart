@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
+export 'report_template.dart';
 export 'article_composition.dart';
 export 'article_price.dart';
 export 'cabinet.dart';
@@ -2080,20 +2081,33 @@ class BomTableSpec {
     this.title = '',
     this.note = '',
     this.showPrices = false,
+    this.template,
   });
   final BomReportKind kind;
   final String title;
   final String note;
   final bool showPrices;
+  final ReportTemplate? template;
   BomTableSpec copyWith({
     BomReportKind? kind,
     String? title,
     String? note,
     bool? showPrices,
+    Object? template = unchanged,
   }) => BomTableSpec(
     kind: kind ?? this.kind,
     title: title ?? this.title,
     note: note ?? this.note,
+    template:
+        !identical(template, unchanged)
+            ? template as ReportTemplate?
+            : kind != null && kind != this.kind
+            ? null
+            : showPrices == false && this.showPrices
+            ? this.template?.withoutPrices()
+            : showPrices == true && !this.showPrices
+            ? this.template?.withPrices()
+            : this.template,
     showPrices:
         showPrices ??
         ((kind ?? this.kind) == BomReportKind.purchase && this.showPrices),
@@ -2103,15 +2117,20 @@ class BomTableSpec {
     'title': title,
     'note': note,
     if (showPrices) 'showPrices': true,
+    if (template != null) 'template': template!.toJson(),
   };
   factory BomTableSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaBomTableSpec,
-      allowed: const {'kind', 'title', 'note', 'showPrices'},
+      allowed: const {'kind', 'title', 'note', 'showPrices', 'template'},
     );
     return BomTableSpec(
       kind: jsonEnum(map, 'kind', BomReportKind.values),
+      template:
+          map.containsKey('template')
+              ? ReportTemplate.fromJson(map['template'])
+              : null,
       showPrices: jsonBool(map, 'showPrices', fallback: false),
       title: jsonString(map, 'title', max: 200, fallback: ''),
       note: jsonString(map, 'note', max: 8192, fallback: ''),

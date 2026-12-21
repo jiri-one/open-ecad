@@ -1,50 +1,29 @@
 {
   "@@locale": "en",
-  "wireVisibilityLocked": "Locked sheets with wire numbers prevent this change.",
-  "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
-  "wireNumberSearch": "Wire number",
-  "wireNumberSettings": "Numbering settings",
-  "wireScope": "Numbering scope",
-  "wireScopeProject": "Entire project",
-  "wireScopeStructure": "Per structure",
-  "wireScopeSheet": "Per sheet",
-  "wireScopePotential": "Per potential type",
-  "wireNumberFields": "Field order",
-  "wireCounterField": "Counter",
-  "wireSheetField": "Sheet",
-  "wireColumnField": "Column",
-  "wireSeparator": "Separator",
-  "wireCounterRanges": "Reserved counter ranges (e.g. 1–9, 20–29)",
-  "wireApplyNumbers": "Apply numbers",
-  "wireClearNumbers": "Clear numbers",
-  "wireClearWarning": "Remove all wire numbers, including fixed numbers, the series and reservations?",
-  "wireShowNumbers": "Show wire numbers in this project",
-  "wireNumberChanges": "Wire number changes",
-  "wireNumberDeleted": "Deleted wire",
-  "wireEndMove": "Release numbers of cut wires",
-  "wireNumberReserveLater": "Reserve when the last wire releases this number",
-  "wireNumberNoSpace": "On sheet {sheet}, number {number} on wire {wire} overlaps the drawing and is omitted from print.",
-  "@wireNumberOutside": {
-    "placeholders": {
-      "sheet": {"type": "String"},
-      "wire": {"type": "String"},
-      "number": {"type": "String"}
-    }
-  },
-  "@wireNumberNoSpace": {
-    "placeholders": {
-      "sheet": {"type": "String"},
-      "wire": {"type": "String"},
-      "number": {
-        "type": "String"
-      }
-    }
-  },
-  "wireNumberReserve": "Reserve number",
-  "wireNumberRelease": "Release number",
-  "wireNumberReconnect": "Keep this number after changing the endpoint?",
-  "wireNumberSplit": "Which part should keep the number?",
-  "wireNumberMerge": "Which number should the joined wire keep?",
+  "reportTemplateEdit": "Edit report template",
+  "reportTemplateReset": "Default template",
+  "reportTemplateCopy": "Copy template from sheet",
+  "reportTemplateColumns": "Columns and headings",
+  "reportTemplateRules": "Rows and pagination",
+  "reportColumnHeader": "Heading",
+  "reportColumnWidth": "Weight",
+  "reportColumnWidthHelp": "Weights from 1 to 100 set the relative column widths. Leave a heading blank to use the name in the document language.",
+  "reportColumnWidthError": "Enter weights from 1 to 100.",
+  "reportColumnUp": "Move column left",
+  "reportColumnDown": "Move column right",
+  "reportColumnLeft": "Align left",
+  "reportColumnCenter": "Center",
+  "reportColumnRight": "Align right",
+  "reportFieldNone": "None",
+  "reportFilterBy": "Filter by",
+  "reportFilterValue": "Value in the document language",
+  "reportFilterHelp": "Use *valve* to find text within a cell. A question mark matches one character. Separate patterns with a semicolon.",
+  "reportSortBy": "Sort by",
+  "reportSortDescending": "Descending",
+  "reportGroupBy": "Group by",
+  "reportNewGroupPage": "Start each group on a new page",
+  "reportAddTotals": "Subtotals and grand total",
+  "reportTotalsHelp": "Row counts and totals for visible quantities and amounts, separated by unit and currency.",
   "exportReportCsv": "Export current report to CSV…",
   "preparingCsv": "Preparing CSV…",
   "referenceSettings": "Cross-references and contact images",
@@ -4304,5 +4283,50 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wireVisibilityLocked": "Locked sheets with wire numbers prevent this change.",
+  "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
+  "wireNumberSearch": "Wire number",
+  "wireNumberSettings": "Numbering settings",
+  "wireScope": "Numbering scope",
+  "wireScopeProject": "Entire project",
+  "wireScopeStructure": "Per structure",
+  "wireScopeSheet": "Per sheet",
+  "wireScopePotential": "Per potential type",
+  "wireNumberFields": "Field order",
+  "wireCounterField": "Counter",
+  "wireSheetField": "Sheet",
+  "wireColumnField": "Column",
+  "wireSeparator": "Separator",
+  "wireCounterRanges": "Reserved counter ranges (e.g. 1–9, 20–29)",
+  "wireApplyNumbers": "Apply numbers",
+  "wireClearNumbers": "Clear numbers",
+  "wireClearWarning": "Remove all wire numbers, including fixed numbers, the series and reservations?",
+  "wireShowNumbers": "Show wire numbers in this project",
+  "wireNumberChanges": "Wire number changes",
+  "wireNumberDeleted": "Deleted wire",
+  "wireEndMove": "Release numbers of cut wires",
+  "wireNumberReserveLater": "Reserve when the last wire releases this number",
+  "wireNumberNoSpace": "On sheet {sheet}, number {number} on wire {wire} overlaps the drawing and is omitted from print.",
+  "@wireNumberOutside": {
+    "placeholders": {
+      "sheet": {"type": "String"},
+      "wire": {"type": "String"},
+      "number": {"type": "String"}
+    }
+  },
+  "@wireNumberNoSpace": {
+    "placeholders": {
+      "sheet": {"type": "String"},
+      "wire": {"type": "String"},
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "wireNumberReserve": "Reserve number",
+  "wireNumberRelease": "Release number",
+  "wireNumberReconnect": "Keep this number after changing the endpoint?",
+  "wireNumberSplit": "Which part should keep the number?",
+  "wireNumberMerge": "Which number should the joined wire keep?"
 }

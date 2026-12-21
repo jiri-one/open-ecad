@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:math' as math;
 
@@ -22,7 +23,25 @@ class ReportPrint {
 
   Iterable<void> prepare() sync* {
     if (_layout != null) return;
-    final key = layoutKey;
+    final identity = StringBuffer(
+      jsonEncode([
+        sheet.id,
+        fullPageDesignation(sheet),
+        sheet.paperSizeMm.width,
+        sheet.paperSizeMm.height,
+        _project.documentLanguage,
+        content.toJson(),
+        data.spec.toJson(),
+        data.spec.title.isEmpty ? sheet.name : null,
+        summary,
+        data.columns,
+      ]),
+    );
+    for (final (i, row) in data.rows.indexed) {
+      identity.writeln(jsonEncode([row.sourceKey, row.kind.name, row.cells]));
+      if (i % 64 == 63) yield null;
+    }
+    final key = identity.toString();
     var result = _cache.remove(key);
     if (result == null) {
       for (final part in _builder.build()) {
@@ -99,37 +118,22 @@ class ReportPrint {
               c.procurement.source == ProcurementSource.purchase),
     );
     final used = components.map((c) => c.articleId).toSet();
-    return Msg.reportSummary(
+    final summary = Msg.reportSummary(
       _project.articles.where((a) => used.contains(a.id) && !a.complete).length,
       components.where((c) => c.articleId == null).length,
       components.where((c) => c.quantity.baseUnits == null).length,
     ).render(_project.documentLanguage);
+    return data.spec.template?.filterBy == null
+        ? summary
+        : Msg.reportProjectSummary(summary).render(_project.documentLanguage);
   }
-
-  late final String _tableKey = jsonEncode([
-    _project.documentLanguage,
-    content.toJson(),
-    data.spec.kind.name,
-    data.spec.title.isEmpty ? sheet.name : data.spec.title,
-    data.spec.note,
-    summary,
-    data.columns,
-    for (final row in data.rows) row.cells,
-  ]);
-
-  late final String layoutKey = jsonEncode([
-    sheet.id,
-    fullPageDesignation(sheet),
-    sheet.paperSizeMm.width,
-    sheet.paperSizeMm.height,
-    _tableKey,
-    for (final row in data.rows) row.sourceKey,
-  ]);
 }
 
 typedef PrintedReportText =
     ({
       String text,
+      String source,
+      int object,
       PrintedRun run,
       double x,
       double top,
@@ -153,7 +157,8 @@ class PrintedReportRowFragment {
   final int rowIndex, startLine, endLine, lineCount;
   final String sourceKey;
   final List<List<String>> cells;
-  final RectMm bounds, referenceBounds;
+  final RectMm bounds;
+  final RectMm? referenceBounds;
   bool get continuesBefore => startLine > 0;
   bool get continuesAfter => endLine < lineCount;
 }
@@ -206,7 +211,7 @@ class _Metrics {
     final lines = <String>[];
     for (final paragraph in printSource(text).split(drawingLineBreak)) {
       var line = '';
-      for (var word in paragraph
+      for (final word in paragraph
           .split(RegExp(r' +'))
           .where((s) => s.isNotEmpty)) {
         yield null;
@@ -216,29 +221,28 @@ class _Metrics {
           continue;
         }
         if (line.isNotEmpty) lines.add(line);
+        if (width(word, size, bold) <= available) {
+          line = word;
+          continue;
+        }
+        // A narrow column can split a long identifier hundreds of times.
         line = '';
-        while (width(word, size, bold) > available) {
-          final units = printClusters(word).map((c) => c.source).toList();
-          var low = 1, high = units.length;
-          while (low < high) {
-            final mid = (low + high + 1) ~/ 2;
-            if (width(units.take(mid).join(), size, bold) <= available) {
-              low = mid;
-            } else {
-              high = mid - 1;
-            }
+        for (final cluster in printClusters(word)) {
+          final candidate = line + cluster.source;
+          if (width(candidate, size, bold) <= available) {
+            line = candidate;
+            continue;
           }
-          final part = units.take(low).join();
-          if (width(part, size, bold) > available) {
+          if (line.isEmpty || width(cluster.source, size, bold) > available) {
             throw const EcadException(
               Msg.reportColumnIsTooNarrow,
               code: 'invalid_report_layout',
             );
           }
-          lines.add(part);
-          word = units.skip(low).join();
+          lines.add(line);
+          line = cluster.source;
+          yield null;
         }
-        line = word;
       }
       lines.add(line);
     }
@@ -282,6 +286,7 @@ class _ReportBuilder {
   late final List<double> columns;
   late final double cellInset;
   late double bodyTop;
+  (ReportRow, List<List<String>>, double)? activeGroup;
   var y = 0.0;
   _Page get page => pages.last;
 
@@ -292,11 +297,15 @@ class _ReportBuilder {
     double fontSize = size,
     bool bold = false,
     bool muted = false,
+    String? source,
+    int? object,
   }) {
     if (value.isEmpty) return;
     final run = metrics.run(value, fontSize, bold);
     page.texts.add((
       text: value,
+      source: source ?? value,
+      object: object ?? page.texts.length,
       run: run,
       x: x - math.min(0, run.ink.left),
       top: top,
@@ -311,17 +320,27 @@ class _ReportBuilder {
     final title = reportKindTitle(data.spec.kind, language);
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
-    if (table) header();
+    if (!table) return;
+    header();
+    if (activeGroup case (final row, final lines, final height)) {
+      if (bottom - y >= height + lineHeight + padding * 2 + 4) {
+        cells(lines, row.cells, y, height, bold: true, group: true);
+        y += height;
+        bodyTop = y;
+      }
+    }
   }
 
+  late final headerLines = [
+    for (var i = 0; i < columns.length; i++)
+      metrics.wrap(data.columns[i], columns[i] - cellInset * 2, size, true),
+  ];
+  late final headerHeight =
+      headerLines.map((l) => l.length).reduce(math.max) * lineHeight +
+      padding * 2;
+
   void header() {
-    final headerLines = [
-      for (var i = 0; i < columns.length; i++)
-        metrics.wrap(data.columns[i], columns[i] - cellInset * 2, size, true),
-    ];
-    final height =
-        headerLines.map((l) => l.length).reduce(math.max) * lineHeight +
-        padding * 2;
+    final height = headerHeight;
     bodyTop = tableTop + height;
     if (bottom - bodyTop < lineHeight + padding * 2 + 4) {
       throw const EcadException(
@@ -332,40 +351,70 @@ class _ReportBuilder {
     if (y + height + lineHeight + padding * 2 > bottom) {
       newPage(table: false);
     }
-    cells(headerLines, y, height, bold: true);
+    cells(headerLines, data.columns, y, height, bold: true);
     y += height;
   }
 
   void cells(
     List<List<String>> values,
+    List<String> sources,
     double top,
     double height, {
     bool bold = false,
+    bool group = false,
+    int start = 0,
+    List<int>? firstLines,
   }) {
     var x = margin;
-    for (var c = 0; c < columns.length; c++) {
+    for (var c = 0; c < (group ? 1 : columns.length); c++) {
+      final w = group ? width : columns[c];
       page.boxes.add((
-        rect: RectMm(x: x, y: top, width: columns[c], height: height),
+        rect: RectMm(x: x, y: top, width: w, height: height),
         header: bold,
       ));
+      final object = page.texts.length;
+      final align = group ? ReportAlignment.left : data.layout[c].alignment;
+      final first = firstLines?[c] ?? values[c].indexWhere((s) => s.isNotEmpty);
       for (var l = 0; l < values[c].length; l++) {
+        final line = values[c][l];
+        final space = w - cellInset * 2 - metrics.width(line, size, bold);
+        final shift = switch (align) {
+          ReportAlignment.left => 0.0,
+          ReportAlignment.center => space / 2,
+          ReportAlignment.right => space,
+        };
         text(
-          values[c][l],
-          x + cellInset,
+          line,
+          x + cellInset + shift,
           top + padding + l * lineHeight,
           bold: bold,
+          object: object,
+          source: start + l == first ? printSource(sources[c]) : '',
         );
       }
-      x += columns[c];
+      x += w;
     }
   }
 
   void paragraph(String value, {bool bold = false}) {
     if (value.isEmpty) return;
     final lines = metrics.wrap(value, width - padding * 2, size, bold);
+    var object = page.texts.length;
+    var source = printSource(value);
     for (final line in lines) {
-      if (y + lineHeight + padding > bottom) newPage(table: false);
-      text(line, margin + padding, y + padding, bold: bold);
+      if (y + lineHeight + padding > bottom) {
+        newPage(table: false);
+        object = page.texts.length;
+      }
+      text(
+        line,
+        margin + padding,
+        y + padding,
+        bold: bold,
+        object: object,
+        source: source,
+      );
+      if (line.isNotEmpty) source = '';
       y += lineHeight;
     }
     y += padding * 2;
@@ -403,39 +452,11 @@ class _ReportBuilder {
     int changed = 0,
     List<String>? oldCells,
   }) sync* {
-    final weights = switch (data.spec.kind) {
-      BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
-      BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
-      BomReportKind.breakdown => [17, 20, 34, 21, 14],
-      BomReportKind.wiring => [
-        19,
-        19,
-        10,
-        14,
-        11,
-        10,
-        15,
-        11,
-        for (var i = 8; i < data.columns.length; i++) 12,
-      ],
-      BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
-      BomReportKind.connectionPoints => [20, 15, 34, 17, 14],
-      BomReportKind.potentials => [17, 13, 14, 40, 16],
-      BomReportKind.labels => [16, 25, 24, 13, 22],
-      BomReportKind.mountingMaterials => [20, 21, 14, 10, 8, 14, 8, 13, 13],
-      BomReportKind.purchase => [
-        12,
-        15,
-        26,
-        7,
-        9,
-        9,
-        9,
-        10,
-        9,
-        if (data.spec.showPrices) ...[12, 8, 14],
-      ],
-    };
+    final defaults = data.spec.availableFields;
+    final weights = [
+      for (final column in data.layout)
+        column.width == 0 ? defaults[column.field]! : column.width,
+    ];
     final sum = weights.reduce((a, b) => a + b);
     // Narrow frames still need room for one glyph and both cell margins.
     const minCell = padding * 2 + size;
@@ -466,6 +487,14 @@ class _ReportBuilder {
       );
       paragraph(data.spec.note);
       paragraph(summary);
+      if (data.spec.template?.filterBy case final field?) {
+        paragraph(
+          Msg.reportFilterSummary(
+            field.labelText.render(language),
+            data.spec.template!.filter,
+          ).render(language),
+        );
+      }
       if (data.spec.kind == BomReportKind.purchase) {
         paragraph(Msg.purchasePackHint.render(language));
       }
@@ -479,41 +508,64 @@ class _ReportBuilder {
             if (!first.continuesBefore && first.bounds.y == bodyTop)
               first.rowIndex: p.index,
     };
+    Iterable<_TableLayout?> wrapRow(int index) sync* {
+      final row = data.rows[index];
+      final measured = <List<String>>[];
+      final group = row.kind == ReportRowKind.group;
+      for (var c = 0; c < columns.length; c++) {
+        if (previous != null && oldCells![c] == row.cells[c]) {
+          measured.add(previous.rows[index][c]);
+        } else {
+          for (final lines in metrics.wrapSteps(
+            row.cells[c],
+            (group ? width : columns[c]) - cellInset * 2,
+            size,
+            row.kind != ReportRowKind.item,
+          )) {
+            if (lines != null) measured.add(lines);
+            yield null;
+          }
+        }
+      }
+      if (previous == null) {
+        wrapped.add(measured);
+      } else {
+        wrapped[index] = measured;
+      }
+    }
+
     int? suffix;
     rows:
     for (var index = changed; index < data.rows.length; index++) {
       final row = data.rows[index];
-      if (previous == null || index == changed) {
-        final measured = <List<String>>[];
-        for (var c = 0; c < columns.length; c++) {
-          if (previous != null && oldCells![c] == row.cells[c]) {
-            measured.add(previous.rows[index][c]);
-          } else {
-            for (final lines in metrics.wrapSteps(
-              row.cells[c],
-              columns[c] - cellInset * 2,
-              size,
-              false,
-            )) {
-              if (lines != null) measured.add(lines);
-              yield null;
-            }
-          }
-        }
-        if (previous == null) {
-          wrapped.add(measured);
-        } else {
-          if (sameJson(measured, previous.rows[index])) {
-            yield previous;
-            return;
-          }
-          wrapped[index] = measured;
-        }
+      if (previous != null && index == changed) {
+        yield* wrapRow(index);
+      } else if (index >= wrapped.length) {
+        yield* wrapRow(index);
       }
       final lines = wrapped[index];
       final count = lines.map((l) => l.length).reduce(math.max);
       final height = count * lineHeight + padding * 2;
-      if (height <= bottom - bodyTop && y + height > bottom) newPage();
+      final firstLines = [
+        for (final cell in lines) cell.indexWhere((s) => s.isNotEmpty),
+      ];
+      final group = row.kind == ReportRowKind.group;
+      if (group || row.kind == ReportRowKind.total) {
+        activeGroup = null;
+        bodyTop = tableTop + headerHeight;
+      }
+      final space = bottom - bodyTop;
+      var needed = height;
+      if (group && index + 1 < data.rows.length) {
+        if (index + 1 == wrapped.length) yield* wrapRow(index + 1);
+        final next = wrapped[index + 1].map((c) => c.length).reduce(math.max);
+        final pair = height + next * lineHeight + padding * 2;
+        needed = pair <= space ? pair : height + lineHeight + padding * 2;
+      }
+      if (group && index > 0 && data.spec.template!.pagePerGroup ||
+          y + needed > bottom && needed <= space) {
+        newPage();
+      }
       var start = 0;
       while (start < count) {
         yield null;
@@ -549,7 +601,17 @@ class _ReportBuilder {
           for (final cell in lines) cell.skip(start).take(end - start).toList(),
         ];
         final fragmentHeight = (end - start) * lineHeight + padding * 2;
-        cells(fragmentCells, y, fragmentHeight);
+        cells(
+          fragmentCells,
+          row.cells,
+          y,
+          fragmentHeight,
+          bold: row.kind != ReportRowKind.item,
+          group: group,
+          start: start,
+          firstLines: firstLines,
+        );
+        final device = data.deviceColumn;
         page.fragments.add(
           PrintedReportRowFragment(
             rowIndex: index,
@@ -564,12 +626,19 @@ class _ReportBuilder {
               width: width,
               height: fragmentHeight,
             ),
-            referenceBounds: RectMm(
-              x: margin,
-              y: y,
-              width: columns.first,
-              height: fragmentHeight,
-            ),
+            referenceBounds:
+                device >= 0 &&
+                        row.kind == ReportRowKind.item &&
+                        fragmentCells[device].any(
+                          (line) => line.trim().isNotEmpty,
+                        )
+                    ? RectMm(
+                      x: columns.take(device).fold(margin, (x, w) => x + w),
+                      y: y,
+                      width: columns[device],
+                      height: fragmentHeight,
+                    )
+                    : null,
           ),
         );
         y += fragmentHeight;
@@ -585,8 +654,15 @@ class _ReportBuilder {
           newPage();
         }
       }
+      if (group) {
+        activeGroup = (row, lines, height);
+        if (bottom - bodyTop >= height + lineHeight + padding * 2 + 4) {
+          bodyTop += height;
+        }
+      }
     }
     for (final p in pages) {
+      yield null;
       result.add(
         PrintedReportPage(
           sheetId: sheet.id,

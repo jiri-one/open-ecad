@@ -46,6 +46,28 @@ class ActionPlan {
     ActionPlacement placement = const ActionPlacement(),
   }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+    if (actions.singleOrNull?['op'] == 'set_report_template') {
+      final spec = sheet.report;
+      if (spec == null) {
+        throw const EcadException(
+          Msg.reportSheetMustBelongToThisProject,
+          code: 'invalid_report',
+        );
+      }
+      final template = actions.single['template']! as ReportTemplate;
+      if (template.error(spec) case final error?) {
+        throw EcadException(error, code: 'invalid_report');
+      }
+      final next = spec.copyWith(
+        template: template.toJson().isEmpty ? null : template,
+      );
+      yield ActionPlan._(
+        const ['set_report_template'],
+        [UpdateSheet(sheet.copyWith(report: next))],
+        const [],
+      );
+      return;
+    }
     if (actions.singleOrNull?['op'] == 'refresh_line_view') {
       for (final comparison in LineComparison.prepare(project, sheet.id)) {
         if (comparison == null) {

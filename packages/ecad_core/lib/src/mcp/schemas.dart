@@ -774,26 +774,41 @@ final tools = {
     Tool(
       'list_report_rows',
       Msg.listReportRowsHelp,
-      optional: {'partOffset': _offset},
-      required: {
+      alternatives: ['kind', 'sheetId'],
+      optional: {
+        'partOffset': _offset,
+        'sheetId': _lookupId,
         'kind': InputField(
           _enum(BomReportKind.wiringReports),
           (_, value) => BomReportKind.parseWiringReport(value),
         ),
       },
       result: {
-        'kind': _enum(BomReportKind.wiringReports),
+        'kind': _enum(BomReportKind.values),
         'language': _string,
         'columns': {'type': 'array', 'items': _string},
       },
-      optionalResult: {'totalDiagramLengthMm': _number, 'diagramNote': _string},
+      optionalResult: {
+        'diagramNote': _string,
+        'totalDiagramLengthMm': _number,
+        'sheetId': _id,
+        'fields': {'type': 'array', 'items': _string},
+        'availableFields': {'type': 'array', 'items': _string},
+        'template': AssistantActions.reportTemplateSchema,
+      },
       item: _object(
         {
           'sourceKey': _string,
           'componentIds': {'type': 'array', 'items': _id},
           'cells': {'type': 'array', 'items': _string},
         },
-        {'partOffset': _integer, 'nextPartOffset': _integer},
+        {
+          'rowKind': {
+            'enum': ['group', 'subtotal', 'total'],
+          },
+          'partOffset': _integer,
+          'nextPartOffset': _integer,
+        },
       ),
     ),
     Tool(

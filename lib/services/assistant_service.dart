@@ -564,6 +564,7 @@ class AssistantService {
               'duplicate_selected' => l10n.duplicateSelection,
               'delete_selected' => l10n.deleteSelection,
               'refresh_line_view' => l10n.lineRefresh,
+              'set_report_template' => l10n.reportTemplateEdit,
               'set_wiring_priority' => l10n.lineWiringPriority,
               _ => l10n.assistantCommand,
             },

@@ -78,10 +78,10 @@ karty, nastavení panelů, výběr, přiblížení i posun výkresu.
 
 Nový projekt převezme jazyk rozhraní. Pro změnu v jednom projektu klikněte na
 složku vedle jeho názvu a zvolte **Rámečky a údaje projektu… → Jazyk
-dokumentace**. Změní se výchozí názvy projektu a listů, popisky v popisovém poli,
+dokumentace**. Změní se výchozí názvy projektu a listů, položky popisového pole,
 křížové odkazy, názvy typů listů, hlavičky výkazů a formát čísel a dat ve
-výkresech i v exportech PDF a SVG. Šest výkazů zapojení používá jazyk dokumentace
-i v CSV. Ostatní CSV mají přeložené hlavičky, stálé kódy a čísla s desetinnou
+výkresech i v exportech PDF a SVG. Výkazy zapojení a výkazy s vlastní šablonou
+používají jazyk dokumentace i v CSV. Ostatní CSV mají přeložené hlavičky, stálé kódy a čísla s desetinnou
 tečkou bez oddělovačů tisíců. Změnu můžete
 vrátit zpět. Označení přístrojů, čísla listů a ručně zadané názvy a texty
 zůstanou beze změny.
@@ -522,6 +522,39 @@ z aktuálního snímku.
 
 Dotaz pouze čte. Vynechané volby převezme z projektu. U stejného
 `conductorId` porovnejte návrh `number` s uloženým `storedNumber`.
+
+## Šablony výkazů
+
+Ve vlastnostech listu kusovníku vyberte obsah a **Upravit šablonu výkazu**.
+V části **Sloupce a záhlaví** zaškrtněte sloupce, šipkami upravte jejich
+pořadí a vahami poměr šířek. Prázdné záhlaví převezme přeložený název.
+V seznamu přístrojů vede odkaz na výkres jen z buňky přístroje.
+
+V části **Řádky a stránkování** lze filtrovat, řadit a seskupovat i podle
+skrytých sloupců. Filtr porovnává celou hodnotu v jazyce dokumentace bez
+ohledu na velikost písmen. Vzor `*ventil*` najde i delší popisy. Znak `?`
+zastupuje jeden znak. Více vzorů oddělte středníkem. Skupiny mohou začínat
+na nové stránce. Součty oddělují jednotky, měny a díly sestav, neurčené
+množství zůstává označené.
+
+V **Náhledu změn** zkontrolujte pokračovací stránky s rámem a popisovým
+polem. Po použití šablony uložte vlastnosti listu. Šablonu můžete převzít
+z jiného výkazu stejného druhu. Volba **Uložit jako šablonu listu…**
+uloží i nastavení rámu. Zobrazení cen se v takové šabloně vypne.
+
+CSV obsahuje sloupce a řádky včetně skupin a součtů, záhlaví pouze jednou.
+Uložený výkaz lze číst podle ID listu.
+
+```sh
+dart run ecad_core:open_ecad report projekt.ecad.json --sheet sheet_components --csv
+```
+
+```text
+Čti list_report_rows {"sheetId":"sheet_components","limit":20}
+```
+
+Pro změnu použijte samostatnou akci `set_report_template` s klíči z
+`availableFields`. Prázdný objekt `template` obnoví výchozí nastavení.
 
 ## Výkazy zapojení
 

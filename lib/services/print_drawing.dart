@@ -279,7 +279,9 @@ class PrintText {
     this.width,
     this.run,
     this.graphic,
-  }) : source = graphic?.source ?? run?.source ?? printSource(text);
+    String? searchText,
+  }) : source =
+           searchText ?? graphic?.source ?? run?.source ?? printSource(text);
   final String source, data;
   final double size, x, y;
   final double? width;
@@ -481,6 +483,7 @@ extension _PrintMarks on _PrintComposer {
     String? fill,
     bool symbol = false,
     PrintedRun? run,
+    String? searchText,
     vectors.GraphicTextLayout? graphic,
     String data = '',
     String prefix = '',
@@ -504,6 +507,7 @@ extension _PrintMarks on _PrintComposer {
       data: data,
       width: length,
       run: run,
+      searchText: searchText,
       graphic: graphic,
     );
     final letter = _Lettering(

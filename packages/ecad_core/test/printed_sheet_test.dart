@@ -559,29 +559,36 @@ void main() {
     }
   });
 
-  test('a locked report compares printed cells after wrapping', () {
-    final seed = DemoProject.create(language: 'en');
-    final component = seed.components.first;
-    final original = seed.copyWith(
-      pages: [for (final p in seed.pages) p.copyWith(locked: p.report != null)],
-      components: [
-        component.copyWith(description: 'Relay  assembly'),
-        ...seed.components.skip(1),
-      ],
-    );
-    final engine = ProjectEngine(original);
-    engine.execute([
-      UpdateComponent(component.copyWith(description: 'Relay assembly')),
-    ]);
-    expect(engine.undo(), isTrue);
-    expect(engine.redo(), isTrue);
-    expect(
-      () => engine.execute([
-        UpdateComponent(component.copyWith(description: 'Relay')),
-      ]),
-      failsWith('locked_sheet'),
-    );
-  });
+  test(
+    'a locked report protects the original searchable cell after wrapping',
+    () {
+      final seed = DemoProject.create(language: 'en');
+      final component = seed.components.first;
+      final original = seed.copyWith(
+        pages: [
+          for (final p in seed.pages) p.copyWith(locked: p.report != null),
+        ],
+        components: [
+          component.copyWith(description: 'Relay  assembly'),
+          ...seed.components.skip(1),
+        ],
+      );
+      final engine = ProjectEngine(original);
+      expect(
+        () => engine.execute([
+          UpdateComponent(component.copyWith(description: 'Relay assembly')),
+        ]),
+        failsWith('locked_sheet'),
+      );
+      expect(engine.canUndo, isFalse);
+      expect(
+        () => engine.execute([
+          UpdateComponent(component.copyWith(description: 'Relay')),
+        ]),
+        failsWith('locked_sheet'),
+      );
+    },
+  );
 
   test(
     'effective title fields ignore overrides, normalized dates and cancelling edits',
