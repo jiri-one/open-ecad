@@ -369,10 +369,24 @@ class _ProjectPanelState extends State<ProjectPanel> {
         Row(
           children: [
             Expanded(
-              child: TextButton.icon(
-                onPressed: () => showCustomSymbols(context, app),
-                icon: const Icon(Icons.library_books_outlined, size: 16),
-                label: Text(l10n.projectSymbols),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  void open() => showCustomSymbols(context, app);
+                  const icon = Icon(Icons.library_books_outlined, size: 18);
+                  final font = MediaQuery.textScalerOf(context).scale(14);
+                  if (box.maxWidth < 44 + 8 * font) {
+                    return IconButton(
+                      onPressed: open,
+                      tooltip: l10n.projectSymbols,
+                      icon: icon,
+                    );
+                  }
+                  return TextButton.icon(
+                    onPressed: open,
+                    icon: icon,
+                    label: Text(l10n.projectSymbols),
+                  );
+                },
               ),
             ),
             IconButton(
