@@ -32,13 +32,95 @@ void main() {
         ),
       ],
     );
-    engine.execute([UpdateDevice('signals', target.copyWith(symbol: block))]);
-    final rows = ProjectResolver(
-      engine.project,
-    ).contactRows(p.pages.first.devices.single);
-    final row = rows.singleWhere((r) => r.functionId == 'open');
-    expect(row.target!.device.id, target.id);
-    expect((row.left, row.right), ('13', '14'));
+    for (final (ports, expected) in [
+      (block.ports, ('13', '14')),
+      ([block.ports.first], ('', '14')),
+      ([block.ports.last], ('13', '')),
+    ]) {
+      final spec = PortBlockSpec(width: 50, height: 40, ports: ports);
+      engine.execute([UpdateDevice('signals', target.copyWith(symbol: spec))]);
+      final rows = ProjectResolver(
+        engine.project,
+      ).contactRows(p.pages.first.devices.single);
+      final row = rows.singleWhere((r) => r.functionId == 'open');
+      expect(row.target!.device.id, target.id);
+      expect((row.left, row.right), expected);
+    }
+  });
+
+  test('the cross separates normally closed and open power contacts', () {
+    final p = contactProject(
+      image: const ContactImageSettings(form: ContactImageForm.cross),
+    );
+    final source = p.pages.first.devices.single;
+    final original = ProjectResolver(p).contactRows(source).first;
+    final power = p.pages.last.deviceById('dev_power')!;
+    final symbol = power.symbol as BuiltinSymbolSpec;
+    final engine = ProjectEngine(p)..execute([
+      UpdateDevice(
+        'signals',
+        power.copyWith(
+          symbol: BuiltinSymbolSpec(
+            kind: DeviceKind.main3Nc,
+            bindings: symbol.bindings,
+          ),
+        ),
+      ),
+    ]);
+    final rows = ProjectResolver(engine.project).contactRows(source);
+    expect(contactColumns(rows).first.symbol, DeviceKind.main3Nc);
+    final mixed = contactColumns([original, ...rows]);
+    expect(mixed.map((c) => c.symbol), [
+      DeviceKind.contactor,
+      DeviceKind.main3Nc,
+      DeviceKind.contactNo,
+      DeviceKind.contactNc,
+    ]);
+    expect(mixed.first.rows.single, original);
+    expect(mixed[1].rows.single.symbol, DeviceKind.main3Nc);
+  });
+
+  test('locked images protect remote links and visible port assignments', () {
+    for (final form in ContactImageForm.values) {
+      final p = contactProject(image: ContactImageSettings(form: form));
+      final engine = ProjectEngine(p)
+        ..execute([const SetSheetLocked('control', true)]);
+      final device = p.pages.last.deviceById('dev_open')!;
+      final symbol = device.symbol as BuiltinSymbolSpec;
+      final swap = UpdateDevice(
+        'signals',
+        device.copyWith(
+          symbol: symbol.copyWith(
+            bindings: {
+              'in': symbol.bindings['out']!,
+              'out': symbol.bindings['in']!,
+            },
+          ),
+        ),
+      );
+      final locked = engine.project;
+      for (final command in [
+        DeleteDevices('signals', {device.id}),
+        UpdateDevice(
+          'signals',
+          device.copyWith(position: const Vec2(600, 350)),
+        ),
+        if (form == ContactImageForm.mirror) swap,
+      ]) {
+        expect(() => engine.execute([command]), failsWith('locked_sheet'));
+        expect(engine.project, same(locked));
+        expect(engine.undoHistory, hasLength(1));
+      }
+      if (form == ContactImageForm.cross) engine.execute([swap]);
+      engine.execute([
+        UpdateDevice(
+          'signals',
+          p.pages.last
+              .deviceById('dev_other')!
+              .copyWith(labels: DeviceLabels(caption: const Vec2(25, 30))),
+        ),
+      ]);
+    }
   });
 
   test('locked images protect only the contact designations they print', () {

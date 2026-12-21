@@ -149,17 +149,6 @@ class ProjectEngine {
                 deviceSubtitle(device, next, replacement, language) ||
             before.embeddedAddress(device) != after.embeddedAddress(device))
           return true;
-        if (device.labels.contactImage?.form == ContactImageForm.mirror &&
-            !identical(old.electrical, next.electrical)) {
-          final a = before.contactRows(device), b = after.contactRows(device);
-          if (a.length != b.length) return true;
-          for (final (i, row) in a.indexed) {
-            if (row.left != b[i].left ||
-                row.right != b[i].right ||
-                row.symbol != b[i].symbol)
-              return true;
-          }
-        }
         final a = before.pinLabels(device), b = after.pinLabels(device);
         return a.length != b.length ||
             a.indexed.any((e) => e.$2.text != b[e.$1].text);
@@ -169,7 +158,12 @@ class ProjectEngine {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any(deviceTextChanged)))
+            (local || !page.devices.any(deviceTextChanged)) &&
+            page.devices.every(
+              (d) =>
+                  d.labels.contactImage == null ||
+                  before.sameContactImage(d, after),
+            ))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),

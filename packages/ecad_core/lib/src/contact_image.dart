@@ -25,7 +25,7 @@ bool _contact(DeviceKind symbol) => switch (symbol.function) {
 ContactRow _row(
   String id,
   DeviceKind symbol,
-  List<String> pins,
+  List<String?> pins,
   DeviceOccurrence? target,
 ) {
   final split =
@@ -33,8 +33,8 @@ ContactRow _row(
   return (
     functionId: id,
     symbol: symbol,
-    left: pins.take(split).join(' '),
-    right: pins.skip(split).join(' '),
+    left: pins.take(split).nonNulls.join(' '),
+    right: pins.skip(split).nonNulls.join(' '),
     target: target,
   );
 }
@@ -46,9 +46,15 @@ extension ContactImages on ProjectResolver {
     }
     final model = components[source.componentId]?.electrical;
     if (model == null) return const [];
-    List<String> designations(ComponentFunction function) => [
+    List<String?> designations(
+      ComponentFunction function, [
+      Set<String>? mapped,
+    ]) => [
       for (final id in function.terminalIds)
-        if (model.terminalById(id) case final terminal?) terminal.designation,
+        if (mapped == null || mapped.contains(id))
+          model.terminalById(id)?.designation
+        else
+          null,
     ];
 
     final used = {source.functionId};
@@ -56,12 +62,15 @@ extension ContactImages on ProjectResolver {
     for (final target in otherOccurrences(source)) {
       final device = target.device;
       used.add(device.functionId);
-      if (device.symbol is PortBlockSpec) {
-        // Block ports can be reordered for layout.
+      if (device.symbol case PortBlockSpec(:final ports)) {
         final function = model.functionById(device.functionId);
         final symbol = function?.symbolKind;
         if (function != null && symbol != null && _contact(symbol)) {
-          rows.add(_row(function.id, symbol, designations(function), target));
+          // Block ports can be reordered or omitted without changing pole sides.
+          final mapped = {for (final port in ports) port.terminalId};
+          rows.add(
+            _row(function.id, symbol, designations(function, mapped), target),
+          );
         }
         continue;
       }
@@ -80,15 +89,56 @@ extension ContactImages on ProjectResolver {
     }
     return List.unmodifiable(rows);
   }
+
+  bool sameContactImage(Device source, ProjectResolver other) {
+    final settings = source.labels.contactImage;
+    if (settings == null) return true;
+    final a = contactRows(source), b = other.contactRows(source);
+    bool sameLink(ContactRow left, ContactRow right) {
+      final x = left.target, y = right.target;
+      if (x == null || y == null) {
+        return x == y &&
+            project.documentLanguage == other.project.documentLanguage;
+      }
+      return x.sheet.id == y.sheet.id &&
+          x.device.id == y.device.id &&
+          referenceText(x) == other.referenceText(y);
+    }
+
+    if (settings.form == ContactImageForm.mirror) {
+      if (a.length != b.length) return false;
+      for (final (i, row) in a.indexed) {
+        if (row.left != b[i].left ||
+            row.right != b[i].right ||
+            row.symbol != b[i].symbol ||
+            !sameLink(row, b[i]))
+          return false;
+      }
+      return true;
+    }
+    final left = contactColumns(a), right = contactColumns(b);
+    if (left.length != right.length) return false;
+    for (final (i, column) in left.indexed) {
+      final next = right[i];
+      if (column.symbol != next.symbol ||
+          column.rows.length != next.rows.length)
+        return false;
+      for (final (j, row) in column.rows.indexed) {
+        if (!sameLink(row, next.rows[j])) return false;
+      }
+    }
+    return true;
+  }
 }
 
 List<ContactColumn> contactColumns(List<ContactRow> rows) {
-  final main = <ContactRow>[], open = <ContactRow>[], closed = <ContactRow>[];
+  final main = <ContactRow>[], mainNc = <ContactRow>[];
+  final open = <ContactRow>[], closed = <ContactRow>[];
   for (final row in rows) {
     if (row.target == null) continue;
     switch (row.symbol.function) {
       case SymbolFunction.mainContact:
-        main.add(row);
+        (row.symbol == DeviceKind.main3Nc ? mainNc : main).add(row);
       case SymbolFunction.normallyOpen:
         open.add(row);
       case SymbolFunction.normallyClosed:
@@ -100,9 +150,11 @@ List<ContactColumn> contactColumns(List<ContactRow> rows) {
         break;
     }
   }
-  if (main.isEmpty && open.isEmpty && closed.isEmpty) return const [];
+  if (main.isEmpty && mainNc.isEmpty && open.isEmpty && closed.isEmpty)
+    return const [];
   return [
     if (main.isNotEmpty) (symbol: DeviceKind.contactor, rows: main),
+    if (mainNc.isNotEmpty) (symbol: DeviceKind.main3Nc, rows: mainNc),
     (symbol: DeviceKind.contactNo, rows: open),
     (symbol: DeviceKind.contactNc, rows: closed),
   ];
