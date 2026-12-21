@@ -100,6 +100,13 @@ class SchematicFragment extends SchematicSelection {
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
+      if (sheet.blocks.isNotEmpty)
+        'blocks': sheet.blocks.map((b) => b.toJson()).toList(),
+      if (data.blockDefinitions.isNotEmpty)
+        'blockDefinitions':
+            data.blockDefinitions.map((d) => d.portable.toJson()).toList(),
+      if (data.customSymbols.isNotEmpty)
+        'customSymbols': data.customSymbols.map((s) => s.toJson()).toList(),
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
       if (pairs.isNotEmpty) 'pairs': pairs,
@@ -169,6 +176,9 @@ class SchematicFragment extends SchematicSelection {
         'session',
         'generation',
         'anchor',
+        'blocks',
+        'blockDefinitions',
+        'customSymbols',
         'devices',
         'markers',
         'pairs',
@@ -194,56 +204,69 @@ class SchematicFragment extends SchematicSelection {
         () => l10n.invalidDocumentGenerationOnClipboard,
       );
     }
-    final data = EcadProject(
-      id: newId('clipboard'),
-      wireNumbers:
-          jsonBool(map, 'numbered', fallback: false)
-              ? WireNumberBook.empty()
-              : null,
-      name: l10n.clipboard,
-      articles:
-          jsonList(
-            map,
-            'articles',
-            max: ProjectLimits.maxArticles,
-          ).map(Article.fromJson).toList(),
-      components: read('components', Component.fromJson),
-      electricalLinks:
-          map.containsKey('electricalLinks')
-              ? ElectricalLinks.fromJson(map['electricalLinks'])
-              : const ElectricalLinks.empty(),
-      terminalStrips: read('strips', TerminalStrip.fromJson),
-      continuationFormat: jsonString(
-        map,
-        'continuationFormat',
-        fallback: defaultContinuationFormat,
-      ),
-      continuationLinks: read('links', ContinuationLink.fromJson),
-      pages: [
-        Sheet(
-          id: jsonString(map, 'fragment', max: 128),
-          name: l10n.clipboard,
-          number: '1',
-          type:
-              map.containsKey('sheetType')
-                  ? jsonSheetType(map, 'sheetType')
-                  : SheetType.multiLine,
-          lineSourceId:
-              map.containsKey('lineSourceId')
-                  ? jsonString(map, 'lineSourceId', max: 128)
+    final data =
+        EcadProject(
+          id: newId('clipboard'),
+          wireNumbers:
+              jsonBool(map, 'numbered', fallback: false)
+                  ? WireNumberBook.empty()
                   : null,
-          devices: read('devices', Device.fromJson),
-          continuations: read('markers', ContinuationMarker.fromJson),
-          corners: read('corners', ConnectionCorner.fromJson),
-          drawingLayers:
-              map.containsKey('drawingLayers')
-                  ? read('drawingLayers', DrawingLayer.fromJson)
+          name: l10n.clipboard,
+          articles:
+              jsonList(
+                map,
+                'articles',
+                max: ProjectLimits.maxArticles,
+              ).map(Article.fromJson).toList(),
+          blockDefinitions:
+              map.containsKey('blockDefinitions')
+                  ? read('blockDefinitions', BlockDefinition.fromJson)
                   : const [],
-          graphics: read('graphics', DrawingElement.fromJson),
-          wires: read('wires', Wire.fromJson),
-        ),
-      ],
-    );
+          customSymbols:
+              map.containsKey('customSymbols')
+                  ? read('customSymbols', CustomSymbol.fromJson)
+                  : const [],
+          components: read('components', Component.fromJson),
+          electricalLinks:
+              map.containsKey('electricalLinks')
+                  ? ElectricalLinks.fromJson(map['electricalLinks'])
+                  : const ElectricalLinks.empty(),
+          terminalStrips: read('strips', TerminalStrip.fromJson),
+          continuationFormat: jsonString(
+            map,
+            'continuationFormat',
+            fallback: defaultContinuationFormat,
+          ),
+          continuationLinks: read('links', ContinuationLink.fromJson),
+          pages: [
+            Sheet(
+              id: jsonString(map, 'fragment', max: 128),
+              name: l10n.clipboard,
+              number: '1',
+              type:
+                  map.containsKey('sheetType')
+                      ? jsonSheetType(map, 'sheetType')
+                      : SheetType.multiLine,
+              lineSourceId:
+                  map.containsKey('lineSourceId')
+                      ? jsonString(map, 'lineSourceId', max: 128)
+                      : null,
+              blocks:
+                  map.containsKey('blocks')
+                      ? read('blocks', BlockInstance.fromJson)
+                      : const [],
+              devices: read('devices', Device.fromJson),
+              continuations: read('markers', ContinuationMarker.fromJson),
+              corners: read('corners', ConnectionCorner.fromJson),
+              drawingLayers:
+                  map.containsKey('drawingLayers')
+                      ? read('drawingLayers', DrawingLayer.fromJson)
+                      : const [],
+              graphics: read('graphics', DrawingElement.fromJson),
+              wires: read('wires', Wire.fromJson),
+            ),
+          ],
+        ).normalizeBlockNumbers();
     final pairs =
         map.containsKey('pairs')
             ? jsonObject(map['pairs'], Msg.schemaClipboard)
@@ -321,6 +344,14 @@ class SchematicFragment extends SchematicSelection {
 
     if (sheet.protectedGraphics.isNotEmpty ||
         !exact(
+          data.blockDefinitions.map((d) => d.revisionId),
+          SchematicSelection.selectedRevisions(data, sheet.blocks),
+        ) ||
+        data.blockDefinitions.any((d) => !d.same(d.portable)) ||
+        data.customSymbols.any(
+          (s) => !sheet.devices.any((d) => d.snapshot?.key == s.key),
+        ) ||
+        !exact(
           sheet.drawingLayers.map((l) => l.id),
           sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
         ) ||
@@ -330,11 +361,21 @@ class SchematicFragment extends SchematicSelection {
             data,
             sheet.devices,
             includeSuppliers: cut,
+            requiredComponents: SchematicSelection.blockComponents(
+              data,
+              sheet.blocks,
+            ),
           ).map((c) => c.id),
         ) ||
         !exact(
           data.articles.map((v) => v.id),
-          ArticleRelations(data).usedBy(data.components),
+          ArticleRelations(data).usedBy(
+            data.components,
+            extra: SchematicSelection.blockArticles(
+              data.blockDefinitions,
+              sheet.blocks,
+            ),
+          ),
         ) ||
         !exact(
           data.terminalStrips.map((v) => v.id),
@@ -558,12 +599,55 @@ class ClipboardPlacement {
     this._destination,
     this._target, {
     this.block,
+    this.link,
   }) : dependencies = List.unmodifiable(dependencies),
        selectedIds = Set.unmodifiable(selectedIds);
   final EcadProject preview;
   final Vec2 anchor;
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
+  final BlockInstance? link;
+  factory ClipboardPlacement.linked(LinkedPlacement placement, Sheet target) {
+    final sheet = placement.sheet;
+    return ClipboardPlacement._(
+      placement.preview,
+      placement.instance.transform.origin,
+      placement.dependencies,
+      {
+        for (final d in sheet.devices) d.id,
+        for (final m in sheet.continuations) m.id,
+        for (final w in sheet.wires) w.id,
+        for (final c in sheet.corners) c.id,
+        for (final g in sheet.graphics) g.id,
+      },
+      placement.destination,
+      target,
+      block: placement.wiring,
+      link: placement.instance,
+    );
+  }
+  BlockInstance? _oriented(
+    Vec2 origin, [
+    SymbolTransform change = const SymbolTransform(),
+  ]) {
+    final b = link;
+    if (b == null) return null;
+    return BlockInstance(
+      id: b.id,
+      revisionId: b.revisionId,
+      ids: b.ids,
+      values: b.values,
+      language: b.language,
+      textStates: b.textStates,
+      renderLanguages: b.renderLanguages,
+      transform: SymbolTransform(
+        origin: origin,
+        rotation: change.angle(b.transform.rotation),
+        mirrored: change.mirrored != b.transform.mirrored,
+      ),
+    );
+  }
+
   final BlockWiring? block;
   bool get isBlock => block != null;
   final EcadProject _destination;
@@ -598,122 +682,16 @@ class ClipboardPlacement {
       mirrored: change.mirrored,
     );
     final sheet = preview.pages.single;
-    ContinuationMarker marker(ContinuationMarker m) {
-      final next = m
-          .facing(transform.side(m.direction))
-          .copyWith(position: transform.toWorld(m.position));
-      Vec2? anchor(Vec2? point) =>
-          point == null
-              ? null
-              : next.labelTransform.inverseVector(
-                transform.vector(m.labelTransform.vector(point)),
-              );
-      return next.copyWith(
-        nameAnchor: anchor(m.nameAnchor),
-        referenceAnchor: anchor(m.referenceAnchor),
-      );
-    }
-
-    // Reflection reverses the rail while preserving the branch direction.
-    String arm(String id) =>
-        !transform.mirrored
-            ? id
-            : switch (id) {
-              'a' => 'b',
-              'b' => 'a',
-              'inlet' => 'outlet',
-              'outlet' => 'inlet',
-              _ => id,
-            };
-
-    WireEndpoint endpoint(WireEndpoint ref) =>
-        ref is CornerRef
-            ? CornerRef(cornerId: ref.cornerId, portId: arm(ref.portId))
-            : ref;
-
-    DrawingElement graphic(DrawingElement g) {
-      if (g.kind != DrawingKind.path) {
-        final center = Vec2(g.width, g.height).rotated(g.rotation) * .5;
-        return g.copyWith(
-          position: transform.toWorld(g.position + center) - center,
-        );
-      }
-      final geometry = g.geometry;
-      if (geometry != null) {
-        final placed = g.copyWith(
-          position: transform.toWorld(g.position),
-          rotation: transform.angle(g.rotation),
-        );
-        if (!transform.mirrored) return placed;
-        final mirrored = geometry.map(
-          const SymbolTransform(mirrored: true).vector,
-        );
-        return placed.reshaped(
-          geometry.shape.isArc
-              ? mirrored.copyWith(clockwise: !geometry.clockwise)
-              : mirrored,
-        );
-      }
-      return g.copyWith(
-        position: transform.toWorld(g.position),
-        rotation: transform.angle(g.rotation),
-        path:
-            transform.mirrored
-                ? [
-                  for (final segment in g.path)
-                    PathSegment(
-                      verb: segment.verb,
-                      points:
-                          segment.points
-                              .map(const SymbolTransform(mirrored: true).vector)
-                              .toList(),
-                    ),
-                ]
-                : g.path,
-      );
-    }
-
-    final changed = sheet.copyWith(
-      devices: sheet.devices.map(transform.transformDevice).toList(),
-      continuations: sheet.continuations.map(marker).toList(),
-      corners: [
-        for (final c in sheet.corners)
-          c.copyWith(
-            manualPorts: ManualPorts(c.manualPorts.ids.map(arm)),
-            position: transform.toWorld(c.position),
-            orientation: CornerOrientation.values.singleWhere(
-              (o) =>
-                  c.kind == JunctionKind.corner
-                      ? o.a ==
-                          transform.vector(
-                            transform.mirrored
-                                ? c.orientation.b
-                                : c.orientation.a,
-                          )
-                      : o.b == transform.vector(c.orientation.b),
-            ),
-          ),
-      ],
-      wires: [
-        for (final w in sheet.wires)
-          w.copyWith(
-            from: endpoint(w.from),
-            to: endpoint(w.to),
-            waypoints: w.waypoints.map(transform.toWorld).toList(),
-            fromLeadLimit: w.fromLeadLimit,
-            toLeadLimit: w.toLeadLimit,
-          ),
-      ],
-      graphics: sheet.graphics.map(graphic).toList(),
-    );
+    final transformed = transformBlock(sheet, transform, block: block);
     return ClipboardPlacement._(
-      preview.copyWith(pages: [changed]),
+      preview.copyWith(pages: [transformed.sheet]),
       anchor,
       dependencies,
       selectedIds,
       _destination,
       _target,
-      block: transform.mirrored ? block?.remap(endpoint) : block,
+      block: transformed.wiring,
+      link: _oriented(anchor, change),
     );
   }
 
@@ -732,6 +710,8 @@ class ClipboardPlacement {
     final commands = <EcadCommand>[
       ...dependencies,
       ...insertSchematicObjects(sheet, delta, copy: true),
+      if (_oriented(position) case final instance?)
+        LinkBlock(sheet.id, instance),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
       throw LocalizedFormatException(

@@ -165,10 +165,25 @@ final class PrintedAnnotations {
       final lines = <SchematicTextLine>[];
       if (!terminal) {
         lines.add(
-          measure.line(symbol.designation, x, d.position.y - 5, bold: true),
+          measure.line(
+            symbol.designation,
+            x,
+            d.position.y - 5,
+            PrintedFieldKind.designation,
+            bold: true,
+          ),
         );
-        for (final (i, text) in symbol.details.indexed) {
-          lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
+        for (final field in symbol.fields) {
+          for (final text in field.lines) {
+            lines.add(
+              measure.line(
+                text,
+                x,
+                d.position.y + 11 + (lines.length - 1) * 13,
+                field.kind,
+              ),
+            );
+          }
         }
       }
       final refs = _references(
@@ -213,6 +228,7 @@ final class PrintedAnnotations {
           for (final line in lines)
             (
               text: line.text,
+              field: line.field,
               bounds: line.bounds.shift(offset),
               baseline: line.baseline + offset.y,
               size: line.size,
@@ -385,7 +401,7 @@ final class PrintedAnnotations {
       for (final item in printed.wireNumbers) {
         final anchor = item.anchor;
         final id = item.id;
-        final line = measure.line(item.text, 0, 0);
+        final line = measure.line(item.text, 0, 0, PrintedFieldKind.wireNumber);
         final center = anchor.point;
         final gap =
             anchor.horizontal
@@ -419,6 +435,7 @@ final class PrintedAnnotations {
           line.text,
           bounds.left,
           bounds.top - line.bounds.top,
+          line.field,
         );
         wireAnchors[id] = (point: anchor.point, manual: offset != null);
       }
@@ -582,13 +599,15 @@ class _CaptionMetrics {
   SchematicTextLine line(
     String text,
     double x,
-    double baseline, {
+    double baseline,
+    PrintedFieldKind field, {
     bool bold = false,
   }) {
     final size = bold ? 12.0 : 9.0;
     final values = metrics(text, size, bold: bold);
     return (
       text: text,
+      field: field,
       bounds: Vec2(x, baseline - values.ascent) & values.size,
       baseline: baseline,
       size: size,
@@ -598,7 +617,14 @@ class _CaptionMetrics {
 }
 
 typedef SchematicTextLine =
-    ({String text, LayoutRect bounds, double baseline, double size, bool bold});
+    ({
+      String text,
+      PrintedFieldKind field,
+      LayoutRect bounds,
+      double baseline,
+      double size,
+      bool bold,
+    });
 
 Map<String, List<SchematicTextLine>> _layoutTerminals(
   PrintedSheet printed,
@@ -672,6 +698,7 @@ SchematicTextLine _placeTerminalLabel(
     bounds: bounds,
     baseline: baseline,
     size: size,
+    field: designation ? PrintedFieldKind.designation : PrintedFieldKind.number,
     bold: designation,
   );
 }

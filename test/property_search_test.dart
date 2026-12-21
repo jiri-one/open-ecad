@@ -131,6 +131,44 @@ void main() {
     );
 
     testWidgets(
+      'unplaced terminal level from label CSV has no drawing link in $language',
+      (tester) async {
+        final base = blockReference(language);
+        final project = base.copyWith(
+          pages: [base.pages.first],
+          continuationLinks: [base.continuationLinks.first],
+        );
+        final labels = buildWiringTable(project, BomReportKind.labels);
+        final cells = reportCsv(labels.columns, labels.rows)
+            .split('\r\n')
+            .singleWhere((line) => line.contains(',"1@2",'))
+            .split('","');
+        expect(cells[2], "'-X1:1@2");
+        final app = await _open(tester, language: language, initial: project);
+        await _tap(tester, l10n.findProperties);
+        final row = find.descendant(
+          of: find.byType(Dialog),
+          matching: find.byType(ListTile),
+        );
+        for (final query in [cells[1], cells[2]]) {
+          await _input(tester, 'query', query);
+          final tile = tester.widget<ListTile>(row);
+          final title = (tile.title as Text).data!;
+          expect(title, startsWith('-X1:1@2 ·'));
+          expect(title, contains(l10n.noOccurrencesLabel));
+          expect(tile.onTap, isNull);
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(row, findsOneWidget);
+          expect(app.selectedIds, isEmpty);
+        }
+        await _input(tester, 'query', "'-X1:1");
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(app.selectedIds, {'upper'});
+      },
+    );
+    testWidgets(
       'one distinct search choice per terminal level or marker in $language',
       (tester) async {
         final base = blockReference(language);

@@ -2,7 +2,8 @@
 part of 'document_layout.dart';
 
 class PrintedGraphic {
-  PrintedGraphic._(this.element, this.body, this.decoration);
+  PrintedGraphic._(this.element, this.body, this.decoration, this.field);
+  final PrintedField? field;
   final DrawingElement element, body;
   final bool decoration;
   late final text = GraphicTextLayout(element);
@@ -11,9 +12,13 @@ class PrintedGraphic {
     DrawingElement element,
     String language, {
     bool decoration = false,
+    PrintedField? field,
   }) sync* {
+    if (!decoration && element.kind == DrawingKind.text && field == null) {
+      return;
+    }
     final appearance = element.presentation(language);
-    yield PrintedGraphic._(element, appearance.body, decoration);
+    yield PrintedGraphic._(element, appearance.body, decoration, field);
     for (final part in appearance.decorations) {
       yield* _parts(part, language, decoration: true);
     }
@@ -34,14 +39,14 @@ class PrintedDevice {
   );
 }
 
-class SchematicPrint {
-  SchematicPrint._(this.printed);
+class SchematicReplay {
+  SchematicReplay._(this.printed);
   final PrintedSheet printed;
   Sheet get _sheet => printed.sheet;
   late final layout = SchematicLayout.printed(printed, printing: true);
   late final _graphics = [
     for (final g in _sheet.visibleGraphics(printing: true))
-      ...PrintedGraphic._parts(g, printed.language),
+      ...PrintedGraphic._parts(g, printed.language, field: printed.graphic(g)),
   ];
   late final _devices = [
     for (final d in printed.symbols.values) PrintedDevice._(d),

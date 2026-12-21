@@ -348,18 +348,48 @@
   "exportAll": "All sheets",
   "exportActive": "Current sheet",
   "exportSection": "Section {title}",
-  "@exportSection": {"placeholders": {"title": {"type": "String"}}},
+  "@exportSection": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "exportChoose": "Selected sheets and sections",
   "exportRange": "Sheet numbers, ranges and sections",
   "exportRangeHelp": "For example 1, 3–6, =F1, +A, &D. Use quotes for designations with commas or semicolons, e.g. \"A,B\".",
   "quoteSheetSelection": "Use quotes around \"{item}\" for one sheet or around each entry for a list.",
-  "@quoteSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@quoteSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "exportCount": "Sheets selected: {count}",
-  "@exportCount": {"placeholders": {"count": {"type": "int"}}},
+  "@exportCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "unknownSheetSelection": "Sheet, range or section “{item}” does not exist.",
-  "@unknownSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@unknownSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "ambiguousSheetSelection": "“{item}” is ambiguous. Use the full sheet designation.",
-  "@ambiguousSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@ambiguousSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "exportPrintMode": "Print mode",
   "exportGrayscale": "Grayscale",
   "exportMono": "Black and white",
@@ -367,7 +397,13 @@
   "exportMinWidth": "Minimum line width",
   "exportOriginalWidth": "As drawn",
   "exportWidthMm": "{width} mm",
-  "@exportWidthMm": {"placeholders": {"width": {"type": "String"}}},
+  "@exportWidthMm": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      }
+    }
+  },
   "exportConfirm": "Export",
   "exportPickSheets": "Sheets to export",
   "editDimensionLine": "Edit dimension line position",
@@ -376,7 +412,13 @@
   "drawingAngleStart": "Start angle (°)",
   "drawingAngleEnd": "End angle (°)",
   "drawingPointGrip": "Point grip {number}",
-  "@drawingPointGrip": {"placeholders": {"number": {"type": "int"}}},
+  "@drawingPointGrip": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "drawingTurnGrip": "Rotation grip",
   "drawingSizeGrip": "Resize grip",
   "drawingRadiusGrip": "Radius grip",
@@ -438,7 +480,13 @@
   "frameOwnTitle": "Frame’s title block",
   "frameNoTitle": "No title block",
   "framePitchMm": "{value} mm",
-  "@framePitchMm": {"placeholders": {"value": {"type": "int"}}},
+  "@framePitchMm": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
   "frameSheetCount": "Sheets in project",
   "frameSheetStructure": "Sheet structure",
   "frameFirstColumn": "First grid column",
@@ -494,6 +542,7 @@
   "chooseOverlappingObjects": "Choose an overlapping object",
   "staleGraphic": "The drawing changed. Reopen its properties.",
   "drawingLayers": "Drawing layers",
+  "drawingLayersNotApplied": "Layer changes were not applied. Reopen Drawing layers and try again.",
   "drawingLayer": "Layer",
   "baseDrawingLayer": "Base layer",
   "newDrawingLayer": "New layer",
@@ -667,14 +716,20 @@
   "potentialSource": "Source on sheet {sheet} · {marker}",
   "@potentialSource": {
     "placeholders": {
-      "sheet": { "type": "String" },
-      "marker": { "type": "String" }
+      "sheet": {
+        "type": "String"
+      },
+      "marker": {
+        "type": "String"
+      }
     }
   },
   "potentialPassages": "Poles crossed · {count}",
   "@potentialPassages": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "protectiveConductor": "Protective conductor",
@@ -684,6 +739,7 @@
   "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
   "wireRemoved": "Wire removed",
   "selectionRemoved": "Selection removed",
+  "selectionRemovalNotApplied": "The selected objects were not deleted. Check the selection and try again.",
   "selectionRotated90": "Selection rotated 90°",
   "devicePropertiesUpdated": "Device properties updated",
   "mainDeviceFunctionChanged": "Main device function changed",
@@ -2452,13 +2508,37 @@
   "articleDuplicate": "Duplicate part number",
   "noMatchingArticles": "No articles match these criteria.",
   "articlePackSize": "Pack size ({unit})",
-  "@articlePackSize": {"placeholders": {"unit": {"type": "String"}}},
+  "@articlePackSize": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
   "articlePack": "Pack of {amount}",
-  "@articlePack": {"placeholders": {"amount": {"type": "String"}}},
+  "@articlePack": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "articlePackCount": "Packs to purchase: {count}",
-  "@articlePackCount": {"placeholders": {"count": {"type": "int"}}},
+  "@articlePackCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "articleFileCount": "Attachments: {count}",
-  "@articleFileCount": {"placeholders": {"count": {"type": "int"}}},
+  "@articleFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "articleAttach": "Attach document…",
   "articleDetach": "Remove attachment",
   "articleChanged": "This article has changed. Close the dialog and reopen it.",
@@ -3264,7 +3344,13 @@
   "moveUnverifiedRoute": "Unverified route · Release to finish checking",
   "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark.",
   "drawnWithSymbol": "Symbol: {label}",
-  "@drawnWithSymbol": { "placeholders": { "label": { "type": "String" } } },
+  "@drawnWithSymbol": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "replaceSymbols": "Replace symbol…",
   "chooseReplacement": "Replace symbol",
   "symbolReplaced": "Symbol replacement",
@@ -3375,7 +3461,13 @@
   "sheetTemplateDeleted": "Sheet template deleted",
   "copySheetToProject": "Copy sheet to project…",
   "copiedSheetDesignations": "Sheet copied with updated designations ({changes}).",
-  "@copiedSheetDesignations": {"placeholders": {"changes": {"type": "String"}}},
+  "@copiedSheetDesignations": {
+    "placeholders": {
+      "changes": {
+        "type": "String"
+      }
+    }
+  },
   "sheetCopiedToProject": "Sheet copied from another project",
   "insertAfterSheet": "Insert after sheet {number}",
   "@insertAfterSheet": {
@@ -3739,6 +3831,151 @@
   "@mainOccurrenceAt": {
     "placeholders": {
       "address": {
+        "type": "String"
+      }
+    }
+  },
+  "projectSymbols": "Project symbols",
+  "newProjectSymbol": "Copy an IEC symbol",
+  "editProjectSymbol": "Edit definition",
+  "symbolScale": "Definition scale",
+  "symbolRevision": "Revision {rev}",
+  "@symbolRevision": {
+    "placeholders": {
+      "rev": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolPinKey": "Pin key",
+  "symbolPinLabel": "Pin label",
+  "symbolPinRoute": "Connect {pin} to",
+  "@symbolPinRoute": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolUpdateTitle": "Review symbol changes",
+  "symbolUpdateHint": "Only checked occurrences will change. Untick a sheet’s occurrences to keep their saved revision.",
+  "symbolDeletedHint": "Remove this definition? Existing occurrences will keep their saved drawing and report the missing key.",
+  "symbolUseLibrary": "Use library version",
+  "symbolKeepLocal": "Keep local version",
+  "symbolFork": "Save as new symbol",
+  "symbolPlace": "Place symbol",
+  "symbolManageHint": "Choose a definition to edit its pins or update placed copies.",
+  "symbolLibraryFile": "IEC symbol library",
+  "libraryLoad": "Import from file",
+  "librarySave": "Export to file",
+  "libraryRemove": "Remove definition",
+  "libraryEarlier": "Move up",
+  "libraryLater": "Move down",
+  "libraryChanges": "Review changes",
+  "libraryNewName": "New name",
+  "libraryFailed": "Could not read or write this library file.",
+  "libraryLocal": "In the project",
+  "libraryIncoming": "New version",
+  "copyIecUses": "Also review all occurrences of the IEC symbol",
+  "linkedBlocks": "Linked blocks",
+  "blockPlace": "Place linked block",
+  "blockCapture": "Create from selection",
+  "blockSaveBack": "Save instance as a new revision",
+  "blockRefresh": "Update block",
+  "blockRefreshAll": "Update all instances",
+  "blockDetach": "Detach block",
+  "blockDeleteUsed": "Detach instances and remove definition",
+  "blockVariant": "Variant",
+  "blockNewVariant": "New variant",
+  "blockFile": "Wiring block package",
+  "blockCaptureHelp": "Select the connected objects in the drawing first. Use placeholders in component descriptions and drawing text only.",
+  "blockAddParameter": "Add parameter",
+  "blockParameterKey": "Parameter key",
+  "blockValueText": "Text value",
+  "blockValueNumber": "Number",
+  "blockValueBoolean": "Yes or no",
+  "blockValueArticle": "Article",
+  "blockValueSignal": "Terminal signal",
+  "blockRequired": "Required",
+  "blockDefault": "Default value",
+  "blockPinHelp": "Interface pins are connected explicitly with the wire tool. Leave a key blank to keep that pin internal.",
+  "blockPinKey": "Interface key",
+  "blockAffected": "Affected sheets",
+  "blockBom": "Bill of materials changes",
+  "blockBomStable": "No change to the bill of materials",
+  "blockSaveMore": "Include additional selected objects",
+  "blockCurrent": "Current revision",
+  "blockOutdated": "New revision available",
+  "blockDefinitionSaved": "Block definition saved",
+  "blockWhich": "Select instance",
+  "blockImportNew": "Import as a new family",
+  "blockReview": "Review before applying",
+  "blockUnassigned": "No article",
+  "blockMemberChanges": "Changes to components and drawing",
+  "blockBinding": "Target member",
+  "blockNoChanges": "There are no changes.",
+  "blockInclude": "Include",
+  "blockValues": "Parameter values",
+  "blockFalse": "No",
+  "blockTrue": "Yes",
+  "blockInputs": "Add a key such as VOLTAGE. In the template use the button after the text to insert {token}. Typed expressions stay literal.",
+  "@blockInputs": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "blockChangesCount": "{count} drawing objects affected",
+  "@blockChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInstances": "Instances on sheets",
+  "blockRevisionList": "Saved revisions",
+  "editBlockDefinition": "Edit block definition",
+  "libraryDefault": "Project library",
+  "libraryName": "Library name",
+  "blockKeepLiteral": "Save fixed text",
+  "blockOriginalTemplate": "Original template",
+  "blockRenderedText": "Text when placed",
+  "blockEditedText": "Edited text",
+  "blockLiteralWarning": "Keeping the template preserves its bindings and leaves the edit on this instance only. Fixed text removes the bindings from the new revision.",
+  "blockUseDefault": "Use default value",
+  "blockDrawingChanged": "Drawing properties changed",
+  "blockGeometryChanged": "Symbol geometry changed",
+  "blockRoute": "Wire route",
+  "blockStyleChanged": "Style or shape changed",
+  "blockUpdating": "Checking affected instances…",
+  "blockRestoreText": "Restore inherited text",
+  "blockBindingChange": "Change parameter binding",
+  "blockLocalText": "Local text",
+  "blockDeviceSubtitle": "Device subtitle",
+  "blockDeviceAddress": "Address",
+  "blockPrintedText": "Printed text",
+  "blockPublishText": "Publish local text",
+  "blockKeepBinding": "Keep original template",
+  "blockArticleChanges": "Removing this article will also update these block parameters.",
+  "blockTemplateEditor": "Edit template",
+  "blockTemplateHint": "Edit the text around each parameter. The value comes from the instance.",
+  "blockTemplateSegment": "Text segment {index}",
+  "@blockTemplateSegment": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "blockUseTemplate": "Keep parameters and use edited template",
+  "blockReviewText": "Review block text",
+  "blockInsertParameter": "Insert parameter after text",
+  "blockCapturedOverride": "The new instance keeps this local text until you edit the template here. “{text}”",
+  "@blockCapturedOverride": {
+    "placeholders": {
+      "text": {
         "type": "String"
       }
     }

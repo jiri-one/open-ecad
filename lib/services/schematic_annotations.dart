@@ -194,6 +194,7 @@ List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
   for (final line in lines)
     (
       text: line.text,
+      field: line.field,
       bounds: line.bounds.toRect(),
       baseline: line.baseline,
       size: line.size,
@@ -380,7 +381,14 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 }
 
 typedef SchematicTextLine =
-    ({String text, Rect bounds, double baseline, double size, bool bold});
+    ({
+      String text,
+      PrintedFieldKind field,
+      Rect bounds,
+      double baseline,
+      double size,
+      bool bold,
+    });
 
 Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,

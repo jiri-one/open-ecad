@@ -317,7 +317,7 @@ class _Page {
       if (kind == null || device.mode != OccurrenceMode.wiring) continue;
       _Point pin(PortDefinition p) =>
           point(TerminalRef(deviceId: device.id, portId: p.id));
-      for (final (a, b) in definitionFor(kind).potentialPairs) {
+      for (final (a, b) in device.symbolDrawing.potentialPairs) {
         final first = pin(a), second = pin(b);
         first.poles.add(second.node.id);
         second.poles.add(first.node.id);

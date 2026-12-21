@@ -223,20 +223,24 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   );
 
   Iterable<_SearchRow> _choices(PropertyPreview result) sync* {
-    final targets = <(String?, String)>{};
+    final targets = <(String?, String, String?)>{};
     final titles = <String, int>{};
     for (final match in result.matches) {
       final property = match.property;
       final component = property.component;
+      final unplaced = property.unplacedDesignation;
       final occurrence =
           property.occurrence ??
-          (component == null ? null : resolver.mainOccurrence(component.id));
+          (component == null || unplaced != null
+              ? null
+              : resolver.mainOccurrence(component.id));
       final target = (
         occurrence?.sheet.id ?? property.endpointSheet?.id,
         occurrence?.device.id ??
             property.wire?.wireId ??
             property.endpoint?.ownerId ??
             component!.id,
+        unplaced,
       );
       if (!targets.add(target)) continue;
       String title;
@@ -249,10 +253,12 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
       } else if (component == null) {
         title = fullPageDesignation(property.endpointSheet!);
       } else {
-        final designation = resolver.fullDesignation(
-          component,
-          functionId: occurrence?.device.functionId,
-        );
+        final designation =
+            unplaced ??
+            resolver.fullDesignation(
+              component,
+              functionId: occurrence?.device.functionId,
+            );
         final source = switch (property.source) {
           PropertySource.component => l10n.component,
           PropertySource.article => l10n.articleLabel,
@@ -263,6 +269,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
           _label(property.key),
           source,
           if (property.occurrence case final o?) fullPageDesignation(o.sheet),
+          if (unplaced != null) l10n.noOccurrencesLabel,
         ].join(' · ');
       }
       final key = printedTextKey(title);

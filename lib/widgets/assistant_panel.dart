@@ -5,6 +5,8 @@ import 'package:flutter/services.dart';
 import '../app/controller.dart';
 import '../app/theme.dart';
 import 'components.dart';
+import 'inventory.dart';
+import 'linked_blocks.dart';
 import 'mcp_dialog.dart';
 
 class AssistantPanel extends StatefulWidget {
@@ -223,6 +225,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
                           ],
                         ),
                       ),
+                    if (app.blockReviewId case final id?)
+                      TextButton(
+                        onPressed: () {
+                          if (app.blockReviewId == id) {
+                            showLinkedBlocks(
+                              context,
+                              app,
+                              reviewInstanceId: id,
+                            );
+                          }
+                        },
+                        child: Text(l10n.blockReviewText),
+                      ),
                     if (app.proposal != null) _proposal(context),
                   ],
                 ),
@@ -405,6 +420,13 @@ class _AssistantPanelState extends State<AssistantPanel> {
               style: const TextStyle(fontSize: 12),
             ),
           const SizedBox(height: 12),
+          if (app.proposalPreview != null &&
+              pending.commands.any(
+                (c) => c is LinkBlock || c is UpdateSheet,
+              )) ...[
+            Text(l10n.blockBom),
+            ...materialChanges(app.project, app.proposalPreview!),
+          ],
           if (!app.proposalIsCurrent)
             Padding(
               padding: EdgeInsets.only(bottom: 10),
@@ -449,9 +471,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     ProjectResolver resolver,
   ) => switch (command) {
     AddDevice(:final device) => l10n.insertOccurrence(
-      device.kind == null
-          ? l10n.genericBlock
-          : SymbolCatalog.definitionFor(device.kind!).label,
+      device.kind == null ? l10n.genericBlock : device.symbolDrawing.label,
     ),
     UpdateDevice() => l10n.editOccurrence,
     UpdateDevices() => l10n.editDevices,

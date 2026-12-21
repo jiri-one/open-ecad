@@ -49,7 +49,7 @@ class DocumentPage {
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
   final ExportOptions _options;
-  late final drawing = SchematicPrint._(printed);
+  late final drawing = SchematicReplay._(printed);
   late final _numbers = _printWireNumbers(drawing, frame, _options);
   List<ReadabilityIssue> get wireNumberIssues => _numbers.issues;
   Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers =>

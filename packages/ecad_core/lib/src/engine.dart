@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:async';
+import 'dart:isolate';
+
 import 'commands.dart';
 import 'component_edits.dart';
 import 'printed_sheet.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'link_index.dart';
+import 'linked_blocks.dart';
+import 'block_transform.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -24,6 +29,8 @@ import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
 import 'wire_numbering.dart';
+
+part 'block_effects.dart';
 
 void requireRevision(EcadProject project, int? expectedRevision) {
   if (expectedRevision != null && expectedRevision != project.revision) {
@@ -105,6 +112,204 @@ _WireEdit _wireEdit(EcadProject project, List<EcadCommand> commands) {
   return edit;
 }
 
+final _blockPreviews =
+    Expando<
+      ({EcadProject source, EcadProject result, List<BlockTextEffect> effects})
+    >();
+
+typedef BlockUpdatePreview<T> =
+    ({List<EcadCommand> commands, T changes, List<BlockTextEffect> effects});
+typedef _PreparedBlock<T> =
+    ({
+      List<EcadCommand> commands,
+      EcadProject result,
+      T changes,
+      List<BlockTextEffect> effects,
+    });
+
+Future<BlockUpdatePreview<T>> prepareBlockUpdate<T>(
+  EcadProject source,
+  UpdateBlock operation,
+  FutureOr<T> Function(EcadProject, EcadProject) describe, {
+  bool Function()? cancelled,
+}) async {
+  final language = Languages.current;
+  Future<_PreparedBlock<T>> prepare() async {
+    Languages.current = language;
+    final commands = List<EcadCommand>.unmodifiable(
+      expandBlock(source, operation),
+    );
+    final effects = <BlockTextEffect>[];
+    final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+    for (final _ in engine._executeSteps(
+      commands,
+      expectedRevision: source.revision,
+      previewEffects: effects,
+    )) {}
+    return (
+      commands: commands,
+      result: engine.project,
+      changes: await describe(source, engine.project),
+      effects: effects,
+    );
+  }
+
+  final review =
+      const bool.fromEnvironment('dart.library.io')
+          ? await Isolate.run(prepare)
+          : await _cooperativeEdit(
+            source,
+            blockUpdateBatches(source, operation),
+            describe,
+            cancelled,
+          );
+  return _savePreview(source, review);
+}
+
+BlockUpdatePreview<T> _savePreview<T>(
+  EcadProject source,
+  _PreparedBlock<T> review,
+) {
+  // Only this immutable command list and this exact source can reuse the validation.
+  final effects = List<BlockTextEffect>.unmodifiable(
+    review.effects.map(
+      (effect) =>
+          identical(effect.project, source)
+              ? effect
+              : effect._forProject(source),
+    ),
+  );
+  _blockPreviews[review.commands] = (
+    source: source,
+    result: review.result,
+    effects: effects,
+  );
+  return (commands: review.commands, changes: review.changes, effects: effects);
+}
+
+Future<({List<EcadCommand> commands, List<BlockTextEffect> effects})>
+prepareDrawingEdit(
+  EcadProject source,
+  List<EcadCommand> commands, {
+  bool Function()? cancelled,
+}) async {
+  final batch = List<EcadCommand>.unmodifiable(commands);
+  if (batch.any(
+    (c) =>
+        c is! UpdateSheet &&
+        c is! DeleteGraphics &&
+        c is! DeleteDevices &&
+        c is! DeleteWiring &&
+        c is! UpdateMountingLayout,
+  ))
+    throw invalidBlock;
+  final review = await _cooperativeEdit<void>(
+    source,
+    [batch],
+    (_, _) {},
+    cancelled,
+  );
+  final preview = _savePreview(source, review);
+  return (commands: preview.commands, effects: preview.effects);
+}
+
+Future<_PreparedBlock<T>> _cooperativeEdit<T>(
+  EcadProject source,
+  Iterable<List<EcadCommand>?> batches,
+  FutureOr<T> Function(EcadProject, EcadProject) describe,
+  bool Function()? cancelled,
+) async {
+  final budget = _BlockBudget(cancelled);
+  await budget.pause();
+  await budget.run(validateProjectStructure(source));
+  final batch = <EcadCommand>[];
+  Iterable<void> expand() sync* {
+    for (final part in batches) {
+      if (part != null) batch.addAll(part);
+      yield null;
+    }
+  }
+
+  await budget.run(expand());
+  final commands = List<EcadCommand>.unmodifiable(batch);
+  final engine = ProjectEngine(source, prepareIndex: false, historyLimit: 1);
+  final effects = <BlockTextEffect>[];
+  await budget.run(
+    engine._executeSteps(
+      commands,
+      expectedRevision: source.revision,
+      previewEffects: effects,
+      cooperative: true,
+    ),
+  );
+  await budget.pause();
+  final changes = await runZoned(
+    () => describe(source, engine.project),
+    zoneValues: {_BlockBudget: budget},
+  );
+  budget.check();
+  return (
+    commands: commands,
+    result: engine.project,
+    changes: changes,
+    effects: effects,
+  );
+}
+
+final class _BlockBudget {
+  _BlockBudget(this.cancelled);
+  final bool Function()? cancelled;
+  final watch = Stopwatch()..start();
+
+  void check() {
+    if (cancelled?.call() == true) throw staleBlock;
+  }
+
+  Future<void> pause() async {
+    await Future<void>.delayed(Duration.zero);
+    check();
+    watch.reset();
+  }
+
+  Future<void> run(Iterable<void> steps) async {
+    for (final _ in steps) {
+      check();
+      if (watch.elapsedMicroseconds >= 4000) await pause();
+    }
+  }
+}
+
+Future<void> runBlockReviewSteps(Iterable<void> steps) async {
+  final budget = Zone.current[_BlockBudget] as _BlockBudget?;
+  if (budget != null) return budget.run(steps);
+  for (final _ in steps) {}
+}
+
+final class BlockUpdateDraft {
+  BlockUpdateDraft(this.project) : _draft = _Draft(project, batch: true);
+
+  final _Draft _draft;
+  EcadProject project;
+
+  Sheet sheet(String id) {
+    final index = _draft._pageIndex[id] ?? (throw missingSheet(id));
+    return _draft._edited[index]?.build() ?? _draft._pages[index];
+  }
+
+  void append(List<EcadCommand> batch) {
+    var allocationChanged = false;
+    for (final command in batch) {
+      _draft.apply(command, () => SchematicIndex(project));
+      if (command is! UpdateSheet && command is! UpdateComponent) {
+        allocationChanged = true;
+      }
+    }
+    // Existing members keep their tags. Only structural edits can reserve new names or parts.
+    if (allocationChanged)
+      project = _draft.build(project.revision, local: false);
+  }
+}
+
 void _checkAssignedNumbers(EcadProject before, EcadProject after) {
   if (after.sections.isEmpty) return;
   final old = {for (final page in before.pages) page.id: page};
@@ -175,6 +380,7 @@ bool _emptySheet(AddSheet command) {
       s.corners.isEmpty &&
       s.continuations.isEmpty &&
       s.graphics.isEmpty &&
+      s.blocks.isEmpty &&
       s.report == null &&
       s.mountingView == null &&
       s.document == null;
@@ -266,9 +472,41 @@ class ProjectEngine {
     WireNumberApproval? wireApproval,
     WireNumberTransfer? cutNumbers,
     WireNumberTransfer? pasteNumbers,
+    BlockTextConfirmation? confirmBlockText,
   }) {
+    for (final _ in _executeSteps(
+      commands,
+      label: label,
+      renderLabel: renderLabel,
+      expectedRevision: expectedRevision,
+      validateCandidate: validateCandidate,
+      wireApproval: wireApproval,
+      cutNumbers: cutNumbers,
+      pasteNumbers: pasteNumbers,
+      confirmBlockText: confirmBlockText,
+    )) {}
+  }
+
+  Iterable<void> _executeSteps(
+    List<EcadCommand> commands, {
+    String label = '',
+    String Function()? renderLabel,
+    int? expectedRevision,
+    void Function(EcadProject)? validateCandidate,
+    WireNumberApproval? wireApproval,
+    WireNumberTransfer? cutNumbers,
+    WireNumberTransfer? pasteNumbers,
+    BlockTextConfirmation? confirmBlockText,
+    List<BlockTextEffect>? previewEffects,
+    bool cooperative = false,
+  }) sync* {
     if (readOnly) requireValidProject(_project);
     requireRevision(_project, expectedRevision);
+    final source = _project;
+    if (commands.any((c) => c is BlockOperation)) {
+      if (commands.length != 1) throw invalidBlock;
+      commands = expandBlock(_project, commands.single as BlockOperation);
+    }
     if (commands.isEmpty || commands.length > ProjectLimits.maxCommands) {
       throw const EcadException(
         Msg.aTransactionRequires11000Commands,
@@ -281,6 +519,24 @@ class ProjectEngine {
         Msg.transactionLabelExceedsTheFormatLimits,
         code: 'invalid_command',
       );
+    }
+    final prepared = _blockPreviews[commands];
+    if (prepared != null) {
+      if (!identical(prepared.source, _project)) throw staleBlock;
+      final candidate = prepared.result;
+      for (final effect in prepared.effects) {
+        _requireApproval(effect._forProject(source), confirmBlockText);
+      }
+      validateCandidate?.call(candidate);
+      if (!identical(source, _project)) throw staleBlock;
+      if (candidate.revision == _project.revision) return;
+      _commit(
+        candidate,
+        renderLabel ?? _HistoryEntry.fixedLabel(label),
+        false,
+        null,
+      );
+      return;
     }
     if (commands case [final ComponentOperation operation]) {
       if (operation.projectId != _project.id) {
@@ -295,17 +551,25 @@ class ProjectEngine {
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
+      if (cooperative) yield null;
     }
     final fieldsOnly = commands.every((c) => c is SetProjectDocumentFields);
     final local =
-        draft.numbersOnly ||
-        fieldsOnly ||
-        switch (commands) {
-          [UpdateSheet(:final sheet)] =>
-            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
-          _ => commands.every(isSchematicEdit),
-        };
-    final textEdit = _textEdit(_project, commands);
+        !cooperative &&
+        (draft.numbersOnly ||
+            fieldsOnly ||
+            switch (commands) {
+              [UpdateSheet(:final sheet)] =>
+                _project
+                        .sheetById(sheet.id)
+                        ?.sameDrawingAndMetadata(
+                          sheet,
+                          allowBlockMotion: true,
+                        ) ==
+                    true,
+              _ => commands.every(isSchematicEdit),
+            });
+    var textEdit = _textEdit(_project, commands);
     final append = switch (commands) {
       [final AddSheet command] => _emptySheet(command),
       _ => false,
@@ -318,6 +582,16 @@ class ProjectEngine {
           local: local || append,
           textOnly: textEdit != null,
         );
+    if (!local && source.blockDefinitions.isNotEmpty) {
+      for (final part in _recordTextEdits(source, candidate)) {
+        if (part != null) {
+          if (!identical(candidate, part)) textEdit = null;
+          candidate = part;
+        } else if (cooperative) {
+          yield null;
+        }
+      }
+    }
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -346,13 +620,16 @@ class ProjectEngine {
     if (sameEnds || draft.numbersOnly) {
       ProjectResolver(candidate).reuseWiringSites(_project);
     }
-    if (!draft.numbersOnly)
+    if (cooperative) {
+      yield* validateProjectStructure(candidate);
+    } else if (!draft.numbersOnly) {
       requireValidEdit(
         candidate,
         delta,
         textOnly: textEdit,
         append: append ? _index() : null,
       );
+    }
     if (sameEnds && candidate.wireNumbers != null) {
       WireNumbering(candidate).reuseWireProperties(_project);
     }
@@ -437,14 +714,18 @@ class ProjectEngine {
       }
       requireCompatibleLinks(_project, candidate);
     }
-    requireProjectFileSize(candidate);
+    if (cooperative) {
+      yield* prepareProjectFileSize(candidate);
+    } else {
+      requireProjectFileSize(candidate);
+    }
     SchematicConnections.validateCopies(candidate, commands);
     if (commands case [UpdateSheet(:final sheet)]) {
       reuseDrawingChecks(_project, candidate, sheet.id);
     }
     validateCandidate?.call(candidate);
     if (wireEdit != _WireEdit.properties && !draft.numbersOnly)
-      checkSchematicChanges(
+      yield* checkSchematicChanges(
         _project,
         candidate,
         commands,
@@ -455,46 +736,73 @@ class ProjectEngine {
         draft.junction,
         sameWireEnds: sameEnds,
         delta: delta,
+        cooperative: cooperative,
       );
+    if (!identical(source, _project)) throw staleBlock;
     if (pending != null) throw pending;
-    _undo.add(
-      _HistoryEntry(
-        _project,
-        renderLabel ?? _HistoryEntry.fixedLabel(label),
-        local,
-      ),
+    yield* _checkBlockEffects(
+      source,
+      candidate,
+      previewEffects?.add ??
+          (effect) => _requireApproval(effect, confirmBlockText),
     );
+    if (!identical(source, _project)) throw staleBlock;
+    // Nothing observable changes until every command and the final graph pass.
+    _commit(
+      candidate,
+      renderLabel ?? _HistoryEntry.fixedLabel(label),
+      local,
+      delta,
+      keepIndex: draft.numbersOnly || textEdit != null,
+    );
+  }
+
+  void _commit(
+    EcadProject candidate,
+    String Function() renderLabel,
+    bool local,
+    SchematicDelta? delta, {
+    bool keepIndex = false,
+  }) {
+    _undo.add(_HistoryEntry(_project, renderLabel, local));
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
-      if (!draft.numbersOnly && textEdit == null) _schematic = null;
+      if (!keepIndex) _schematic = null;
     } else {
       delta.commit();
     }
     _project = candidate;
   }
 
-  bool undo() {
+  bool undo({BlockTextConfirmation? confirmBlockText}) {
     if (!canUndo) return false;
-    return undoSteps(1);
+    return undoSteps(1, confirmBlockText: confirmBlockText);
   }
 
-  bool redo() {
+  bool redo({BlockTextConfirmation? confirmBlockText}) {
     if (!canRedo) return false;
-    return redoSteps(1);
+    return redoSteps(1, confirmBlockText: confirmBlockText);
   }
 
-  bool undoSteps(int count, {int? expectedRevision}) =>
-      _moveHistory(_undo, _redo, count, expectedRevision);
+  bool undoSteps(
+    int count, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
+  }) => _moveHistory(_undo, _redo, count, expectedRevision, confirmBlockText);
 
-  bool redoSteps(int count, {int? expectedRevision}) =>
-      _moveHistory(_redo, _undo, count, expectedRevision);
+  bool redoSteps(
+    int count, {
+    int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
+  }) => _moveHistory(_redo, _undo, count, expectedRevision, confirmBlockText);
 
   bool _moveHistory(
     List<_HistoryEntry> source,
     List<_HistoryEntry> destination,
     int count,
     int? expectedRevision,
+    BlockTextConfirmation? confirmBlockText,
   ) {
     requireRevision(_project, expectedRevision);
     if (count < 1 || count > source.length) {
@@ -509,6 +817,13 @@ class ProjectEngine {
     final candidate = historyRevision(source[boundary].project, revision);
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
+    final current = _project;
+    for (final _ in _checkBlockEffects(
+      current,
+      candidate,
+      (effect) => _requireApproval(effect, confirmBlockText),
+    )) {}
+    if (!identical(current, _project)) throw staleBlock;
     final moved = <_HistoryEntry>[];
     var previous = _project;
     var historyIndex = _schematic;
@@ -564,6 +879,7 @@ class _Draft {
   final bool batch;
   String? _name;
   String? _description;
+  final _removedArticles = <String>{};
   _Items<Article>? _changedArticles;
   _Items<Article> get _articles =>
       _changedArticles ??= _Items(_project.articles, (v) => v.id);
@@ -573,6 +889,8 @@ class _Draft {
   late final _pairs = _project.electricalLinks.pairs.toList();
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _blocks = _project.blockDefinitions.toList();
+  late final _symbols = _project.customSymbols.toList();
   late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
   late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
@@ -630,10 +948,12 @@ class _Draft {
         referenceSettings: _referenceSettings,
         components: _referenceOverrides ? _components.toList() : null,
       );
-    return _project.copyWith(
+    final result = _project.copyWith(
       name: _name,
       sections: _sections,
       pageSeparator: _pageSeparator,
+      blockDefinitions: _blocks,
+      customSymbols: _symbols,
       sheetProfiles: _profiles.toList(),
       sheetTemplates: _sheetTemplates.toList(),
       frameTemplates: _frameTemplates.toList(),
@@ -656,6 +976,9 @@ class _Draft {
       revision: revision,
       pages: pages,
     );
+    return _removedArticles.isEmpty
+        ? result
+        : result.resolveDeletedBlockArticles(_removedArticles);
   }
 
   _SheetDraft _sheet(String id) {
@@ -668,6 +991,129 @@ class _Draft {
 
   void apply(EcadCommand command, SchematicIndex Function() index) {
     switch (command) {
+      case BlockOperation():
+        throw invalidBlock;
+      case DefineBlock(:final definition, :final basedOn):
+        final active = {for (final d in _blocks) d.variantId: d};
+        final local = active[definition.variantId];
+        final installed =
+            _blocks
+                .where((d) => d.revisionKey == definition.revisionKey)
+                .firstOrNull;
+        if (installed != null) {
+          BlockTransferIndex.match(definition, installed);
+          if (command.historical &&
+              active[installed.variantId]?.revisionId != basedOn) {
+            throw staleBlock;
+          }
+          break;
+        }
+        if (local?.revisionId != basedOn) {
+          if (basedOn != null) throw staleBlock;
+          throw EcadException(
+            Msg.blockNameConflict(definition.name),
+            code: 'block_name_conflict',
+          );
+        }
+        if (local != null && local.familyId != definition.familyId)
+          throw invalidBlock;
+        if (command.historical) {
+          if (local == null) throw staleBlock;
+          _blocks.insert(_blocks.indexOf(local), definition);
+          break;
+        }
+        if (active.values.any(
+          (d) =>
+              d.variantId != definition.variantId &&
+              d.nameKey == definition.nameKey,
+        ))
+          throw EcadException(
+            Msg.blockNameConflict(definition.name),
+            code: 'block_name_conflict',
+          );
+        _blocks.add(definition);
+      case LinkBlock(:final instance):
+        final page = _sheet(command.sheetId);
+        page.blocks.add(instance);
+      case DetachBlock(:final instanceId):
+        final links = _sheet(command.sheetId).blocks;
+        final i = links.indexWhere((b) => b.id == instanceId);
+        if (i < 0) throw invalidBlock;
+        links.removeAt(i);
+      case DeleteBlock(:final variantId, :final detach):
+        final revisions = {
+          for (final d in _blocks)
+            if (d.variantId == variantId) d.revisionId,
+        };
+        if (revisions.isEmpty) throw invalidBlock;
+        _flushSheets();
+        final affected = <String>[];
+        for (final (i, page) in _pages.indexed) {
+          final keep =
+              page.blocks
+                  .where((b) => !revisions.contains(b.revisionId))
+                  .toList();
+          if (keep.length == page.blocks.length) continue;
+          affected.add(page.number);
+          if (detach) _pages[i] = page.copyWith(blocks: keep);
+        }
+        if (!detach && affected.isNotEmpty)
+          throw EcadException(
+            Msg.blockInUse(affected.join(', ')),
+            code: 'block_in_use',
+          );
+        _blocks.removeWhere((d) => revisions.contains(d.revisionId));
+      case InstallSymbol(:final symbol, :final conflict):
+        final byKey = _symbols.indexWhere((s) => s.key == symbol.key);
+        final byName = _symbols.indexWhere(
+          (s) => s.name.toLowerCase() == symbol.name.toLowerCase(),
+        );
+        if (byKey >= 0 && byName >= 0 && byKey != byName)
+          throw EcadException(
+            Msg.symbolNameTaken(symbol.name),
+            code: 'symbol_conflict',
+          );
+        final i = byKey >= 0 ? byKey : byName;
+        if (i < 0) {
+          _symbols.add(symbol);
+        } else if (!symbol.same(_symbols[i])) {
+          switch (conflict) {
+            case null:
+              throw EcadException(
+                Msg.symbolNameTaken(symbol.name),
+                code: 'symbol_conflict',
+              );
+            case LibraryConflict.keep:
+              break;
+            case LibraryConflict.replace:
+              _symbols[i] = symbol.copyWith(key: _symbols[i].key);
+          }
+        }
+      case MoveSymbolLibrary(:final library, :final index):
+        final groups = symbolLibraries(_symbols);
+        final entries = groups.remove(library);
+        if (entries == null || index < 0 || index > groups.length)
+          throw invalidPackage;
+        final sorted = groups.values.toList()..insert(index, entries);
+        _symbols
+          ..clear()
+          ..addAll(sorted.expand((group) => group));
+      case RemoveSymbol(:final key) || MoveSymbol(:final key):
+        final i = _symbols.indexWhere((s) => s.key == key);
+        if (i < 0)
+          throw EcadException(Msg.missingId(key), code: 'missing_symbol');
+        if (command case MoveSymbol(:final index)) {
+          final groups = symbolLibraries(_symbols);
+          final group = groups[_symbols[i].library]!;
+          if (index < 0 || index >= group.length) throw invalidPackage;
+          group.remove(_symbols[i]);
+          group.insert(index, _symbols[i]);
+          _symbols
+            ..clear()
+            ..addAll(groups.values.expand((items) => items));
+        } else {
+          _symbols.removeAt(i);
+        }
       case DefineSheetProfile():
         final profile = command.profile;
         if (_profiles.contains(profile.id)) {
@@ -803,6 +1249,7 @@ class _Draft {
         _replace(_articles, command.article, command.article.id);
       case DeleteArticle():
         _remove(_articles, command.articleId);
+        _removedArticles.add(command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
       case SetDesignationProfile():
@@ -1031,7 +1478,8 @@ class _Draft {
         final sheet = _sheet(command.sheetId);
         final positions = command.positions;
         _requireDevices(sheet.devices, positions.keys);
-        if (sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
+        if (sheet.blocks.isNotEmpty ||
+            sheet.corners.toList().any((c) => c.kind == JunctionKind.tee)) {
           final original = sheet.build();
           final moved = moveSchematicSelection(original, positions);
           if (!batch)
@@ -1066,10 +1514,23 @@ class _Draft {
       case MirrorDevices():
         final sheet = _sheet(command.sheetId);
         _requireDevices(sheet.devices, command.ids);
+        final before = sheet.blocks.isEmpty ? null : sheet.build();
         sheet.changeDevices(
           command.ids,
           (d) => d.copyWith(mirrored: !d.mirrored),
         );
+        if (before != null) {
+          final selected = command.ids.toSet();
+          final changed = moveLinkedGroups(before, sheet.build(), {
+            for (final d in before.devices)
+              if (selected.contains(d.id)) d.id: d.position,
+          }, const SymbolTransform(mirrored: true));
+          _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+            changed,
+            cornerCuts,
+            batch,
+          );
+        }
       case UpdateDevice():
         _updateDevices(command.sheetId, [command.device]);
       case UpdateDevices():
@@ -1256,9 +1717,19 @@ class _Draft {
           (graphic) => replacements[graphic.id]!,
         );
       case MoveGraphics():
-        final graphics = _sheet(command.sheetId).graphics;
+        final sheet = _sheet(command.sheetId);
+        final graphics = sheet.graphics;
         final positions = command.positions;
         _requireGraphics(graphics, positions.keys);
+        if (sheet.blocks.isNotEmpty) {
+          final moved = moveSchematicSelection(sheet.build(), positions);
+          _edited[_pageIndex[command.sheetId]!] = _SheetDraft(
+            moved,
+            cornerCuts,
+            batch,
+          );
+          break;
+        }
         graphics.update(
           positions.keys,
           (graphic) => graphic.copyWith(position: positions[graphic.id]),
@@ -1485,6 +1956,7 @@ class _SheetDraft {
   String? profileId;
   FrameChoice? frame;
   Map<String, String>? documentFields;
+  late final blocks = _sheet.blocks.toList();
   _Items<Device>? _devices;
   _Items<ConnectionCorner>? _corners;
   _Items<ConnectionCorner> get corners =>
@@ -1505,6 +1977,7 @@ class _SheetDraft {
   bool? locked;
 
   Sheet build() => _sheet.copyWith(
+    blocks: blocks,
     locked: locked,
     profileId: profileId,
     name: name,

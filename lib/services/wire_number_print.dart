@@ -52,7 +52,7 @@ typedef _NumberPrint =
     });
 
 _NumberPrint _printWireNumbers(
-  SchematicPrint drawing,
+  SchematicReplay drawing,
   PreparedFrameLayout frame,
   ExportOptions options,
 ) {
@@ -241,7 +241,7 @@ class _NumberInk {
     }
   }
 
-  void draw(SchematicPrint drawing, PreparedFrameLayout frame) {
+  void draw(SchematicReplay drawing, PreparedFrameLayout frame) {
     Offset units(Vec2 p) => _at(transform.fromPaperMm(p));
     final scale = 1 / transform.mmPerUnit;
     final paper = _place(units(Vec2.zero), 0, scale, scale);

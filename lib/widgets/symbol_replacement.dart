@@ -24,7 +24,11 @@ class ReplaceSymbolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = devices.map((d) => d.id).toList();
-    final choices = symbolReplacements(controller.sheet, ids);
+    final choices = symbolReplacements(
+      controller.sheet,
+      ids,
+      project: controller.project,
+    );
     if (choices.isEmpty) return const SizedBox.shrink();
     return OutlinedButton(
       onPressed: () {
@@ -46,7 +50,7 @@ Future<void> _chooseReplacement(
   final sheetId = app.activeSheetId;
   final selection = app.selectedIds.toSet();
   var query = '';
-  DeviceKind? target;
+  SymbolDefinition? target;
   var changeFunction = false;
   SymbolReplacementPreview? preview;
   LocalizedText? error;
@@ -59,7 +63,8 @@ Future<void> _chooseReplacement(
         project,
         sheetId,
         ids,
-        target!,
+        target!.kind,
+        snapshot: target!.snapshot,
         changeFunction: changeFunction,
       );
     } on EcadException catch (e) {
@@ -127,9 +132,13 @@ Future<void> _chooseReplacement(
                             itemBuilder: (context, index) {
                               final d = matches[index];
                               return ListTile(
-                                key: ValueKey(d.kind),
+                                key:
+                                    d.snapshot == null
+                                        ? ValueKey(d.kind)
+                                        : ValueKey(d.key),
                                 leading: SymbolPreview(
                                   kind: d.kind,
+                                  snapshot: d.snapshot,
                                   palette: EcadColors.of(context).canvasPalette,
                                   size: 36,
                                 ),
@@ -137,14 +146,14 @@ Future<void> _chooseReplacement(
                                 subtitle: Text(
                                   '${d.function.text.render()} · ${l10n.connectionPointCount(d.ports.length)}',
                                 ),
-                                selected: target == d.kind,
+                                selected: target == d,
                                 trailing:
-                                    target == d.kind
+                                    target == d
                                         ? const Icon(Icons.check)
                                         : null,
                                 onTap:
                                     () => setState(() {
-                                      target = d.kind;
+                                      target = d;
                                       prepare();
                                     }),
                               );
@@ -178,7 +187,7 @@ Future<void> _chooseReplacement(
                             [
                               fullPageDesignation(item.sheet),
                               d.id,
-                              '${definitionFor(symbol.kind).label} → ${definitionFor(target!).label}',
+                              '${d.symbolDrawing.label} → ${target!.label}',
                               if (plan.functionChanges[d.functionId]
                                   case final next?)
                                 l10n.functionTypePreview(
