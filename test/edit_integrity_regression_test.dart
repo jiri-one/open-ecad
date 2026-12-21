@@ -12,6 +12,7 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/occurrence_dialog.dart';
+import 'package:open_ecad/widgets/unplaced_functions.dart';
 
 import 'tooltip_finder.dart';
 
@@ -284,6 +285,96 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  testWidgets(
+    'a block cutout cannot grow terminals and moving a row retains its port identity',
+    (tester) async {
+      final p = _poles();
+      final app = _controller(p);
+      final piece = p.components.single;
+      expect(
+        app.addOccurrence(
+          piece,
+          functionId: 'function',
+          blockTerminals: {'pin_a', 'pin_d'},
+          position: const Vec2(700, 300),
+        ),
+        isTrue,
+        reason: app.status,
+      );
+      final cut = app.sheet.devices.last;
+      final original = (cut.symbol as PortBlockSpec).ports;
+      expect(original.map((p) => p.terminalId), ['pin_a', 'pin_d']);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => TextButton(
+                    onPressed: () => editPorts(context, app, cut),
+                    child: const Text('Open'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.addTerminalPort), findsNothing);
+      expect(find.text(l10n.blockCutoutHint), findsOneWidget);
+      final down = findTooltip(l10n.movePortLater).first;
+      await tester.ensureVisible(down);
+      await tester.tap(down);
+      await tester.pumpAndSettle();
+      await _save(tester);
+      final ports = (app.sheet.devices.last.symbol as PortBlockSpec).ports;
+      expect(
+        ports.map((p) => (p.id, p.terminalId)),
+        original.reversed.map((p) => (p.id, p.terminalId)),
+      );
+      expect(app.project.components.single.electrical!.terminals, hasLength(4));
+      app.undo();
+      expect(app.sheet.devices.last, same(cut));
+    },
+  );
+  testWidgets(
+    'unplaced functions offer the catalog symbol without positional guesses',
+    (tester) async {
+      final p = _assembly();
+      final app = _controller(
+        p.copyWith(pages: [p.pages.first.copyWith(devices: [])]),
+      );
+      final piece = app.project.components.first,
+          f = piece.electrical!.functions.single;
+      expect(
+        app.addOccurrence(piece, functionId: f.id, kind: DeviceKind.lamp),
+        isFalse,
+      );
+      expect(app.sheet.devices, isEmpty);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => TextButton(
+                    onPressed: () => showUnplacedFunctions(context, app),
+                    child: const Text('Open'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.withoutWiringImage), findsOneWidget);
+      await tester.tap(find.byKey(ValueKey('unplaced-${f.id}')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, l10n.apply));
+      await tester.pumpAndSettle();
+      expect(app.sheet.devices.single.kind, DeviceKind.coil);
+      expect(app.sheet.devices.single.functionId, f.id);
+      expect(app.resolver.unplacedFunctions().single.component.id, 'child');
+    },
+  );
 
   for (final join in [false, true]) {
     testWidgets(

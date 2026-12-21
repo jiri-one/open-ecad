@@ -40,6 +40,29 @@ EcadProject _project() {
 }
 
 void main() {
+  test('copy resolves the main symbol even on another sheet', () {
+    final seed = _project();
+    final sheet = seed.pages.last;
+    final reference = sheet.devices.first;
+    final project = seed.copyWith(
+      pages: [
+        seed.pages.first,
+        sheet.copyWith(
+          devices: [
+            reference.copyWith(isMainFunction: true),
+            sheet.devices.last,
+          ],
+        ),
+      ],
+    );
+    for (final page in project.pages) {
+      for (final device in page.devices) {
+        final copied = SchematicSelection.selectedComponents(project, [device]);
+        expect(copied.single.auxiliaryOnly, device.id != reference.id);
+      }
+    }
+  });
+
   test('cross-references follow main, drawing order, position and ID', () {
     final seed = _project();
     final first = seed.pages.first;

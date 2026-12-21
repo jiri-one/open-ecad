@@ -3,7 +3,9 @@ import '../l10n/language.dart';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/project_file_lock.dart';
 import 'package:file_selector/file_selector.dart';
 
 import 'project_file_types.dart';
@@ -18,9 +20,11 @@ Future<String?> _pickOpen() async =>
 Future<String?> _pickSave(String name, String? currentPath) async =>
     (await getSaveLocation(
       suggestedName:
-          currentPath == null ? name : File(currentPath).uri.pathSegments.last,
+          currentPath == null
+              ? name
+              : currentPath.split(Platform.pathSeparator).last,
       initialDirectory:
-          currentPath == null ? null : File(currentPath).parent.path,
+          currentPath == null ? null : projectFile(currentPath).parent.path,
       acceptedTypeGroups: [
         XTypeGroup(label: l10n.openEcadProject, extensions: ['oecad']),
       ],
@@ -44,13 +48,20 @@ class PlatformProjectFiles implements ProjectFiles {
 
   @override
   Future<ProjectFileData> readPath(String path) async {
-    final canonical = await File(path).resolveSymbolicLinks();
-    final file = File(canonical);
+    final File file;
+    try {
+      file = projectFile(await projectFile(path).resolveSymbolicLinks());
+    } on FileSystemException catch (error) {
+      throw FileSystemException(error.message, path, error.osError);
+    }
     final (bytes, version) = await _read(file);
     return ProjectFileData(
       bytes,
-      origin: DocumentFileHandle(path: canonical, version: version),
-      name: file.uri.pathSegments.last,
+      origin: DocumentFileHandle(
+        path: projectDisplayPath(file),
+        version: version,
+      ),
+      name: file.path.split(Platform.pathSeparator).last,
     );
   }
 
@@ -72,79 +83,76 @@ class PlatformProjectFiles implements ProjectFiles {
         target?.path ?? await _selectSave(suggestedName, currentFile?.path);
     checkCurrent();
     if (selected == null) return null;
-    final path = await _canonicalSavePath(selected);
+    final file = await projectTarget(selected);
+    final path = file.path;
+    bool samePath(String other) =>
+        Platform.isWindows
+            ? projectFile(other).path.toLowerCase() == path.toLowerCase()
+            : other == path;
     void checkDestination() {
-      if ((protectedPaths?.call() ?? const <String>[]).any(
-        (p) =>
-            Platform.isWindows
-                ? p.toLowerCase() == path.toLowerCase()
-                : p == path,
-      )) {
+      if ((protectedPaths?.call() ?? const <String>[]).any(samePath)) {
         throw LocalizedStateError(() => l10n.thisFileBelongsToAnOpenProject);
       }
     }
 
     checkDestination();
-    final file = File(path);
-    final known = target ?? (currentFile?.path == path ? currentFile : null);
+    final known =
+        target ??
+        (currentFile != null && samePath(currentFile.path)
+            ? currentFile
+            : null);
     final expected = known?.version ?? await _version(file);
-    if (known != null && known.path != path) {
+    if (known != null && !samePath(known.path)) {
       throw ProjectFileConflict(known.path);
     }
     checkCurrent();
-    final directory = await file.parent.createTemp('.open-ecad-');
-    try {
-      final temporary = File(
-        '${directory.path}${Platform.pathSeparator}project.tmp',
-      );
-      await temporary.writeAsBytes(bytes, flush: true);
-      if (!Platform.isWindows) {
-        final original = await file.stat();
-        if (original.type == FileSystemEntityType.file) {
-          // Rename replaces the inode, so the staging file needs its mode first.
-          final mode = (original.mode & 0xfff).toRadixString(8);
-          final changed = await Process.run('/bin/chmod', [
-            mode,
-            temporary.path,
-          ]);
-          if (changed.exitCode != 0) {
-            throw FileSystemException(
-              l10n.cannotPreserveFilePermissions(changed.stderr),
-              path,
-            );
+    final writtenVersion = await withStagedProjectFile(
+      file,
+      prepare: (temporary) async {
+        await temporary.writeAsBytes(bytes, flush: true);
+        if (!Platform.isWindows) {
+          final original = await file.stat();
+          if (original.type == FileSystemEntityType.file) {
+            // Rename replaces the inode, so the staging file needs its mode first.
+            final mode = (original.mode & 0xfff).toRadixString(8);
+            final changed = await Process.run('/bin/chmod', [
+              mode,
+              temporary.path,
+            ]);
+            if (changed.exitCode != 0) {
+              throw FileSystemException(
+                l10n.cannotPreserveFilePermissions(changed.stderr),
+                path,
+              );
+            }
           }
         }
-      }
-      final stat = await temporary.stat();
-      final writtenVersion = await computeLocalized(_tokenData, (
-        size: stat.size,
-        modified: stat.modified.microsecondsSinceEpoch,
-        bytes: bytes,
-      ));
-      if (await _version(file) != expected) throw ProjectFileConflict(path);
-      checkCurrent();
-      checkDestination();
-      // Keep document replacement and the OS commit in the same event-loop turn.
-      temporary.renameSync(path);
-      return SavedProjectFile(
-        origin: DocumentFileHandle(path: path, version: writtenVersion),
-        name: file.uri.pathSegments.last,
-      );
-    } finally {
-      try {
-        await directory.delete(recursive: true);
-      } on FileSystemException {
-        // Cleanup must not turn a committed save into an apparent failure.
-      }
-    }
+        final stat = await temporary.stat();
+        return computeLocalized(_tokenData, (
+          size: stat.size,
+          modified: stat.modified.microsecondsSinceEpoch,
+          bytes: bytes,
+        ));
+      },
+      commit: (temporary) async {
+        if (!samePath((await projectTarget(selected)).path) ||
+            await _version(file) != expected) {
+          throw ProjectFileConflict(path);
+        }
+        checkCurrent();
+        checkDestination();
+        // Keep document replacement and the OS commit in the same event-loop turn.
+        temporary.renameSync(path);
+      },
+    );
+    return SavedProjectFile(
+      origin: DocumentFileHandle(
+        path: projectDisplayPath(file),
+        version: writtenVersion,
+      ),
+      name: file.path.split(Platform.pathSeparator).last,
+    );
   }
-}
-
-Future<String> _canonicalSavePath(String path) async {
-  final file = File(path).absolute;
-  if (await file.exists()) return file.resolveSymbolicLinks();
-  final parent = await file.parent.resolveSymbolicLinks();
-  return '$parent${Platform.pathSeparator}${file.uri.pathSegments.last}';
 }
 
 Future<String?> _version(File file) async {
@@ -158,7 +166,7 @@ Future<(Uint8List, String)> _read(File file) =>
     computeLocalized(_readPath, file.path);
 
 (Uint8List, String) _readPath(String path) {
-  final file = File(path);
+  final file = projectFile(path);
   final before = file.statSync();
   if (before.size > ProjectLimits.maxFileBytes) {
     throw LocalizedFormatException(() => l10n.projectExceedsThe128MibLimit);
@@ -181,11 +189,5 @@ String _token(FileStat stat, Uint8List bytes) => _tokenData((
   bytes: bytes,
 ));
 
-String _tokenData(({int size, int modified, Uint8List bytes}) data) {
-  // A stable content checksum catches equal-size edits with preserved timestamps.
-  var checksum = 0xcbf29ce484222325;
-  for (final byte in data.bytes) {
-    checksum = (checksum ^ byte) * 0x100000001b3;
-  }
-  return '${data.size}:${data.modified}:${checksum.toRadixString(16)}';
-}
+String _tokenData(({int size, int modified, Uint8List bytes}) data) =>
+    '${data.size}:${data.modified}:${sha256.convert(data.bytes)}';

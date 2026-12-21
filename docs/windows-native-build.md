@@ -6,8 +6,9 @@ nepotřebuje Flutter, Visual Studio, Python ani instalátor. Nastavení a automa
 ukládané místní projekty se ukládají do uživatelského profilu Windows, takže
 „přenosný“ neznamená, že se nastavení ukládá vedle EXE.
 
-GitHub Actions sestaví aplikaci na Windows, ověří obsah archivu a spustí EXE
-z nově rozbalené složky. Pro ruční průchod na cílovém počítači použijte
+GitHub Actions sestaví aplikaci na Windows, ověří obsah archivu a spustí editor
+i server MCP z nově rozbalené složky. U serveru ověří odpověď na `tools/list`
+přes stdio. Pro ruční průchod na cílovém počítači použijte
 [ověřovací scénář](testing.md). Flutter vyžaduje pro nativní Windows sestavení
 Windows hostitele; viz [platformy Flutteru](https://docs.flutter.dev/platform-integration).
 
@@ -92,9 +93,12 @@ Pro zabalení již existujícího release, bez spuštění Flutteru:
 .\scripts\build_windows_portable.ps1 -SkipBuild
 ```
 
-Výchozí složka je `build\windows\x64\runner\Release`; jinou zadejte pomocí
+Výchozí složka je `build\windows\x64\runner\Release`. Jinou zadejte pomocí
 `-ReleaseDirectory C:\lokalni-build\Release` společně s `-SkipBuild`.
-Skript ověří, že verze EXE odpovídá `pubspec.yaml`; stejná verze ale sama o sobě
+V této složce musí být vedle editoru také `open_ecad_cli.exe`. Při běžném
+sestavení ho skript vytvoří z `packages/ecad_core/bin/open_ecad.dart`
+příkazem `dart compile exe` s Dartem z téhož Flutter SDK.
+Skript ověří, že verze editoru odpovídá `pubspec.yaml`. Stejná verze ale sama o sobě
 nedokazuje aktuálnost zdrojů. Při změně kódu použijte běžné sestavení.
 Při ručním sestavování nepřepisujte `--build-name`, jinak kontrola verze selže.
 
@@ -117,7 +121,9 @@ distribuovatelných souborů](https://learn.microsoft.com/en-us/cpp/windows/redi
 
 ## Obsah a kontrola
 
-Do ZIPu se přidává EXE, všechny release DLL včetně pluginů, celý adresář `data`,
+Do ZIPu se přidává `open_ecad.exe`, `open_ecad_cli.exe` pro
+[spuštění MCP](../README.cs.md#návrhy-přes-mcp-v-desktopovém-editoru),
+všechny release DLL včetně pluginů, celý adresář `data`,
 MSVC runtime, `LICENSE`, `THIRD_PARTY_NOTICES.md`, licence Noto Sans a české
 `CTETE-NEJDRIV.txt`. Licenční asset Flutteru `NOTICES`/`NOTICES.Z` zůstává v
 `data/flutter_assets`. Ukázkový projekt se vytváří přímo v aplikaci přes

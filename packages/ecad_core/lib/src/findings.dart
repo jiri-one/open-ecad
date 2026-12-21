@@ -262,7 +262,11 @@ class _Keys {
       key: (
         code: d.code,
         componentId: componentId,
-        terminalId: terminal?.terminalId,
+        terminalId:
+            terminal?.terminalId ??
+            (d.code == 'shared_function_terminal'
+                ? d.parameters['terminalId'] as String?
+                : null),
         deviceId: deviceId,
         wireId: duplicate && ends != null ? null : d.wireId,
         ends: ends,

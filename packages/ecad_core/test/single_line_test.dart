@@ -146,9 +146,87 @@ void main() {
         expect(view.sheet.graphics, hasLength(single ? 6 : 2));
         expect(view.issues, isEmpty);
         expect(view.result.pages.last, same(p.pages.last));
+        final linked = LineComparison.prepare(view.result, view.sheet.id).last!;
+        expect(linked.differences, isEmpty);
+        final cut = view.result.copyWith(
+          pages: [
+            ...view.result.pages.take(2),
+            view.result.pages.last.copyWith(wires: []),
+          ],
+        );
+        final diff = LineComparison.prepare(cut, view.sheet.id).last!;
+        expect(diff.count, single ? 3 : 1);
+        expect(
+          diff.differences.map((d) => d.code),
+          everyElement('connector_removed'),
+        );
+        final commands = decodeCommands(
+          jsonDecode(jsonEncode(diff.preview().commands)),
+        );
+        final intact = ProjectEngine(view.result);
+        expect(() => intact.execute(commands), failsWith('stale_projection'));
+        expect(intact.project, same(view.result));
+        expect(intact.undoHistory, isEmpty);
       },
     );
   }
+
+  test('preview can pause between devices and between graphic routes', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    int drawingSteps(Sheet sheet) {
+      // Stop before candidate validation can contribute unrelated steps.
+      final project = base.copyWith(
+        pages: [sheet],
+        revision: ProjectLimits.maxRevision,
+      );
+      requireValidProject(project);
+      final steps = SingleLineIndex(project).previewSteps(sheet.id);
+      var count = 0;
+      expect(() {
+        for (final step in steps) {
+          expect(step, isNull);
+          count++;
+        }
+      }, failsWith('limit_exceeded'));
+      return count;
+    }
+
+    final disconnected = drawingSteps(source.copyWith(wires: const []));
+    expect(disconnected, greaterThanOrEqualTo(source.devices.length));
+    final routes = SingleLineIndex(base).preview(source.id).sheet.graphics;
+    expect(routes, hasLength(6));
+    expect(
+      drawingSteps(source),
+      greaterThanOrEqualTo(disconnected + routes.length),
+    );
+  });
+
+  test('a sliced preview reuses only the exact source and sheet order', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    final tail = Sheet(id: 'tail', name: 'Tail', number: '5');
+    final project = base.copyWith(pages: [source, tail]);
+    final index = SingleLineIndex(project);
+    final steps = index.previewSteps(source.id).iterator;
+    expect(steps.moveNext(), isTrue);
+    expect(steps.current, isNull);
+    final trial = ProjectEngine(project);
+    late SingleLinePreview preview;
+    while (steps.moveNext()) {
+      if (steps.current case final ready?) preview = ready;
+    }
+    expect(trial.project, same(project));
+    preview.apply(trial);
+    expect(trial.project, same(preview.result));
+    expect(trial.project.pages.last, same(tail));
+    final append = ProjectEngine(project)..execute([preview.commands.first]);
+    expect(append.project.pages.last.id, preview.sheet.id);
+    final different = ProjectEngine(project.copyWith(name: 'Different'))
+      ..execute(preview.commands);
+    expect(different.project.name, 'Different');
+    expect(different.project.pages.last, same(tail));
+  });
 
   test('stacked points expand by physical pole without joining phases', () {
     final p = feederViews();
@@ -179,6 +257,71 @@ void main() {
     expect(diff.text.render('en'), contains('-Q1:6'));
     expect(diff.text.render('cs'), contains('-K1:5'));
   });
+  test('pole count diagnostics follow stable sheet, device and port IDs', () {
+    final p = feederViews(multi: false);
+    final source = p.pages.single;
+    final k = source.devices[1];
+    final block = k.symbol as PortBlockSpec;
+    final wire = source.wires.first;
+    const local = ContinuationMarker(
+      id: 'a',
+      linkId: 'poles',
+      position: Vec2(200, 220),
+      direction: PortSide.top,
+      manualOnly: true,
+    );
+    final remote = local.copyWith(id: 'b', direction: PortSide.bottom);
+    final a = source.copyWith(
+      devices: [source.devices.first],
+      continuations: [local],
+      wires: [wire.copyWith(to: const ContinuationRef(markerId: 'a'))],
+    );
+    final b = Sheet(
+      id: 'remote',
+      number: '3',
+      name: 'K',
+      type: source.type,
+      devices: [
+        k.copyWith(
+          manualPorts: const ManualPorts.none(),
+          symbol: block.copyWith(ports: [...block.ports]..removeAt(2)),
+        ),
+        source.devices.last,
+      ],
+      continuations: [remote],
+      wires: [
+        wire.copyWith(id: 'other', from: const ContinuationRef(markerId: 'b')),
+        source.wires.last,
+      ],
+    );
+    final project = p.copyWith(
+      pages: [a, b],
+      continuationLinks: [ContinuationLink(id: 'poles', label: 'P')],
+    );
+    requireValidProject(project);
+    final linked = SingleLineIndex(project).preview(a.id).result;
+    final view = linked.pages.singleWhere((s) => s.lineSourceId == a.id);
+    final reference = SingleLineIndex(linked).differences.single;
+    expect(reference.code, 'pole_count');
+    expect(reference.sheetId, b.id);
+    expect(reference.deviceId, k.id);
+    for (final pages in [
+      [a, b, view],
+      [view, b, a],
+    ]) {
+      final reordered = linked.copyWith(pages: pages);
+      expect(
+        SingleLineIndex(reordered).differences.single.toJson(),
+        reference.toJson(),
+      );
+      final diff = LineComparison.prepare(reordered, view.id).last!;
+      expect(
+        diff.issues.singleWhere((i) => i.code == 'pole_count').toJson(),
+        reference.toJson(),
+      );
+    }
+  });
+
   test('incompatible points do not imply even a partial set of phases', () {
     final p = feederViews(multi: false);
     final s = p.pages.single, d = s.devices[1];
@@ -218,7 +361,13 @@ void main() {
       final custom = q.copyWith(
         electrical: ElectricalModel(
           terminals: model.terminals,
-          functions: [model.functions.single.copyWith(name: 'Feeder')],
+          functions: [
+            ComponentFunction(
+              id: model.functions.single.id,
+              name: 'Feeder',
+              terminalIds: model.functions.single.terminalIds,
+            ),
+          ],
         ),
       );
       final both = p.copyWith(components: [custom, ...p.components.skip(1)]);

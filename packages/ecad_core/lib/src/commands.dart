@@ -157,9 +157,24 @@ sealed class EcadCommand {
       case 'addComponent':
         fields({'component'});
         return AddComponent(Component.fromJson(map['component']));
+      case 'setDesignationProfile':
+        fields({'profile'});
+        return SetDesignationProfile(
+          DesignationProfile.fromJson(map['profile']),
+        );
       case 'renumberDevices':
-        fields({'projectId', 'baseRevision', 'assignments', 'start', 'step'});
+        fields({
+          'projectId',
+          'baseRevision',
+          'assignments',
+          'start',
+          'step',
+          'convertProfile',
+          'aboveMaximum',
+        });
         return RenumberDevices(
+          convertProfile: jsonBool(map, 'convertProfile', fallback: false),
+          aboveMaximum: jsonBool(map, 'aboveMaximum', fallback: false),
           projectId: jsonString(map, 'projectId', max: 128),
           baseRevision: jsonInteger(map, 'baseRevision'),
           assignments: jsonList(
@@ -184,6 +199,30 @@ sealed class EcadCommand {
       case 'updateComponent':
         fields({'component'});
         return UpdateComponent(Component.fromJson(map['component']));
+      case 'removeWholeComponent':
+        fields({'projectId', 'baseRevision', 'componentId'});
+        return RemoveWholeComponent(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+        );
+      case 'transferFunction':
+        fields({
+          'projectId',
+          'baseRevision',
+          'componentId',
+          'functionId',
+          'targetId',
+          'terminals',
+        });
+        return TransferFunction(
+          jsonString(map, 'projectId', max: 128),
+          jsonInteger(map, 'baseRevision'),
+          jsonString(map, 'componentId', max: 128),
+          functionId: jsonString(map, 'functionId', max: 128),
+          targetId: jsonString(map, 'targetId', max: 128),
+          terminals: jsonStringMap(map['terminals'], 256),
+        );
       case 'deleteComponent':
         fields({'componentId'});
         return DeleteComponent(jsonString(map, 'componentId', max: 128));
@@ -376,6 +415,38 @@ sealed class EcadCommand {
           );
         }
         return DeleteDevices(sheetId(), ids);
+      case 'refreshLineView':
+        fields({
+          'projectId',
+          'baseRevision',
+          'sourceFingerprint',
+          'sheetId',
+          'sourceId',
+          'before',
+          'added',
+          'updated',
+          'removed',
+        });
+        Iterable<DrawingElement> lines(String key) => jsonList(
+          map,
+          key,
+          max: ProjectLimits.maxGraphics,
+        ).map(DrawingElement.fromJson);
+        return RefreshLineView._(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          fingerprint: jsonString(map, 'sourceFingerprint', max: 64),
+          sheetId: sheetId(),
+          sourceId: jsonString(map, 'sourceId', max: 128),
+          before: lines('before'),
+          added: lines('added'),
+          updated: lines('updated'),
+          removed: jsonList(
+            map,
+            'removed',
+            max: ProjectLimits.maxGraphics,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+        );
       case 'addGraphics':
         fields({'sheetId', 'graphics'});
         final graphics = jsonList(
@@ -1038,6 +1109,93 @@ class Connect extends AddWire {
   };
 }
 
+final class RefreshLineView extends EcadCommand {
+  RefreshLineView({
+    required EcadProject project,
+    required String sheetId,
+    required String sourceId,
+    required Iterable<DrawingElement> before,
+    required Iterable<DrawingElement> added,
+    required Iterable<DrawingElement> updated,
+    required Iterable<String> removed,
+  }) : this._(
+         projectId: project.id,
+         baseRevision: project.revision,
+         project: project,
+         sheetId: sheetId,
+         sourceId: sourceId,
+         before: before,
+         added: added,
+         updated: updated,
+         removed: removed,
+       );
+
+  RefreshLineView._({
+    required this.projectId,
+    required this.baseRevision,
+    required this.sheetId,
+    required this.sourceId,
+    EcadProject? project,
+    String? fingerprint,
+    required Iterable<DrawingElement> before,
+    required Iterable<DrawingElement> added,
+    required Iterable<DrawingElement> updated,
+    required Iterable<String> removed,
+  }) : _project = project,
+       _stored = fingerprint,
+       before = List.unmodifiable(before),
+       added = List.unmodifiable(added),
+       updated = List.unmodifiable(updated),
+       removed = List.unmodifiable(removed);
+
+  final String projectId, sheetId, sourceId;
+  final int baseRevision;
+  final List<DrawingElement> before, added, updated;
+  final List<String> removed;
+  final EcadProject? _project;
+  final String? _stored;
+
+  // Only an exported transaction loses the identity of the immutable snapshot.
+  late final String sourceFingerprint = _stored ?? _fingerprint(_project!);
+
+  static String _fingerprint(EcadProject project) {
+    late Digest result;
+    final sink = sha256.startChunkedConversion(
+      ChunkedConversionSink<Digest>.withCallback(
+        (chunks) => result = chunks.single,
+      ),
+    );
+    JsonUtf8Encoder().startChunkedConversion(sink)
+      ..add(canonicalJson(project.toJson()))
+      ..close();
+    return result.toString();
+  }
+
+  bool matchesSource(EcadProject project) =>
+      identical(_project, project) ||
+      sourceFingerprint == _fingerprint(project);
+
+  bool matchesLine(int index, DrawingElement line) =>
+      identical(before[index], line) ||
+      jsonEncode(before[index]) == jsonEncode(line);
+
+  int get count => added.length + updated.length + removed.length;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'refreshLineView',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'sourceFingerprint': sourceFingerprint,
+    'sheetId': sheetId,
+    'sourceId': sourceId,
+    'before': [for (final g in before) g.toJson()],
+    'added': [for (final g in added) g.toJson()],
+    'updated': [for (final g in updated) g.toJson()],
+    'removed': removed,
+  };
+}
+
 class AddGraphics extends EcadCommand {
   AddGraphics(this.sheetId, List<DrawingElement> graphics)
     : graphics = List.unmodifiable(graphics);
@@ -1323,11 +1481,23 @@ final class ArrangeTerminals extends EcadCommand {
 typedef DeviceNumberAssignment =
     ({String componentId, String before, String localDesignation});
 
+final class SetDesignationProfile extends EcadCommand {
+  const SetDesignationProfile(this.profile);
+  final DesignationProfile profile;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setDesignationProfile',
+    'profile': profile.toJson(),
+  };
+}
+
 final class RenumberDevices extends EcadCommand {
   RenumberDevices({
     required this.projectId,
     required this.baseRevision,
     required Iterable<DeviceNumberAssignment> assignments,
+    this.convertProfile = false,
+    this.aboveMaximum = false,
     required this.start,
     required this.step,
   }) : assignments = List.unmodifiable(assignments);
@@ -1335,12 +1505,15 @@ final class RenumberDevices extends EcadCommand {
   final String projectId;
   final int baseRevision, start, step;
   final List<DeviceNumberAssignment> assignments;
+  final bool convertProfile, aboveMaximum;
   Iterable<String> get componentIds =>
       assignments.map((row) => row.componentId);
 
   @override
   Map<String, Object?> toJson() => {
     'type': 'renumberDevices',
+    'convertProfile': convertProfile,
+    'aboveMaximum': aboveMaximum,
     'projectId': projectId,
     'baseRevision': baseRevision,
     'assignments': [
@@ -1363,6 +1536,53 @@ class UpdateComponent extends EcadCommand {
   Map<String, Object?> toJson() => {
     'type': 'updateComponent',
     'component': component.toJson(),
+  };
+}
+
+sealed class ComponentOperation extends EcadCommand {
+  const ComponentOperation(this.projectId, this.baseRevision, this.componentId);
+  final String projectId, componentId;
+  final int baseRevision;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'componentId': componentId,
+  };
+}
+
+final class RemoveWholeComponent extends ComponentOperation {
+  const RemoveWholeComponent(
+    super.projectId,
+    super.baseRevision,
+    super.componentId,
+  );
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'removeWholeComponent',
+  };
+}
+
+final class TransferFunction extends ComponentOperation {
+  TransferFunction(
+    super.projectId,
+    super.baseRevision,
+    super.componentId, {
+    required this.functionId,
+    required this.targetId,
+    required Map<String, String> terminals,
+  }) : terminals = Map.unmodifiable(terminals);
+  final String functionId, targetId;
+  final Map<String, String> terminals;
+  @override
+  Map<String, Object?> toJson() => {
+    ...super.toJson(),
+    'type': 'transferFunction',
+    'functionId': functionId,
+    'targetId': targetId,
+    'terminals': terminals,
   };
 }
 

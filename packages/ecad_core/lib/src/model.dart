@@ -32,6 +32,15 @@ List<Map<String, Object?>> encodeRecords<T extends Object>(
   Map<String, Object?> Function(T) encode,
 ) => items.map(encode).toList();
 
+Object? canonicalJson(Object? value) {
+  if (value is Map<String, Object?>) {
+    final keys = value.keys.toList()..sort();
+    return {for (final key in keys) key: canonicalJson(value[key])};
+  }
+  if (value is List) return value.map(canonicalJson).toList();
+  return value;
+}
+
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
   static final identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');
@@ -637,6 +646,7 @@ class Sheet {
     Map<String, String> documentFields = const {},
     this.document,
     this.sourcePage,
+    this.lineSourceId,
     this.paperSizeMm = SizeMm.a3Landscape,
     this.mountingView,
     this.report,
@@ -690,6 +700,10 @@ class Sheet {
   bool get showFrame => frame.mode != FrameMode.none;
   final SheetDocument? document;
   final int? sourcePage;
+  final String? lineSourceId;
+  bool acceptsLineSource(Sheet source) =>
+      type.electrical && source.type.electrical && type != source.type;
+
   final SizeMm paperSizeMm;
   final MountingView? mountingView;
   final BomTableSpec? report;
@@ -772,6 +786,7 @@ class Sheet {
     Map<String, String>? documentFields,
     SheetDocument? document,
     Object? sourcePage = _unchangedSourcePage,
+    Object? lineSourceId = unchanged,
     SizeMm? paperSizeMm,
     Object? mountingView = unchanged,
     Object? report = unchanged,
@@ -812,6 +827,10 @@ class Sheet {
         identical(sourcePage, _unchangedSourcePage)
             ? this.sourcePage
             : sourcePage as int?,
+    lineSourceId:
+        identical(lineSourceId, unchanged)
+            ? this.lineSourceId
+            : lineSourceId as String?,
     paperSizeMm: paperSizeMm ?? this.paperSizeMm,
     mountingView:
         identical(mountingView, unchanged)
@@ -834,14 +853,17 @@ class Sheet {
   bool _sameContent(Sheet other) =>
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
+      sameDrawingAndMetadata(other) &&
+      _sameItems(devices, other.devices, (d) => d.toJson()) &&
+      _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
+      _sameItems(corners, other.corners, (c) => c.toJson()) &&
+      _sameItems(wires, other.wires, (w) => w.toJson());
+
+  bool sameDrawingAndMetadata(Sheet other) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
       _sameJson(_metadata(), other._metadata()) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
-      _sameItems(devices, other.devices, (d) => d.toJson()) &&
-      _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
-      _sameItems(corners, other.corners, (c) => c.toJson()) &&
-      _sameItems(wires, other.wires, (w) => w.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
   Map<String, Object?> _metadata({bool expand = true}) => {
@@ -862,6 +884,7 @@ class Sheet {
     'documentFields': documentFields,
     if (document != null) 'document': expand ? document!.toJson() : document,
     if (sourcePage != null) 'sourcePage': sourcePage,
+    if (lineSourceId != null) 'lineSourceId': lineSourceId,
     'paperSizeMm': expand ? paperSizeMm.toJson() : paperSizeMm,
     if (mountingView != null)
       'mountingView': expand ? mountingView!.toJson() : mountingView,
@@ -912,6 +935,7 @@ class Sheet {
         'documentFields',
         'document',
         'sourcePage',
+        'lineSourceId',
         'paperSizeMm',
         'mountingView',
         'report',
@@ -963,6 +987,10 @@ class Sheet {
               ? SheetDocument.fromJson(map['document'])
               : null,
       type: jsonSheetType(map, 'type'),
+      lineSourceId:
+          map.containsKey('lineSourceId')
+              ? jsonString(map, 'lineSourceId', max: 128)
+              : null,
       paperSizeMm: SizeMm.fromJson(map['paperSizeMm']),
       mountingView:
           map['mountingView'] == null
@@ -1135,6 +1163,7 @@ class EcadProject {
     this.pageSeparator = '.',
     List<Article> articles = const [],
     List<Component> components = const [],
+    this.designationProfile = const DesignationProfile.defaults(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
@@ -1214,6 +1243,7 @@ class EcadProject {
        sheetTemplates = source.sheetTemplates,
        articles = source.articles,
        components = source.components,
+       designationProfile = source.designationProfile,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1252,6 +1282,25 @@ class EcadProject {
       _profiles[page.profileId.isEmpty ? page.type.name : page.profileId];
   bool analyses(Sheet page) =>
       page.type.electrical && (profileOf(page)?.analysed ?? true);
+
+  Sheet lineSource(Sheet page) {
+    final id = page.lineSourceId;
+    if (id == null) {
+      throw const EcadException(Msg.lineUnlinked, code: 'unlinked_view');
+    }
+    final source = sheetById(id);
+    if (source == null || !page.acceptsLineSource(source)) {
+      throw EcadException(
+        Msg.lineInvalidSource(id),
+        code: 'invalid_line_source',
+      );
+    }
+    if (!analyses(source) || !analyses(page)) {
+      throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
+    }
+    return source;
+  }
+
   String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
 
   final List<SheetTemplate> sheetTemplates;
@@ -1260,6 +1309,7 @@ class EcadProject {
   final List<Article> articles;
   final List<Component> components;
   final String continuationFormat;
+  final DesignationProfile designationProfile;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
@@ -1296,6 +1346,7 @@ class EcadProject {
     String? pageSeparator,
     List<Article>? articles,
     List<Component>? components,
+    DesignationProfile? designationProfile,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1318,6 +1369,7 @@ class EcadProject {
     pageSeparator: pageSeparator ?? this.pageSeparator,
     articles: articles ?? this.articles,
     components: components ?? this.components,
+    designationProfile: designationProfile ?? this.designationProfile,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1367,6 +1419,7 @@ class EcadProject {
     'name': name,
     if (automaticName) 'automaticName': true,
     'description': description,
+    'designationProfile': designationProfile.toJson(),
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1428,6 +1481,7 @@ class EcadProject {
         'pageSeparator',
         'articles',
         'components',
+        'designationProfile',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1691,6 +1745,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      designationProfile:
+          map.containsKey('designationProfile')
+              ? DesignationProfile.fromJson(map['designationProfile'])
+              : const DesignationProfile.defaults(),
       continuationFormat: jsonString(
         map,
         'continuationFormat',

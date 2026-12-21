@@ -10,6 +10,7 @@ import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/report_view.dart';
+import 'package:open_ecad/widgets/component_operations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
@@ -213,6 +214,83 @@ Offset _navigationPoint(WidgetTester tester, EditorController app) {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'a component report offers a choice without inventing a PDF destination',
+    (tester) async {
+      final app = await mount(
+        tester,
+        project: navigationProject(ambiguous: true),
+        sheetId: 'report',
+      );
+      final layout = layoutReport(app.project, app.sheet);
+      final page = layout.pages.first;
+      expect(
+        layoutReportNavigationLinks(
+          app.resolver,
+          layout,
+          page,
+        ).where((l) => l.target.device.componentId == 'relay'),
+        isEmpty,
+      );
+      final link = reportComponentLinks(
+        layout,
+        page,
+      ).singleWhere((l) => l.componentId == 'relay');
+      final surface = tester.renderObject<RenderBox>(
+        find.byKey(const ValueKey('report-surface')),
+      );
+      final point = surface.localToGlobal(
+        link.bounds.center * (surface.size.width / page.sizeMm.width),
+      );
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.tapAt(point, kind: PointerDeviceKind.mouse);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('target-main')));
+      await tester.pumpAndSettle();
+      expect(app.selectedIds, {'main'});
+      expect(app.sheet.id, 'schematic');
+      await finish(tester);
+    },
+  );
+  testWidgets(
+    'visible mounting views select one placement and removal requires confirmation',
+    (tester) async {
+      final p = navigationProject();
+      final project = p.copyWith(
+        pages: [
+          ...p.pages,
+          p.pages.first.copyWith(id: 'detail', name: 'Detail', number: '9'),
+        ],
+      );
+      final app = await mount(tester, project: project, sheetId: 'schematic');
+      final row = app.bom.components.firstWhere(
+        (r) => r.component.id == 'relay',
+      );
+      BuildContext context() => tester.element(find.byType(Scaffold).first);
+      navigateToMounting(context(), app, row);
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Detail').last);
+      await tester.pumpAndSettle();
+      expect(app.selectedIds, {'placement-relay'});
+      expect(app.sheet.id, 'detail');
+      confirmComponentRemoval(context(), app, row.component);
+      await tester.pumpAndSettle();
+      expect(app.project.componentById('relay'), isNotNull);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.byType(FilledButton),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(app.project.componentById('relay'), isNull);
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(project), isTrue);
+      await finish(tester);
+    },
+  );
   for (final sheet in ['mounting', 'report']) {
     for (final restore in [false, true]) {
       for (final rebuild in [false, true]) {
@@ -367,7 +445,7 @@ void main() {
   }
   for (final missing in [false, true]) {
     testWidgets(
-      'unresolved mounting targets have no hover or navigation, missing=$missing',
+      'mounting offers a choice only for multiple targets, missing=$missing',
       (tester) async {
         final app = await mount(
           tester,
@@ -381,12 +459,15 @@ void main() {
         await mouse.addPointer(location: point);
         await mouse.moveTo(point);
         await tester.pump();
-        expect(painter(tester, '_MountingPainter').activeLink, isNull);
+        expect(
+          painter(tester, '_MountingPainter').activeLink,
+          missing ? isNull : 'placement-relay',
+        );
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
         await tester.pump();
         expect(
           tester.binding.mouseTracker.debugDeviceActiveCursor(1),
-          isNot(SystemMouseCursors.click),
+          missing ? isNot(SystemMouseCursors.click) : SystemMouseCursors.click,
         );
         await mouse.down(point);
         await mouse.up();
@@ -394,7 +475,15 @@ void main() {
         await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
         await tester.pump(const Duration(milliseconds: 350));
         expect(app.sheet.id, 'mounting');
-        expect(app.selectedIds, {'placement-relay'});
+        if (missing) {
+          expect(app.selectedIds, {'placement-relay'});
+        } else {
+          expect(find.byKey(const ValueKey('target-main')), findsOneWidget);
+          await tester.tap(find.byKey(const ValueKey('target-aux')));
+          await tester.pumpAndSettle();
+          expect(app.sheet.id, 'auxiliary');
+          expect(app.selectedIds, {'aux'});
+        }
         expect(app.canUndo, isFalse);
         await mouse.removePointer();
         await finish(tester);

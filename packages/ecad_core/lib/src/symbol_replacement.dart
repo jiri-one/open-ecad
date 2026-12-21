@@ -2,6 +2,7 @@
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
 
@@ -46,6 +47,104 @@ List<SymbolDefinition> symbolReplacements(Sheet sheet, Iterable<String> ids) {
   );
 }
 
+Map<String, String> _replacementMap(
+  BuiltinSymbolSpec symbol,
+  SymbolDefinition target,
+) {
+  final original = definitionFor(symbol.kind);
+  if (!_compatible(original, target)) {
+    throw const EcadException(
+      Msg.incompatibleReplacement,
+      code: 'incompatible_symbol',
+    );
+  }
+  return {
+    for (final (i, p) in original.ports.indexed) p.id: target.ports[i].id,
+  };
+}
+
+final class SymbolReplacementPreview {
+  SymbolReplacementPreview(
+    EcadProject project,
+    String sheetId,
+    List<String> ids,
+    DeviceKind kind, {
+    required bool changeFunction,
+  }) {
+    const invalid = EcadException(
+      Msg.incompatibleReplacement,
+      code: 'incompatible_symbol',
+    );
+    final selected = project.sheetById(sheetId) ?? (throw invalid);
+    final functions = <String>{
+      for (final id in ids)
+        selected.deviceById(id)?.functionId ?? (throw invalid),
+    };
+    final target = definitionFor(kind);
+    final commands = <EcadCommand>[];
+    final mappings =
+        <({Sheet sheet, Device device, Map<String, String> ports})>[];
+    final components = {for (final c in project.components) c.id: c};
+    final changes = <String, ComponentFunction>{};
+    final affected = <String>{};
+    final selectedIds = ids.toSet();
+    for (final sheet in changeFunction ? project.pages : [selected]) {
+      final changed = <String>[];
+      for (final d in sheet.devices) {
+        if (changeFunction
+            ? !functions.contains(d.functionId)
+            : !selectedIds.contains(d.id))
+          continue;
+        if (d.symbol is PortBlockSpec && changeFunction) continue;
+        final symbol = d.symbol;
+        if (symbol is! BuiltinSymbolSpec) throw invalid;
+        final map = _replacementMap(symbol, target);
+        if (changeFunction) {
+          final f =
+              components[d.componentId]!.electrical!.functionById(
+                d.functionId,
+              )!;
+          final terminals =
+              [
+                for (final source in map.keys) symbol.bindings[source],
+              ].toSet().toList();
+          if (f.terminalLevel != null ||
+              terminals.length != f.terminalIds.length ||
+              terminals.indexed.any((e) => e.$2 != f.terminalIds[e.$1]))
+            throw invalid;
+          affected.add(d.componentId);
+          changes[f.id] = f.copyWith(symbolKind: kind);
+        }
+        mappings.add((sheet: sheet, device: d, ports: Map.unmodifiable(map)));
+        if (d.kind != kind) changed.add(d.id);
+      }
+      if (changed.isNotEmpty)
+        commands.add(ReplaceSymbols(sheet.id, changed, kind));
+    }
+    for (final id in affected) {
+      final c = components[id]!;
+      final model = c.electrical!;
+      commands.add(
+        UpdateComponent(
+          c.copyWith(
+            electrical: model.copyWith(
+              functions: [for (final f in model.functions) changes[f.id] ?? f],
+            ),
+          ),
+        ),
+      );
+    }
+    functionChanges = Map.unmodifiable(changes);
+    this.commands = List.unmodifiable(commands);
+    this.mappings = List.unmodifiable(mappings);
+  }
+
+  late final Map<String, ComponentFunction> functionChanges;
+  late final List<EcadCommand> commands;
+  late final List<({Sheet sheet, Device device, Map<String, String> ports})>
+  mappings;
+}
+
 WireEndpoint remapPort(
   WireEndpoint ref,
   Map<String, Map<String, String>> changes,
@@ -68,18 +167,14 @@ Sheet replaceSymbols(
   Device replace(Device d) {
     if (!ids.contains(d.id)) return d;
     final symbol = d.symbol;
-    if (symbol is! BuiltinSymbolSpec ||
-        !_compatible(definitionFor(symbol.kind), target)) {
+    if (symbol is! BuiltinSymbolSpec) {
       throw const EcadException(
         Msg.incompatibleReplacement,
         code: 'incompatible_symbol',
       );
     }
     if (d.kind == command.kind) return d;
-    final ports = definitionFor(symbol.kind).ports;
-    final map = <String, String>{
-      for (final (i, p) in ports.indexed) p.id: target.ports[i].id,
-    };
+    final map = _replacementMap(symbol, target);
     changes[d.id] = map;
     if (history[d.id] case final previous?) {
       history[d.id] = {
@@ -139,7 +234,26 @@ Sheet replaceSymbols(
       explicitWires[wire.id] = wires[i];
     }
   }
-  var result = sheet.copyWith(devices: devices, wires: wires);
+  DrawingElement remapLine(DrawingElement line) {
+    final ends = line.lineEnds;
+    if (ends == null) return line;
+    final from = remapPort(ends.from, changes) as TerminalRef;
+    final to = remapPort(ends.to, changes) as TerminalRef;
+    if (from == ends.from && to == ends.to) return line;
+    if (!sheet.canEditLayer(line.layerId)) {
+      throw const EcadException(Msg.lockedDrawingLayer, code: 'locked_layer');
+    }
+    return line.copyWith(lineEnds: LineEnds(from, to));
+  }
+
+  var result = sheet.copyWith(
+    devices: devices,
+    wires: wires,
+    graphics:
+        sheet.lineSourceId == null
+            ? null
+            : sheet.graphics.map(remapLine).toList(),
+  );
   final expected = AutoConnect.automaticWires(sheet).map(reconnect).toList();
   final derived =
       AutoConnect.automaticWires(result).map((w) => w.orderedEnds).toSet();
@@ -154,7 +268,7 @@ Sheet replaceSymbols(
     wires.add(w.copyWith(id: '${command.wirePrefix}-$i'));
   }
   if (wires.length != sheet.wires.length)
-    result = sheet.copyWith(devices: devices, wires: wires);
+    result = result.copyWith(wires: wires);
   final pairs = expected.map((w) => w.orderedEnds).toSet();
   final actual = AutoConnect.automaticWires(result);
   if (actual.any((w) => !pairs.contains(w.orderedEnds))) {
