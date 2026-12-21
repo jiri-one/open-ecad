@@ -423,7 +423,7 @@ void main() {
         project.pages.single,
       );
       final label = layout.ports['d']!.singleWhere((p) => p.manual);
-      final caption = layout.exportCaptionOrigins['d']!;
+      final caption = layout.captionLines['d']!.first;
       final svg = service.svg(
         project,
         options: const ExportOptions(mode: PrintMode.monochrome),
@@ -436,8 +436,8 @@ void main() {
       final tag = labels.singleWhere((m) => m[3] == '12');
       expect(double.parse(port[1]!), closeTo(label.bounds.left, 1e-5));
       expect(double.parse(port[2]!), closeTo(label.baselines.first, 1e-5));
-      expect(double.parse(tag[1]!), closeTo(caption.dx, 1e-5));
-      expect(double.parse(tag[2]!), closeTo(caption.dy - 5, 1e-5));
+      expect(double.parse(tag[1]!), closeTo(caption.bounds.left, 1e-5));
+      expect(double.parse(tag[2]!), closeTo(caption.baseline, 1e-5));
     },
   );
 

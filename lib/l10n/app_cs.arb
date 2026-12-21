@@ -1525,5 +1525,33 @@
   "sheetProfileAnalysis": "Zahrnout do elektrických kontrol a sítí",
   "sheetProfileGraphics": "Povolit jen grafiku",
   "sheetProfileScope": "Změna typu se projeví na všech listech, které ho používají. Po odstranění se vrátí k základnímu typu.",
-  "sheetProfileRemove": "Odstranit typ z projektu"
+  "sheetProfileRemove": "Odstranit typ z projektu",
+  "findProperties": "Hledat vlastnosti",
+  "allProperties": "Všechny vlastnosti",
+  "propertyFindHint": "Pro náhradu textu vyberte Popis nebo Umístění. Změna se projeví u všech výskytů kusu.",
+  "propertyCase": "Rozlišovat velikost písmen a diakritiku",
+  "propertyWholeWord": "Celá slova",
+  "propertyReplace": "Nahradit text",
+  "propertyReplacement": "Nahradit za",
+  "propertyRemoveMatch": "Smazat nalezený text",
+  "propertyHits": "Nalezené hodnoty · {count}",
+  "@propertyHits": {
+    "placeholders": {
+      "count": {
+        "type": "Object"
+      }
+    }
+  },
+  "propertyLocked": "Přeskočeno kvůli zamčenému listu",
+  "propertyStale": "Projekt se změnil. Otevřete hledání vlastností znovu.",
+  "propertyReplaced": "Nahrazen text ve vlastnostech kusů",
+  "fromArticleMm": "Rozměr z artiklu · {value} mm",
+  "@fromArticleMm": {
+    "placeholders": {
+      "value": {
+        "type": "Object"
+      }
+    }
+  },
+  "removeDimensionOverride": "Zrušit výjimku"
 }

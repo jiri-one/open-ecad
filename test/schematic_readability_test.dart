@@ -254,7 +254,7 @@ void main() {
       final issues = _issues(project, minimum: 10);
       expect(issues, hasLength(3));
       final sizes = {for (final i in issues) i.item: i.size};
-      expect(sizes, {'small': 5, 'error': 4.5, 'd': 8.5});
+      expect(sizes, {'small': 5, 'error': 4.5, 'd': 9});
       final error = issues.singleWhere((i) => i.item == 'error');
       expect(error.kind, ReadabilityKind.belowFloor);
       expect(error.severity, DiagnosticSeverity.error);

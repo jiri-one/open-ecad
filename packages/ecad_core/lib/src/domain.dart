@@ -837,7 +837,12 @@ class Component {
           map['designation'] == null
               ? null
               : jsonString(map, 'designation', max: 64),
-      description: jsonString(map, 'description', max: 8192, fallback: ''),
+      description: jsonString(
+        map,
+        'description',
+        max: ProjectLimits.maxComponentDescription,
+        fallback: '',
+      ),
       articleId:
           map['articleId'] == null
               ? null
@@ -846,7 +851,12 @@ class Component {
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
       procurement: Procurement.fromJson(map['procurement']),
-      location: jsonString(map, 'location', max: 200, fallback: ''),
+      location: jsonString(
+        map,
+        'location',
+        max: ProjectLimits.maxComponentLocation,
+        fallback: '',
+      ),
       electrical:
           map['electrical'] == null
               ? null

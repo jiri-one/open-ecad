@@ -572,9 +572,9 @@ class _Validation {
           64,
           required: c.kind == ComponentKind.physical,
         ) ||
-        !text(c.description, 8192) ||
+        !text(c.description, ProjectLimits.maxComponentDescription) ||
         !text(c.note, 8192) ||
-        !text(c.location, 200))
+        !text(c.location, ProjectLimits.maxComponentLocation))
       add(
         'invalid_metadata',
         Msg.componentTextIsInvalidOrItsDesignation,

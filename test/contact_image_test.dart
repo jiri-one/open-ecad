@@ -92,6 +92,26 @@ void main() {
     },
   );
 
+  test('links inside a contact image do not collide with their own image', () {
+    final project = contactProject();
+    final sheet = project.pages.first;
+    expect(_image(project).references, isNotEmpty);
+    final issues = checkReadability(
+      ProjectResolver(project),
+      sheet,
+      layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet)),
+    );
+    expect(
+      issues.where(
+        (issue) =>
+            issue.kind == ReadabilityKind.overlap &&
+            issue.item == 'dev_coil' &&
+            issue.other == 'dev_coil',
+      ),
+      isEmpty,
+    );
+  });
+
   test('the bottom row uses the nearest free space beside a junction', () {
     final p = contactProject(
       image: const ContactImageSettings(place: ContactImagePlace.bottom),

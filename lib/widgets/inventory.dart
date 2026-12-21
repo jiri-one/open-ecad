@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'device_numbering.dart';
+import 'property_search.dart';
 import 'sheet_document_files.dart';
 import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
@@ -132,6 +133,14 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   onPressed: () => showDeviceNumbering(context, app),
                   icon: const Icon(Icons.format_list_numbered, size: 16),
                   label: Text(l10n.renumberDevices),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  onPressed: () => showPropertySearch(context, app),
+                  icon: const Icon(Icons.search, size: 16),
+                  label: Text(l10n.findProperties),
                 ),
               ),
               StructureTree<ComponentRow>(
@@ -974,6 +983,14 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (kind == ComponentKind.physical && value(_Field.designation).isEmpty) {
         throw FormatException(l10n.enterAPhysicalDeviceDesignation);
       }
+      final dimensions =
+          kind == ComponentKind.physical
+              ? DimensionsMm(
+                width: dimension(value(_Field.widthMmOverride)),
+                height: dimension(value(_Field.heightMmOverride)),
+                depth: dimension(value(_Field.depthMmOverride)),
+              )
+              : null;
       final component = Component(
         id: widget.component?.id ?? newId('component'),
         kind: kind,
@@ -1019,13 +1036,11 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         note: value(_Field.note),
         electrical: current?.electrical,
         mountingSizeOverrideMm:
-            kind == ComponentKind.physical
-                ? DimensionsMm(
-                  width: dimension(value(_Field.widthMmOverride)),
-                  height: dimension(value(_Field.heightMmOverride)),
-                  depth: dimension(value(_Field.depthMmOverride)),
-                )
-                : null,
+            dimensions?.width == null &&
+                    dimensions?.height == null &&
+                    dimensions?.depth == null
+                ? null
+                : dimensions,
       );
       if (widget.app.saveComponent(component)) {
         Navigator.pop(context);
@@ -1035,6 +1050,42 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     } catch (e) {
       setState(() => error = errorText(e));
     }
+  }
+
+  Iterable<Widget> _dimensionFields() sync* {
+    final id = articleId;
+    final size =
+        id == null ? null : widget.app.project.articleById(id)?.dimensionsMm;
+    yield _dimensionField(_Field.widthMmOverride, size?.width);
+    yield _dimensionField(_Field.heightMmOverride, size?.height);
+    yield _dimensionField(_Field.depthMmOverride, size?.depth);
+  }
+
+  Widget _dimensionField(_Field name, double? inherited) {
+    final controller = fields[name]!;
+    return ListenableBuilder(
+      listenable: controller,
+      builder:
+          (_, _) => TextField(
+            key: ValueKey(name.name),
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: name.label,
+              helperText:
+                  inherited == null
+                      ? null
+                      : l10n.fromArticleMm(decimal(inherited)),
+              suffixIcon:
+                  controller.text.isEmpty
+                      ? null
+                      : IconButton(
+                        tooltip: l10n.removeDimensionOverride,
+                        onPressed: controller.clear,
+                        icon: const Icon(Icons.restore),
+                      ),
+            ),
+          ),
+    );
   }
 
   @override
@@ -1231,14 +1282,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           ],
           onChanged: (v) => included = v,
         ),
-      if (kind == ComponentKind.physical)
-        for (final name in [
-          _Field.location,
-          _Field.widthMmOverride,
-          _Field.heightMmOverride,
-          _Field.depthMmOverride,
-        ])
-          formField(name.label, fields[name]!),
+      if (kind == ComponentKind.physical) ...[
+        formField(l10n.location, fields[_Field.location]!),
+        ..._dimensionFields(),
+      ],
       formField(l10n.note, fields[_Field.note]!),
       Text(l10n.allOccurrencesShareTheDesignationAndArticle),
     ],
