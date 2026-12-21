@@ -2869,6 +2869,29 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  Future<AssistantProposal?> _localProposal(String prompt, int request) async {
+    final snapshot = project;
+    final steps = assistant.proposeSteps(
+      prompt,
+      project: snapshot,
+      sheetId: activeSheetId,
+      selectedDeviceIds: selectedDevices.map((d) => d.id).toSet(),
+    );
+    final clock = Stopwatch();
+    for (final step in steps) {
+      if (step != null) return step;
+      if (clock.isRunning && clock.elapsedMicroseconds < 4000) continue;
+      await Future<void>.delayed(Duration.zero);
+      if (_disposed || request != _requestId || !identical(snapshot, project)) {
+        return null;
+      }
+      clock
+        ..reset()
+        ..start();
+    }
+    return null;
+  }
+
   Future<void> sendPrompt(String input) async {
     final prompt = input.trim();
     if (prompt.isEmpty || busy) return;
@@ -2920,14 +2943,9 @@ class EditorController extends ChangeNotifier {
                 selectedDeviceIds: selectedDevices.map((d) => d.id).toSet(),
                 settings: requestSettings,
               )
-              : assistant.propose(
-                prompt,
-                project: project,
-                sheetId: activeSheetId,
-                selectedDeviceIds: selectedDevices.map((d) => d.id).toSet(),
-              );
+              : await _localProposal(prompt, request);
       if (_disposed || request != _requestId) return;
-      if (result.baseRevision != project.revision) {
+      if (result == null || result.baseRevision != project.revision) {
         conversation.add(
           ConversationEntry.localized(
             () => l10n.theProjectChangedDuringPreparationRepeatThe,

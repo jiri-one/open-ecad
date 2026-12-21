@@ -470,6 +470,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
                       '${decimal(pack.amount)} ${unitLabel(pack.unit)}',
                     ),
                   if (packs != null) l10n.articlePackCount(packs),
+                  if (rows[article.id]?.toPurchase.isKnown == false)
+                    l10n.purchaseIncomplete,
                   if (article.attachments.files.isNotEmpty)
                     l10n.articleFileCount(article.attachments.files.length),
                   if (!article.composition.isEmpty)
@@ -776,6 +778,14 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   late final packSize = TextEditingController(
     text: decimal(widget.article?.packSize?.amount),
   );
+  late final price = TextEditingController(
+    text: decimal(widget.article?.unitPrice?.amount),
+  );
+  late final currency = TextEditingController(
+    text: widget.article?.unitPrice?.currency,
+  );
+  bool get unitFixed =>
+      packSize.text.trim().isNotEmpty || price.text.trim().isNotEmpty;
   late ArticleAttachments attachments =
       widget.article?.attachments ?? const ArticleAttachments.empty();
   late ArticleComposition composition =
@@ -786,6 +796,8 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   @override
   void dispose() {
     packSize.dispose();
+    price.dispose();
+    currency.dispose();
     for (final f in fields.values) {
       f.dispose();
     }
@@ -847,6 +859,13 @@ class _ArticleDialogState extends State<_ArticleDialog> {
             amount == null
                 ? null
                 : Quantity.parse(unit, amount.replaceAll(',', '.')),
+        unitPrice:
+            price.text.trim().isEmpty && currency.text.trim().isEmpty
+                ? null
+                : ArticlePrice(
+                  amount: price.text.trim().replaceAll(',', '.'),
+                  currency: currency.text.trim().toUpperCase(),
+                ),
         attachments: attachments,
         composition: composition,
       );
@@ -874,8 +893,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         initialValue: unit,
         decoration: InputDecoration(
           labelText: l10n.unit,
-          helperText:
-              packSize.text.trim().isEmpty ? null : l10n.articleUnitChange,
+          helperText: unitFixed ? l10n.articleUnitChange : null,
           helperMaxLines: 2,
         ),
         items: [
@@ -883,7 +901,7 @@ class _ArticleDialogState extends State<_ArticleDialog> {
             DropdownMenuItem(value: u, child: Text(unitLabel(u))),
         ],
         onChanged:
-            packSize.text.trim().isEmpty && composition.isEmpty
+            !unitFixed && composition.isEmpty
                 ? (v) => setState(() => unit = v!)
                 : null,
       ),
@@ -892,6 +910,13 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         packSize,
         onChanged: (_) => setState(() {}),
       ),
+      formField(
+        l10n.articleUnitPrice(unitLabel(unit)),
+        price,
+        onChanged: (_) => setState(() {}),
+      ),
+      formField(l10n.articleCurrency, currency),
+      Text(l10n.articlePriceHint),
       Text(l10n.blankDimensionsRemainUnknownChangesAffectAll),
       if (unit == QuantityUnit.piece)
         ArticleCompositionEditor(

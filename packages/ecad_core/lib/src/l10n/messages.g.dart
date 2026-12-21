@@ -1191,6 +1191,8 @@ abstract final class Msg {
   static const templateFrequency = CoreText._('templateFrequency');
   static const templateIcc = CoreText._('templateIcc');
   static const templateRatingInvalid = CoreText._('templateRatingInvalid');
+  static CoreText potentialConflict(String first, String second) =>
+      CoreText._('potentialConflict', {'first': first, 'second': second});
   static const templateBoardLocation = CoreText._('templateBoardLocation');
   static const schemaArticleComposition = CoreText._(
     'schemaArticleComposition',
@@ -1218,6 +1220,32 @@ abstract final class Msg {
   static const articleAssignmentChanged = CoreText._(
     'articleAssignmentChanged',
   );
+  static const invalidWireSeries = CoreText._('invalidWireSeries');
+  static const wireNumberLimit = CoreText._('wireNumberLimit');
+  static const invalidWireNumber = CoreText._('invalidWireNumber');
+  static CoreText wireNumberInUse(String number) =>
+      CoreText._('wireNumberInUse', {'number': number});
+  static const duplicateWireNumberTarget = CoreText._(
+    'duplicateWireNumberTarget',
+  );
+  static const schemaFixedWireNumber = CoreText._('schemaFixedWireNumber');
+  static const schemaArticlePrice = CoreText._('schemaArticlePrice');
+  static const invalidArticlePrice = CoreText._('invalidArticlePrice');
+  static const pricesRequirePurchase = CoreText._('pricesRequirePurchase');
+  static const purchasePack = CoreText._('purchasePack');
+  static const purchasePacks = CoreText._('purchasePacks');
+  static const purchaseOrder = CoreText._('purchaseOrder');
+  static const purchaseSurplus = CoreText._('purchaseSurplus');
+  static const purchaseUnitPrice = CoreText._('purchaseUnitPrice');
+  static const purchaseCurrency = CoreText._('purchaseCurrency');
+  static const purchaseAmount = CoreText._('purchaseAmount');
+  static const purchaseSubtotal = CoreText._('purchaseSubtotal');
+  static const purchaseTotal = CoreText._('purchaseTotal');
+  static const purchaseUnpriced = CoreText._('purchaseUnpriced');
+  static const partRole = CoreText._('partRole');
+  static const partRequiredAccessory = CoreText._('partRequiredAccessory');
+  static const partAssemblyMember = CoreText._('partAssemblyMember');
+  static const partCount = CoreText._('partCount');
 }
 
 const _messages = {
@@ -2036,6 +2064,8 @@ const _messages = {
     'templateFrequency': "Jmenovitý kmitočet (Hz)",
     'templateIcc': "Jmenovitý podmíněný zkratový proud (kA)",
     'templateRatingInvalid': "Pro každý jmenovitý údaj zadejte kladné číslo.",
+    'potentialConflict':
+        "Konflikt potenciálů „{first}“ a „{second}“ na jedné síti.",
     'templateBoardLocation': "+DB1",
     'schemaArticleComposition': "složení artiklu",
     'schemaArticleTemplate': "šablona funkce artiklu",
@@ -2055,6 +2085,34 @@ const _messages = {
     'articleReserveUnavailable':
         "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
+    'invalidWireSeries':
+        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+    'wireNumberLimit':
+        "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
+    'invalidWireNumber':
+        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+    'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
+    'duplicateWireNumberTarget':
+        "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
+    'schemaFixedWireNumber': "pevné číslo vodiče",
+    'schemaArticlePrice': "cena artiklu",
+    'invalidArticlePrice':
+        "Zadejte nezápornou jednotkovou cenu s nejvýše 12 číslicemi před čárkou a 6 za ní a třípísmenný kód měny.",
+    'pricesRequirePurchase': "Ceny se zobrazují pouze v nákupním výkazu.",
+    'purchasePack': "Balení",
+    'purchasePacks': "Počet balení",
+    'purchaseOrder': "Objednat",
+    'purchaseSurplus': "Přebytek",
+    'purchaseUnitPrice': "Cena za jednotku",
+    'purchaseCurrency': "Měna",
+    'purchaseAmount': "Cena",
+    'purchaseSubtotal': "Mezisoučet",
+    'purchaseTotal': "Celkem",
+    'purchaseUnpriced': "Řádky bez ceny",
+    'partRole': "Úloha",
+    'partRequiredAccessory': "Povinné příslušenství",
+    'partAssemblyMember': "Díl sestavy",
+    'partCount': "Potřeba v kusech",
   },
   'en': {
     'terminalReserveLimit': "A strip can have at most 1000 installed reserves.",
@@ -2871,6 +2929,8 @@ const _messages = {
     'templateFrequency': "Rated frequency (Hz)",
     'templateIcc': "Rated conditional short-circuit current (kA)",
     'templateRatingInvalid': "Enter a positive number for each rating.",
+    'potentialConflict':
+        "Potential conflict between “{first}” and “{second}” on the same net.",
     'templateBoardLocation': "+DB1",
     'schemaArticleComposition': "article composition",
     'schemaArticleTemplate': "article function template",
@@ -2891,6 +2951,34 @@ const _messages = {
         "Free functions can only be added to installed physical components outside a terminal strip.",
     'articleAssignmentChanged':
         "The assignment has changed. Open the preview again.",
+    'invalidWireSeries':
+        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+    'wireNumberLimit':
+        "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
+    'invalidWireNumber':
+        "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+    'wireNumberInUse': "Wire number {number} is already in use.",
+    'duplicateWireNumberTarget':
+        "Set only one fixed number per physical connection.",
+    'schemaFixedWireNumber': "fixed wire number",
+    'schemaArticlePrice': "article price",
+    'invalidArticlePrice':
+        "Enter a non-negative unit price with up to 12 whole digits and 6 decimal places, and a three-letter currency code.",
+    'pricesRequirePurchase': "Prices can only be shown on a purchase report.",
+    'purchasePack': "Pack size",
+    'purchasePacks': "Packs",
+    'purchaseOrder': "Order quantity",
+    'purchaseSurplus': "Surplus",
+    'purchaseUnitPrice': "Unit price",
+    'purchaseCurrency': "Currency",
+    'purchaseAmount': "Cost",
+    'purchaseSubtotal': "Subtotal",
+    'purchaseTotal': "Total",
+    'purchaseUnpriced': "Rows without a price",
+    'partRole': "Role",
+    'partRequiredAccessory': "Required accessory",
+    'partAssemblyMember': "Assembly member",
+    'partCount': "Required pieces",
   },
 };
 const _symbols = {

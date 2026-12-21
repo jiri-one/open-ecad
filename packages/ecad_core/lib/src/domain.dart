@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
 export 'article_composition.dart';
+export 'article_price.dart';
 
 const unchanged = Object();
 
@@ -59,7 +60,7 @@ class SymbolTransform {
 
 enum ContinuationGlyph { arrow, earth, potential }
 
-enum BomReportKind { articles, components }
+enum BomReportKind { articles, components, breakdown, purchase }
 
 T jsonEnum<T extends Enum>(
   Map<String, Object?> map,
@@ -312,6 +313,7 @@ class Article {
     this.note = '',
     this.sourceUrl,
     this.packSize,
+    this.unitPrice,
     this.attachments = const ArticleAttachments.empty(),
     this.composition = const ArticleComposition.empty(),
   });
@@ -325,6 +327,7 @@ class Article {
   final String note;
   final String? sourceUrl;
   final Quantity? packSize;
+  final ArticlePrice? unitPrice;
   final ArticleAttachments attachments;
   final ArticleComposition composition;
 
@@ -353,6 +356,7 @@ class Article {
     String? note,
     Object? sourceUrl = unchanged,
     Object? packSize = unchanged,
+    Object? unitPrice = unchanged,
     ArticleAttachments? attachments,
     ArticleComposition? composition,
   }) => Article(
@@ -377,6 +381,10 @@ class Article {
         identical(sourceUrl, unchanged) ? this.sourceUrl : sourceUrl as String?,
     packSize:
         identical(packSize, unchanged) ? this.packSize : packSize as Quantity?,
+    unitPrice:
+        identical(unitPrice, unchanged)
+            ? this.unitPrice
+            : unitPrice as ArticlePrice?,
     attachments: attachments ?? this.attachments,
     composition: composition ?? this.composition,
   );
@@ -391,6 +399,7 @@ class Article {
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (packSize != null) 'packSize': packSize!.toJson(),
+    if (unitPrice != null) 'unitPrice': unitPrice!.toJson(),
     if (!composition.isEmpty) 'composition': composition.toJson(),
     if (attachments.files.isNotEmpty)
       'attachments': records(attachments.files, (file) => file.toJson()),
@@ -410,6 +419,7 @@ class Article {
         'note',
         'sourceUrl',
         'packSize',
+        'unitPrice',
         'attachments',
         'composition',
       },
@@ -438,6 +448,10 @@ class Article {
               : jsonString(map, 'sourceUrl', max: 2048),
       packSize:
           map['packSize'] == null ? null : Quantity.fromJson(map['packSize']),
+      unitPrice:
+          map.containsKey('unitPrice')
+              ? ArticlePrice.fromJson(map['unitPrice'])
+              : null,
       composition:
           map.containsKey('composition')
               ? ArticleComposition.fromJson(map['composition'])
@@ -1674,29 +1688,44 @@ class MountingView {
 }
 
 class BomTableSpec {
-  const BomTableSpec({required this.kind, this.title = '', this.note = ''});
+  const BomTableSpec({
+    required this.kind,
+    this.title = '',
+    this.note = '',
+    this.showPrices = false,
+  });
   final BomReportKind kind;
   final String title;
   final String note;
-  BomTableSpec copyWith({BomReportKind? kind, String? title, String? note}) =>
-      BomTableSpec(
-        kind: kind ?? this.kind,
-        title: title ?? this.title,
-        note: note ?? this.note,
-      );
+  final bool showPrices;
+  BomTableSpec copyWith({
+    BomReportKind? kind,
+    String? title,
+    String? note,
+    bool? showPrices,
+  }) => BomTableSpec(
+    kind: kind ?? this.kind,
+    title: title ?? this.title,
+    note: note ?? this.note,
+    showPrices:
+        showPrices ??
+        ((kind ?? this.kind) == BomReportKind.purchase && this.showPrices),
+  );
   Map<String, Object?> toJson() => {
     'kind': kind.name,
     'title': title,
     'note': note,
+    if (showPrices) 'showPrices': true,
   };
   factory BomTableSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaBomTableSpec,
-      allowed: const {'kind', 'title', 'note'},
+      allowed: const {'kind', 'title', 'note', 'showPrices'},
     );
     return BomTableSpec(
       kind: jsonEnum(map, 'kind', BomReportKind.values),
+      showPrices: jsonBool(map, 'showPrices', fallback: false),
       title: jsonString(map, 'title', max: 200, fallback: ''),
       note: jsonString(map, 'note', max: 8192, fallback: ''),
     );

@@ -64,6 +64,28 @@ zůstává neznámé. Samostatné komponenty a jejich způsob nákupu se neměn�
 Schránka a šablony listů přenášejí i nepřímo použité artikly. Kopie mezi
 projekty nejprve přiřadí ID dílům, potom sestavám.
 
+`BomProjection.breakdown` sčítá nároky všech komponent v pořadí od sestav
+k dílům. Sdílená podsestava předá součet všem svým dílům jednou. Počty za
+celý projekt používají `BigInt` a samostatný příznak neznámé části.
+
+`BomProjection.purchase` vychází jen ze zdroje `purchase`. Počet balení,
+množství k objednání a přebytek zůstanou při neúplné potřebě neurčené.
+Pro mezisoučet se použije množství k pokrytí známé části v celých baleních.
+`Article.unitPrice` obsahuje desetinný řetězec `amount` za kus nebo metr
+(nejvýše 12 číslic před tečkou a 6 za ní) a `currency` ze tří velkých
+písmen A–Z. Výpočet násobí celé miliontiny ceny počtem kusů nebo milimetrů
+a sčítá miliardtiny po měnách bez zaokrouhlení. Řádky bez ceny počítá zvlášť.
+Zobrazení cen vyžaduje `showPrices` na výkazu `purchase`. V CSV označují
+souhrnné řádky hodnoty `subtotal`, `total` a `unpriced`. Samotný otazník
+označuje cenu nebo počet dílů bez známé části. Schránka a šablony listů
+i projektů ceny artiklů vynechávají. Projektová šablona při vytvoření
+i při použití vypne také zobrazení cen včetně vložených šablon listů.
+
+Výkazy jednoho neměnného projektu sdílejí výpočet kusovníku. Stejný druh
+výkazu se stejnou viditelností cen sdílí také řádky, zvlášť pro zobrazení
+a pro CSV. Nadpis a poznámka zůstávají u konkrétního listu. Před uložením
+vlastností listu se ověří rozvržení v navrženém rámu.
+
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť
 v `ComponentReference`; číslo listu a volitelný kód dokumentu jsou také samostatné.
@@ -513,6 +535,31 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
+- `ConnectivityIndex.netId` vrací nejnižší ID zapojeného vývodu, rohu
+  nebo skupiny v síti bez závislosti na pořadí vodičů. `PotentialIndex`
+  používá stejnou identitu sítě jako dotazy na vývody a vodiče.
+  Zdrojem je pouze připojená značka potenciálu nebo země na analyzovaném
+  listu. Šipku lze použít k pokračování téže sítě přes ID skupiny.
+  Shoda názvu nebo rozsahu spojení nevytváří.
+- `SymbolDefinition.potentialPairs` omezuje přenos jména na dvojice pólů
+  určené katalogem pro ochrany a hlavní kontakty. Výpočet postupuje
+  z přímých zdrojů po vrstvách. Zem, PE a PEN dál neposílá. Při odlišných
+  jménech ve stejné nejmenší vzdálenosti uvede dva zdroje
+  a hlásí `potential_conflict` u místní značky nebo u vodiče mezi póly.
+  V diagnostice i `list_findings` má každý z obou zdrojů vlastní
+  `markerId`, `sheetId`, `linkId`, `netId`, jméno a rozsah v polích
+  `potential.source` a `potential.conflict`. Výpočet nemění vodivost,
+  průřezy ani soubor projektu.
+- Dotaz na potenciál projde jen sítě dosažitelné po vodičích, společných
+  vývodech, vazbách pokračování a výslovných průchodech. Před opětovným
+  použitím výsledku ověří účast všech výskytů a názvy a rozsahy zdrojů.
+  Změna průřezu při stejných koncích zachová celý výpočet. Průběžná
+  kontrola může předat řízení po každém listu a každé skupině sítí.
+- `list_continuations` uvádí u každé zdrojové značky `source`.
+  `get_sheet`, `list_net_wires` a `list_physical_connections` u vodičů
+  a `list_ports` a `get_net` u portů vracejí volitelný objekt `potential`.
+  Obsahuje `source` včetně původního `netId`, počet průchodů `distance`
+  a buď jméno `name`, nebo druhý zdroj `conflict`.
 - `PhysicalConnections` sleduje na jednom listu skutečné vodiče přes
   dvě různá obsazená ramena téhož rohu. Na vývodu, pokračovací značce
   nebo při větvení trasa končí. Průchozí svorka může mít oba vývody
@@ -523,6 +570,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_connection_targets` sleduje odbočky na každé straně vybraného
   vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
   zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
+- `WireNumbering` připraví po jedné položce na trasu z `PhysicalConnections`.
+  Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
+  Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
+  automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
+  Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
+  zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
+  `preview_wire_numbering` filtruje podle listu a stránkuje až hotovou řadu.
+  Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
+  Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
+  bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm
@@ -530,6 +587,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `list_article_parts` přijímá `articleId` a vrací stránkovaný rozpis pro jeden
   kus. Každá položka má ID dílu, počet a úlohu `requiredAccessory` nebo
   `assemblyMember`. Zahrnuje i díly vnořených sestav.
+- `list_bom_parts` vrací počty dílů za projekt v desetinném řetězci
+  `knownPieces`. Příznak `incomplete` označuje další neurčené množství.
+  `list_bom_items` rozlišuje celkovou potřebu a nákup
+  (`purchaseKnownBaseUnits`, `purchaseUnknownQuantities`). Při známém nákupu
+  vrací `orderBaseUnits` a `surplusBaseUnits` v kusech nebo milimetrech
+  a případně `packsToPurchase`. Čtecí nástroje nevracejí ceny ani měny.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

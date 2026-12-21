@@ -23,6 +23,7 @@ LocalizedText diagnosticLabel(EcadProject project, Diagnostic diagnostic) {
     page,
     diagnostic.deviceId ?? diagnostic.functionId,
     diagnostic.portLabel,
+    diagnostic.potential,
   );
 }
 
@@ -49,7 +50,7 @@ LocalizedText findingLabel(ProjectResolver resolver, ProjectFinding finding) {
       (key.code == 'missing_symbol' ? key.relatedId : null);
   final terminal =
       component?.electrical?.terminalById(key.terminalId ?? '')?.designation;
-  return _label(finding.text, subjects, page, id, terminal);
+  return _label(finding.text, subjects, page, id, terminal, finding.potential);
 }
 
 LocalizedText _label(
@@ -58,6 +59,7 @@ LocalizedText _label(
   String? page,
   String? id,
   String? terminal,
+  NetPotential? potential,
 ) {
   return () {
     final address = [
@@ -66,8 +68,18 @@ LocalizedText _label(
       if (id != null) id,
       if (terminal != null) l10n.terminalAddress(terminal),
     ];
-    return address.isEmpty
-        ? text.render()
-        : '${address.join(' · ')}: ${text.render()}';
+    final message =
+        address.isEmpty
+            ? text.render()
+            : '${address.join(' · ')}: ${text.render()}';
+    if (potential == null) return message;
+    return [
+      message,
+      for (final s in [
+        potential.source,
+        if (potential.conflict case final other?) other,
+      ])
+        '${s.name} · ${l10n.potentialSource(s.sheetId, s.markerId)} · ${l10n.net(s.linkId)}',
+    ].join('\n');
   };
 }

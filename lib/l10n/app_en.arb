@@ -433,6 +433,20 @@
   "wireStraightened": "Wire straightened",
   "wireReshaped": "Wire route changed",
   "dragWireSegment": "Drag a segment perpendicular to the wire. Press Esc to cancel.",
+  "potentialSource": "Source on sheet {sheet} · {marker}",
+  "@potentialSource": {
+    "placeholders": {
+      "sheet": { "type": "String" },
+      "marker": { "type": "String" }
+    }
+  },
+  "potentialPassages": "Poles crossed · {count}",
+  "@potentialPassages": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "protectiveConductor": "Protective conductor",
   "localWireEnds": "Physical endpoints on this sheet",
   "closedWireLoop": "Closed loop without terminals",
   "wireConnected": "Wire connected",
@@ -2263,7 +2277,7 @@
   "articleAttach": "Attach document…",
   "articleDetach": "Remove attachment",
   "articleChanged": "This article has changed. Close the dialog and reopen it.",
-  "articleUnitChange": "Clear the pack size before changing the unit.",
+  "articleUnitChange": "Clear the pack size and unit price before changing the unit.",
   "newArticle": "New article",
   "newComponentMaterial": "New component / material",
   "originalProjectIsNoLongerOpen": "Original project is no longer open.",
@@ -3307,5 +3321,29 @@
         "type": "String"
       }
     }
-  }
+  },
+  "wireNumberPreview": "Preview wire numbers",
+  "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
+  "wireNumberPrefix": "Prefix",
+  "wireNumberDigits": "Minimum digits",
+  "wireNumberReserved": "Reserved numbers, separated by commas",
+  "wireNumberFixed": "Fixed number",
+  "wireNumberAutomatic": "Automatic",
+  "purchaseReport": "Purchase list",
+  "partsBreakdown": "Assembly parts and accessories",
+  "showPurchasePrices": "Include prices and currency totals",
+  "purchasePriceHint": "Prices will also appear in exports of this sheet.",
+  "articleUnitPrice": "Price per {unit}",
+  "@articleUnitPrice": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
+  "articleCurrency": "Currency code",
+  "articlePriceHint": "Leave both fields empty if the price is unknown.",
+  "partsBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+  "purchaseIncomplete": "Incomplete quantity",
+  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article."
 }

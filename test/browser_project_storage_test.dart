@@ -165,6 +165,7 @@ EcadProject _largeProject() {
         name: 'Lead',
         unit: QuantityUnit.metre,
         packSize: const Quantity.millimetres(625),
+        unitPrice: ArticlePrice(amount: '987654321098.123456', currency: 'CZK'),
         attachments: ArticleAttachments([document]),
       ),
       Article(

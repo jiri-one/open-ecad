@@ -43,8 +43,8 @@ se instaluje zvlášť.
 - Přiřaďte komponentám artikly. Relé může mít na jednom listu cívku, na dalším
   kontakty a ve výstavbě montážní zobrazení. Kusovník ho započítá jen jednou.
 - Založte formulář s prázdnou tabulkou nebo přidejte list kusovníku. Materiálový
-  přehled nebo seznam komponent se při úpravách projektu průběžně aktualizuje
-  a podle potřeby rozdělí na více stránek.
+  přehled, seznam komponent, rozpis sestav i nákupní seznam se při úpravách
+  projektu průběžně aktualizují a podle potřeby rozdělí na více stránek.
 - Nastavte rámeček a razítko pro projekt nebo pro jednotlivé listy. Všechny
   listy nebo vlastní výběr můžete exportovat do PDF i SVG.
 - Kliknutím na počty chyb a upozornění ve stavovém řádku otevřete panel závad.
@@ -220,13 +220,16 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
+| Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 | Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
+| Kolik dílů vyžaduje celý projekt? | Rozpis sestav vrátí `list_bom_parts`. Množství k nákupu, počet balení a přebytek vrátí `list_bom_items`. Oba dotazy vynechávají ceny. |
 
 Nejprve se vypíšou závady celého projektu, pak závady jednotlivých listů
 v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté aktuální
@@ -386,6 +389,32 @@ vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstano
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
 
+### Náhled čísel vodičů
+
+Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
+Vybraný spoj uvidíte nahoře. Čísla se přidělují v pořadí listů, pak podle
+sloupce rámu a polohy. Každý fyzický spoj na analyzovaném listu dostane
+jedno číslo, včetně automatických spojů a spojů na zamčených listech.
+Přes roh číslo pokračuje. Na odbočce, vývodu nebo značce pokračování spoj končí.
+
+Nastavte předponu, první číslo, krok a nejmenší počet číslic. Pevná čísla
+vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Náhled je
+všechna vynechá už od začátku řady. Porovnává celý text, takže `1` a `01`
+jsou různá čísla. Například při předponě `W`, třech číslicích, začátku 10
+a kroku 10 zadejte u pozdějšího spoje pevné číslo `W010` a rezervujte
+`W020`. První automatické číslo pak bude `W030`.
+
+Ve vestavěném asistentovi použijte pro stejný příklad název nástroje MCP
+a jeho parametry. Místo `wire_contact` zadejte ID libovolného úseku spoje
+z aktuálního snímku.
+
+```text
+Čti preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed":[{"wireId":"wire_contact","number":"W010"}],"reserved":["W020"]}
+```
+
+Zavřením dialogu čísla zahodíte. Po řezu, spojení nebo změně vývodu otevřete
+nový náhled.
+
 ## Katalog projektu
 
 Na kartě **Artikly** zadejte slova z názvu, objednacího kódu, výrobce, ID nebo
@@ -409,6 +438,22 @@ Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a náku
 vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
 všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
 při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
+
+## Nákupní seznam
+
+Ve vlastnostech listu kusovníku zvolte **Nákupní seznam**. Výkaz nejprve
+sečte množství k nákupu za každý artikl a pak ho zaokrouhlí na celá balení.
+Vynechá zásoby a součásti dodané s jinou komponentou. Přebytek z balení
+vede odděleně od náhradních kusů. Volba **Díly sestav a příslušenství** ukáže
+složení zapsaných artiklů bez dalšího započítání do nákupu.
+
+U artiklu můžete zadat cenu za kus nebo metr a třípísmenný kód měny.
+Neznáte-li cenu, nechte obě pole prázdná. Volbou **Zobrazit ceny a součty
+podle měn** zahrnete ceny do nákupního listu a jeho exportů. Výkaz počítá
+cenu z objednávaného množství pro každou měnu zvlášť. Při neúplném množství
+ukáže cenu za pokrytí známé potřeby a označí mezisoučet jako neúplný.
+Soubor projektu obsahuje zadané ceny i při vypnutém zobrazení.
+Šablony projektů i listů ceny vynechávají a jejich zobrazení vypínají.
 
 ## Odkazy u přístrojů
 
@@ -484,6 +529,19 @@ předejte objekt `transaction` příkazu `apply`. V MCP slouží ke čtení nás
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
 síť nebo výslovně vyberte existující síť. Pokračovací odkazy téže sítě propojí připojené
 vodiče i mezi listy. Samotná shoda textu elektrický spoj nevytvoří.
+
+Zvolte značku **Potenciál** nebo **Ochranné pokračování PE** a připojte
+ji k vodiči. Ve **Vlastnostech** vybraného vodiče uvidíte jméno potenciálu,
+zdrojovou značku, list a případný rozsah. Samotná šipka, nezapojená značka
+ani značka na listu vyřazeném z analýzy jméno nedodá.
+
+Jméno může pokračovat přes póly jističů, pojistek, proudových chráničů,
+ochran proti přetížení, motorových ochran a hlavních kontaktů. Přitom
+zůstanou sítě oddělené. Přenos se zastaví u pomocného kontaktu a neplatí
+pro ochrannou značku ani názvy PE a PEN. Přednost má zdroj v dané síti,
+pak nejbližší podle počtu pólů. Při dvou různých stejně blízkých jménech
+uvidíte **Konflikt potenciálů** a oba zdroje. Zkontrolujte připojení
+a názvy značek. Sporné jméno se dál nepřenáší.
 
 Při výběru sítě, protějšku nebo cílového listu můžete procházet strom struktur
 nebo hledat podle názvu, plného označení, struktury či ID. Šipkami vyberete
@@ -957,7 +1015,7 @@ Open ECAD je raný prototyp. Rozhraní se testuje v oknech o velikosti
 1024 × 768 a větších. Mobilní rozhraní zatím chybí.
 
 Vlastní přístroje můžete zobrazit blokem s upravitelnými vývody. Chybí editor
-knihovny vlastních značek, rozsáhlý katalog výrobců, číslování vodičů,
+knihovny vlastních značek, rozsáhlý katalog výrobců, ukládání čísel vodičů,
 kabelové přehledy, podpora DXF a sémantický import z jiných aplikací ECAD.
 
 Otevřený formát `.oecad` používá verzovaný JSON. Editor zapisuje verzi 6

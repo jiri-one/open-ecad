@@ -134,17 +134,33 @@ class AssistantService {
     required String sheetId,
     Set<String> selectedDeviceIds = const {},
     Vec2? insertionPoint,
-  }) {
+  }) =>
+      proposeSteps(
+        prompt,
+        project: project,
+        sheetId: sheetId,
+        selectedDeviceIds: selectedDeviceIds,
+        insertionPoint: insertionPoint,
+      ).last!;
+
+  Iterable<AssistantProposal?> proposeSteps(
+    String prompt, {
+    required EcadProject project,
+    required String sheetId,
+    Set<String> selectedDeviceIds = const {},
+    Vec2? insertionPoint,
+  }) sync* {
     final preview = parsePreview(prompt);
     if (preview != null) {
       final data = preview.run(project, sheetId, selectedDeviceIds);
-      return AssistantProposal(
+      yield AssistantProposal(
         commands: const [],
         baseRevision: project.revision,
         supported: data['valid'] == true,
         code: data['code'] as String?,
         message: jsonEncode(data),
       );
+      return;
     }
     final request = prompt.trim().replaceFirst(
       RegExp(r'^(?:pros[ií]m|please)\s+', caseSensitive: false),
@@ -156,14 +172,16 @@ class AssistantService {
     if (rawRead) {
       if (prompt.length > ProjectReadTools.maxRequestBytes ||
           utf8.encode(prompt).length > ProjectReadTools.maxRequestBytes) {
-        return _localError(
+        yield _localError(
           project,
           Msg.requestSizeLimit.render,
           code: 'limit_exceeded',
         );
+        return;
       }
     } else if (request.isEmpty || prompt.length > maxPromptLength) {
-      return _localError(project, () => l10n.enterACommandOf1To4);
+      yield _localError(project, () => l10n.enterACommandOf1To4);
+      return;
     }
     if (rawRead ||
         const {
@@ -176,33 +194,66 @@ class AssistantService {
         }.contains(verb)) {
       try {
         final argument = request.substring(firstWord.length).trimLeft();
-        return AssistantProposal(
+        if (rawRead && argument.isNotEmpty) {
+          final separator = argument.indexOf(RegExp(r'\s'));
+          final name =
+              separator < 0 ? argument : argument.substring(0, separator);
+          final args =
+              separator < 0
+                  ? const <String, Object>{}
+                  : jsonDecode(argument.substring(separator));
+          final tools = ProjectReadTools(project, maxPageBytes: _pageBytes);
+          for (final page in tools.callSteps(name, args)) {
+            yield page == null
+                ? null
+                : AssistantProposal(
+                  commands: const [],
+                  baseRevision: project.revision,
+                  message: jsonEncode(page),
+                );
+          }
+          return;
+        }
+        yield AssistantProposal(
           commands: const [],
           baseRevision: project.revision,
           renderMessage: _read(verb, argument, project, selectedDeviceIds),
         );
       } on LocalizedFormatException catch (error) {
-        return _localError(
-          project,
-          () => error.message,
-          code: 'invalid_schema',
-        );
+        yield _localError(project, () => error.message, code: 'invalid_schema');
       } on FormatException {
-        return _localError(
+        yield _localError(
           project,
           Msg.invalidJson.render,
           code: 'invalid_json',
         );
       } on EcadException catch (error) {
         final text = error.text;
-        return _localError(project, () {
+        yield _localError(project, () {
           final message = text.render();
           return utf8.encode(message).length <= _pageBytes
               ? message
               : Msg.resultSizeLimit.render();
         }, code: error.code);
       }
+      return;
     }
+    yield _edit(
+      request,
+      project: project,
+      sheetId: sheetId,
+      selectedDeviceIds: selectedDeviceIds,
+      insertionPoint: insertionPoint,
+    );
+  }
+
+  AssistantProposal _edit(
+    String request, {
+    required EcadProject project,
+    required String sheetId,
+    required Set<String> selectedDeviceIds,
+    Vec2? insertionPoint,
+  }) {
     final normalized = _normalize(request);
     final actions = <Map<String, Object?>>[];
     // Removing accents from a designation can select a different terminal.
@@ -251,7 +302,7 @@ class AssistantService {
       final match = RegExp(
         r'\b(?:na|to)\s+(.+)$',
         caseSensitive: false,
-      ).firstMatch(prompt);
+      ).firstMatch(request);
       if (match == null) {
         return _localError(project, () => l10n.tryRenameSelectionToKm2);
       }
@@ -332,18 +383,6 @@ class AssistantService {
     EcadProject project,
     Set<String> selected,
   ) {
-    if ((command == 'read' || command == 'cti') && argument.isNotEmpty) {
-      final separator = argument.indexOf(RegExp(r'\s'));
-      final name = separator < 0 ? argument : argument.substring(0, separator);
-      final args =
-          separator < 0
-              ? const <String, Object>{}
-              : jsonDecode(argument.substring(separator));
-      final tools = ProjectReadTools(project, maxPageBytes: _pageBytes);
-      final data = jsonEncode(tools.call(name, args));
-      return () => data;
-    }
-
     const limit = 6;
     final lines = <LocalizedText>[];
     final String tool;

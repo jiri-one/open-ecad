@@ -11,6 +11,7 @@ import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'project_queries.dart';
 import 'resolver.dart';
 import 'routing.dart';
@@ -19,6 +20,7 @@ import 'single_line.dart';
 import 'symbol_replacement.dart';
 import 'terminal_strips.dart';
 import 'validation.dart';
+import 'wire_numbering.dart';
 
 class ProjectReadTools {
   ProjectReadTools(this.project, {this.maxPageBytes});
@@ -34,9 +36,12 @@ class ProjectReadTools {
   });
 
   // A structurally invalid file must still be inspectable with validate.
-  late final _resolver = ProjectResolver(ProjectEngine(project).project);
+  late final _resolver = ProjectResolver(
+    ProjectEngine(project, prepareIndex: false).project,
+  );
   late final _queries = ProjectQueries(project);
   late final _strips = TerminalStripIndex(_resolver.project);
+  late final _wireNumbering = WireNumbering(_resolver.project);
   late final _lineViews = SingleLineIndex(_resolver.project);
   late final _diagnostics = validateProject(project);
   late final _terminals = {
@@ -121,13 +126,56 @@ class ProjectReadTools {
     return data;
   }
 
-  Json call(String name, [Object? arguments = const <String, Object>{}]) {
+  Json call(String name, [Object? arguments = const <String, Object>{}]) =>
+      callSteps(name, arguments).last!;
+
+  Iterable<Json?> callSteps(
+    String name, [
+    Object? arguments = const <String, Object>{},
+  ]) sync* {
     final tool = tools[name];
     if (tool == null) {
       throw EcadException(Msg.unknownTool(name), code: 'unknown_tool');
     }
-    if (name == 'preview_actions') return previewSteps(arguments).last!;
+    if (name == 'preview_actions') {
+      yield* previewSteps(arguments);
+      return;
+    }
     final args = _arguments(tool, arguments);
+    final numberWires = name == 'preview_wire_numbering';
+    if (numberWires) {
+      yield null;
+      for (final _ in validateProjectStructure(project)) {
+        yield null;
+      }
+    }
+    final sheetId = args['sheetId'] as String?;
+    final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    _checkIds(args);
+    if (numberWires) {
+      for (final plan in _wireNumbering.previewSteps(
+        start: args['start'] as int,
+        step: args['step'] as int,
+        digits: args['digits'] as int,
+        prefix: args['prefix'] as String? ?? '',
+        fixed: args['fixed'] as List<FixedWireNumber>? ?? const [],
+        reserved: args['reserved'] as List<String>? ?? const [],
+      )) {
+        yield plan == null
+            ? null
+            : _result(tool, args, sheet, wireNumbers: plan);
+      }
+      return;
+    }
+    yield _result(tool, args, sheet);
+  }
+
+  Json _result(
+    Tool tool,
+    Map<String, Object> args,
+    Sheet? sheet, {
+    WireNumberPlan? wireNumbers,
+  }) {
     int sum(int Function(Sheet) count) =>
         project.pages.fold(0, (total, sheet) => total + count(sheet));
     if (tool.name == 'project_info') {
@@ -152,9 +200,7 @@ class ProjectReadTools {
       'offset': offset,
       'limit': limit,
     };
-    final sheetId = args['sheetId'] as String?;
-    final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
-    _checkIds(args);
+    final sheetId = sheet?.id;
     final window = QueryWindow(offset: offset, limit: limit);
     Json page<T>(
       QueryPage<T> source,
@@ -203,7 +249,15 @@ class ProjectReadTools {
 
     Json portPage(Iterable<_Port> source) {
       final ports = source.toList()..sort(_comparePorts);
-      return page(QueryPage.fromRows(project, window, ports), _portJson);
+      final potentials = PotentialIndex(project);
+      return page(
+        QueryPage.fromRows(project, window, ports),
+        (p) => {
+          ..._portJson(p),
+          if (potentials.at(p.ref) case final value?)
+            'potential': value.toJson(),
+        },
+      );
     }
 
     final componentId = args['componentId'] as String?;
@@ -311,6 +365,12 @@ class ProjectReadTools {
             'unit': r.unit.name,
             'knownBaseUnits': r.knownBaseUnits,
             'unknownQuantities': r.unknownQuantities,
+            'purchaseKnownBaseUnits': r.purchaseKnownBaseUnits,
+            'purchaseUnknownQuantities': r.purchaseUnknownQuantities,
+            if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
+            if (r.orderBaseUnits != null) 'orderBaseUnits': r.orderBaseUnits,
+            if (r.surplusBaseUnits != null)
+              'surplusBaseUnits': r.surplusBaseUnits,
             'components': r.components,
             'represented': r.represented,
           },
@@ -339,6 +399,16 @@ class ProjectReadTools {
             'attachments': r.attachments,
             if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
+          },
+        );
+      case 'list_bom_parts':
+        return page(
+          _queries.bomParts(window: window),
+          (r) => {
+            'articleId': r.article.id,
+            'role': r.role.name,
+            'knownPieces': r.knownPieces.toString(),
+            'incomplete': r.incomplete,
           },
         );
       case 'list_article_parts':
@@ -452,6 +522,7 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
+            if (r.potential case final p?) 'potential': p.toJson(),
             if (r.effectiveCrossSectionMm2 != null)
               'effectiveCrossSectionMm2': r.effectiveCrossSectionMm2,
             'from': r.from.toJson(),
@@ -474,6 +545,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            if (r.potential case final p?) 'potential': p.toJson(),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
             'stepIndex': r.stepIndex,
@@ -514,11 +586,36 @@ class ProjectReadTools {
             'markerId': r.markerId,
             'position': r.position.toJson(),
             'glyph': r.glyph.name,
+            if (r.source case final s?) 'source': s.toJson(),
             'scope': r.scope,
             'mode': r.mode.name,
             'flow': r.flow.name,
             'wired': r.wired,
             if (r.netId != null) 'netId': r.netId,
+          },
+        );
+      case 'preview_wire_numbering':
+        final assignments = wireNumbers!.rowsFor(project);
+        return page(
+          QueryPage.fromRows(
+            project,
+            window,
+            sheetId == null
+                ? assignments
+                : assignments.where((row) => row.target.sheet.id == sheetId),
+          ),
+          (row) => {
+            'sheetId': row.target.sheet.id,
+            'firstWireId': row.target.firstWireId,
+            'stepCount': row.target.path.steps.length,
+            'closed': row.target.path.closed,
+            'number': row.number,
+            'fixed': row.fixed,
+            'position': row.target.position.toJson(),
+            if (row.target.address case final address?)
+              'address': address.label,
+            if (row.target.path.from case final from?) 'from': from.toJson(),
+            if (row.target.path.to case final to?) 'to': to.toJson(),
           },
         );
       case 'list_single_line':
@@ -733,6 +830,7 @@ class ProjectReadTools {
       yield {'type': 'corner', ...c.toJson()};
     }
     final routing = SheetRouting(sheet);
+    final potentials = project.analyses(sheet) ? PotentialIndex(project) : null;
     // Routing priority still comes from the original sheet.
     final wires =
         _resolver.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
@@ -741,6 +839,7 @@ class ProjectReadTools {
       yield {
         'type': 'wire',
         ...w.toJson(),
+        if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
         if (ConnectivityIndex.build(_resolver.project).crossSectionMm2(w)
             case final section?)
           'effectiveCrossSectionMm2': section,
@@ -890,6 +989,7 @@ Json _finding(ProjectFinding f) {
     'code': k.code,
     'severity': f.severity.name,
     'message': f.text.render(),
+    if (f.potential case final p?) 'potential': p.toJson(),
     if (f.sheetId != null) 'sheetId': f.sheetId,
     if (f.position != null) 'position': f.position!.toJson(),
     if (f.componentId != null) 'componentId': f.componentId,

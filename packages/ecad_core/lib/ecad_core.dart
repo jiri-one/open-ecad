@@ -23,6 +23,7 @@ export 'src/continuation_text.dart';
 export 'src/demo.dart';
 export 'src/device_numbering.dart';
 export 'src/device_properties.dart';
+export 'src/wire_numbering.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/engine.dart';
@@ -31,6 +32,7 @@ export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
 export 'src/physical_connections.dart';
+export 'src/potentials.dart' hide reuseWirePotentials;
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
@@ -47,7 +49,7 @@ export 'src/single_line.dart';
 export 'src/validation.dart' hide requireValidEdit;
 
 export 'src/bom.dart';
-export 'src/resolver.dart';
+export 'src/resolver.dart' hide boundTerminals;
 
 export 'src/autoconnect.dart';
 export 'src/terminal_strips.dart';

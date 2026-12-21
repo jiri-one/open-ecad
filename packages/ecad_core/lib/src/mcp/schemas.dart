@@ -5,6 +5,7 @@ import '../model.dart';
 import '../physical_connections.dart';
 import '../single_line.dart';
 import '../validation.dart';
+import '../wire_numbering.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -76,6 +77,25 @@ InputField _distinctIds(int max, CoreText error) => InputField(
 );
 
 final _numberingValue = InputField.integer(1, 1000000, fallback: 1);
+final _wireNumber = InputField.text(
+  WireNumbering.maxNumber,
+  forbidden: WireNumbering.forbidden,
+  pattern: RegExp(r'.'),
+);
+final _fixedWireNumber = InputObject(
+  required: {'wireId': _wireId, 'number': _wireNumber},
+);
+
+InputField _numberInputs<T>(Json item, T Function(Object?) decode) =>
+    InputField(
+      {'type': 'array', 'items': item, 'maxItems': WireNumbering.maxInputs},
+      (key, value) {
+        if (value is! List || value.length > WireNumbering.maxInputs) {
+          throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+        }
+        return value.map<T>(decode).toList();
+      },
+    );
 
 final _symbol = _object(
   {
@@ -118,6 +138,20 @@ final _endpointInput = InputField(_endpoint, (key, value) {
   }
   return endpoint;
 });
+
+final _source = _object({
+  'netId': _id,
+  'sheetId': _id,
+  'markerId': _id,
+  'linkId': _id,
+  'name': _string,
+  'scope': _string,
+  'protective': _bool,
+});
+final _potential = _object(
+  {'source': _source, 'distance': _integer},
+  {'name': _string, 'conflict': _source},
+);
 
 final _sheetItem = {
   'oneOf': [
@@ -184,6 +218,7 @@ final _sheetItem = {
       {
         'crossSectionMm2': _number,
         'effectiveCrossSectionMm2': _number,
+        'potential': _potential,
         'conflict': _point,
         'unverified': _bool,
         'fromLeadLimit': _integer,
@@ -208,6 +243,7 @@ final _port = _object(
     'componentId': _id,
     'terminalId': _id,
     'linkId': _id,
+    'potential': _potential,
   },
 );
 
@@ -230,6 +266,7 @@ final _diagnostic = _object(
     'functionId': _string,
     'articleId': _string,
     'markerId': _string,
+    'potential': _potential,
     'layoutId': _string,
   },
 );
@@ -267,12 +304,15 @@ final _findingKey = _object(
     'relatedId': _id,
   },
 );
-final _finding = _object({
-  'key': _findingKey,
-  'code': _string,
-  'severity': _severity.schema,
-  'message': _string,
-}, _location);
+final _finding = _object(
+  {
+    'key': _findingKey,
+    'code': _string,
+    'severity': _severity.schema,
+    'message': _string,
+  },
+  {..._location, 'potential': _potential},
+);
 final _actions = InputField({
   'type': 'array',
   'minItems': 1,
@@ -559,7 +599,7 @@ final tools = {
     ),
     Tool(
       'list_bom_items',
-      'List bill of materials rows. knownBaseUnits counts pieces or millimetres. Filter on whether any component is represented. Pass rowKey to list_components.',
+      'List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.',
       optional: {'represented': _flag},
       item: _object(
         {
@@ -567,11 +607,28 @@ final tools = {
           'unit': _enum(QuantityUnit.values),
           'knownBaseUnits': _integer,
           'unknownQuantities': _integer,
+          'purchaseKnownBaseUnits': _integer,
+          'purchaseUnknownQuantities': _integer,
           'components': _integer,
           'represented': _integer,
         },
-        {'articleId': _id},
+        {
+          'articleId': _id,
+          'packsToPurchase': _integer,
+          'orderBaseUnits': _integer,
+          'surplusBaseUnits': _integer,
+        },
       ),
+    ),
+    Tool(
+      'list_bom_parts',
+      'List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.',
+      item: _object({
+        'articleId': _id,
+        'role': _enum(ArticlePartRole.values),
+        'knownPieces': _string,
+        'incomplete': _bool,
+      }),
     ),
     Tool(
       'list_articles',
@@ -694,7 +751,7 @@ final tools = {
     ),
     Tool(
       'list_net_wires',
-      'List manual and automatic wires on a net with endpoints and electrical nodes. terminalId restricts the result to wires directly touching that terminal.',
+      'List manual and automatic wires on a net with endpoints and electrical nodes. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
       required: {'netId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object(
@@ -708,7 +765,7 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {'effectiveCrossSectionMm2': _number},
+        {'effectiveCrossSectionMm2': _number, 'potential': _potential},
       ),
     ),
     Tool(
@@ -730,6 +787,7 @@ final tools = {
           'closed': _bool,
         },
         {
+          'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,
           'fromNode': _node,
@@ -752,7 +810,7 @@ final tools = {
     ),
     Tool(
       'list_continuations',
-      'List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker.',
+      'List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker. Only connected potential or earth markers on analysed sheets supply a source.',
       optional: {'linkId': _lookupId, 'fromMarkerId': _lookupId},
       item: _object(
         {
@@ -766,7 +824,46 @@ final tools = {
           'mode': _enum(ContinuationMode.values),
           'wired': _bool,
         },
-        {'netId': _id},
+        {'netId': _id, 'source': _source},
+      ),
+    ),
+    Tool(
+      'preview_wire_numbering',
+      'Simulate one project-wide series on analysed sheets, one number per local physical connection. Branches and continuation markers end a path. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      optional: {
+        'sheetId': _lookupId,
+        'start': _numberingValue,
+        'step': _numberingValue,
+        'digits': InputField.integer(1, WireNumbering.maxDigits, fallback: 1),
+        'prefix': InputField.text(
+          WireNumbering.maxPrefix,
+          forbidden: WireNumbering.forbidden,
+        ),
+        'fixed': _numberInputs<FixedWireNumber>(_fixedWireNumber.schema, (
+          value,
+        ) {
+          final row = _fixedWireNumber.decode(value, Msg.schemaFixedWireNumber);
+          return (
+            wireId: row['wireId'] as String,
+            number: row['number'] as String,
+          );
+        }),
+        'reserved': _numberInputs<String>(
+          _wireNumber.schema,
+          (value) => _wireNumber.decode('reserved', value) as String,
+        ),
+      },
+      item: _object(
+        {
+          'sheetId': _id,
+          'firstWireId': _wireId.schema,
+          'stepCount': _integer,
+          'closed': _bool,
+          'number': _wireNumber.schema,
+          'fixed': _bool,
+          'position': _point,
+        },
+        {'address': _string, 'from': _endpoint, 'to': _endpoint},
       ),
     ),
     Tool(

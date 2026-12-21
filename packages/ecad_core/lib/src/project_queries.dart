@@ -5,6 +5,7 @@ import 'bom.dart';
 import 'findings.dart';
 import 'model.dart';
 import 'physical_connections.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
@@ -74,6 +75,11 @@ typedef BomItemUse =
       QuantityUnit unit,
       int knownBaseUnits,
       int unknownQuantities,
+      int purchaseKnownBaseUnits,
+      int purchaseUnknownQuantities,
+      int? packsToPurchase,
+      int? orderBaseUnits,
+      int? surplusBaseUnits,
       int components,
       int represented,
     });
@@ -136,6 +142,7 @@ typedef NetWire =
       String sheetId,
       String wireId,
       double? effectiveCrossSectionMm2,
+      NetPotential? potential,
       WireEndpoint from,
       WireEndpoint to,
       ElectricalNode fromNode,
@@ -148,6 +155,7 @@ typedef PhysicalWire =
       String netId,
       String sheetId,
       String firstWireId,
+      NetPotential? potential,
       int stepIndex,
       int stepCount,
       PhysicalStep step,
@@ -175,6 +183,7 @@ typedef MarkerOccurrence =
       String markerId,
       Vec2 position,
       ContinuationGlyph glyph,
+      PotentialSource? source,
       String scope,
       ContinuationMode mode,
       ContinuationFlow flow,
@@ -317,6 +326,11 @@ class ProjectQueries {
         unit: row.unit,
         knownBaseUnits: row.requiredTotal.knownBaseUnits,
         unknownQuantities: row.requiredTotal.unknownComponentIds.length,
+        purchaseKnownBaseUnits: row.toPurchase.knownBaseUnits,
+        purchaseUnknownQuantities: row.toPurchase.unknownComponentIds.length,
+        packsToPurchase: row.packsToPurchase,
+        orderBaseUnits: row.orderBaseUnits,
+        surplusBaseUnits: row.surplusBaseUnits,
         components: row.componentIds.length,
         represented:
             row.componentIds
@@ -332,6 +346,10 @@ class ProjectQueries {
       ),
     );
   }
+
+  QueryPage<ArticleRequirement> bomParts({
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(_project, window, _bom.breakdown);
 
   QueryPage<ArticleUse> articles({
     bool? assigned,
@@ -477,6 +495,7 @@ class ProjectQueries {
     for (final w in _index.wires) ...[w.from, w.to],
   };
   late final _nets = _Networks(_index);
+  late final _potentials = PotentialIndex(_project);
 
   TerminalConnection _terminal(
     String componentId,
@@ -485,7 +504,7 @@ class ProjectQueries {
     componentId: componentId,
     terminalId: terminal.id,
     designation: terminal.designation,
-    netId: _nets.ids[ElectricalNode.terminal(componentId, terminal.id)],
+    netId: _index.netId(ElectricalNode.terminal(componentId, terminal.id)),
   );
 
   QueryPage<TerminalConnection> terminals(
@@ -580,6 +599,7 @@ class ProjectQueries {
           sheetId: _ownerSheets[w.from.ownerId]!,
           wireId: w.id,
           effectiveCrossSectionMm2: _index.crossSectionMm2(w),
+          potential: _potentials.forNet(netId),
           from: w.from,
           to: w.to,
           fromNode: _index.portNodes[w.from]!,
@@ -634,7 +654,7 @@ class ProjectQueries {
     Iterable<PhysicalWire> rows() sync* {
       for (final (sheet, path) in paths()) {
         final first = path.steps.first;
-        final id = _nets.ids[_index.portNodes[first.from]]!;
+        final id = _index.netId(_index.portNodes[first.from])!;
         if (netId != null && id != netId) continue;
         final fromNode = _index.portNodes[path.from],
             toNode = _index.portNodes[path.to];
@@ -643,6 +663,7 @@ class ProjectQueries {
             netId: id,
             sheetId: sheet.id,
             firstWireId: first.wire.id,
+            potential: _potentials.forNet(id),
             stepIndex: i,
             stepCount: path.steps.length,
             step: step,
@@ -669,7 +690,7 @@ class ProjectQueries {
       for (final target in PhysicalConnections(sheet).targets(wireId)) {
         final node = _index.portNodes[target.endpoint]!;
         yield (
-          netId: _nets.ids[node]!,
+          netId: _index.netId(node)!,
           sheetId: sheet.id,
           side: target.side,
           endpoint: target.endpoint,
@@ -711,13 +732,14 @@ class ProjectQueries {
           markerId: id,
           position: marker.position,
           glyph: marker.glyph,
+          source: _potentials.sourceAt(id),
           scope: _resolver.links[marker.linkId]!.scope,
           mode: _resolver.links[marker.linkId]!.mode,
           flow: marker.flow,
           wired: _wired.contains(ContinuationRef(markerId: id)),
           netId:
               _project.analyses(item.sheet)
-                  ? _nets.ids[ElectricalNode.link(marker.linkId)]
+                  ? _index.netId(ElectricalNode.link(marker.linkId))
                   : null,
         );
       }),
@@ -727,34 +749,12 @@ class ProjectQueries {
 
 class _Networks {
   _Networks(ConnectivityIndex index) {
-    // ConnectivityIndex.net scans every node, even for a two-node net.
-    final neighbors = <ElectricalNode, List<ElectricalNode>>{};
-    for (final wire in index.wires) {
-      final a = index.portNodes[wire.from]!, b = index.portNodes[wire.to]!;
-      (neighbors[a] ??= []).add(b);
-      (neighbors[b] ??= []).add(a);
-    }
-    for (final start in index.wiredNodes) {
-      if (ids.containsKey(start)) continue;
-      final members = <ElectricalNode>[];
-      final pending = [start];
-      var id = _nodeId(start);
-      while (pending.isNotEmpty) {
-        final node = pending.removeLast();
-        final adjacent = neighbors.remove(node);
-        if (adjacent == null) continue;
-        pending.addAll(adjacent);
-        members.add(node);
-        final candidate = _nodeId(node);
-        if (candidate.compareTo(id) < 0) id = candidate;
-      }
-      for (final node in members) {
-        ids[node] = id;
-        if (node.terminalId != null) (terminals[id] ??= []).add(node);
-      }
+    for (final node in index.wiredNodes) {
+      if (node.terminalId == null) continue;
+      (terminals[index.netId(node)!] ??= []).add(node);
     }
     for (final wire in index.wires) {
-      final id = ids[index.portNodes[wire.from]]!;
+      final id = index.netId(index.portNodes[wire.from])!;
       (wires[id] ??= []).add(wire);
     }
     for (final group in terminals.values) {
@@ -765,10 +765,6 @@ class _Networks {
     }
   }
 
-  final ids = <ElectricalNode, String>{};
   final terminals = <String, List<ElectricalNode>>{};
   final wires = <String, List<Wire>>{};
-
-  static String _nodeId(ElectricalNode n) =>
-      n.terminalId ?? n.linkId ?? n.cornerId!;
 }

@@ -34,7 +34,46 @@ abstract final class ProjectTemplates {
     return pages;
   }
 
+  static EcadProject _withoutPrices(EcadProject project) {
+    final clearArticles = project.articles.any((a) => a.unitPrice != null);
+    final clearReports = project.pages.any((s) => s.report?.showPrices == true);
+    final templates = <SheetTemplate>[];
+    var changed = false;
+    for (final template in project.sheetTemplates) {
+      final content = _withoutPrices(template.content);
+      if (identical(content, template.content)) {
+        templates.add(template);
+      } else {
+        templates.add(SheetTemplate(content));
+        changed = true;
+      }
+    }
+    if (!clearArticles && !clearReports && !changed) return project;
+    return project.copyWith(
+      articles:
+          clearArticles
+              ? [
+                for (final a in project.articles)
+                  a.unitPrice == null ? a : a.copyWith(unitPrice: null),
+              ]
+              : null,
+      pages:
+          clearReports
+              ? [
+                for (final s in project.pages)
+                  s.report?.showPrices == true
+                      ? s.copyWith(
+                        report: s.report!.copyWith(showPrices: false),
+                      )
+                      : s,
+              ]
+              : null,
+      sheetTemplates: templates,
+    );
+  }
+
   static EcadProject capture(EcadProject project, String name) {
+    project = _withoutPrices(project);
     final template = project.copyWith(
       id: newId('prototype'),
       name: name.trim(),
@@ -76,6 +115,7 @@ abstract final class ProjectTemplates {
     DateTime? date,
   }) {
     name = name.trim();
+    template = _withoutPrices(template);
     final keys = parameters(template);
     if (name.isEmpty ||
         name.length > 200 ||
