@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
+
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
@@ -10,6 +12,7 @@ import 'resolver.dart';
 import 'sheet_routing.dart';
 
 part 'single_line_projection.dart';
+part 'single_line_comparison.dart';
 
 enum LineViewStatus {
   planned(Msg.singleLineOnly),
@@ -48,15 +51,32 @@ final class LineView {
 }
 
 final class LineViewIssue {
-  LineViewIssue._(this.code, this.text, this.sheetId, this.deviceId);
+  LineViewIssue._(
+    this.code,
+    this.text,
+    this.sheetId,
+    this.deviceId, {
+    this.componentId,
+    this.functionId,
+    this.graphicId,
+    this.before,
+    this.after,
+  });
   final String code;
   final CoreText text;
   final String sheetId, deviceId;
+  final String? componentId, functionId, graphicId;
+  final LineEnds? before, after;
   Map<String, Object> toJson() => {
     'code': code,
     'message': text.render(),
     'sheetId': sheetId,
     'deviceId': deviceId,
+    if (componentId != null) 'componentId': componentId!,
+    if (functionId != null) 'functionId': functionId!,
+    if (graphicId != null) 'graphicId': graphicId!,
+    if (before != null) 'before': before!.toJson(),
+    if (after != null) 'after': after!.toJson(),
   };
 }
 
@@ -233,6 +253,19 @@ final class SingleLineIndex {
 
   Iterable<SingleLinePreview?> previewSteps(String sheetId) =>
       _projectSheet(this, _resolver.requireSheet(sheetId));
+
+  LineComparison compare(String sheetId) => compareSteps(sheetId).last!;
+
+  Iterable<LineComparison?> compareSteps(String sheetId) {
+    final sheet = _resolver.requireSheet(sheetId);
+    final source = project.lineSource(sheet);
+    return _compareSheet(
+      _resolver,
+      sheet,
+      source,
+      source.type == SheetType.multiLine ? _multi : _single,
+    );
+  }
 }
 
 String _name(ProjectResolver resolver, ResolvedPort p) {
@@ -266,6 +299,14 @@ class _Circuit {
   final issues = <LineViewIssue>[];
   final issuesBySheet = <String, List<LineViewIssue>>{};
 
+  int _comparePorts(ResolvedPort x, ResolvedPort y) {
+    final left = x.ref, right = y.ref;
+    final sheet = owners[left.deviceId]!.compareTo(owners[right.deviceId]!);
+    if (sheet != 0) return sheet;
+    final device = left.deviceId.compareTo(right.deviceId);
+    return device != 0 ? device : left.portId.compareTo(right.portId);
+  }
+
   Iterable<void> build(
     ProjectResolver resolver,
     Iterable<Sheet> sheets,
@@ -294,6 +335,7 @@ class _Circuit {
         yield null;
       }
       for (final c in sheet.corners) {
+        yield null;
         for (final port in c.arms) {
           endpoints[CornerRef(
             cornerId: c.id,
@@ -302,12 +344,15 @@ class _Circuit {
         }
       }
       for (final m in sheet.continuations) {
+        yield null;
         endpoints[ContinuationRef(markerId: m.id)] = ElectricalNode.link(
           m.linkId,
         );
       }
+      yield* AutoConnect.prepare(sheet);
       for (final w in resolver.wires(sheet)) {
         drawing.join(endpoints[w.from]!, endpoints[w.to]!);
+        yield null;
       }
       yield null;
     }
@@ -316,36 +361,55 @@ class _Circuit {
       (groups[drawing.root(entry.key)] ??= []).add(entry.value);
       yield null;
     }
+    final mismatches = SplayTreeMap<ResolvedPort, (LineViewIssue, Set<String>)>(
+      _comparePorts,
+    );
     for (final group in groups.values) {
       yield null;
       final a = group.first;
-      final mismatch = group.where((b) => b.length != a.length).firstOrNull;
-      if (mismatch != null) {
+      if (group.any((b) => b.length != a.length)) {
+        // Sorting the ports themselves would change the phase order.
+        final ends = [
+          for (final ports in group)
+            (
+              port: ports.reduce((x, y) => _comparePorts(x, y) <= 0 ? x : y),
+              count: ports.length,
+            ),
+        ]..sort((x, y) => _comparePorts(x.port, y.port));
+        final first = ends.first;
+        final other = ends.firstWhere((b) => b.count != first.count);
         final issue = LineViewIssue._(
           'pole_count',
           Msg.linePoleCount(
-            _name(resolver, a.first),
-            a.length,
-            _name(resolver, mismatch.first),
-            mismatch.length,
+            _name(resolver, first.port),
+            first.count,
+            _name(resolver, other.port),
+            other.count,
           ),
-          owners[a.first.ref.deviceId]!,
-          a.first.ref.deviceId,
+          owners[first.port.ref.deviceId]!,
+          first.port.ref.deviceId,
         );
-        issues.add(issue);
-        for (final id
-            in group.map((p) => owners[p.first.ref.deviceId]!).toSet()) {
-          (issuesBySheet[id] ??= []).add(issue);
-        }
+        mismatches[first.port] = (
+          issue,
+          {for (final p in group) owners[p.first.ref.deviceId]!},
+        );
         continue;
       }
       for (final b in group.skip(1)) {
+        yield null;
         for (final (i, start) in a.indexed) {
           if (start.node == b[i].node) continue;
           nets.join(start.node, b[i].node);
           conductors.add((from: start, to: b[i]));
         }
       }
+    }
+    for (final (issue, sheetIds) in mismatches.values) {
+      issues.add(issue);
+      for (final id in sheetIds) {
+        (issuesBySheet[id] ??= []).add(issue);
+      }
+      yield null;
     }
   }
 }

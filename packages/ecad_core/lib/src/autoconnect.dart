@@ -63,6 +63,9 @@ abstract final class AutoConnect {
       return;
     }
     final routing = SheetRouting(sheet);
+    for (final _ in routing.preparePorts()) {
+      yield null;
+    }
     final occupied = {
       ...reserved,
       ...manualPorts(sheet),

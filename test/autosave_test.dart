@@ -6,6 +6,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_session.dart';
@@ -13,6 +14,8 @@ import 'package:open_ecad/services/project_files_native.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_storage_native.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'tooltip_finder.dart';
 
 EcadProject _project(String name) => EcadProject(
   id: 'project',
@@ -359,6 +362,50 @@ void main() {
       expect(second.project.name, 'original');
       expect(second.autosaveError, isNotNull);
       expect(await second.continueLocally(), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a lock failure offers a copy and keeps edits pending until retry',
+    (tester) async {
+      final copy = File('${directory.path}/backup.oecad');
+      final persistence = ProjectPersistence(
+        files: PlatformProjectFiles(selectSave: (_, _) async => copy.path),
+      );
+      final app = EditorController(persistence: persistence, startEmpty: true);
+      addTearDown(app.dispose);
+      final folder = Directory('${directory.path}/~original.oecad.lock');
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      late File file;
+      await tester.runAsync(() async {
+        file = await writeProject('original');
+        expect(await app.openProject(path: file.path), isTrue);
+        await folder.create();
+        app.renameProject('modified');
+        expect(await app.flushWorkingCopy(), isFalse);
+        expect(app.changesSaved, isFalse);
+        expect(app.autosaveError, contains(Msg.fileLockUnavailable.render()));
+        expect(persistence.decode(await file.readAsString()).name, 'original');
+      });
+      await tester.pumpAndSettle();
+      final createCopy = findTooltip(l10n.createProjectCopy);
+      expect(createCopy, findsOneWidget);
+      await tester.runAsync(() async {
+        await tester.tap(createCopy);
+        final clock = Stopwatch()..start();
+        while (app.ioBusy && clock.elapsed < const Duration(seconds: 5)) {
+          await Future<void>.delayed(const Duration(milliseconds: 20));
+        }
+        expect(persistence.decode(await copy.readAsString()).name, 'modified');
+        expect(app.changesSaved, isFalse);
+        expect(persistence.decode(await file.readAsString()).name, 'original');
+        await folder.delete();
+        expect(await app.retryAutosave(), isTrue);
+        expect(persistence.decode(await file.readAsString()).name, 'modified');
+      });
+      await tester.pumpAndSettle();
+      expect(findTooltip(l10n.createProjectCopy), findsNothing);
     },
   );
 
