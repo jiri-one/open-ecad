@@ -419,6 +419,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
   V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+- `PhysicalConnections` sleduje na jednom listu skutečné vodiče přes
+  dvě různá obsazená ramena téhož rohu. Na vývodu, pokračovací značce
+  nebo při větvení trasa končí. Průchozí svorka může mít oba vývody
+  v téže síti a přitom na každém z nich končí jiný vodič.
+  `list_physical_connections` vrací jednu položku na vodič, ve směru
+  podle ID konců. Při souběžných cestách je rozlišuje `firstWireId`.
+  U uzavřeného okruhu je prvním vodičem ten s nejnižším ID.
+  `list_connection_targets` sleduje odbočky na každé straně vybraného
+  vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
+  zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

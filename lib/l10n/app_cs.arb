@@ -198,6 +198,8 @@
   "terminalInserted": "Vložena svorka {full}:{number}",
   "insertOnWire": "{label} do vodiče",
   "connectionCornerInserted": "Spojovací roh vložen",
+  "localWireEnds": "Fyzické konce na listu",
+  "closedWireLoop": "Uzavřený okruh bez vývodů",
   "wireConnected": "Připojen vodič",
   "anAutomaticConnectionCannotBeDeletedAs": "Automatický spoj nelze smazat jako ruční vodič.",
   "wireRemoved": "Vodič odstraněn",

@@ -283,6 +283,8 @@ void main() {
       ('list_wiring_ports', component),
       ('list_net_terminals', net),
       ('list_net_wires', net),
+      ('list_physical_connections', {...net, 'limit': 1}),
+      ('list_connection_targets', {'wireId': 'wire_contact'}),
       ('list_continuations', {'fromMarkerId': 'marker_a'}),
     ]) {
       final result = read('Čti $name ${jsonEncode(args)}');
@@ -673,6 +675,8 @@ void main() {
       ('Read list_findings {"limit":51}', 'invalid_schema'),
       ('Read list_components {"op":"delete_selected"}', 'invalid_schema'),
       ('Read list_net_wires {}', 'invalid_schema'),
+      ('Read list_connection_targets {}', 'invalid_schema'),
+      ('Read list_physical_connections {"wireId":"@auto:"}', 'invalid_schema'),
       ('Read list_bom_items {"baseRevision":6}', 'stale_revision'),
       ('Connections missing', 'invalid_port'),
     ]) {

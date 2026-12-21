@@ -16,6 +16,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/wire_hover_info.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
@@ -155,6 +156,43 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  _routingTest(
+    'properties show both local branch targets of the selected lead',
+    (tester, english) async {
+      final source = junction.scene(crossing: false);
+      final engine = ProjectEngine(source)
+        ..execute(JunctionPlacement(source, 'diagram', junction.tee).choices());
+      final app = _editor(engine.project);
+      await _mountWorkspace(tester, app);
+      final lead = AutoConnect.automaticWires(app.sheet).single;
+      app.select({lead.id});
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          english
+              ? 'Physical endpoints on this sheet'
+              : 'Fyzické konce na listu',
+        ),
+        findsOneWidget,
+      );
+      for (final ref in [junction.left, junction.top, junction.right]) {
+        final label =
+            describeWireHoverEndpoint(
+              resolver: app.resolver,
+              sheet: app.sheet,
+              endpoint: ref,
+            ).label;
+        final from = (lead.from == junction.top) == (ref == junction.top);
+        expect(
+          find.text(from ? l10n.labelFrom(label) : l10n.to(label)),
+          findsOneWidget,
+        );
+      }
+      expect(app.canUndo, isFalse);
+    },
+  );
 
   _routingTest('idle Shift+R keeps the automatic tee drop connected', (
     tester,

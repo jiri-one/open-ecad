@@ -260,8 +260,9 @@ class PropertiesPanel extends StatelessWidget {
     }
     if (selectionCount == 1 && wires.isNotEmpty) {
       final wire = wires.single;
-      return ListView(
-        padding: const EdgeInsets.all(18),
+      return _WireDetails(
+        controller: controller,
+        wire: wire,
         children: [
           Text(wireSelectionLabel(controller.resolver, controller.sheet, wire)),
           const SizedBox(height: 12),
@@ -432,6 +433,57 @@ class PropertiesPanel extends StatelessWidget {
       ],
     ),
   );
+}
+
+class _WireDetails extends StatelessWidget {
+  const _WireDetails({
+    required this.controller,
+    required this.wire,
+    required this.children,
+  });
+  final EditorController controller;
+  final Wire wire;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    final sheet = controller.sheet;
+    final local =
+        controller.project.analyses(sheet) ? PhysicalConnections(sheet) : null;
+    final path = local?.ofWire(wire.id);
+    final targets =
+        local?.targets(wire.id).toList() ?? const <PhysicalTarget>[];
+    final entries = [
+      ...children,
+      if (path != null) ...[
+        const SizedBox(height: 16),
+        Text(l10n.localWireEnds, style: Theme.of(context).textTheme.titleSmall),
+        if (path.closed)
+          Text(l10n.closedWireLoop)
+        else
+          for (final side in WireSide.values)
+            if (!targets.any((t) => t.side == side))
+              Text(_label(side, l10n.routeWithoutAConnectedDeviceTerminal)),
+      ],
+    ];
+    return ListView.builder(
+      padding: const EdgeInsets.all(18),
+      itemCount: entries.length + targets.length,
+      itemBuilder: (context, index) {
+        if (index < entries.length) return entries[index];
+        final target = targets[index - entries.length];
+        final info = describeWireHoverEndpoint(
+          resolver: controller.resolver,
+          sheet: sheet,
+          endpoint: target.endpoint,
+        );
+        return Text(_label(target.side, info.label));
+      },
+    );
+  }
+
+  String _label(WireSide side, String value) =>
+      side == WireSide.from ? l10n.labelFrom(value) : l10n.to(value);
 }
 
 class _DeviceInspector extends StatefulWidget {
