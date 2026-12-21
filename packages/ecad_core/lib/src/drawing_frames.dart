@@ -1024,6 +1024,7 @@ class FrameGeometry {
   late final _matches = {
     for (final slot in slots) slot: _token.allMatches(slot.text).toList(),
   };
+  late final _inherited = Expando<Map<(FrameField, double?), FrameTextSpec>>();
   late final Set<String> bindings = Set.unmodifiable({
     for (final group in _matches.values)
       for (final match in group) match[1]!,
@@ -1383,9 +1384,26 @@ FrameLayout bindFrame(
     _ => boundDocumentField(document, key.substring(9), language),
   };
   final texts = <FrameTextSpec>[];
+  late final inherited = geometry._inherited[project] ??= {};
   final slots =
       onlyBindings == null ? geometry.slots : geometry._affected(onlyBindings);
   for (final slot in slots) {
+    final matches = geometry._matches[slot]!;
+    final shared =
+        matches.isNotEmpty &&
+        matches.every((match) {
+          final key = match[1]!;
+          return key.startsWith('project.') ||
+              key.startsWith('caption.') ||
+              key == 'view.scale' ||
+              (key.startsWith('document.') &&
+                  !sheet.documentFields.containsKey(key.substring(9)));
+        });
+    final cached = shared ? inherited[(slot, scale)] : null;
+    if (cached != null) {
+      texts.add(cached);
+      continue;
+    }
     validateFrameText(slot.text);
     final buffer = StringBuffer();
     var offset = 0;
@@ -1395,13 +1413,15 @@ FrameLayout bindFrame(
       buffer.write(value);
     }
 
-    for (final match in geometry._matches[slot]!) {
+    for (final match in matches) {
       append(slot.text.substring(offset, match.start));
       append(binding(match[1]!));
       offset = match.end;
     }
     append(slot.text.substring(offset));
-    texts.add(FrameTextSpec(slot: slot, text: buffer.toString()));
+    final spec = FrameTextSpec(slot: slot, text: buffer.toString());
+    if (shared) inherited[(slot, scale)] = spec;
+    texts.add(spec);
   }
   return FrameLayout(geometry: geometry, texts: texts);
 }

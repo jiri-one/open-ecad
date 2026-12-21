@@ -29,6 +29,37 @@ EcadProject _book() => EcadProject(
 );
 
 void main() {
+  test('inherited revision bindings and measured lines share one layout', () {
+    final project = _book();
+    final print = PrintedDocument(project);
+    FrameLayout layout(Sheet page) => print.sheet(page).frame(0).layout;
+    FrameTextSpec revision(FrameLayout frame) =>
+        frame.texts.singleWhere((field) => field.id == 'revision');
+    final a = layout(project.pages.first), d = layout(project.pages.last);
+    expect(revision(a).text.trim(), 'ISSUED');
+    expect(revision(d), same(revision(a)));
+    expect(d.fields.last.lines, same(a.fields.last.lines));
+    expect(revision(layout(project.pages[1])).text.trim(), 'LOCAL');
+    expect(d.texts.singleWhere((f) => f.id == 'page').text, 'D · 4 / 4');
+    final scaled = project.pages.last.copyWith(
+      mountingView: const MountingView(
+        layoutId: 'panel',
+        scaleDenominator: 5,
+        viewport: RectUnits(x: 0, y: 0, width: 100, height: 100),
+      ),
+    );
+    expect(revision(layout(scaled)).text, 'ISSUED  1:5');
+    final changed = EcadProject.sheetRevision(
+      project,
+      1,
+      documentFields: {'drawingRevision': 'NEW'},
+    );
+    PrintedDocument.reuseDrawings(project, changed);
+    final next = PrintedDocument(changed).sheet(changed.pages.first);
+    expect(next.geometry, same(a.geometry));
+    expect(revision(next.frame(0).layout).text.trim(), 'NEW');
+  });
+
   test('only visible inherited values lock the edit in both languages', () {
     final initial = _book();
     final engine = ProjectEngine(initial);
