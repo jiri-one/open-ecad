@@ -307,7 +307,10 @@ void main() {
       final row =
           buildWiringTable(source, BomReportKind.potentials).rows.single;
       expect(row.cells[0], '24 V');
-      expect(row.cells[3].split(', '), containsAll(['-X1:2', '-F:1']));
+      expect(
+        row.cells[3].split(', '),
+        containsAll(['-X1:2:1', '-X1:2:2', '-F:1']),
+      );
       expect(row.componentIds, unorderedEquals(p.components.map((c) => c.id)));
       expect(WiringReports(source).connections, hasLength(2));
     },

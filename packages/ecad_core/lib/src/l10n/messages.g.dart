@@ -3,6 +3,7 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const reportUnassignedSide = CoreText._('reportUnassignedSide');
   static const reportSideUnknown = CoreText._('reportSideUnknown');
   static const reportOtherSource = CoreText._('reportOtherSource');
   static const reportUnknownSection = CoreText._('reportUnknownSection');
@@ -1352,6 +1353,7 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'reportUnassignedSide': "strana neurčena",
     'reportSideUnknown': "Neurčeno",
     'reportOtherSource': "Jiný zdroj uvádí",
     'reportUnknownSection': "Chybí údaj u úseku",
@@ -2312,6 +2314,7 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'reportUnassignedSide': "side undetermined",
     'reportSideUnknown': "Undetermined",
     'reportOtherSource': "Another source reports",
     'reportUnknownSection': "Missing section value",

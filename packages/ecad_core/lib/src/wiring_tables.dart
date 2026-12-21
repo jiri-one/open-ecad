@@ -46,6 +46,11 @@ Iterable<WiringTable?> prepareWiringTable(
       yield null;
     }
   }
+  if (kind == BomReportKind.potentials) {
+    for (final _ in builder.reports.prepareNets()) {
+      yield null;
+    }
+  }
   final (columns, rows) = builder.build(kind);
   final prepared = <ReportRow>[];
   for (final row in rows) {
@@ -277,8 +282,11 @@ final class _WiringTableBuilder {
     WiringContactState.undetermined => _text(Msg.reportSideUnknown),
   };
 
-  String _pin(WiringContact contact) =>
-      '${_cell(_WiringValue.pin)} ${contact.terminal.designation} → ${_targets(contact.pinEnds)}';
+  String _pin(WiringContact contact) {
+    final kind =
+        contact.component.terminal == null ? Msg.reportPin : Msg.reportTerminal;
+    return '${_text(kind)} ${_address(contact.pinEnds.first.point)} → ${_targets(contact.pinEnds)}';
+  }
 
   String _contacts(List<WiringContact> contacts) => [
     for (final c in contacts)
@@ -334,7 +342,7 @@ final class _WiringTableBuilder {
         'pin:${p.pin.terminal.id}',
         [c.id],
         [
-          '${resolver.fullDesignation(c)}:${p.pin.terminal.designation}',
+          reports.pinAddress(p.pin.terminal),
           '${p.position}',
           '',
           _contacts(p.contacts),
@@ -343,7 +351,7 @@ final class _WiringTableBuilder {
           else if (mate == null)
             _cell(_WiringValue.missingPin)
           else
-            '${resolver.fullDesignation(other.component)}:${mate.terminal.designation}',
+            reports.pinAddress(mate.terminal),
           _potential(p.potential),
           status.join(' · '),
           _article(resolver.articles[c.articleId]),
@@ -389,7 +397,7 @@ final class _WiringTableBuilder {
         if (++work % 64 == 0) yield null;
       }
       for (final c in net.linkedContacts) {
-        addresses.add(c.component.terminal == null ? c.address : c.designation);
+        addresses.add(c.address);
         include(c.component.id);
         sheets.addAll(c.placements.map((o) => o.sheet));
         if (++work % 64 == 0) yield null;

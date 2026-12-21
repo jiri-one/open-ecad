@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "reportUnassignedSide": "side undetermined",
   "reportSideUnknown": "Undetermined",
   "reportOtherSource": "Another source reports",
   "reportUnknownSection": "Missing section value",

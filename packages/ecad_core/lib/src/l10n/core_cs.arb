@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "reportUnassignedSide": "strana neurčena",
   "reportSideUnknown": "Neurčeno",
   "reportOtherSource": "Jiný zdroj uvádí",
   "reportUnknownSection": "Chybí údaj u úseku",
