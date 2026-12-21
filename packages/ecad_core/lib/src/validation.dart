@@ -1042,6 +1042,11 @@ class _Validation {
         d.isMainFunction &&
         resolver.mainOccurrence(d.componentId)?.device.id != d.id) {
       issue('duplicate_main_function', Msg.aComponentCanHaveOnlyOneMain);
+    } else if (checkMain &&
+        d.preferred &&
+        resolver.preferredOccurrence(d.componentId, d.functionId)?.device.id !=
+            d.id) {
+      issue('duplicate_preferred_occurrence', Msg.duplicatePreferredOccurrence);
     }
     if (!point(d.position) || !rotation(d.rotation))
       issue('invalid_geometry', Msg.occurrenceRequiresAFinitePositionAndA);

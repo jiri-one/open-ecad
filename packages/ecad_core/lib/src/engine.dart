@@ -2,7 +2,6 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'commands.dart';
 import 'component_edits.dart';
-import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
@@ -250,9 +249,7 @@ class ProjectEngine {
             !changedLayouts.contains(page.mountingView?.layoutId) &&
             (local || !page.devices.any(deviceTextChanged)) &&
             page.devices.every(
-              (d) =>
-                  d.labels.contactImage == null ||
-                  before.sameContactImage(d, after),
+              (d) => before.sameReferenceDisplay(d, after, page),
             ))
           continue;
         if (commands case [
@@ -419,6 +416,7 @@ class _Draft {
   String? _documentLanguage;
   String? _continuationFormat;
   DesignationProfile? _designationProfile;
+  ReferenceSettings? _referenceSettings;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -453,6 +451,7 @@ class _Draft {
       documentLanguage: _documentLanguage,
       continuationFormat: _continuationFormat,
       designationProfile: _designationProfile,
+      referenceSettings: _referenceSettings,
       documentFields: _documentFields,
       description: _description,
       articles: _changedArticles?.toList(),
@@ -872,22 +871,36 @@ class _Draft {
         _requireDevices(sheet.devices, [command.device.id]);
         sheet.requireDisconnectedTerminalPorts([command.device]);
         sheet.changeDevices([command.device.id], (_) => command.device);
-      case SetMainFunction():
-        final sheet = _sheet(command.sheetId);
-        _requireDevices(sheet.devices, [command.deviceId]);
-        final componentId = sheet.devices.last(command.deviceId)!.componentId;
+      case SetReferenceSettings():
+        _referenceSettings = command.settings;
+      case SetMainFunction(:final sheetId, :final deviceId) ||
+          SetPreferredOccurrence(:final sheetId, :final deviceId):
+        final sheet = _sheet(sheetId);
+        _requireDevices(sheet.devices, [deviceId]);
+        final target = sheet.devices.last(deviceId)!;
+        final views = <(String, Device)>[];
         for (final (index, page) in _pages.indexed) {
-          final devices = _edited[index]?.devices.toList() ?? page.devices;
-          final ids = [
-            for (final d in devices)
-              if (d.componentId == componentId &&
-                  d.isMainFunction != (d.id == command.deviceId))
-                d.id,
-          ];
-          if (ids.isEmpty) continue;
-          _sheet(page.id).devices.update(
-            ids,
-            (d) => d.copyWith(isMainFunction: d.id == command.deviceId),
+          for (final d in _edited[index]?.devices.toList() ?? page.devices) {
+            if (d.componentId == target.componentId) views.add((page.id, d));
+          }
+        }
+        final main =
+            command is SetMainFunction ||
+            views.any(
+              (entry) =>
+                  entry.$2.functionId == target.functionId &&
+                  entry.$2.isMainFunction,
+            );
+        for (final (pageId, d) in views) {
+          final selected = d.id == deviceId;
+          final isMain = main ? selected : d.isMainFunction;
+          final preferred =
+              d.functionId == target.functionId ? selected : d.preferred;
+          if (isMain == d.isMainFunction && preferred == d.preferred) continue;
+          _sheet(pageId).devices.update(
+            [d.id],
+            (device) =>
+                device.copyWith(isMainFunction: isMain, preferred: preferred),
           );
         }
       case UpdateDevices():

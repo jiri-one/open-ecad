@@ -445,12 +445,13 @@ void main() {
   );
 
   test(
-    'device references preserve every appearance and wrapped label fragment',
+    'a contact links to the main coil, which also links to its other views',
     () async {
       final project = _project();
       final pdf = _PdfNavigation(await exporter.pdf(project));
       final first = pdf.links.where((l) => l.page == 0).toList();
-      for (final id in ['main', 'repeat', 'terminal-2']) {
+      expect(first.where((l) => l.target == 'repeat'), isEmpty);
+      for (final id in ['main', 'terminal-2']) {
         expect(first.where((l) => l.target == id), isNotEmpty);
       }
       final mainPage = layoutDocument(
@@ -466,9 +467,7 @@ void main() {
       );
       final source = project.pages.first.devices.first;
       final sourcePoint = _paperPoint(project.pages.first, source.position);
-      for (final link in first.where(
-        (l) => ['main', 'repeat'].contains(l.target),
-      )) {
+      for (final link in first.where((l) => l.target == 'main')) {
         expect(
           link.rect.contains(Offset(sourcePoint.x, sourcePoint.y)),
           isFalse,

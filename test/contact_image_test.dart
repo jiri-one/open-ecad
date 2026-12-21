@@ -596,8 +596,18 @@ void main() {
     final app = await mountEditor(tester, p);
     final links = _image(p).references;
     expect(links[0].text, links[1].text);
+    expect(links.map((r) => r.target.device.id), ['dev_contact', 'other']);
     expect(
-      links.where((r) => r.target.device.id == 'copy1').length,
+      _layout(p).references[source.id]!
+          .where((r) => !r.contactImage)
+          .map((r) => r.target.device.id)
+          .toSet(),
+      {'copy1', 'copy2'},
+    );
+    expect(
+      _layout(p).references[source.id]!
+          .where((r) => r.target.device.id == 'copy1')
+          .length,
       greaterThan(1),
     );
     final center = links[1].bounds.center;

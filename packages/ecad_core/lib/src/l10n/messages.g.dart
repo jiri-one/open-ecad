@@ -3,6 +3,10 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const schemaReferenceSettings = CoreText._('schemaReferenceSettings');
+  static const duplicatePreferredOccurrence = CoreText._(
+    'duplicatePreferredOccurrence',
+  );
   static const schemaDesignationProfile = CoreText._(
     'schemaDesignationProfile',
   );
@@ -1329,6 +1333,9 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'schemaReferenceSettings': "Nastavení křížových odkazů",
+    'duplicatePreferredOccurrence':
+        "Funkce může mít jen jeden přednostní výskyt.",
     'schemaDesignationProfile': "profil označování",
     'invalidDesignationProfile':
         "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
@@ -1897,7 +1904,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2254,6 +2261,9 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'schemaReferenceSettings': "Cross-reference settings",
+    'duplicatePreferredOccurrence':
+        "A function can have only one preferred occurrence.",
     'schemaDesignationProfile': "designation profile",
     'invalidDesignationProfile':
         "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
@@ -2828,7 +2838,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

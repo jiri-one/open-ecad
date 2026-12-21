@@ -373,6 +373,17 @@ sealed class EcadCommand {
           max: ProjectLimits.maxDevices,
         ).map((id) => jsonString({'id': id}, 'id', max: 128));
         return MirrorDevices(sheetId(), ids);
+      case 'setReferenceSettings':
+        fields({'settings'});
+        return SetReferenceSettings(
+          ReferenceSettings.fromJson(map['settings']),
+        );
+      case 'setPreferredOccurrence':
+        fields({'sheetId', 'deviceId'});
+        return SetPreferredOccurrence(
+          sheetId(),
+          jsonString(map, 'deviceId', max: 128),
+        );
       case 'setMainFunction':
         fields({'sheetId', 'deviceId'});
         return SetMainFunction(
@@ -854,6 +865,28 @@ class MirrorDevices extends EcadCommand {
     'type': 'mirrorDevices',
     'sheetId': sheetId,
     'ids': ids,
+  };
+}
+
+class SetReferenceSettings extends EcadCommand {
+  const SetReferenceSettings(this.settings);
+  final ReferenceSettings settings;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setReferenceSettings',
+    'settings': settings.toJson(),
+  };
+}
+
+class SetPreferredOccurrence extends EcadCommand {
+  const SetPreferredOccurrence(this.sheetId, this.deviceId);
+  final String sheetId;
+  final String deviceId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setPreferredOccurrence',
+    'sheetId': sheetId,
+    'deviceId': deviceId,
   };
 }
 

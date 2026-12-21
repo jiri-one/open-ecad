@@ -20,6 +20,7 @@ import 'continuation_editor.dart';
 import 'wire_numbering.dart';
 import 'wire_properties.dart';
 import 'frame_settings_draft.dart';
+import 'reference_settings.dart';
 
 Future<void> showDeviceProperties(
   BuildContext context,
@@ -227,6 +228,13 @@ class PropertiesPanel extends StatelessWidget {
           OutlinedButton(
             onPressed: () => editSheetSettings(context, controller),
             child: Text(l10n.numberPaperAndSheetProperties),
+          ),
+          OutlinedButton(
+            onPressed:
+                controller.readOnly || controller.showingProposal
+                    ? null
+                    : () => showReferenceSettings(context, controller),
+            child: Text(l10n.referenceSettings),
           ),
           if (controller.sheet.type == SheetType.cabinetLayout) ...[
             OutlinedButton(
@@ -630,7 +638,8 @@ mixin _CoordinateFields<T extends StatefulWidget> on State<T> {
 
 class _DeviceInspectorState extends State<_DeviceInspector>
     with _CoordinateFields {
-  late final component = widget.controller.componentFor(widget.device);
+  late final component = guard.app.componentFor(widget.device);
+  late final guard = FrameEditGuard(widget.controller, sheetId: widget.sheetId);
   late int level =
       component.electrical!.functionById(widget.device.functionId)!.level;
   late final initialDesignation =
@@ -664,6 +673,10 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   }
 
   void save() {
+    if (!guard.current) {
+      setState(() => error = () => FrameEditGuard.staleMessage);
+      return;
+    }
     try {
       final next = widget.device.copyWith(
         labels: widget.device.labels.copyWith(
@@ -684,28 +697,32 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           component.terminal == null
               ? component
               : component.withTerminalLevel(widget.device.functionId, level);
-      final ok = widget.controller.executeEdit([
-        UpdateComponent(
-          current.copyWith(
-            designation:
-                component.reference == null && component.terminal == null
-                    ? designation.text.trim()
-                    : component.legacyDesignation,
-            reference:
-                component.reference == null
-                    ? null
-                    : ComponentReference(
-                      context: component.reference!.context,
-                      localDesignation: designation.text,
-                    ),
-            terminal: component.terminal?.copyWith(
-              number: designation.text.trim(),
+      final ok = widget.controller.executeEdit(
+        [
+          UpdateComponent(
+            current.copyWith(
+              designation:
+                  component.reference == null && component.terminal == null
+                      ? designation.text.trim()
+                      : component.legacyDesignation,
+              reference:
+                  component.reference == null
+                      ? null
+                      : ComponentReference(
+                        context: component.reference!.context,
+                        localDesignation: designation.text,
+                      ),
+              terminal: component.terminal?.copyWith(
+                number: designation.text.trim(),
+              ),
+              description: description.text.trim(),
             ),
-            description: description.text.trim(),
           ),
-        ),
-        UpdateDevice(widget.sheetId, next),
-      ], () => l10n.propertiesUpdated);
+          UpdateDevice(widget.sheetId, next),
+        ],
+        () => l10n.propertiesUpdated,
+        expectedRevision: guard.project.revision,
+      );
       if (!ok) setState(() => error = widget.controller.statusText);
     } catch (e) {
       setState(() => error = () => errorText(e));
@@ -718,6 +735,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
     final function = component.electrical!.functionById(device.functionId)!;
     final contacts = app.resolver.contactRows(device);
     final main = app.resolver.mainOccurrence(component.id);
+    final automaticImage = app.resolver.automaticImageFor(device);
     final mountingRow =
         app.bom.components
             .where(
@@ -860,12 +878,25 @@ class _DeviceInspectorState extends State<_DeviceInspector>
         formField(l10n.xPosition, x),
         const SizedBox(height: 12),
         formField(l10n.yPosition, y),
+        OutlinedButton(
+          onPressed:
+              app.readOnly || app.showingProposal
+                  ? null
+                  : () {
+                    if (ready(() => l10n.applyBeforeReferenceSettings)) {
+                      showReferenceSettings(context, app, source: device);
+                    }
+                  },
+          child: Text(l10n.referenceSettings),
+        ),
         if (contacts.isNotEmpty || device.labels.contactImage != null)
           CheckboxListTile(
             key: const ValueKey('contact-image'),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(l10n.contactImage),
+            title: Text(
+              automaticImage ? l10n.customContactImage : l10n.contactImage,
+            ),
             value: image != null,
             onChanged:
                 (enabled) => setState(() {

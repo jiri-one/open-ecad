@@ -1,5 +1,32 @@
 {
   "@@locale": "en",
+  "referenceSettings": "Cross-references and contact images",
+  "referenceOrder": "Order after the main occurrence",
+  "referenceOrderDrawing": "Sheet and position",
+  "referenceOrderDefinition": "Function definition order",
+  "referenceOrderNumber": "First terminal number",
+  "referenceFirstOnly": "Only the first occurrence of each function per view type",
+  "referenceIncludeDrafts": "Include targets on draft sheets",
+  "showTextReferences": "Show text references",
+  "automaticContactImages": "Show contact images automatically at coils and overload relays",
+  "imageAtComponent": "Automatic contact image for this component",
+  "customContactImage": "Customize the automatic contact image",
+  "referenceComponent": "Text references for this component",
+  "referenceFunction": "Text references for this function",
+  "referenceOccurrence": "Text references at this occurrence",
+  "referenceInherited": "Inherit ({value})",
+  "@referenceInherited": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "preferredOccurrence": "Preferred occurrence of this function",
+  "automaticOccurrence": "Automatic selection",
+  "preferredMainHint": "Changing the preferred occurrence also moves the main target of this component.",
+  "applyBeforeReferenceSettings": "Apply the property changes before editing references.",
+  "referenceSettingsChanged": "Cross-references and contact images updated",
   "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
   "@protectedDesignationNotice": {
     "placeholders": {

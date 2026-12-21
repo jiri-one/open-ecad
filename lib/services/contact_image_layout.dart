@@ -36,7 +36,8 @@ class _ContactText {
 }
 
 class _ContactBlock {
-  _ContactBlock(this.resolver);
+  _ContactBlock(this.resolver, this.sheet);
+  final Sheet sheet;
 
   final ProjectResolver resolver;
   final graphics = <SymbolPrimitive>[];
@@ -47,7 +48,10 @@ class _ContactBlock {
     final target = row.target;
     return target == null
         ? _ContactText(translations(resolver.project.documentLanguage).spare)
-        : _ContactText(resolver.referenceText(target), target: target);
+        : _ContactText(
+          resolver.referenceText(target, from: sheet),
+          target: target,
+        );
   }
 
   void symbol(DeviceKind kind, double x, double y) {
@@ -157,17 +161,18 @@ class _ContactBlock {
 
 ContactImageLayout? _contactImage(
   ProjectResolver resolver,
+  Sheet sheet,
   Device device,
+  ReferenceDisplay display,
   Rect body,
   List<PortAnnotation> ports,
   Rect? caption,
   Rect paper,
   SpatialIndex<Rect> occupied,
 ) {
-  final settings = device.labels.contactImage!;
-  final rows = resolver.contactRows(device);
-  if (rows.isEmpty) return null;
-  final block = _ContactBlock(resolver);
+  final settings = display.image!;
+  final rows = display.contacts;
+  final block = _ContactBlock(resolver, sheet);
   switch (settings.form) {
     case ContactImageForm.mirror:
       block.mirror(rows);

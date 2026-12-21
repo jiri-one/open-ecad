@@ -233,7 +233,7 @@ class SchematicDelta {
 
   bool withinLimits() {
     var ports = _index._portsTotal;
-    final mains = <(String, String)>{};
+    final preferences = <(String, String, String, bool)>{};
     final paired = <(String, String, String)>{};
     for (final s in previous) {
       for (final m in s.continuations) {
@@ -241,7 +241,13 @@ class SchematicDelta {
       }
       for (final d in s.devices) {
         ports -= _ports(d);
-        if (d.isMainFunction) mains.add((d.componentId, d.id));
+        if (d.preferred)
+          preferences.add((
+            d.componentId,
+            d.functionId,
+            d.id,
+            d.isMainFunction,
+          ));
       }
     }
     for (final s in changed) {
@@ -255,7 +261,13 @@ class SchematicDelta {
       for (final d in s.devices) {
         ports += _ports(d);
         if (_ports(d) > 256 ||
-            (d.isMainFunction && !mains.contains((d.componentId, d.id))))
+            (d.preferred &&
+                !preferences.contains((
+                  d.componentId,
+                  d.functionId,
+                  d.id,
+                  d.isMainFunction,
+                ))))
           return false;
       }
     }

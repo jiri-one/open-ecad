@@ -85,7 +85,8 @@ class SchematicLabel {
         sheet.id,
         device.copyWith(
           labels: labels.copyWith(
-            contactImage: labels.contactImage!.copyWith(anchor: anchor),
+            contactImage: (labels.contactImage ?? const ContactImageSettings())
+                .copyWith(anchor: anchor),
           ),
         ),
       );
@@ -234,6 +235,9 @@ class SchematicLayout {
   }) {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
+    final displays = {
+      for (final d in devices.values) d.id: resolver.referenceDisplay(d),
+    };
     final markers = {for (final m in sheet.continuations) m.id: m};
     final corners = {for (final c in sheet.corners) c.id: c};
     final occupied = SpatialIndex<Rect>(cellSize: 40);
@@ -305,7 +309,14 @@ class SchematicLayout {
           lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
         }
       }
-      final refs = _references(resolver, d, x, lines.lastOrNull?.bounds.bottom);
+      final refs = _references(
+        resolver,
+        sheet,
+        d,
+        displays[d.id]!.text,
+        x,
+        lines.lastOrNull?.bounds.bottom,
+      );
       if (terminal && refs.isEmpty) return;
       final caption =
           terminal
@@ -364,7 +375,9 @@ class SchematicLayout {
     void placeImage(Device d) {
       final image = _contactImage(
         resolver,
+        sheet,
         d,
+        displays[d.id]!,
         bodies[d.id]!.single,
         ports[d.id] ?? const [],
         captionAreas[d.id],
@@ -378,7 +391,7 @@ class SchematicLayout {
     final pinned = <TerminalRef, PortAnnotation>{};
     final automaticImages = <Device>[];
     for (final d in devices.values) {
-      if (d.labels.contactImage case final settings?) {
+      if (displays[d.id]!.image case final settings?) {
         if (settings.anchor == null) {
           automaticImages.add(d);
         } else {
@@ -568,16 +581,7 @@ Offset _placeText(
 }
 
 SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
-  final main = resolver.mainOccurrence(device.componentId);
-  if (main == null) return null;
-  final sheet =
-      identical(main.device, device)
-          ? main.sheet
-          : resolver
-              .otherOccurrences(main.device)
-              .where((o) => identical(o.device, device))
-              .firstOrNull
-              ?.sheet;
+  final sheet = resolver.sheetOf(device);
   return sheet == null ? null : SchematicLayout(resolver, sheet);
 }
 
@@ -797,11 +801,12 @@ List<DeviceCrossReference> layoutDeviceCrossReferences(
 
 List<DeviceCrossReference> _references(
   ProjectResolver resolver,
+  Sheet sheet,
   Device device,
+  List<DeviceOccurrence> targets,
   double captionLeft,
   double? captionBottom,
 ) {
-  final targets = resolver.otherOccurrences(device);
   if (targets.isEmpty) return const [];
   final terminal =
       device.symbol is TerminalSymbolSpec
@@ -817,7 +822,7 @@ List<DeviceCrossReference> _references(
   final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
-    final text = resolver.referenceText(target);
+    final text = resolver.referenceText(target, from: sheet);
     final prefix =
         terminal == null && result.isEmpty
             ? translations(language).seePrefix

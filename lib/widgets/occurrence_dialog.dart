@@ -206,6 +206,10 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               functionId: function.id,
               symbol: symbol,
               mode: mode,
+              preferred:
+                  component.id == device.componentId &&
+                  function.id == device.functionId &&
+                  device.preferred,
               isMainFunction:
                   component.id == device.componentId && device.isMainFunction,
             ),

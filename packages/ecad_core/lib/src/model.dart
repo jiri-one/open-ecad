@@ -1139,6 +1139,7 @@ class EcadProject {
     List<Article> articles = const [],
     List<Component> components = const [],
     this.designationProfile = const DesignationProfile.defaults(),
+    this.referenceSettings = const ReferenceSettings(),
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
@@ -1219,6 +1220,7 @@ class EcadProject {
        articles = source.articles,
        components = source.components,
        designationProfile = source.designationProfile,
+       referenceSettings = source.referenceSettings,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
@@ -1266,6 +1268,7 @@ class EcadProject {
   final List<Component> components;
   final String continuationFormat;
   final DesignationProfile designationProfile;
+  final ReferenceSettings referenceSettings;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
@@ -1303,6 +1306,7 @@ class EcadProject {
     List<Article>? articles,
     List<Component>? components,
     DesignationProfile? designationProfile,
+    ReferenceSettings? referenceSettings,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
@@ -1326,6 +1330,7 @@ class EcadProject {
     articles: articles ?? this.articles,
     components: components ?? this.components,
     designationProfile: designationProfile ?? this.designationProfile,
+    referenceSettings: referenceSettings ?? this.referenceSettings,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
@@ -1376,6 +1381,8 @@ class EcadProject {
     if (automaticName) 'automaticName': true,
     'description': description,
     'designationProfile': designationProfile.toJson(),
+    if (referenceSettings.toJson() case final settings when settings.isNotEmpty)
+      'referenceSettings': settings,
     if (continuationFormat != defaultContinuationFormat)
       'continuationFormat': continuationFormat,
     'documentLanguage': documentLanguage,
@@ -1438,6 +1445,7 @@ class EcadProject {
         'articles',
         'components',
         'designationProfile',
+        'referenceSettings',
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
@@ -1690,6 +1698,10 @@ class EcadProject {
       pageSeparator: jsonString(map, 'pageSeparator', max: 1, fallback: '.'),
       articles: rawArticles.map(Article.fromJson).toList(),
       components: rawComponents.map(Component.fromJson).toList(),
+      referenceSettings:
+          map.containsKey('referenceSettings')
+              ? ReferenceSettings.fromJson(map['referenceSettings'])
+              : const ReferenceSettings(),
       designationProfile:
           map.containsKey('designationProfile')
               ? DesignationProfile.fromJson(map['designationProfile'])

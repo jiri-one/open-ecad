@@ -18,7 +18,6 @@ export 'src/l10n/messages.dart';
 export 'src/commands.dart';
 export 'src/component_edits.dart' show ComponentRemoval;
 export 'src/function_placement.dart';
-export 'src/contact_image.dart';
 export 'src/junctions.dart' show JunctionPlacement;
 export 'src/continuations.dart';
 export 'src/continuation_text.dart';
