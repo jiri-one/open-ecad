@@ -197,6 +197,55 @@ void main() {
     },
   );
 
+  _routingTest('a closed ring has no terminal labels in properties', (
+    tester,
+    english,
+  ) async {
+    const points = [
+      Vec2(100, 150),
+      Vec2(400, 150),
+      Vec2(400, 380),
+      Vec2(100, 380),
+    ];
+    final page = Sheet(
+      id: 'sheet',
+      number: '1',
+      name: 'Loop',
+      corners: [
+        for (final (i, position) in points.indexed)
+          ConnectionCorner(
+            id: 'c$i',
+            position: position,
+            orientation: CornerOrientation.values[i],
+          ),
+      ],
+      wires: [
+        for (var i = 0; i < points.length; i++)
+          Wire(
+            id: 'w$i',
+            from: CornerRef(cornerId: 'c$i', portId: 'a'),
+            to: CornerRef(cornerId: 'c${(i + 1) % points.length}', portId: 'b'),
+          ),
+      ],
+    );
+    final app = _editor(EcadProject(id: 'p', name: 'Ring', pages: [page]));
+    await _mountWorkspace(tester, app);
+    app.select({'w1'});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        english ? 'Closed loop without terminals' : 'Uzavřený okruh bez vývodů',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(l10n.routeWithoutAConnectedDeviceTerminal),
+      findsNothing,
+    );
+    expect(app.canUndo, isFalse);
+  });
+
   _routingTest('idle Shift+R keeps the automatic tee drop connected', (
     tester,
     english,

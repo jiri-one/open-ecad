@@ -558,8 +558,9 @@ class ProjectQueries {
   }
 
   late final _wireSheets = {
-    for (final wire in _index.wires)
-      wire.id: _resolver.sheets[_ownerSheets[wire.from.ownerId]]!,
+    for (final sheet in _project.pages)
+      if (_project.analyses(sheet))
+        for (final wire in _resolver.wires(sheet)) wire.id: sheet,
   };
 
   bool hasWire(String id) => _wireSheets.containsKey(id);
@@ -570,38 +571,54 @@ class ProjectQueries {
     String? wireId,
     QueryWindow window = const QueryWindow(),
   }) {
-    Iterable<PhysicalWire> rows() sync* {
-      final pages =
-          wireId == null
-              ? _project.pages
-              : [if (_wireSheets[wireId] case final page?) page];
-      for (final page in pages) {
-        if (!_project.analyses(page) || sheetId != null && page.id != sheetId)
+    Iterable<(Sheet, PhysicalConnection)> paths() sync* {
+      if (wireId != null) {
+        final sheet = _wireSheets[wireId];
+        if (sheet != null && (sheetId == null || sheet.id == sheetId)) {
+          yield (sheet, PhysicalConnections(sheet).ofWire(wireId)!);
+        }
+        return;
+      }
+      if (netId != null) {
+        for (final w in _nets.wires[netId] ?? const <Wire>[]) {
+          final sheet = _wireSheets[w.id]!;
+          if (sheetId != null && sheetId != sheet.id) continue;
+          final path = PhysicalConnections(sheet).ofWire(w.id)!;
+          // All steps are on this net. Emit each path once, at its first wire.
+          if (path.steps.first.wire.id == w.id) yield (sheet, path);
+        }
+        return;
+      }
+      for (final sheet in _project.pages) {
+        if (!_project.analyses(sheet) || sheetId != null && sheet.id != sheetId)
           continue;
-        final local = PhysicalConnections(page);
-        final paths =
-            wireId == null
-                ? local.connections
-                : [if (local.ofWire(wireId) case final path?) path];
-        for (final path in paths) {
-          final first = path.steps.first;
-          final id = _nets.ids[_index.portNodes[first.from]]!;
-          if (netId != null && netId != id) continue;
-          for (final (i, step) in path.steps.indexed) {
-            yield (
-              netId: id,
-              sheetId: page.id,
-              firstWireId: first.wire.id,
-              stepIndex: i,
-              stepCount: path.steps.length,
-              step: step,
-              closed: path.closed,
-              from: path.from,
-              to: path.to,
-              fromNode: _index.portNodes[path.from],
-              toNode: _index.portNodes[path.to],
-            );
-          }
+        for (final path in PhysicalConnections(sheet).connections) {
+          yield (sheet, path);
+        }
+      }
+    }
+
+    Iterable<PhysicalWire> rows() sync* {
+      for (final (sheet, path) in paths()) {
+        final first = path.steps.first;
+        final id = _nets.ids[_index.portNodes[first.from]]!;
+        if (netId != null && id != netId) continue;
+        final fromNode = _index.portNodes[path.from],
+            toNode = _index.portNodes[path.to];
+        for (final (i, step) in path.steps.indexed) {
+          yield (
+            netId: id,
+            sheetId: sheet.id,
+            firstWireId: first.wire.id,
+            stepIndex: i,
+            stepCount: path.steps.length,
+            step: step,
+            closed: path.closed,
+            from: path.from,
+            to: path.to,
+            fromNode: fromNode,
+            toNode: toNode,
+          );
         }
       }
     }

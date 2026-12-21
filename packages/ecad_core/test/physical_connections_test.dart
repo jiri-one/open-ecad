@@ -79,6 +79,11 @@ void main() {
             q.physicalConnections(netId: net, wireId: '${id}_out').items;
         expect(rows.map((r) => r.step.wire.id), ['${id}_in', '${id}_out']);
         expect(rows.map((r) => r.step.reversed), [false, true]);
+        final targets = q.connectionTargets('${id}_out').items;
+        expect(targets.map((t) => (t.side, t.endpoint, t.reachingWireId)), [
+          (WireSide.from, _pin('b'), '${id}_out'),
+          (WireSide.to, _pin('a'), '${id}_in'),
+        ]);
         expect(
           rows.map((r) => r.fromNode!.componentId),
           everyElement('component_a'),
@@ -294,7 +299,7 @@ void main() {
           tools.call('list_physical_connections', {'wireId': 'c'})['items']
               as List;
       expect(items, hasLength(3));
-      for (final row in items.cast<Map>()) {
+      for (final row in items.cast<Map<String, Object?>>()) {
         expect(row['closed'], isTrue);
         expect(row, isNot(contains('from')));
         expect(row, isNot(contains('to')));
@@ -307,8 +312,23 @@ void main() {
     () {
       final project = junction.scene();
       final page = project.pages.single;
-      final sheet = page.copyWith(
+      final crossing = page.copyWith(
         wires: [...page.wires, _wire('outside', junction.left, junction.top)],
+      );
+      for (final wire in page.wires) {
+        final route = SheetRouting(crossing).route(wire);
+        expect(route.problem, isNull);
+        expect(route.points, hasLength(2));
+        expect(
+          WireRouter.onSegment(
+            route.points.first,
+            route.points.last,
+            junction.center,
+          ),
+          isTrue,
+        );
+      }
+      final sheet = page.copyWith(
         devices: [
           ...page.devices,
           page.devices.first.copyWith(
@@ -319,15 +339,13 @@ void main() {
           ),
         ],
       );
-      final separate = ProjectQueries(
-        project.copyWith(pages: [sheet.copyWith(wires: page.wires)]),
-      );
+      final separate = ProjectQueries(project.copyWith(pages: [sheet]));
       expect(
         separate.physicalConnections().items.map((w) => w.netId).toSet(),
         hasLength(2),
       );
       expect(separate.ports('component_west').items.single.ref, junction.left);
-      final q = ProjectQueries(project.copyWith(pages: [sheet]));
+      final q = ProjectQueries(project.copyWith(pages: [crossing]));
       final net = q.terminals('component_west').items.single.netId!;
       expect(q.netTerminals(net).items, hasLength(4));
       expect(q.physicalConnections(netId: net).items, hasLength(3));

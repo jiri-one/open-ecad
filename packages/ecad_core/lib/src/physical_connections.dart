@@ -35,15 +35,13 @@ final class PhysicalConnections {
 
   static final _cache = Expando<PhysicalConnections>();
   final _branches = <String, List<PhysicalStep>>{};
-  final _byWire = <String, PhysicalConnection>{};
-  final _wires = <String, Wire>{};
+  final _byWire = <String, ({PhysicalConnection path, PhysicalStep step})>{};
   late final List<PhysicalConnection> connections;
 
   PhysicalConnections._(Sheet sheet) {
     final wires =
         AutoConnect.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
     for (final wire in wires) {
-      _wires[wire.id] = wire;
       for (final reversed in [false, true]) {
         final step = PhysicalStep._(wire, reversed);
         if (step.from case CornerRef(:final cornerId)) {
@@ -73,8 +71,8 @@ final class PhysicalConnections {
           path = path.reversed;
         }
       }
-      for (final item in steps) {
-        _byWire[item.wire.id] = path;
+      for (final item in path.steps) {
+        _byWire[item.wire.id] = (path: path, step: item);
       }
       paths.add(path);
     }
@@ -99,7 +97,7 @@ final class PhysicalConnections {
     connections = List.unmodifiable(paths);
   }
 
-  PhysicalConnection? ofWire(String id) => _byWire[id];
+  PhysicalConnection? ofWire(String id) => _byWire[id]?.path;
 
   // Sharing a terminal or a continuation link does not splice two conductors.
   PhysicalStep? _next(WireEndpoint end) {
@@ -110,12 +108,15 @@ final class PhysicalConnections {
   }
 
   Iterable<PhysicalTarget> targets(String wireId) sync* {
-    final wire = _wires[wireId];
-    if (wire == null) return;
+    final selected = _byWire[wireId];
+    if (selected == null || selected.path.closed) return;
+    final path = selected.path.steps;
     for (final side in WireSide.values) {
+      // Sides follow the stored wire, even if its path reads in reverse.
+      final towardFirst = (side == WireSide.from) != selected.step.reversed;
       final queue =
           Queue<PhysicalStep>()
-            ..add(PhysicalStep._(wire, side == WireSide.from));
+            ..add(towardFirst ? path.first._back : path.last);
       final visited = <String>{};
       while (queue.isNotEmpty) {
         final step = queue.removeFirst();
@@ -124,8 +125,9 @@ final class PhysicalConnections {
           yield (side: side, endpoint: end, wire: step.wire);
         } else if (visited.add(end.cornerId)) {
           for (final branch in _branches[end.cornerId]!) {
-            if (branch.wire != wire && branch.wire != step.wire)
+            if (branch.wire != selected.step.wire && branch.wire != step.wire) {
               queue.add(branch);
+            }
           }
         }
       }
