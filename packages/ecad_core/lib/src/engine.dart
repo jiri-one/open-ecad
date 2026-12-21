@@ -179,6 +179,7 @@ class ProjectEngine {
       return;
     }
     _checkRevisionLimit(1);
+    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     if (_project.pages.any((page) => page.locked)) {
       final pages = {for (final page in candidate.pages) page.id: page};
       final layouts = candidate.mountingLayouts.toSet();
@@ -243,14 +244,17 @@ class ProjectEngine {
             a.indexed.any((e) => e.$2.text != b[e.$1].text);
       }
 
+      final affected = delta?.affectedLockedReferences();
       for (final page in _project.pages) {
         if (!page.locked) continue;
+        final sources = affected == null ? page.devices : affected[page];
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
             (local || !page.devices.any(deviceTextChanged)) &&
-            page.devices.every(
-              (d) => before.sameReferenceDisplay(d, after, page),
-            ))
+            (sources == null ||
+                sources.every(
+                  (d) => before.sameReferenceDisplay(d, after, page),
+                )))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
@@ -259,7 +263,6 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
     if (!local &&
         (!_project.electricalLinks.isEmpty ||

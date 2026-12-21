@@ -632,6 +632,9 @@ class ProjectResolver {
   }
 
   late final _localPageNumbers = _shortenPageNumbers();
+  final _structures = <StructureContext, String>{};
+  String _structureKey(Sheet page) =>
+      _structures[page.structure] ??= page.structure.key;
 
   Map<Sheet, String> _shortenPageNumbers() {
     final tree = SectionTree(project.sections, project.pageSeparator);
@@ -642,7 +645,7 @@ class ProjectResolver {
         project.pages.where((s) => s.sectionId.isNotEmpty).toList()
           ..sort((a, b) => a.number.length.compareTo(b.number.length));
     for (final page in pages) {
-      final structure = page.structure.key;
+      final structure = _structureKey(page);
       final code = referenceKey(page.documentCode);
       bool reserve(String n) =>
           used.add((page.sectionId, structure, code, referenceKey(n)));
@@ -659,7 +662,7 @@ class ProjectResolver {
   String _referencePage(Sheet target, Sheet? from) {
     if (from == null ||
         from.sectionId != target.sectionId ||
-        from.structure.key != target.structure.key) {
+        _structureKey(from) != _structureKey(target)) {
       return fullPageDesignation(target);
     }
     final number =
@@ -682,21 +685,26 @@ class ProjectResolver {
   FrameAddress? occurrenceZone(DeviceOccurrence target) =>
       frameAddress(project, target.sheet, target.device.position, clamp: false);
 
+  final _locations = <DeviceOccurrence, String>{};
+
   String referenceText(DeviceOccurrence target, {Sheet? from}) {
+    final location = _locations[target] ??= _location(target);
+    return '${_referencePage(target.sheet, from)}$location';
+  }
+
+  String _location(DeviceOccurrence target) {
     final language = project.documentLanguage;
     final suffix =
         isMainFunction(target.device)
             ? Msg.mainFunctionSuffix.render(language)
             : '';
-    final name = _referencePage(target.sheet, from);
-    final page = '$name$suffix';
     final zone = occurrenceZone(target);
-    if (zone != null) return '$page · ${zone.label}';
-    if (resolveSheetFrame(project, target.sheet)?.zones == true) return page;
+    if (zone != null) return '$suffix · ${zone.label}';
+    if (resolveSheetFrame(project, target.sheet)?.zones == true) return suffix;
     final p = target.device.position;
     String coordinate(double value) =>
         Languages.decimal(value.toStringAsFixed(1), language);
-    return '$page · ${coordinate(p.x)}/${coordinate(p.y)}';
+    return '$suffix · ${coordinate(p.x)}/${coordinate(p.y)}';
   }
 
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>

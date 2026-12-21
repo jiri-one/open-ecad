@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/src/schematic_delta.dart';
 import 'package:test/test.dart';
 
 import 'contact_image_fixture.dart';
@@ -559,6 +560,81 @@ void main() {
       }
     },
   );
+
+  test('a locked reference-only view protects its remote main after undo', () {
+    final seed = _views();
+    final overview = seed.pages.last.copyWith(locked: true);
+    final project = seed.copyWith(pages: [...seed.pages.take(4), overview]);
+    final engine = ProjectEngine(project);
+    final source = project.pages.first.devices.single;
+    final move = MoveDevices('control', {source.id: const Vec2(800, 420)});
+    for (final change in [
+      move,
+      const SetReferenceOverrides('relay', 'open', functionText: false),
+      const SetReferenceSettings(ReferenceSettings(showReferences: false)),
+    ]) {
+      expect(
+        () => engine.execute([change], expectedRevision: 0),
+        failsWith('locked_sheet'),
+      );
+      expect(engine.project, same(project));
+    }
+    engine.execute([SetSheetLocked(overview.id, false)], expectedRevision: 0);
+    engine.execute([move], expectedRevision: 1);
+    expect(engine.undoSteps(2), isTrue);
+    expect(
+      () => engine.execute([move], expectedRevision: 4),
+      failsWith('locked_sheet'),
+    );
+  });
+
+  test('moving a coil skips the references on 498 unrelated locked sheets', () {
+    final seed = relaySheets(250, 4);
+    final first = seed.pages.first;
+    final project = seed.copyWith(
+      pages: [
+        first.copyWith(
+          devices: [
+            for (final d in first.devices)
+              d.copyWith(
+                manualPorts: ManualPorts(
+                  (d.symbol as BuiltinSymbolSpec).bindings.keys,
+                ),
+              ),
+          ],
+        ),
+        seed.pages[1],
+        for (final sheet in seed.pages.skip(2)) sheet.copyWith(locked: true),
+      ],
+      referenceSettings: const ReferenceSettings(automaticContactImages: true),
+    );
+    final index = SchematicIndex(project);
+    final engine = ProjectEngine(project);
+    final coil = project.pages.first.devices.first;
+    final times = <int>[];
+    for (var pass = 0; pass < 10; pass++) {
+      final before = engine.project;
+      final move = MoveDevices(first.id, {
+        coil.id: coil.position + Vec2(pass.isEven ? 20 : -20, 0),
+      });
+      final timer = Stopwatch()..start();
+      engine.execute([move], expectedRevision: pass);
+      times.add(timer.elapsedMicroseconds);
+      final delta = SchematicDelta(index, before, engine.project);
+      expect(delta.affectedLockedReferences(), isEmpty);
+      delta.commit();
+      expect(
+        ProjectQueries(engine.project).referenceRows(coil.id),
+        hasLength(6),
+      );
+    }
+    final warm = times.skip(4).toList()..sort();
+    expect(
+      warm[3],
+      lessThan(100000),
+      reason: 'Microseconds for a local move: $times',
+    );
+  });
 
   test('500 sheets share one pass for reference and contact lookup', () {
     final p = relaySheets(250, 4);

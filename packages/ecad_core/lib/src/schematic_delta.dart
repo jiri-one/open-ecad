@@ -57,6 +57,12 @@ class SchematicIndex {
   SchematicIndex(EcadProject project) {
     for (final s in project.pages) {
       _track(s, true);
+      // Lock changes invalidate this index. Reference-only views need no wiring entry.
+      if (s.locked) {
+        for (final d in s.devices) {
+          (_lockedViews[d.componentId] ??= []).add((sheet: s, device: d));
+        }
+      }
       for (final g in s.graphics) {
         _known.add(g.id);
       }
@@ -95,6 +101,7 @@ class SchematicIndex {
 
   final _known = <String>{};
   final _occurrences = <String, Set<Sheet>>{};
+  final _lockedViews = <String, List<DeviceOccurrence>>{};
   int _portsTotal = 0, _devices = 0, _wires = 0, _corners = 0, _markers = 0;
 
   void _track(Sheet sheet, bool add) {
@@ -223,6 +230,36 @@ class SchematicDelta {
     for (final s in changed) {
       _index._track(s, true);
     }
+  }
+
+  Map<Sheet, List<Device>>? affectedLockedReferences() {
+    if (!identical(before.referenceSettings, after.referenceSettings))
+      return null;
+    final ids = <String>{};
+    final removed = {
+      for (final page in previous)
+        for (final d in page.devices) (page.id, d),
+    };
+    for (final page in changed) {
+      for (final d in page.devices) {
+        if (!removed.remove((page.id, d))) ids.add(d.componentId);
+      }
+    }
+    for (final (_, d) in removed) {
+      ids.add(d.componentId);
+    }
+    if (!identical(before.components, after.components)) {
+      for (final (i, c) in after.components.indexed) {
+        if (!identical(c, before.components[i])) ids.add(c.id);
+      }
+    }
+    final result = <Sheet, List<Device>>{};
+    for (final id in ids) {
+      for (final o in _index._lockedViews[id] ?? const <DeviceOccurrence>[]) {
+        (result[o.sheet] ??= []).add(o.device);
+      }
+    }
+    return result;
   }
 
   Set<Sheet> relatedSheets() => {
