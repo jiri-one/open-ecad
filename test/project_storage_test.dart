@@ -189,6 +189,26 @@ void main() {
   FileProjectStorage native() =>
       FileProjectStorage(directory: () async => directory);
 
+  test('a large file hands its prepared engine to one session only', () async {
+    final persistence = ProjectPersistence(storage: native());
+    final source = _project('Large').copyWith(
+      pages: [
+        for (var i = 0; i < 250; i++)
+          Sheet(id: 's$i', name: 'S' * 120, number: '$i'),
+      ],
+    );
+    final file = File('${directory.path}/large.oecad');
+    await file.writeAsString(persistence.encode(source));
+    final loaded = await persistence.loadPath(file.path);
+    final first = await persistence.prepareEngine(loaded.project);
+    expect(first.project, same(loaded.project));
+    first.execute([const RenameProject('Edited')]);
+    final second = await persistence.prepareEngine(loaded.project);
+    expect(second.project.name, source.name);
+    expect(second.canUndo, isFalse);
+    expect(first.project.name, 'Edited');
+  });
+
   test(
     'a corrupt template header leaves the other local templates usable',
     () async {
