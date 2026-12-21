@@ -450,13 +450,15 @@ original coordinates and refuses a placement that does not fit.
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
 neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
-and vertical step in drawing units. All copies must fit. One undo reverses
-the entire batch.
+and vertical step in drawing units. The editor refuses the whole batch if
+any copy does not fit or would connect to another copy or the existing
+drawing. One undo reverses the entire batch.
 
 - A copy keeps free designations in the target structure. If a designation
   is taken, the editor keeps its letters and finds a free number.
-- Several views of a device share one new component. A contact copied without
-  its main function carries no article and adds no purchasing demand.
+- Several views of a device share one new component. A contact copied on
+  its own carries no article and adds no purchasing demand. If its device
+  supplies another copied part, the copy keeps the full supply chain.
   When using **Ctrl+C** on a component supplied as part of another, select
   its parent too. **Ctrl+X** includes the parent data even if it has no symbol.
 - When you copy only one end of a wire, that end stays open in the copy.

@@ -282,16 +282,11 @@ class SchematicOccupancy {
         paper.right - box.right,
         paper.bottom - box.bottom,
       ),
-      (delta) => insertSchematicObjects(source, delta),
       cursor: cursor?.snapped(10),
     );
   }
 
-  Vec2 freeOffsetToRight(
-    EcadProject preview,
-    double start,
-    List<EcadCommand> Function(Vec2) commands,
-  ) {
+  Vec2 freeOffsetToRight(EcadProject preview, double start) {
     final incoming = SchematicLayout(
       ProjectResolver(preview),
       preview.pages.single,
@@ -314,7 +309,6 @@ class SchematicOccupancy {
         right - box.left + 10,
         math.max(0, paper.bottom - box.bottom),
       ),
-      commands,
     );
     if (offset == null) {
       throw LocalizedFormatException(() => l10n.noFreeSpaceToTheRightOf);
@@ -325,8 +319,7 @@ class SchematicOccupancy {
   Vec2? _firstFree(
     Sheet incoming,
     List<Rect> areas,
-    Rect offsets,
-    List<EcadCommand> Function(Vec2) commands, {
+    Rect offsets, {
     Vec2? cursor,
   }) {
     final connections = SchematicConnections(sheet, incoming);
@@ -339,7 +332,7 @@ class SchematicOccupancy {
         }
       }
       if (dx > 0) return (dx / 10).ceil() * 10;
-      return connections.allows(commands(delta)) ? 0 : 10;
+      return connections.allowsOffset(delta) ? 0 : 10;
     }
 
     if (cursor != null &&

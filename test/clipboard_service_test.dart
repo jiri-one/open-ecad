@@ -33,6 +33,73 @@ ClipboardPlacement prepare(
 );
 
 void main() {
+  test(
+    'a large paste preview reuses free positions and rechecks the occupied row',
+    () {
+      final source = Sheet(
+        id: 'source',
+        name: 'Source',
+        number: '1',
+        devices: [
+          for (var n = 0; n < 500; n++)
+            block(
+              'moving-$n',
+              Vec2(200 + (n % 100) * 100.0, 200 + (n ~/ 100) * 110.0),
+              PortSide.right,
+            ),
+        ],
+      );
+      final target = Sheet(
+        id: 'target',
+        name: 'Target',
+        number: '2',
+        width: 20000,
+        height: 20000,
+        devices: [
+          for (var n = 0; n < 12000; n++)
+            block(
+              'foreign-$n',
+              Vec2(200 + (n % 100) * 100.0, 1500 + (n ~/ 100) * 110.0),
+              n.isEven ? PortSide.right : PortSide.left,
+            ),
+        ],
+      );
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Large',
+        pages: [source, target],
+      );
+      final fragment = capture(
+        project,
+        source.devices.map((d) => d.id).toSet(),
+      );
+      final paste = fragment.prepare(
+        project: project,
+        target: target,
+        sessionId: 'session',
+        instanceId: 'instance',
+        generation: 2,
+      );
+      expect(paste.allowsPosition(const Vec2(200, 300)), isTrue);
+      final elapsed = Stopwatch()..start();
+      for (var step = 0; step < 31; step++) {
+        expect(paste.allowsPosition(Vec2(200.0 + step * 10, 300)), isTrue);
+      }
+      elapsed.stop();
+      expect(elapsed.elapsedMilliseconds, lessThan(1000));
+      const collision = Vec2(200, 1500);
+      expect(paste.allowsPosition(collision), isFalse);
+      elapsed
+        ..reset()
+        ..start();
+      for (var frame = 0; frame < 31; frame++) {
+        expect(paste.allowsPosition(collision), isFalse);
+      }
+      expect(elapsed.elapsedMilliseconds, lessThan(1000));
+      expect(paste.allowsPosition(const Vec2(200, 300)), isTrue);
+    },
+  );
+
   test('a partial tee copy leaves the end of an external wire isolated', () {
     final s = junction.scene(crossing: false).pages.single;
     final original = syntheticProject(
@@ -542,9 +609,20 @@ void main() {
           ),
         ],
       );
-      final engine = ProjectEngine(p)..execute(
-        prepare(capture(p, {'d'}), p).commandsAt(const Vec2(200, 100)),
+      final placement = prepare(capture(p, {'d'}), p);
+      final engine = ProjectEngine(p);
+      expect(
+        () => engine.execute(placement.commandsAt(const Vec2(200, 100))),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'paste_wiring_conflict',
+          ),
+        ),
       );
+      expect(engine.project, same(p));
+      engine.execute(placement.commandsAt(const Vec2(200, 200)));
       final copy = engine.project.components.last;
       expect(ProjectResolver(engine.project).fullDesignation(copy), '=A-X1:2');
       expect(

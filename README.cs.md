@@ -455,13 +455,16 @@ se tam výběr nevejde.
 **Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
 **Ctrl+Shift+D** vytvoří 1 až 20 kopií s vodorovným a svislým krokem
-v jednotkách výkresu. Všechny kopie se musí vejít. Celou dávku vrátíte
-jediným krokem zpět.
+v jednotkách výkresu. Pokud se některá kopie nevejde nebo by se připojila
+k jiné kopii či stávající kresbě, editor odmítne celou dávku. Všechny kopie
+vrátíte jediným krokem zpět.
 
 - Kopie si ponechá volné označení v cílové struktuře. Při shodě editor
   zachová písmena a najde volné číslo.
-- Více zobrazení přístroje sdílí jeden nový kus. Kontakt zkopírovaný bez
-  hlavní funkce nepřenese artikl a nezvýší objednávané množství.
+- Více zobrazení přístroje sdílí jeden nový kus. Samostatně zkopírovaný
+  kontakt nepřenese artikl a nezvýší objednávané množství. Pokud se
+  s jeho přístrojem dodává jiný kopírovaný kus, kopie zachová celý
+  řetězec dodávky.
   Při kopírování součásti dodávané s jiným kusem přes **Ctrl+C** vyberte
   i nadřazený kus. **Ctrl+X** přenese jeho údaje, i když nemá značku.
 - Když zkopírujete jen jeden konec vodiče, zůstane v kopii volný. Připojte

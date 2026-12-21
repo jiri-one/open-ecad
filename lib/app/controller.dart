@@ -560,7 +560,6 @@ class EditorController extends ChangeNotifier {
     List<EcadCommand> commands,
     LocalizedText label, {
     int? expectedRevision,
-    void Function(EcadProject)? validateCandidate,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -574,10 +573,8 @@ class EditorController extends ChangeNotifier {
         commands,
         renderLabel: label,
         expectedRevision: expectedRevision,
-        validateCandidate: (candidate) {
-          checkSchematicPlacement(before, candidate, commands);
-          validateCandidate?.call(candidate);
-        },
+        validateCandidate:
+            (candidate) => checkSchematicPlacement(before, candidate, commands),
       );
       if (identical(before, project)) return true;
       _setStatus(label);
@@ -1639,7 +1636,6 @@ class EditorController extends ChangeNotifier {
         commands,
         () => l10n.pasteFromClipboard,
         expectedRevision: revision,
-        validateCandidate: placement.connections.validate,
       )) {
         if (moving) _pendingCut = null;
         (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);

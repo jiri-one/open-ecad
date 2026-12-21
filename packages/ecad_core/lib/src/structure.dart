@@ -389,9 +389,7 @@ class SectionTree {
 }
 
 bool _sameScope(Sheet page, Sheet template) =>
-    page.sectionId == template.sectionId &&
-    page.structure.key == template.structure.key &&
-    referenceKey(page.documentCode) == referenceKey(template.documentCode);
+    page.sectionId == template.sectionId && _sameDocument(page, template);
 
 Sheet lastInSheetFamily(EcadProject project, Sheet template) {
   final tree = SectionTree(project.sections, project.pageSeparator);
@@ -422,24 +420,26 @@ String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
   return nextPageNumber(project, page);
 }
 
-bool isReportContinuation(
-  Sheet report,
-  Sheet sheet, {
-  String? number,
-  String? reportNumber,
-}) {
-  if (report.report == null ||
-      sheet.structure.key != report.structure.key ||
-      referenceKey(sheet.documentCode) != referenceKey(report.documentCode)) {
-    return false;
+String? _continuationBase(String number) {
+  final value = number.trim().toLowerCase();
+  final dot = value.lastIndexOf('.');
+  if (dot < 0) return null;
+  final suffix = value.substring(dot + 1);
+  if (!RegExp(r'^[0-9]+$').hasMatch(suffix) ||
+      (int.tryParse(suffix) ?? 0) < 2) {
+    return null;
   }
-  final prefix = '${(reportNumber ?? report.number).trim().toLowerCase()}.';
-  final value = (number ?? sheet.number).trim().toLowerCase();
-  if (!value.startsWith(prefix)) return false;
-  final suffix = value.substring(prefix.length);
-  return RegExp(r'^[0-9]+$').hasMatch(suffix) &&
-      (int.tryParse(suffix) ?? 0) >= 2;
+  return value.substring(0, dot);
 }
+
+bool _sameDocument(Sheet a, Sheet b) =>
+    a.structure.key == b.structure.key &&
+    referenceKey(a.documentCode) == referenceKey(b.documentCode);
+
+bool isReportContinuation(Sheet report, Sheet sheet) =>
+    report.report != null &&
+    _sameDocument(report, sheet) &&
+    _continuationBase(sheet.number) == report.number.trim().toLowerCase();
 
 String nextPageNumber(
   EcadProject project,
@@ -453,24 +453,29 @@ String nextPageNumber(
   final full = {
     for (final p in project.pages) referenceKey(fullPageDesignation(p)),
   };
+  final reports = <String>{}, reservedBases = <String>{};
+  for (final page in project.pages) {
+    if (!_sameDocument(page, template)) continue;
+    if (page.report != null) reports.add(page.number.trim().toLowerCase());
+    if (template.report != null) {
+      if (_continuationBase(page.number) case final base?)
+        reservedBases.add(base);
+    }
+  }
+  bool available(String number) =>
+      !full.contains(
+        referenceKey(fullPageDesignation(template, number: number)),
+      ) &&
+      !reservedBases.contains(number.trim().toLowerCase()) &&
+      !reports.contains(_continuationBase(number));
   if (preferred != null && preferred.isNotEmpty) {
     final number = prefix + preferred;
-    if (number.length <= 32 &&
-        !project.pages.any(
-          (page) =>
-              isReportContinuation(page, template, number: number) ||
-              isReportContinuation(template, page, reportNumber: number),
-        ) &&
-        !full.contains(
-          referenceKey(fullPageDesignation(template, number: number)),
-        )) {
-      return number;
-    }
+    if (number.length <= 32 && available(number)) return number;
   }
   final numeric = RegExp(r'^[0-9]+');
   var next = BigInt.one;
   var width = subpage || section.isNotEmpty ? 1 : 2;
-  final letters = subpage && project.sections.isNotEmpty;
+  var letters = subpage && project.sections.isNotEmpty;
   for (final page in project.pages) {
     if (!_sameScope(page, template) || !page.number.startsWith(prefix))
       continue;
@@ -488,9 +493,11 @@ String nextPageNumber(
         prefix + (letters ? _letters(i) : next.toString().padLeft(width, '0'));
     if (number.length > 32)
       throw const EcadException(Msg.pageNumberTooLong, code: 'limit_exceeded');
-    if (!full.contains(
-      referenceKey(fullPageDesignation(template, number: number)),
-    ))
-      return number;
+    if (available(number)) return number;
+    // Once a report reserves this numeric suffix, every larger one is reserved too.
+    if (!letters && reports.contains(_continuationBase(number))) {
+      letters = true;
+      i = 0;
+    }
   }
 }

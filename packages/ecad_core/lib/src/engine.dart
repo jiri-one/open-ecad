@@ -8,6 +8,7 @@ import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
+import 'schematic_selection.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
@@ -121,6 +122,7 @@ class ProjectEngine {
     }
     requireValidProject(candidate);
     requireProjectFileSize(candidate);
+    SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
       _project,

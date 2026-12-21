@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -54,6 +55,280 @@ void main() {
 
   Sheet page(String id, String number) =>
       Sheet(id: id, name: id, number: number, showFrame: false);
+
+  test('all copy paths reject a new wire to an unrelated free port', () async {
+    const bad = Vec2(200, 400);
+    const good = Vec2(200, 550);
+    final moving = block('moving', const Vec2(200, 300), PortSide.right);
+    final foreign = block('foreign', const Vec2(800, 400), PortSide.left);
+    final sheet = page('diagram', '1').copyWith(
+      devices: [
+        moving,
+        foreign,
+        block(
+          'stop',
+          const Vec2(300, 300),
+          PortSide.right,
+        ).copyWith(manualPorts: ManualPorts(['port'])),
+        block('free', const Vec2(700, 300), PortSide.left),
+      ],
+    );
+    final original = syntheticProject(id: 'p', name: 'Circuit', pages: [sheet]);
+    final source = syntheticProject(
+      id: 's',
+      name: 'Source',
+      pages: [
+        page('source', '2').copyWith(devices: [moving.copyWith(position: bad)]),
+      ],
+    );
+    expect(AutoConnect.wires(sheet), isEmpty);
+    const selected = {'moving'};
+    final origin = open(source)..select(selected);
+    await origin.copySelectionToClipboard();
+    final app = open(original);
+    await app.beginClipboardPaste(inPlace: true);
+    expect(app.project, same(original));
+    expect(app.status, contains(Msg.pasteWiringConflict.render()));
+    expect(app.pastePreview, isNull);
+    await app.beginClipboardPaste();
+    expect(app.pastePreview, isNotNull);
+    expect(app.placeClipboard(bad), isFalse);
+    expect(app.canUndo, isFalse);
+    expect(app.placeClipboard(good), isTrue, reason: app.status);
+    expect(AutoConnect.wires(app.sheet), isEmpty);
+
+    final safeSource = open(
+      source.copyWith(
+        pages: [
+          source.pages.single.copyWith(
+            devices: [moving.copyWith(position: good)],
+          ),
+        ],
+      ),
+    )..select(selected);
+    await safeSource.copySelectionToClipboard();
+    final inPlace = open(original);
+    await inPlace.beginClipboardPaste(inPlace: true);
+    expect(inPlace.sheet.devices.last.position, good, reason: inPlace.status);
+    expect(AutoConnect.wires(inPlace.sheet), isEmpty);
+    expect(inPlace.canUndo, isTrue);
+
+    final batch = open(original)..select(selected);
+    batch.duplicateSelection(multiple: (count: 2, step: const Vec2(0, 100)));
+    expect(batch.status, contains(Msg.pasteWiringConflict.render()));
+    expect(batch.project, same(original));
+    expect(batch.canUndo, isFalse);
+    batch.duplicateSelection(multiple: (count: 2, step: const Vec2(0, 150)));
+    expect(
+      batch.sheet.devices,
+      hasLength(sheet.devices.length + 2),
+      reason: batch.status,
+    );
+    expect(AutoConnect.wires(batch.sheet), isEmpty);
+    batch.undo();
+    expect(batch.project.sameContent(original), isTrue);
+
+    const actions = [
+      {'op': 'duplicate_selected'},
+    ];
+    final assistant = AssistantService().fromActions(
+      actions,
+      project: original,
+      sheetId: sheet.id,
+      selectedDeviceIds: selected,
+    );
+    final preview = ActionPlan.build(
+      AssistantActions.decodeBatch(actions),
+      project: original,
+      sheetId: sheet.id,
+      selectedDeviceIds: selected,
+    );
+    final conflict = throwsA(
+      isA<EcadException>().having(
+        (e) => e.code,
+        'code',
+        'paste_wiring_conflict',
+      ),
+    );
+    for (final commands in [
+      duplicateSchematicSelection(original, sheet, selected),
+      assistant.commands,
+      preview.commands,
+    ]) {
+      final inserted = commands.whereType<AddDevice>().single;
+      expect(inserted.device.position, isNot(const Vec2(360, 300)));
+      final engine = ProjectEngine(original);
+      final forced = [
+        for (final c in commands)
+          EcadCommand.fromJson({
+            ...c.toJson(),
+            if (c is AddDevice)
+              'device': c.device.copyWith(position: bad).toJson(),
+          }),
+      ];
+      expect(() => engine.execute(forced), conflict);
+      expect(engine.project, same(original));
+      expect(engine.canUndo, isFalse);
+      engine.execute(commands);
+      expect(AutoConnect.wires(engine.project.pages.single), isEmpty);
+    }
+
+    final copied = open(original);
+    expect(
+      copied.copySheetFrom(source, 'source'),
+      isTrue,
+      reason: copied.status,
+    );
+    expect(AutoConnect.wires(copied.sheet), isEmpty);
+    expect(copied.project.pages.first, same(sheet));
+    final edits = SheetTemplates.copyContents(
+      original,
+      source.pages.single,
+      page('copy', '2'),
+      origin: source,
+      sameDocument: false,
+    );
+    final engine = ProjectEngine(original);
+    expect(
+      () => engine.execute([
+        ...edits.map((c) => EcadCommand.fromJson(c.toJson())),
+        AddDevice('copy', foreign.copyWith(id: 'intruder')),
+      ]),
+      conflict,
+    );
+    expect(engine.project, same(original));
+    engine.execute(edits);
+    expect(AutoConnect.wires(engine.project.pages.last), isEmpty);
+  });
+
+  test('separately safe copies must also remain separate from one another', () {
+    final original = syntheticProject(
+      id: 'p',
+      name: 'Circuit',
+      pages: [
+        page('diagram', '1').copyWith(
+          devices: [
+            block('west', const Vec2(200, 300), PortSide.right),
+            block('east', const Vec2(200, 200), PortSide.left),
+            block('barrier', const Vec2(350, 300), PortSide.top),
+          ],
+        ),
+      ],
+    );
+    final app = open(original)..select({'west', 'east'});
+    const step = Vec2(300, 100);
+    for (final offset in [step, step * 2]) {
+      final one = multipleSchematicCopies(
+        original,
+        app.sheet,
+        app.selectedIds,
+        1,
+        offset,
+      );
+      final engine = ProjectEngine(original)..execute(one.commands);
+      expect(AutoConnect.wires(engine.project.pages.single), isEmpty);
+    }
+    app.duplicateSelection(multiple: (count: 2, step: step));
+    expect(app.project, same(original));
+    expect(app.status, contains(Msg.pasteWiringConflict.render()));
+    expect(app.canUndo, isFalse);
+  });
+
+  test(
+    'a fallback report number skips occupied continuations across sections',
+    () {
+      final source = EcadProject(
+        id: 'source',
+        name: 'Source',
+        pages: [
+          page('report', '1').copyWith(
+            type: SheetType.billOfMaterials,
+            report: const BomTableSpec(kind: BomReportKind.articles),
+          ),
+        ],
+      );
+      final target = EcadProject(
+        id: 'target',
+        name: 'Target',
+        sections: const [SheetSection(id: 's', name: 'Group', number: '2')],
+        pages: [
+          page('first', '1'),
+          page('other', '2.2').copyWith(sectionId: 's'),
+        ],
+      );
+      final app = open(target);
+      expect(app.copySheetFrom(source, 'report'), isTrue, reason: app.status);
+      expect(app.sheet.number, '3');
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.project.sameContent(target), isTrue);
+    },
+  );
+
+  test(
+    'a contact required as a supplier carries its article and the entire chain',
+    () {
+      final base = DemoProject.create();
+      final breaker = createBuiltinComponent(
+        componentId: 'child',
+        deviceId: 'breaker',
+        kind: DeviceKind.breaker,
+        designation: '-Q20',
+        position: const Vec2(250, 500),
+      );
+      final contact = base.sheetById('sheet_contact')!;
+      final relay = base.componentById('component_relay')!;
+      Procurement suppliedBy(String id) => Procurement(
+        source: ProcurementSource.included,
+        includedInComponentId: id,
+      );
+      final source = base.copyWith(
+        pages: [
+          for (final p in base.pages)
+            if (p.id == contact.id)
+              p.copyWith(devices: [...p.devices, breaker.device])
+            else
+              p,
+        ],
+        components: [
+          for (final c in base.components)
+            if (c.id == relay.id)
+              c.copyWith(procurement: suppliedBy('parent'))
+            else
+              c,
+          const Component(id: 'parent', designation: '-K99'),
+          breaker.component.copyWith(procurement: suppliedBy(relay.id)),
+        ],
+      );
+      requireValidProject(source);
+      final original = EcadProject(
+        id: 'target',
+        name: 'Target',
+        pages: [page('landing', '01')],
+      );
+      final app = open(original);
+      expect(app.copySheetFrom(source, contact.id), isTrue, reason: app.status);
+      final child =
+          app.project.componentById(app.sheet.devices.last.componentId)!;
+      final copiedRelay =
+          app.project.componentById(child.procurement.includedInComponentId!)!;
+      expect(copiedRelay.auxiliaryOnly, isFalse);
+      expect(copiedRelay.articleId, app.project.articles.single.id);
+      expect(app.project.components, hasLength(3));
+      final parent =
+          app.project.componentById(
+            copiedRelay.procurement.includedInComponentId!,
+          )!;
+      expect(parent.id, isNot('parent'));
+      expect(parent.designation, '-K99');
+      expect(
+        app.bom.articles.expand((row) => row.componentIds),
+        contains(copiedRelay.id),
+      );
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+    },
+  );
 
   for (final pair in [false, true]) {
     test(

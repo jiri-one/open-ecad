@@ -401,17 +401,14 @@ List<EcadCommand> duplicateSchematicSelection(
     for (final c in source.corners) c.position.x,
   ];
   if (xs.isEmpty) return copy.commandsAt(copy.anchor + const Vec2(20, 20));
-  List<EcadCommand> commands(Vec2 delta) =>
-      copy.commandsAt(copy.anchor + delta);
   final offset = SchematicOccupancy(
     sheet,
     ProjectResolver(project),
   ).freeOffsetToRight(
     copy.preview,
     xs.reduce(math.max) - xs.reduce(math.min) + 160,
-    commands,
   );
-  return commands(offset);
+  return copy.commandsAt(copy.anchor + offset);
 }
 
 SchematicSelection _capture(
@@ -466,19 +463,10 @@ class ClipboardPlacement {
   final List<EcadCommand> dependencies;
   final Set<String> selectedIds;
   final Sheet _target;
-  late final connections = SchematicConnections(_target, preview.pages.single);
+  late final _connections = SchematicConnections(_target, preview.pages.single);
 
-  bool allowsPosition(Vec2 position) {
-    final incoming = preview.pages.single;
-    if (incoming.devices.isEmpty &&
-        incoming.corners.isEmpty &&
-        incoming.continuations.isEmpty) {
-      return true;
-    }
-    return connections.allows(
-      insertSchematicObjects(incoming, position - anchor),
-    );
-  }
+  bool allowsPosition(Vec2 position) =>
+      _connections.allowsOffset(position - anchor);
 
   ClipboardPlacement transformed(SymbolTransform change) {
     final transform = SymbolTransform(
@@ -612,7 +600,7 @@ class ClipboardPlacement {
     final delta = position - anchor;
     final commands = <EcadCommand>[
       ...dependencies,
-      ...insertSchematicObjects(sheet, delta),
+      ...insertSchematicObjects(sheet, delta, copy: true),
     ];
     if (commands.length > ProjectLimits.maxCommands) {
       throw LocalizedFormatException(
