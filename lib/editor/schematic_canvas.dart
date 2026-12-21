@@ -863,16 +863,28 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     WidgetsBinding.instance.addObserver(this);
     _scene = _Scene(widget.sheet, widget.project);
     _images.addListener(_imagesChanged);
-    final preview = widget.pastePreview?.preview;
-    if (preview != null) _pasteScene = _Scene(preview.pages.single, preview);
-    _images.update([
-      ...widget.sheet.graphics,
-      ...?preview?.pages.single.graphics,
-    ]);
+    _updatePasteScene();
     widget.controller._canvas = this;
     _scheduleStats();
     FocusManager.instance.addListener(_dismissHover);
     HardwareKeyboard.instance.addHandler(_modifiersChanged);
+  }
+
+  void _updatePasteScene() {
+    _pasteScene?.dispose();
+    final preview = widget.pastePreview?.preview;
+    _pasteScene =
+        preview == null
+            ? null
+            : _Scene(
+              preview.pages.single,
+              preview,
+              drawingLanguage: widget.project?.documentLanguage,
+            );
+    _images.update([
+      ...widget.sheet.graphics,
+      ...?preview?.pages.single.graphics,
+    ]);
   }
 
   @override
@@ -893,16 +905,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _hoverPort = null;
     }
 
-    if (!identical(oldWidget.pastePreview, widget.pastePreview)) {
+    if (!identical(oldWidget.pastePreview, widget.pastePreview) ||
+        widget.pastePreview != null &&
+            oldWidget.project?.documentLanguage !=
+                widget.project?.documentLanguage) {
       if (_hasPendingEdit) _cancelGesture();
-      _pasteScene?.dispose();
-      final preview = widget.pastePreview?.preview;
-      _pasteScene =
-          preview == null ? null : _Scene(preview.pages.single, preview);
-      _images.update([
-        ...widget.sheet.graphics,
-        ...?preview?.pages.single.graphics,
-      ]);
+      _updatePasteScene();
       _lastDeviceTap = null;
       _clearHover();
     }
@@ -2274,7 +2282,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         final layer = widget.sheet.drawingLayer(changed.layerId);
         _gripVisual?.dispose();
         _drawingPreview = changed;
-        _gripVisual = DrawingVisual(layer?.resolve(changed) ?? changed);
+        _gripVisual = DrawingVisual(
+          layer?.resolve(changed) ?? changed,
+          language: widget.project?.documentLanguage,
+        );
         _previewIndex = null;
         return;
       }
@@ -3411,9 +3422,17 @@ Offset _portPosition(
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
 
 class _Scene {
-  _Scene(this.sheet, this.project, {DrawingScene? drawings, this.baseline})
-    : drawings = drawings ?? DrawingScene() {
-    this.drawings.update(sheet);
+  _Scene(
+    this.sheet,
+    this.project, {
+    DrawingScene? drawings,
+    this.baseline,
+    String? drawingLanguage,
+  }) : drawings = drawings ?? DrawingScene() {
+    this.drawings.update(
+      sheet,
+      language: drawingLanguage ?? project?.documentLanguage,
+    );
     corners.addAll({for (final c in sheet.corners) c.id: c});
     for (final c in corners.values) {
       selection.addCorner(c, dot: sheet.teeDot);
@@ -3875,7 +3894,10 @@ class _SchematicPainter extends CustomPainter {
 
     if (drawingPreview case final preview?) {
       final layer = scene.sheet.drawingLayer(preview.layerId);
-      final visual = DrawingVisual(layer?.resolve(preview) ?? preview);
+      final visual = DrawingVisual(
+        layer?.resolve(preview) ?? preview,
+        language: scene.project?.documentLanguage,
+      );
       visual.paint(
         canvas,
         ink: palette.selection,

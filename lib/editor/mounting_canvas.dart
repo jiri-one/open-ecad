@@ -757,7 +757,10 @@ class _MountingPainter extends CustomPainter {
     paintFrameLayout(canvas, frame, color: palette.ink);
     canvas.restore();
     for (final graphic in sheet.visibleGraphics()) {
-      final visual = DrawingVisual(graphic);
+      final visual = DrawingVisual(
+        graphic,
+        language: app.project.documentLanguage,
+      );
       visual.paint(
         canvas,
         ink: palette.ink,

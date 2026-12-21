@@ -12,8 +12,8 @@ part 'drawing_ink.dart';
 /// Retained geometry for one editable drawing object. PDF page frames are
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
-  DrawingVisual(this.element) {
-    final appearance = element.presentation;
+  DrawingVisual(this.element, {String? language}) {
+    final appearance = element.presentation(language ?? Languages.current);
     final body = appearance.body;
     if (element.kind == DrawingKind.path) {
       path = _makePath(body.path)

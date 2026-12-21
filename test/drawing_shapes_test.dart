@@ -303,11 +303,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.undoHistory, hasLength(2));
     final result = app.sheet.graphics.single;
-    expect(result.dimensionLabel!.text, '110.0 cm');
-    expect(result.dimensionLabel!.fontSize, 16);
-    expect(result.dimensionLabel!.opacity, .8);
+    expect(
+      result.dimensionLabel(app.project.documentLanguage)!.text,
+      localDecimal('110.0 cm', app.project.documentLanguage),
+    );
+    expect(result.dimensionLabel(app.project.documentLanguage)!.fontSize, 16);
+    expect(result.dimensionLabel(app.project.documentLanguage)!.opacity, .8);
     app.undo();
-    expect(app.sheet.graphics.single.dimensionLabel!.text, endsWith(' mm'));
+    expect(
+      app.sheet.graphics.single
+          .dimensionLabel(app.project.documentLanguage)!
+          .text,
+      endsWith(' mm'),
+    );
   });
 
   testWidgets(
@@ -378,7 +386,10 @@ void main() {
         if (mode == CanvasMode.drawSector) {
           expect(item.path.last.verb, PathVerb.close);
         } else {
-          expect(item.dimensionLabel!.text, endsWith(' mm'));
+          expect(
+            item.dimensionLabel(app.project.documentLanguage)!.text,
+            endsWith(' mm'),
+          );
         }
         expect(jsonEncode(app.sheet.wires), before);
         expect(
@@ -496,10 +507,16 @@ void main() {
     );
     final document = _source([dimension]);
     final export = ProjectExportService();
-    expect(export.svg(document), contains('44.0 cm'));
-    final bytes = await export.pdf(document);
-    if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
-      expect(await pdfText(bytes, python), contains('44.0 cm'));
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    for (final (language, caption) in [('en', '44.0 cm'), ('cs', '44,0 cm')]) {
+      Languages.current = language == 'en' ? 'cs' : 'en';
+      final translated = document.copyWith(documentLanguage: language);
+      expect(export.svg(translated), contains(caption));
+      final bytes = await export.pdf(translated);
+      if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
+        expect(await pdfText(bytes, python), contains(caption));
+      }
     }
   });
   test('arrowheads remain selectable and solid in a dashed SVG stroke', () {
