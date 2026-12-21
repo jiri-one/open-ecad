@@ -55,6 +55,22 @@ void main() {
         unorderedEquals(['01', '02']),
       );
       expect(rows.nets.single.sheets, unorderedEquals(p.pages));
+      final row = buildWiringTable(p, BomReportKind.wiring).rows.single;
+      expect(row.cells.take(2), unorderedEquals(['-K1:A1', '-K1:13']));
+      expect(
+        row.cells[2].split(', '),
+        unorderedEquals(p.pages.map(fullPageDesignation)),
+      );
+      final labels = buildWiringTable(p, BomReportKind.labels, forCsv: true);
+      final ends = labels.rows.where((r) => r.cells.first == 'wireEnd');
+      expect(
+        ends.map((r) => r.cells[1]),
+        unorderedEquals(['-K1:A1', '-K1:13']),
+      );
+      expect(
+        ends.map((r) => r.cells[3]),
+        unorderedEquals(p.pages.map(fullPageDesignation)),
+      );
       expect(
         rows.ends.every((e) => e.section.properties.colorCode!.value == 'BK'),
         isTrue,

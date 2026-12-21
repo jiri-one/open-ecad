@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+part of 'bom.dart';
+
+final class WiringTable {
+  WiringTable._(
+    this.kind,
+    this.language,
+    Iterable<String> columns,
+    Iterable<ReportRow> rows,
+  ) : columns = List.unmodifiable(columns),
+      rows = List.unmodifiable(rows);
+
+  final BomReportKind kind;
+  final String language;
+  final List<String> columns;
+  final List<ReportRow> rows;
+
+  Map<String, Object> get header => {
+    'kind': kind.name,
+    'language': language,
+    'columns': columns,
+  };
+}
+
+final _wiringTables = Expando<Map<(BomReportKind, bool), WiringTable>>();
+
+WiringTable buildWiringTable(
+  EcadProject project,
+  BomReportKind kind, {
+  bool forCsv = false,
+}) => (_wiringTables[project] ??= {}).putIfAbsent((
+  kind,
+  forCsv,
+), () => _WiringTableBuilder(project, forCsv).build(kind));
+
+enum _WiringValue {
+  automatic(Msg.reportAutomatic),
+  drawn(Msg.reportDrawn),
+  mixed(Msg.reportMixed),
+  junction(Msg.reportJunction),
+  loop(Msg.reportLoop),
+  conflict(Msg.reportConflict),
+  free(Msg.reportFree),
+  reserve(Msg.reportReserve),
+  unplaced(Msg.reportUnplaced),
+  protective(Msg.reportProtective),
+  pin(Msg.reportPin),
+  missingPin(Msg.reportMissingPin);
+
+  const _WiringValue(this.label);
+  final CoreText label;
+}
+
+final class _WiringTableBuilder {
+  _WiringTableBuilder(this.project, this.csv);
+  final EcadProject project;
+  final bool csv;
+  late final resolver = ProjectResolver(project);
+  late final reports = WiringReports(project);
+  late final bom = buildBom(project);
+  String get language => project.documentLanguage;
+
+  String _text(CoreText value) => value.render(language);
+
+  String _cell(_WiringValue value) => csv ? value.name : _text(value.label);
+
+  WiringTable build(BomReportKind kind) {
+    final (columns, rows) = switch (kind) {
+      BomReportKind.wiring => (
+        [
+          Msg.reportFrom,
+          Msg.reportTo,
+          Msg.sheets,
+          Msg.reportPotential,
+          Msg.reportCrossSection,
+          Msg.reportColour,
+          Msg.reportWireClass,
+          Msg.reportOrigin,
+        ],
+        _wiring(),
+      ),
+      BomReportKind.terminals => (
+        [
+          Msg.designation,
+          Msg.reportPosition,
+          Msg.reportTier,
+          Msg.reportContacts,
+          Msg.reportLinks,
+          Msg.reportPotential,
+          Msg.reportStatus,
+          Msg.article,
+        ],
+        _terminals(),
+      ),
+      BomReportKind.connectionPoints => (
+        [
+          Msg.reportPoint,
+          Msg.reportSignal,
+          Msg.reportTargets,
+          Msg.reportPotential,
+          Msg.sheets,
+        ],
+        _points(),
+      ),
+      BomReportKind.potentials => (
+        [
+          Msg.reportPotential,
+          Msg.reportScope,
+          Msg.reportSourceSheet,
+          Msg.reportPoints,
+          Msg.sheets,
+        ],
+        _potentials(),
+      ),
+      BomReportKind.labels => (
+        [
+          Msg.reportType,
+          Msg.reportLabelText,
+          Msg.source,
+          Msg.sheets,
+          Msg.mountingLayout,
+        ],
+        _labels(),
+      ),
+      BomReportKind.mountingMaterials => (
+        [
+          Msg.designationDescription,
+          Msg.article,
+          Msg.purpose,
+          Msg.quantity,
+          Msg.unit,
+          Msg.reportCableType,
+          Msg.reportCores,
+          Msg.reportFrom,
+          Msg.reportTo,
+        ],
+        _materials(),
+      ),
+      _ =>
+        throw const EcadException(
+          Msg.invalidReportKind,
+          code: 'invalid_schema',
+        ),
+    };
+    return WiringTable._(kind, language, columns.map(_text), rows);
+  }
+
+  ReportRow _row(
+    String key,
+    Iterable<String?> components,
+    List<String> cells,
+  ) => ReportRow(
+    sourceKey: key,
+    componentIds:
+        {
+          for (final id in components)
+            if (id != null && resolver.components[id]?.auxiliaryOnly == false)
+              id,
+        }.toList(),
+    cells: cells,
+  );
+
+  String _article(Article? item) =>
+      item == null
+          ? ''
+          : [
+            item.manufacturer,
+            item.partNumber,
+            item.name,
+          ].whereType<String>().where((s) => s.isNotEmpty).join(' · ');
+
+  String _sheets(Iterable<Sheet> sheets) =>
+      sheets.toSet().map(fullPageDesignation).join(', ');
+  String _address(WiringAddress? point) {
+    if (point == null) return _cell(_WiringValue.loop);
+    final link = point.link;
+    if (link != null && link.scope.isNotEmpty)
+      return '${link.label} [${link.scope}]';
+    return point.text ??
+        '${_cell(_WiringValue.junction)} (${point.ref.ownerId})';
+  }
+
+  String _potential(NetPotential? potential, {bool scope = true}) {
+    if (potential == null) return '';
+    String name(PotentialSource s) =>
+        scope && s.scope.isNotEmpty ? '${s.name} [${s.scope}]' : s.name;
+    final value = name(potential.source);
+    if (potential.conflict case final other?) {
+      return '${_cell(_WiringValue.conflict)} · $value / ${name(other)}';
+    }
+    return value;
+  }
+
+  String _property<T extends Object>(
+    WiringConnection row,
+    WireValue<T>? Function(WireProperties) field,
+  ) {
+    final values = <T>{};
+    for (final section in row.sections) {
+      final item = field(section.properties);
+      if (item == null) continue;
+      values.add(item.source.value);
+      if (item.conflict case final other?) values.add(other.value);
+    }
+    final value = values
+        .map(
+          (v) =>
+              v is double && !csv
+                  ? Languages.decimal(v.toString(), language)
+                  : v.toString(),
+        )
+        .join(' / ');
+    return values.length > 1
+        ? '${_cell(_WiringValue.conflict)} · $value'
+        : value;
+  }
+
+  Iterable<ReportRow> _wiring() sync* {
+    for (final row in reports.connections) {
+      final origin =
+          row.drawn
+              ? row.automatic
+                  ? _WiringValue.mixed
+                  : _WiringValue.drawn
+              : _WiringValue.automatic;
+      yield _row(
+        'wire:${row.id}',
+        row.ends.map((e) => e.point.node.componentId),
+        [
+          _address(row.from),
+          _address(row.to),
+          _sheets(row.target.sheets),
+          _potential(row.potential),
+          _property(row, (p) => p.crossSectionMm2),
+          _property(row, (p) => p.colorCode),
+          _property(row, (p) => p.wireClass),
+          _cell(origin),
+        ],
+      );
+    }
+  }
+
+  String _targets(WiringContact contact) =>
+      contact.ends.isEmpty
+          ? _cell(_WiringValue.free)
+          : contact.ends.map((e) => _address(e.opposite)).join(', ');
+
+  String _contacts(List<WiringContact> contacts) =>
+      contacts.map((c) => '${c.label} → ${_targets(c)}').join('\n');
+
+  String _bridge(WiringBridge bridge) {
+    final kind = switch (bridge.kind) {
+      BridgeKind.plugIn => Msg.reportBridgePlug,
+      BridgeKind.saddle => Msg.reportBridgeSaddle,
+      BridgeKind.wire => Msg.reportBridgeWire,
+      BridgeKind.busbar => Msg.reportBusbar,
+    };
+    return '${csv ? bridge.kind.name : _text(kind)} ${bridge.chain} → ${bridge.designation}';
+  }
+
+  Iterable<ReportRow> _terminals() sync* {
+    for (final t in reports.terminals) {
+      final status = [
+        if (t.body.assignment.installedReserve) _cell(_WiringValue.reserve),
+        if (t.contacts.isEmpty) _cell(_WiringValue.unplaced),
+        if (t.protective) _cell(_WiringValue.protective),
+      ];
+      yield _row(
+        'terminal:${t.tier.node.id}',
+        [t.body.id],
+        [
+          t.designation,
+          '${t.position}',
+          '${t.tier.function.level}',
+          _contacts(t.contacts),
+          t.bridges.map(_bridge).join('\n'),
+          _potential(t.potential),
+          status.join(' · '),
+          _article(t.body.article),
+        ],
+      );
+    }
+    for (final p in reports.pins) {
+      final c = p.connector.component;
+      final other = p.counterpart;
+      final mate = p.mate;
+      final status = [
+        _cell(_WiringValue.pin),
+        if (p.contacts.isEmpty) _cell(_WiringValue.unplaced),
+        if (p.protective) _cell(_WiringValue.protective),
+      ];
+      yield _row(
+        'pin:${p.pin.terminal.id}',
+        [c.id],
+        [
+          '${resolver.fullDesignation(c)}:${p.pin.terminal.designation}',
+          '${p.position}',
+          '',
+          _contacts(p.contacts),
+          if (other == null)
+            ''
+          else if (mate == null)
+            _cell(_WiringValue.missingPin)
+          else
+            '${resolver.fullDesignation(other.component)}:${mate.terminal.designation}',
+          _potential(p.potential),
+          status.join(' · '),
+          _article(resolver.articles[c.articleId]),
+        ],
+      );
+    }
+  }
+
+  Iterable<ReportRow> _points() sync* {
+    for (final point in reports.contacts) {
+      yield _row(
+        'contact:${point.terminalId.length}:${point.terminalId}:${point.portId}',
+        [point.component.id],
+        [
+          '${point.designation}:${point.label}',
+          point.signal,
+          _targets(point),
+          _potential(point.potential),
+          _sheets(point.occurrences.map((o) => o.sheet)),
+        ],
+      );
+    }
+  }
+
+  Iterable<ReportRow> _potentials() sync* {
+    for (final net in reports.nets) {
+      final p = net.potential;
+      final sources = [
+        if (p != null) p.source,
+        if (p?.conflict case final other?) other,
+      ];
+      yield _row(
+        'net:${net.netId}',
+        net.points.map((p) => p.node.componentId),
+        [
+          _potential(p, scope: false),
+          sources.map((s) => s.scope).toSet().join(' / '),
+          _sheets(sources.map((s) => resolver.sheets[s.sheetId]!)),
+          net.points.map(_address).join(', '),
+          _sheets(net.sheets),
+        ],
+      );
+    }
+  }
+
+  Iterable<ReportRow> _labels() sync* {
+    for (final row in reports.markings()) {
+      if (row.text == null || row.text!.isEmpty) continue;
+      final type = switch (row.kind) {
+        MarkingKind.device => Msg.reportDevice,
+        MarkingKind.strip => Msg.reportStrip,
+        MarkingKind.terminal => Msg.reportTerminal,
+        MarkingKind.wireEnd => Msg.reportWireEnd,
+        MarkingKind.cable => Msg.reportCable,
+      };
+      final part = row.source;
+      final end = row.end;
+      final tier = row.tier;
+      final source =
+          end != null
+              ? _address(end.point)
+              : tier != null
+              ? resolver.fullDesignation(
+                part!.component,
+                functionId: tier.function.id,
+              )
+              : part?.component.description ?? '';
+      yield _row(
+        'label:${row.kind.name}:${end?.side.name ?? ''}:${row.sourceId}',
+        [part?.component.id],
+        [
+          csv ? row.kind.name : _text(type),
+          row.text!,
+          source,
+          if (end != null)
+            fullPageDesignation(end.section.sheet)
+          else if (tier != null)
+            _sheets(tier.occurrences.map((o) => o.sheet))
+          else if (part != null)
+            _sheets(
+              part.occurrences
+                  .map((o) => resolver.sheets[o.sheetId]!)
+                  .where(project.analyses),
+            )
+          else
+            '',
+          resolver.layouts[part?.layoutId]?.name ?? '',
+        ],
+      );
+    }
+  }
+
+  Iterable<ReportRow> _materials() sync* {
+    final installation = bom.installation;
+    final cables = {
+      for (final row in installation.cables) row.source.component.id: row,
+    };
+    String unit(QuantityUnit unit) =>
+        csv
+            ? unit.name
+            : unit == QuantityUnit.piece
+            ? _text(Msg.pcs)
+            : 'm';
+    for (final row in bom.components) {
+      final c = row.component;
+      if (c.kind != ComponentKind.material) continue;
+      final cable = cables[c.id];
+      yield _row(
+        'material:${c.id}',
+        [c.id],
+        [
+          [
+            resolver.fullDesignation(c),
+            c.description,
+          ].where((s) => s.isNotEmpty).join(' · '),
+          _article(row.article),
+          csv
+              ? c.usage.name
+              : _text(
+                c.usage == ComponentUsage.installed ? Msg.installed : Msg.spare,
+              ),
+          csv
+              ? c.quantity.amount ?? ''
+              : _quantityCell(c.quantity.amount, language),
+          unit(c.quantity.unit),
+          cable?.cable.type ?? '',
+          cable?.cable.coreCount.toString() ?? '',
+          cable?.from.designation ?? '',
+          cable?.to.designation ?? '',
+        ],
+      );
+    }
+    for (final part in installation.installedParts) {
+      final role =
+          part.role == ArticlePartRole.requiredAccessory
+              ? Msg.partRequiredAccessory
+              : Msg.partAssemblyMember;
+      final pieces = part.knownPieces.toString();
+      yield _row('part:${part.article.id}:${part.role.name}', const [], [
+        '',
+        _article(part.article),
+        csv ? part.role.name : _text(role),
+        part.incomplete
+            ? _partial(
+              part.knownPieces == BigInt.zero ? null : pieces,
+              language,
+              csv,
+            )
+            : pieces,
+        unit(QuantityUnit.piece),
+        '',
+        '',
+        '',
+        '',
+      ]);
+    }
+  }
+}

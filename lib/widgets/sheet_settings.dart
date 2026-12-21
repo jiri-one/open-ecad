@@ -207,6 +207,13 @@ Future<void> editSheetSettings(
                           value: BomReportKind.purchase,
                           child: Text(l10n.purchaseReport),
                         ),
+                        for (final kind in BomReportKind.wiringReports)
+                          DropdownMenuItem(
+                            value: kind,
+                            child: Text(
+                              reportKindTitle(kind, Languages.current),
+                            ),
+                          ),
                       ],
                       onChanged:
                           (v) => refresh(() {

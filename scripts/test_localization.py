@@ -189,6 +189,7 @@ def check_translation(name, key, en, cs, parameters):
     czech = re.sub(r'\{\w+\}|\bOpen ECAD\b', '', cs)
     if name == 'core' and key == 'cliUsage':
         czech = re.sub(r'\b[Aa]pply\b', '', czech)
+        czech = czech.replace('ecad_core:open_ecad report ', '')
     if ENGLISH.search(czech):
         raise ValueError('English text in Czech message')
     if ACCENT.search(en) or CZECH_ASCII.search(re.sub(r'\{\w+\}', '', en)):

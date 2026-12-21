@@ -172,9 +172,44 @@ ReportLayout layoutReport(
   return ReportLayout(data, pages);
 }
 
+String reportKindTitle(BomReportKind kind, String language) {
+  final strings = translations(language);
+  return switch (kind) {
+    BomReportKind.articles => strings.billOfMaterials,
+    BomReportKind.components => strings.componentList,
+    BomReportKind.breakdown => strings.partsBreakdown,
+    BomReportKind.purchase => strings.purchaseReport,
+    BomReportKind.wiring => strings.wiringReport,
+    BomReportKind.terminals => strings.terminalsReport,
+    BomReportKind.connectionPoints => strings.connectionPointsReport,
+    BomReportKind.potentials => strings.potentialsReport,
+    BomReportKind.labels => strings.labelsReport,
+    BomReportKind.mountingMaterials => strings.mountingMaterialsReport,
+  };
+}
+
 String _reportSummary(EcadProject project, BomReportKind kind) {
   final strings = translations(project.documentLanguage);
-  if (kind == BomReportKind.breakdown) return strings.partsBreakdownHint;
+  switch (kind) {
+    case BomReportKind.wiring:
+      return strings.wiringReportHint;
+    case BomReportKind.terminals:
+      return strings.terminalsReportHint;
+    case BomReportKind.connectionPoints:
+      return strings.connectionPointsReportHint;
+    case BomReportKind.potentials:
+      return strings.potentialsReportHint;
+    case BomReportKind.labels:
+      return strings.labelsReportHint;
+    case BomReportKind.mountingMaterials:
+      return strings.mountingMaterialsReportHint;
+    case BomReportKind.breakdown:
+      return strings.partsBreakdownHint;
+    case BomReportKind.articles:
+    case BomReportKind.components:
+    case BomReportKind.purchase:
+      break;
+  }
   final components = project.components.where(
     (c) =>
         !c.auxiliaryOnly &&
@@ -356,13 +391,7 @@ class _ReportBuilder {
 
   void newPage({bool table = true}) {
     pages.add(_Page());
-    final strings = translations(language);
-    final title = switch (data.spec.kind) {
-      BomReportKind.articles => strings.billOfMaterials,
-      BomReportKind.components => strings.componentList,
-      BomReportKind.breakdown => strings.partsBreakdown,
-      BomReportKind.purchase => strings.purchaseReport,
-    };
+    final title = reportKindTitle(data.spec.kind, language);
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
     if (table) header();
@@ -427,6 +456,12 @@ class _ReportBuilder {
       BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
       BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
       BomReportKind.breakdown => [17, 20, 34, 21, 14],
+      BomReportKind.wiring => [19, 19, 10, 14, 11, 10, 15, 11],
+      BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
+      BomReportKind.connectionPoints => [20, 15, 34, 17, 14],
+      BomReportKind.potentials => [17, 13, 14, 40, 16],
+      BomReportKind.labels => [16, 25, 24, 13, 22],
+      BomReportKind.mountingMaterials => [20, 21, 14, 10, 8, 14, 8, 13, 13],
       BomReportKind.purchase => [
         12,
         15,

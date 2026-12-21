@@ -144,6 +144,18 @@ Future<int> _run(List<String> arguments) async {
         stdout.writeln(Msg.validationSummary(errors).render());
       }
       return errors == 0 ? 0 : 1;
+    case 'report':
+      if (args.length != 2) _usageError();
+      final kind = BomReportKind.parseWiringReport(args.last);
+      final project = EcadProject.fromJson(await _readJson(args.first));
+      final table = buildWiringTable(project, kind);
+      await _writeJson('-', {
+        'documentId': project.id,
+        'revision': project.revision,
+        ...table.header,
+        'rows': table.rows.map((row) => row.toJson()).toList(),
+      });
+      return 0;
     case 'terminal-strips':
       if (args.length != 1) _usageError();
       final project = EcadProject.fromJson(await _readJson(args.single));

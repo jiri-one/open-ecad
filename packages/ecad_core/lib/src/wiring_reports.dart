@@ -32,6 +32,7 @@ final class MarkingSource {
     this.sourceId,
     this.text, {
     this.source,
+    this.tier,
     this.end,
     this.number,
   });
@@ -41,6 +42,7 @@ final class MarkingSource {
   (MarkingKind, String, WireSide?) get key => (kind, sourceId, end?.side);
   final String? text;
   final ComponentRow? source;
+  final TerminalTier? tier;
   final WiringEnd? end;
   final String? number;
 }
@@ -290,6 +292,7 @@ final class WiringReports {
             tier.node.id,
             tier.key,
             source: _bom.componentsById[body.id],
+            tier: tier,
           );
         }
       }

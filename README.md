@@ -424,9 +424,11 @@ segment recalculates inherited values.
 
 Select a wire and choose **Preview wire numbers** in **Properties**. The
 selected connection appears first. The series follows sheet order, then
-frame column and position. Each physical connection on an analysed sheet
-gets one number, including automatic connections and locked sheets. A bend
-keeps the number. A branch, pin or continuation marker ends the connection.
+frame column and position. Each physical wire gets one number, including
+automatic connections and wires on locked sheets. A bend keeps the number.
+A branch or pin ends the wire. The number continues onto another analysed
+sheet only when the two markers form an explicit pair and exactly one wire
+ends at each marker.
 
 Set a prefix, first number, increment and minimum digit count. Enter fixed
 numbers beside individual connections and separate reserved numbers with
@@ -446,6 +448,30 @@ Read preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed
 
 Closing the dialog discards the numbers. After a cut, join or change of pin,
 open a fresh preview.
+
+## Wiring reports
+
+Open the properties of a BOM sheet and select **Wiring**, **Terminals**,
+**Connection points**, **Potentials**, **Labels** or **Mounting materials**.
+The wiring list uses the same paths and order as the wire number preview.
+The terminal report lists each level in strip order, followed by connector
+pins. Labels provide text for printing. Use recorded quantities for ordering.
+Material rows and the breakdown of installed assemblies can overlap.
+
+Read the same rows without creating a sheet using the CLI or the built-in
+assistant.
+
+```sh
+dart run ecad_core:open_ecad report project.ecad.json wiring
+```
+
+```text
+Read list_report_rows {"kind":"wiring","limit":20}
+```
+
+Both accept `wiring`, `terminals`, `connectionPoints`, `potentials`, `labels`
+and `mountingMaterials`. Each row includes a source key, component IDs and
+cells in column order. The project sets the report language.
 
 ## Project catalogue
 
@@ -865,7 +891,7 @@ Choose colour, grayscale or black and white. You can set a minimum stroke
 width in millimetres on paper. Both formats keep the paper size, text and
 cabinet scale, and omit hidden layers and layers excluded from printing.
 
-The Dart class `ProjectExportService` can also export a BOM report to CSV.
+The Dart class `ProjectExportService` can also export any report sheet to CSV.
 The app has no CSV menu item yet.
 
 For [PDF import](docs/pdf-import.md), install the optional local Python

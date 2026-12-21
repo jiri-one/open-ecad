@@ -32,6 +32,28 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test(
+    'report reads every wiring table without writing to the project',
+    () async {
+      final p = contactProject(linked: true).copyWith(documentLanguage: 'cs');
+      final before = jsonEncode(p);
+      await projectFile.writeAsString(before);
+      for (final kind in BomReportKind.wiringReports) {
+        final result = await run(['report', projectFile.path, kind.name]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final table = buildWiringTable(p, kind);
+        expect(jsonDecode(result.stdout as String), {
+          'documentId': p.id,
+          'revision': p.revision,
+          ...table.header,
+          'rows': [for (final row in table.rows) row.toJson()],
+        });
+      }
+      expect((await run(['report', projectFile.path, 'unknown'])).exitCode, 2);
+      expect(await projectFile.readAsString(), before);
+    },
+  );
+
   test('strip report includes bridge ends and paired pins', () async {
     final p = contactProject(linked: true);
     await projectFile.writeAsString(jsonEncode(p));

@@ -32,6 +32,7 @@ const _reads = <String, Json>{
   'list_connector_pins': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
+  'list_report_rows': {'kind': 'wiring'},
   'list_components': {},
   'list_bom_items': {},
   'list_bom_parts': {},
@@ -184,6 +185,41 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'wiring reports page through the same cells as a standalone table',
+    () async {
+      final snapshot = project.copyWith(
+        documentLanguage: 'cs',
+        pages: [
+          for (final sheet in project.pages)
+            if (sheet.report == null) sheet,
+        ],
+      );
+      final before = jsonEncode(snapshot);
+      await file.writeAsString(before);
+      final client = await start();
+      for (final kind in BomReportKind.wiringReports) {
+        final table = buildWiringTable(snapshot, kind);
+        final args = {'kind': kind.name};
+        final first = await client.call('list_report_rows', {
+          ...args,
+          'limit': 1,
+        });
+        expect(first['columns'], table.columns);
+        expect(first['language'], 'cs');
+        expect(first['kind'], kind.name);
+        expect(await client.pages('list_report_rows', args), [
+          for (final row in table.rows) row.toJson(),
+        ]);
+      }
+      await client.call('list_report_rows', {
+        'kind': 'purchase',
+      }, 'invalid_schema');
+      await client.close();
+      expect(await file.readAsString(), before);
+    },
+  );
 
   test(
     'cable reads distinguish a namesake and return both end references',

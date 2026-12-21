@@ -596,16 +596,26 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   hodnoty zůstane výsledek neurčený. `propertySources` v dotazech uvádí
   původ každého pole (`local`, `connected`, `conflict`), ID listu, ID úseku,
   hodnotu a případný druhý zdroj s rozdílnou hodnotou.
-- `WireNumbering` připraví po jedné položce na trasu z `PhysicalConnections`.
+- `WireNumbering` a `WiringReports.connections` používají společné pořadí.
+  Trasy z `PhysicalConnections` spojí přes listy, pokud v režimu `pairs`
+  mají právě dvě značky společné `linkId` a vyplněné `pairGroup`, leží na
+  různých analyzovaných listech a na každé z nich končí právě jeden vodič.
+  U řetězu zůstává pozice prvního místního úseku v pořadí číslování.
   Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
   zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
-  `preview_wire_numbering` filtruje podle listu a stránkuje až hotovou řadu.
+  `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
+  a stránkuje až hotovou řadu.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
   bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
+- `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
+  používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
+  `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
+  jen nastavení výkazu. Řádek nese klíč zdroje, ID komponent a buňky
+  podle pořadí sloupců. V CSV mají stavové hodnoty stálé kódy.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

@@ -425,9 +425,10 @@ se převzaté hodnoty přepočítají.
 
 Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
 Vybraný spoj uvidíte nahoře. Čísla se přidělují v pořadí listů, pak podle
-sloupce rámu a polohy. Každý fyzický spoj na analyzovaném listu dostane
-jedno číslo, včetně automatických spojů a spojů na zamčených listech.
-Přes roh číslo pokračuje. Na odbočce, vývodu nebo značce pokračování spoj končí.
+sloupce rámu a polohy. Každý fyzický vodič dostane jedno číslo, včetně
+automatických spojů a vodičů na zamčených listech. Přes roh číslo pokračuje.
+Na odbočce nebo vývodu vodič končí. Na další analyzovaný list číslo přechází
+jen u výslovného páru značek, pokud na každé končí právě jeden vodič.
 
 Nastavte předponu, první číslo, krok a nejmenší počet číslic. Pevná čísla
 vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Náhled je
@@ -446,6 +447,30 @@ z aktuálního snímku.
 
 Zavřením dialogu čísla zahodíte. Po řezu, spojení nebo změně vývodu otevřete
 nový náhled.
+
+## Výkazy zapojení
+
+Ve vlastnostech listu kusovníku zvolte **Zapojení**, **Svorky**,
+**Připojovací místa**, **Potenciály**, **Štítky** nebo **Montážní materiál**.
+Výkaz zapojení používá stejné trasy a pořadí jako náhled čísel vodičů.
+Výkaz svorek uvádí každé patro v pořadí svorkovnice a za nimi piny konektorů.
+Štítky poskytují texty pro tisk. Při objednávání vycházejte ze zadaných
+množství. Řádky materiálu a rozpis dílů osazených sestav se mohou překrývat.
+
+Stejné řádky získáte bez vytvoření listu z příkazové řádky nebo přes
+vestavěného asistenta.
+
+```sh
+dart run ecad_core:open_ecad report projekt.ecad.json wiring
+```
+
+```text
+Čti list_report_rows {"kind":"wiring","limit":20}
+```
+
+Obě rozhraní podporují `wiring`, `terminals`, `connectionPoints`, `potentials`,
+`labels` a `mountingMaterials`. Každý řádek obsahuje klíč zdroje, ID komponent
+a buňky v pořadí sloupců. Jazyk výkazu určuje projekt.
 
 ## Katalog projektu
 
@@ -859,8 +884,8 @@ tloušťku čar v milimetrech na papíře. Oba formáty zachovávají rozměry p
 české texty a měřítko výstavby. Vynechají skryté vrstvy a vrstvy s vypnutým
 tiskem.
 
-Třída `ProjectExportService` v Dartu umí také
-exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.
+Třída `ProjectExportService` v Dartu umí také exportovat libovolný výkaz
+do CSV. V nabídce aplikace zatím export CSV chybí.
 
 Pro [import PDF](docs/pdf-import.md) nainstalujte volitelný místní převodník
 v Pythonu a v desktopové aplikaci zvolte **Soubor → Importovat PDF jako grafiku…**.

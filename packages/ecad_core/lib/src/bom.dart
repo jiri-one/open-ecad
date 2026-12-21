@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
+import 'wire_properties.dart';
+import 'wiring_reports.dart';
 
 part 'installation_reports.dart';
 part 'purchase.dart';
+part 'wiring_tables.dart';
 
 class QuantityTotal {
   QuantityTotal({
@@ -374,6 +378,12 @@ class ReportRow {
   final String sourceKey;
   final List<String> componentIds;
   final List<String> cells;
+
+  Map<String, Object> toJson() => {
+    'sourceKey': sourceKey,
+    'componentIds': componentIds,
+    'cells': cells,
+  };
 }
 
 class ReportData {
@@ -434,6 +444,17 @@ ReportData _buildReport(
   final language = project.documentLanguage;
   final spec = sheet.report!;
   final bom = buildBom(project);
+  if (BomReportKind.wiringReports.contains(spec.kind)) {
+    final table = buildWiringTable(project, spec.kind, forCsv: forCsv);
+    return ReportData(
+      sourceRevision: project.revision,
+      sheetId: sheet.id,
+      spec: spec,
+      columns: table.columns,
+      rows: table.rows,
+      diagnostics: bom.diagnostics,
+    );
+  }
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
   String total(QuantityTotal value, QuantityUnit unit) {

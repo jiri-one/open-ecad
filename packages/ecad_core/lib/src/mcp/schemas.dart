@@ -667,6 +667,26 @@ final tools = {
       ),
     ),
     Tool(
+      'list_report_rows',
+      'Read a wiring, terminal, connection point, potential, label or mounting material report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap.',
+      required: {
+        'kind': InputField(
+          _enum(BomReportKind.wiringReports),
+          (_, value) => BomReportKind.parseWiringReport(value),
+        ),
+      },
+      result: {
+        'kind': _enum(BomReportKind.wiringReports),
+        'language': _string,
+        'columns': {'type': 'array', 'items': _string},
+      },
+      item: _object({
+        'sourceKey': _string,
+        'componentIds': {'type': 'array', 'items': _id},
+        'cells': {'type': 'array', 'items': _string},
+      }),
+    ),
+    Tool(
       'list_components',
       'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {

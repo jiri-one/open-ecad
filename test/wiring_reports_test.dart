@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/document_layout.dart';
+import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/report_layout.dart';
+import 'package:open_ecad/widgets/sheet_settings.dart';
+
+EcadProject _project(String language) {
+  final demo = DemoProject.create(language: language);
+  final terminal = createTerminalComponent(
+    componentId: 'clamp',
+    deviceId: 'pin',
+    stripId: 'strip',
+    number: '7',
+    position: const Vec2(700, 300),
+  );
+  return demo.copyWith(
+    terminalStrips: [
+      TerminalStrip(
+        id: 'strip',
+        reference: ComponentReference(localDesignation: 'X1'),
+      ),
+    ],
+    components: [
+      for (final c in demo.components)
+        if (c.id == 'material_run')
+          c.copyWith(description: 'Lead, "Lab"')
+        else
+          c,
+      terminal.component,
+    ],
+    pages: [
+      ...demo.pages.take(3),
+      Sheet(
+        id: 'contacts',
+        number: '04',
+        name: 'Contacts',
+        devices: [terminal.device],
+      ),
+      for (final (i, kind) in BomReportKind.wiringReports.indexed)
+        Sheet(
+          id: 'r$i',
+          name: 'Rows $i',
+          number: 'R$i',
+          type: SheetType.billOfMaterials,
+          paperSizeMm: SizeMm.a4Landscape,
+          report: BomTableSpec(kind: kind),
+        ),
+    ],
+  );
+}
+
+Future<void> _tap(WidgetTester tester, Finder target) async {
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  for (final language in ['cs', 'en']) {
+    test(
+      'wiring sheets share layout, PDF, SVG and CSV data in $language',
+      () async {
+        final p = _project(language);
+        final previous = jsonEncode(p);
+        final exporter = ProjectExportService();
+        layoutDocument(p).requireExportable();
+        for (final page in p.pages.where((s) => s.report != null)) {
+          final kind = page.report!.kind;
+          final table = buildWiringTable(p, kind);
+          final title = reportKindTitle(kind, language);
+          final layout = layoutReport(p, page);
+          expect(table.rows, isNotEmpty, reason: kind.name);
+          expect(
+            layout.pages.expand((pg) => pg.texts).map((t) => t.text),
+            contains(title),
+          );
+          expect(
+            layout.pages
+                .expand((pg) => pg.rowFragments)
+                .where((f) => !f.continuesBefore)
+                .map((f) => f.sourceKey),
+            table.rows.map((r) => r.sourceKey),
+          );
+          final svg = exporter.svg(p, sheetId: page.id);
+          expect(svg, contains('>$title</text>'));
+          final csv = exporter.csv(p, sheetId: page.id);
+          expect(
+            csv.split('\r\n').first,
+            table.columns.map((c) => '"$c"').join(','),
+          );
+          expect(csv.split('\r\n'), hasLength(table.rows.length + 2));
+          if (kind == BomReportKind.mountingMaterials) {
+            expect(csv, contains('Lead, ""Lab""'));
+            expect(csv, contains('"2.75"'));
+          }
+          if (kind == BomReportKind.labels) {
+            expect(csv, contains("\"'-K1\""));
+            expect(svg, contains('>-K1</text>'));
+          }
+          if (kind == BomReportKind.terminals) {
+            expect(svg, contains('>-X1:7</text>'));
+            expect(csv, contains('1 → free\n2 → free'));
+          }
+        }
+        if (!kIsWeb) expect(await exporter.pdf(p), isNotEmpty);
+        expect(jsonEncode(p), previous);
+      },
+    );
+  }
+
+  testWidgets(
+    'sheet settings offer all six reports in one undoable edit each',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(1600, 1250);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      final demo = DemoProject.create(
+        language: Languages.current == 'cs' ? 'en' : 'cs',
+      );
+      final app = EditorController(
+        initialProject: demo.copyWith(
+          pages: [demo.sheetById('sheet_bom')!, ...demo.pages.take(3)],
+        ),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => TextButton(
+                    onPressed: () => editSheetSettings(context, app),
+                    child: const Text('Sheet'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      for (final kind in BomReportKind.wiringReports) {
+        final before = app.project;
+        final count = app.undoHistory.length;
+        await _tap(tester, find.text('Sheet'));
+        await _tap(tester, find.byType(DropdownButtonFormField<BomReportKind>));
+        await _tap(
+          tester,
+          find.text(reportKindTitle(kind, Languages.current)).last,
+        );
+        await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(app.sheet.report!.kind, kind);
+        expect(app.undoHistory, hasLength(count + 1));
+        app.undo();
+        expect(app.project.sameContent(before), isTrue);
+        app.redo();
+        expect(app.sheet.report!.kind, kind);
+      }
+    },
+  );
+}

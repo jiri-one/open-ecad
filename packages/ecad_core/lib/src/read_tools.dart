@@ -7,6 +7,7 @@ import 'action_preview.dart';
 import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'autoconnect.dart';
+import 'bom.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
@@ -361,6 +362,13 @@ class ProjectReadTools {
             stripId == null
                 ? _strips.layouts.expand((s) => s.rows)
                 : _strips.layout(stripId).rows;
+      case 'list_report_rows':
+        final table = buildWiringTable(project, args['kind']! as BomReportKind);
+        result.addAll(table.header);
+        return page(
+          QueryPage.fromRows(project, window, table.rows),
+          (row) => row.toJson(),
+        );
       case 'list_components':
         return page(
           _queries.components(
