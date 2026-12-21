@@ -512,6 +512,7 @@ Future<WireNumberApproval?> reviewWireNumbers(
   final after = ProjectResolver(review.candidate);
   final numbering = WireNumbering(review.before);
   final choices = List<int>.filled(review.changes.length, 0);
+  final release = <int>{};
   String route(ProjectResolver resolver, WireNumberTarget t) => [
     fullPageDesignation(t.sheet),
     _endpoints(resolver, t),
@@ -553,35 +554,75 @@ Future<WireNumberApproval?> reviewWireNumbers(
                     for (final t in change.targets) route(after, t),
                   ],
                   WireNumberChangeKind.merged => [
-                    for (final b in change.previous) original(b),
+                    for (final b in change.alternatives) original(b),
                   ],
                 };
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(title, style: Theme.of(context).textTheme.titleSmall),
-                    for (final b in change.previous) Text(original(b)),
-                    for (final target in change.targets)
-                      Text(route(after, target)),
-                    if (alternatives.isNotEmpty)
-                      DropdownButtonFormField<int>(
-                        initialValue: choices[index],
-                        isExpanded: true,
-                        items: [
-                          for (final (i, label) in alternatives.indexed)
-                            DropdownMenuItem(
-                              value: i,
-                              child: Text(
-                                label,
-                                overflow: TextOverflow.ellipsis,
-                              ),
+                return StatefulBuilder(
+                  builder:
+                      (context, update) => Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          for (final b in change.previous) Text(original(b)),
+                          for (final target in change.targets)
+                            Text(route(after, target)),
+                          if (alternatives.isNotEmpty)
+                            DropdownButtonFormField<int>(
+                              initialValue: choices[index],
+                              isExpanded: true,
+                              items: [
+                                for (final (i, label) in alternatives.indexed)
+                                  DropdownMenuItem(
+                                    value: i,
+                                    child: Text(
+                                      label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null)
+                                  update(() {
+                                    choices[index] = v;
+                                    if (change.kind ==
+                                        WireNumberChangeKind.merged) {
+                                      release.remove(change.alternatives[v].id);
+                                    }
+                                  });
+                              },
                             ),
+                          if (change.kind == WireNumberChangeKind.merged)
+                            for (final b in change.unselected(choices[index]))
+                              DropdownButtonFormField<bool>(
+                                key: ValueKey(b.id),
+                                decoration: InputDecoration(
+                                  labelText: original(b),
+                                ),
+                                initialValue: release.contains(b.id),
+                                isExpanded: true,
+                                items: [
+                                  DropdownMenuItem(
+                                    value: false,
+                                    child: Text(l10n.wireNumberReserve),
+                                  ),
+                                  DropdownMenuItem(
+                                    value: true,
+                                    child: Text(l10n.wireNumberRelease),
+                                  ),
+                                ],
+                                onChanged: (v) {
+                                  if (v == true) {
+                                    release.add(b.id);
+                                  } else {
+                                    release.remove(b.id);
+                                  }
+                                },
+                              ),
                         ],
-                        onChanged: (v) {
-                          if (v != null) choices[index] = v;
-                        },
                       ),
-                  ],
                 );
               },
             ),
@@ -592,7 +633,11 @@ Future<WireNumberApproval?> reviewWireNumbers(
               child: Text(l10n.cancel),
             ),
             FilledButton(
-              onPressed: () => Navigator.pop(context, review.approve(choices)),
+              onPressed:
+                  () => Navigator.pop(
+                    context,
+                    review.approve(choices, release: release),
+                  ),
               child: Text(l10n.apply),
             ),
           ],

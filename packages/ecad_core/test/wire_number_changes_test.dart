@@ -92,7 +92,12 @@ void main() {
               isTrue,
             );
           } else {
-            engine.execute(commands);
+            final review = _review(engine, commands);
+            expect(
+              review.changes.single.kind,
+              WireNumberChangeKind.reconnected,
+            );
+            engine.execute(commands, wireApproval: review.approve([0]));
           }
           final records = engine.project.wireNumbers!.bindings;
           expect(records.map((r) => r.number), unorderedEquals(['A', '1']));
@@ -129,15 +134,16 @@ void main() {
         final commands = [
           DeleteDevices('sheet', {'b'}),
         ];
-        if (identical) {
-          engine.execute(commands);
-        } else {
-          final pending = _review(engine, commands);
-          expect(pending.changes.map((c) => c.kind), [
-            WireNumberChangeKind.merged,
-          ]);
-          engine.execute(commands, wireApproval: pending.approve([1]));
-        }
+        final pending = _review(engine, commands);
+        final effect = pending.changes.single;
+        expect(effect.kind, WireNumberChangeKind.merged);
+        expect(effect.previous, before.wireNumbers!.bindings);
+        engine.execute(commands, wireApproval: pending.approve([1]));
+        final numbers = engine.project.wireNumbers!;
+        expect(
+          identical ? numbers.pendingReservations : numbers.series.reserved,
+          ['A'],
+        );
         final kept = engine.project.wireNumbers!.bindings.single;
         expect((kept.number, kept.fixed), (identical ? 'A' : 'B', true));
         expect(engine.project.pages.single.wires, isEmpty);
@@ -146,6 +152,52 @@ void main() {
       },
     );
   }
+
+  test('a merge accounts for every issued ID and releases only on request', () {
+    final p = terminalProject(const {
+      'a': Vec2(200, 100),
+      'b': Vec2(200, 250),
+      'c': Vec2(200, 400),
+    });
+    final paths = WireNumbering(p).targets;
+    for (final fixed in [false, true]) {
+      for (final release in [false, true]) {
+        final engine = _number(
+          p,
+          fixed: [if (fixed) (wireId: paths.last.firstWireId, number: 'FIX77')],
+        );
+        final before = engine.project;
+        final commands = [
+          DeleteDevices('sheet', {'b'}),
+        ];
+        final pending = _review(engine, commands);
+        final change = pending.changes.single;
+        expect(change.previous, before.wireNumbers!.bindings);
+        expect(change.alternatives, hasLength(fixed ? 1 : 2));
+        if (fixed) expect(change.alternatives.single.number, 'FIX77');
+        final dropped = change.unselected(0).single;
+        final chosen = change.alternatives.first;
+        expect(
+          () => pending.approve([0], release: {chosen.id}),
+          throwsA(isA<EcadException>()),
+        );
+        engine.execute(
+          commands,
+          wireApproval: pending.approve(
+            [0],
+            release: {if (release) dropped.id},
+          ),
+        );
+        final next = engine.project.wireNumbers!;
+        expect(next.bindings.single.id, chosen.id);
+        expect(next.series.reserved, [if (!release) dropped.number]);
+        engine.undo();
+        expect(engine.project.sameContent(before), isTrue);
+        engine.redo();
+        expect(engine.project.wireNumbers!.toJson(), next.toJson());
+      }
+    }
+  });
 
   test(
     'reconnecting a terminal needs a fresh review even for a retained wire ID',

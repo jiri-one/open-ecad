@@ -47,7 +47,9 @@ final class WireNumberChange {
     Iterable<WireNumberBinding> old,
     Iterable<WireNumberTarget> targets, {
     this.stillUsed = false,
+    Iterable<WireNumberBinding> alternatives = const [],
   }) : previous = List.unmodifiable(old),
+       alternatives = List.unmodifiable(alternatives),
        targets = List.unmodifiable(targets);
   final WireNumberChangeKind kind;
   final bool stillUsed;
@@ -67,27 +69,36 @@ final class WireNumberChange {
       WireNumberChangeKind.removed => ['reserve', 'release'],
       WireNumberChangeKind.reconnected => ['confirm'],
       WireNumberChangeKind.split => [for (final t in targets) t.firstWireId],
-      WireNumberChangeKind.merged => [for (final b in previous) b.id],
+      WireNumberChangeKind.merged => [for (final b in alternatives) b.id],
     },
+    if (kind == WireNumberChangeKind.merged)
+      'unselectedChoices': ['reserve', 'release'],
     'stillUsed': stillUsed,
   };
-  final List<WireNumberBinding> previous;
+  final List<WireNumberBinding> previous, alternatives;
+  Iterable<WireNumberBinding> unselected(int selection) =>
+      previous.where((b) => b.id != alternatives[selection].id);
+
   final List<WireNumberTarget> targets;
   int get choices => switch (kind) {
     WireNumberChangeKind.removed => 2,
     WireNumberChangeKind.reconnected => 1,
     WireNumberChangeKind.split => targets.length,
-    WireNumberChangeKind.merged => previous.length,
+    WireNumberChangeKind.merged => alternatives.length,
   };
 
   bool _matches(WireNumberChange other) {
     if (kind != other.kind ||
         stillUsed != other.stillUsed ||
         previous.length != other.previous.length ||
+        alternatives.length != other.alternatives.length ||
         targets.length != other.targets.length)
       return false;
     for (final (i, record) in previous.indexed) {
       if (record.id != other.previous[i].id) return false;
+    }
+    for (final (i, record) in alternatives.indexed) {
+      if (record.id != other.alternatives[i].id) return false;
     }
     for (final (i, target) in targets.indexed) {
       final path = other.targets[i];
@@ -109,18 +120,32 @@ final class WireNumberReview extends EcadException {
       super(Msg.wireNumberReviewRequired, code: 'wire_number_review');
   final EcadProject before, candidate;
   final List<WireNumberChange> changes;
-  WireNumberApproval approve(List<int> selections) {
+  WireNumberApproval approve(
+    List<int> selections, {
+    Set<int> release = const {},
+  }) {
     if (selections.length != changes.length ||
         selections.indexed.any(
           (e) => e.$2 < 0 || e.$2 >= changes[e.$1].choices,
         ))
       throw invalidWireBinding;
-    return WireNumberApproval._(this, List.unmodifiable(selections));
+    final unused = {
+      for (final (i, change) in changes.indexed)
+        if (change.kind == WireNumberChangeKind.merged)
+          for (final b in change.unselected(selections[i])) b.id,
+    };
+    if (!unused.containsAll(release)) throw invalidWireBinding;
+    return WireNumberApproval._(
+      this,
+      List.unmodifiable(selections),
+      Set.unmodifiable(release),
+    );
   }
 }
 
 final class WireNumberApproval {
-  const WireNumberApproval._(this._review, this._choices);
+  const WireNumberApproval._(this._review, this._choices, this._release);
+  final Set<int> _release;
   final WireNumberReview _review;
   final List<int> _choices;
 }
@@ -181,8 +206,6 @@ final class _WireChanges {
   final WireNumberTransfer? cut, paste;
   final changes = <WireNumberChange>[];
   final assignments = <WireNumberTarget, List<_Origin>>{};
-  final reconnect = <int>{};
-  final removed = <WireNumberBinding>[];
   late final cutting = {
     if (cut != null)
       for (final b in cut!._move.bindings) b.id,
@@ -301,16 +324,6 @@ final class _WireChanges {
     }
   }
 
-  bool _through(WireNumberTarget joined, Iterable<WireNumberTarget> parts) {
-    if (joined.path.closed || parts.length != 2) return false;
-    final ends = [
-      for (final part in parts) ...[part.path.from, part.path.to],
-    ];
-    if (!ends.remove(joined.path.from) || !ends.remove(joined.path.to))
-      return false;
-    return ends.first != null && ends.first!.ownerId == ends.last?.ownerId;
-  }
-
   WireNumberTarget? _anchored(_Origin origin, List<WireNumberTarget> options) {
     final wireId = origin.binding.wireId;
     final part = origin.target.parts.firstWhere(
@@ -361,13 +374,9 @@ final class _WireChanges {
             : matches.singleOrNull;
     if (choice == null) {
       if (old.locked) throw _numberLocked;
-      if (successors.isEmpty) {
-        removed.add(b);
-        return;
-      }
+      if (successors.isEmpty) return;
       if (successors.length == 1) {
         choice = successors.single;
-        reconnect.add(b.id);
       } else {
         final options = successors.toList();
         final match = _anchored(origin, options);
@@ -380,7 +389,6 @@ final class _WireChanges {
                 WireNumberChange._(WireNumberChangeKind.split, [b], available),
               )];
         }
-        if (match != null && !_through(old, options)) reconnect.add(b.id);
       }
     }
     if (choice.parts.any(
@@ -479,68 +487,65 @@ final class _WireChanges {
       final t = entry.key;
       final options = entry.value;
       var selected = options.first;
-      var confirmed = false;
       if (options.length > 1) {
         if (t.locked || options.any((o) => o.target.locked))
           throw _numberLocked;
         final fixed = options.where((o) => o.binding.fixed).toList();
-        if (fixed.isNotEmpty) {
-          final labels = fixed.map((o) => o.binding.number).toSet();
-          confirmed = labels.length > 1;
-          if (confirmed) {
-            final available = _available(
-              fixed,
-              (o) => (target: t, binding: o.binding),
-            );
-            selected =
-                available[_choose(
-                  WireNumberChange._(
-                    WireNumberChangeKind.merged,
-                    available.map((o) => o.binding),
-                    [t],
-                  ),
-                )];
-          } else {
-            selected = fixed.first;
-          }
-        }
-      }
-      if (!confirmed &&
-          reconnect.contains(selected.binding.id) &&
-          !_through(t, options.map((o) => o.target))) {
-        _choose(
-          WireNumberChange._(
-            WireNumberChangeKind.reconnected,
-            [selected.binding],
-            [t],
-          ),
+        final available = _available(
+          fixed.isEmpty ? options : fixed,
+          (o) => (target: t, binding: o.binding),
         );
+        selected =
+            available[_choose(
+              WireNumberChange._(
+                WireNumberChangeKind.merged,
+                options.map((o) => o.binding),
+                [t],
+                alternatives: available.map((o) => o.binding),
+              ),
+            )];
       }
-      final b = _bind(selected, t);
-      retained[t] = b;
+      retained[t] = _bind(selected, t);
     }
     final pending = {
       for (final value in book.pendingReservations) wireNumberKey(value): value,
     };
-    if (removed.isNotEmpty) {
-      final inUse = {
-        for (final b in retained.values) wireNumberKey(b.number),
-        for (final move in moves)
-          for (final b in move.bindings) wireNumberKey(b.number),
-      };
-      for (final b in removed) {
-        final key = wireNumberKey(b.number);
-        if (_choose(
-              WireNumberChange._(
-                WireNumberChangeKind.removed,
-                [b],
-                const [],
-                stillUsed: inUse.contains(key),
-              ),
-            ) ==
-            0)
-          pending[key] = b.number;
+    final nextById = {for (final e in retained.entries) e.value.id: e.key};
+    final reviewed = {
+      for (final change in changes)
+        for (final previous in change.previous) previous.id,
+    };
+    late final inUse = {
+      for (final b in retained.values) wireNumberKey(b.number),
+      for (final move in moves)
+        for (final b in move.bindings) wireNumberKey(b.number),
+    };
+    for (final entry in before._assigned.entries) {
+      final b = entry.value;
+      if (cutting.contains(b.id)) continue;
+      final target = nextById[b.id];
+      if (target != null) {
+        if (!reviewed.contains(b.id) && !_sameEnds(entry.key, target)) {
+          _choose(
+            WireNumberChange._(WireNumberChangeKind.reconnected, [b], [target]),
+          );
+        }
+        continue;
       }
+      final key = wireNumberKey(b.number);
+      final reserve =
+          reviewed.contains(b.id)
+              ? !(approval?._release.contains(b.id) ?? false)
+              : _choose(
+                    WireNumberChange._(
+                      WireNumberChangeKind.removed,
+                      [b],
+                      const [],
+                      stillUsed: inUse.contains(key),
+                    ),
+                  ) ==
+                  0;
+      if (reserve) pending[key] = b.number;
     }
     if (approval != null && changes.length != approval!._choices.length)
       throw const EcadException(

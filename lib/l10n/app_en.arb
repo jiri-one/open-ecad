@@ -32,7 +32,7 @@
   "wireNumberRelease": "Release number",
   "wireNumberReconnect": "Keep this number after changing the endpoint?",
   "wireNumberSplit": "Which part should keep the number?",
-  "wireNumberMerge": "Which fixed number should the joined wire keep?",
+  "wireNumberMerge": "Which number should the joined wire keep?",
   "exportReportCsv": "Export current report to CSV…",
   "preparingCsv": "Preparing CSV…",
   "wiringReport": "Wiring",

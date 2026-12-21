@@ -176,6 +176,13 @@ class _Sequence {
     };
     for (final b in [...previous.bindings, ...previous.pendingBindings]) {
       final updated = next[b.id];
+      if (updated == null) {
+        expect(approved, contains(b.id));
+        expect([
+          ...current.series.reserved,
+          ...current.pendingReservations,
+        ], contains(b.number));
+      }
       if (updated != null && !approved.contains(b.id)) {
         expect(updated.number, b.number);
       }
@@ -359,7 +366,7 @@ class _Sequence {
             .single
             .copyWith(pairGroup: 'spare'),
       ),
-    ], decision: WireNumberChangeKind.reconnected);
+    ], decision: WireNumberChangeKind.merged);
     await edit([
       DeleteDevices('sheet0', {'d0'}),
     ], decision: WireNumberChangeKind.removed);
@@ -381,7 +388,7 @@ class _Sequence {
         ], decision: WireNumberChangeKind.split);
         await edit([
           DeleteDevices('sheet', {'x'}),
-        ]);
+        ], decision: WireNumberChangeKind.merged);
       },
       () => _transfers(reopen: reopen),
       () async {

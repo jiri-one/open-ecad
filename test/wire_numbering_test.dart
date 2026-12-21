@@ -21,7 +21,8 @@ import 'package:open_ecad/widgets/wire_numbering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
-import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
+import '../packages/ecad_core/test/support.dart'
+    show block, syntheticProject, terminalProject;
 import 'localization_test.dart' show pdfText;
 import 'mirror_test.dart' show mountEditor, screenPoint, rightClick;
 
@@ -507,6 +508,52 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, l10n.wireClearNumbers));
     await tester.pumpAndSettle();
     expect(app.project.wireNumbers, isNull);
+    app.undo();
+    expect(app.project.sameContent(saved), isTrue);
+  });
+
+  testWidgets('a merge shows both bindings and can release the discarded one', (
+    tester,
+  ) async {
+    final p = terminalProject(const {
+      'a': Vec2(200, 100),
+      'b': Vec2(200, 250),
+      'c': Vec2(200, 400),
+    });
+    final numbers = WireNumbering(p);
+    final engine = ProjectEngine(p)..execute([
+      numbers
+          .preview(
+            fixed: [
+              (wireId: numbers.targets.first.firstWireId, number: 'FIX77'),
+            ],
+          )
+          .command,
+    ]);
+    final saved = engine.project;
+    final app = await mountEditor(tester, saved);
+    expect(
+      app.executeEdit([
+        DeleteDevices('sheet', {'b'}),
+      ], () => l10n.wireRemoved),
+      isFalse,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.wireNumberMerge), findsOneWidget);
+    expect(find.textContaining('FIX77 ·'), findsWidgets);
+    expect(find.textContaining('1 ·'), findsWidgets);
+    expect(app.project, same(saved));
+    final release = find.byType(DropdownButtonFormField<bool>);
+    await tester.ensureVisible(release);
+    await tester.tap(release);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.wireNumberRelease).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, l10n.apply));
+    await tester.pumpAndSettle();
+    final book = app.project.wireNumbers!;
+    expect(book.bindings.single.number, 'FIX77');
+    expect(book.series.reserved, isEmpty);
     app.undo();
     expect(app.project.sameContent(saved), isTrue);
   });

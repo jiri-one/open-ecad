@@ -268,7 +268,12 @@ void main() {
           final review = _review(engine, command);
           expect(
             review.changes.map((c) => c.kind),
-            contains(WireNumberChangeKind.reconnected),
+            everyElement(
+              anyOf(
+                WireNumberChangeKind.reconnected,
+                WireNumberChangeKind.merged,
+              ),
+            ),
           );
           engine.execute(
             command,
@@ -281,7 +286,17 @@ void main() {
                 engine.project.wireNumbers!.bindings
                     .where((n) => n.id == b.id)
                     .firstOrNull;
-            if (next == null) continue;
+            if (next == null) {
+              expect(
+                review.changes.expand((c) => c.previous).map((v) => v.id),
+                contains(b.id),
+              );
+              expect([
+                ...engine.project.wireNumbers!.series.reserved,
+                ...engine.project.wireNumbers!.pendingReservations,
+              ], contains(b.number));
+              continue;
+            }
             expect(next.number, b.number);
             if ({b.from, b.to}.containsAll({next.from, next.to})) continue;
             expect(
@@ -572,8 +587,9 @@ void main() {
       ];
       final review = _review(engine, edit);
       final decision = review.changes.single;
-      expect(decision.kind, WireNumberChangeKind.reconnected);
-      expect(decision.previous.single.id, original.id);
+      expect(decision.kind, WireNumberChangeKind.merged);
+      expect(decision.previous, engine.project.wireNumbers!.bindings);
+      expect(decision.alternatives.single.id, original.id);
       expect(
         decision.targets.single.sheets.map((s) => s.id),
         unorderedEquals(['sheet1', 'sheet2']),
@@ -583,7 +599,8 @@ void main() {
       expect(next.bindingFor('w1'), same(next.bindingFor('w2')));
       expect(next.bindingFor('w2')!.id, original.id);
       expect(next.bindingFor('w2')!.number, 'F7');
-      expect(next.bindingFor('w0')!.number, '1');
+      expect(engine.project.wireNumbers!.series.reserved, ['1']);
+      expect(next.bindingFor('w0')!.number, '2');
     },
   );
 

@@ -1176,6 +1176,55 @@ void main() {
   );
 
   test(
+    'deleting a terminal never silently drops an automatic ID over CLI or MCP',
+    () async {
+      final p = terminalProject(const {
+        'a': Vec2(200, 100),
+        'b': Vec2(200, 250),
+        'c': Vec2(200, 400),
+      }).copyWith(id: project.id);
+      final engine = ProjectEngine(p)
+        ..execute([WireNumbering(p).preview().command]);
+      final saved = jsonEncode(engine.project);
+      await file.writeAsString(saved);
+      final commands = File('${directory.path}/merge.json');
+      await commands.writeAsString(
+        jsonEncode([
+          DeleteDevices('sheet', {'b'}),
+        ]),
+      );
+      final result = await cli.run([
+        'apply',
+        file.path,
+        commands.path,
+        file.path,
+      ]);
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, contains('wire_number_review'));
+      expect(await file.readAsString(), saved);
+      final client = await start(revision: engine.project.revision);
+      final pending = await client.call('preview_actions', {
+        'baseRevision': engine.project.revision,
+        'sheetId': 'sheet',
+        'selectedDeviceIds': ['b'],
+        'actions': [
+          {'op': 'delete_selected'},
+        ],
+      });
+      expect(pending['requiresConfirmation'], isTrue);
+      final change = (pending['wireNumberReview'] as List).cast<Json>().single;
+      expect(change['kind'], 'merged');
+      expect(change['previous'], [
+        for (final b in engine.project.wireNumbers!.bindings) b.toJson(),
+      ]);
+      expect(change['choices'], [1, 2]);
+      expect(change['unselectedChoices'], ['reserve', 'release']);
+      await client.close();
+      expect(await file.readAsString(), saved);
+    },
+  );
+
+  test(
     'preview_actions simulates one transaction without changing the snapshot or file',
     () async {
       await file.writeAsString(

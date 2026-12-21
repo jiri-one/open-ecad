@@ -25,7 +25,7 @@
   "wireNumberRelease": "Uvolnit číslo",
   "wireNumberReconnect": "Ponechat číslo po změně vývodu?",
   "wireNumberSplit": "Která část si má číslo ponechat?",
-  "wireNumberMerge": "Které pevné číslo má zůstat po spojení?",
+  "wireNumberMerge": "Které číslo má zůstat po spojení?",
   "exportReportCsv": "Exportovat aktuální výkaz do CSV…",
   "preparingCsv": "Připravuji CSV…",
   "wiringReport": "Zapojení",
