@@ -184,8 +184,8 @@ abstract final class SheetTemplates {
           wires: drawing.wires,
         ),
         copied: true,
-        articles: copy.dependencies.whereType<AddArticle>().map(
-          (c) => c.article,
+        articles: copy.dependencies.whereType<AddArticles>().expand(
+          (c) => c.articles,
         ),
         components: copy.preview.components,
         terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(

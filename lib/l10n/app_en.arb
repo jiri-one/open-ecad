@@ -2204,7 +2204,6 @@
     }
   },
   "component": "Component",
-  "chooseAnExistingComponentAndArticle": "Choose an existing component and article.",
   "couldNotLoadSettingsTryAgain": "Could not load settings. Try again.",
   "keyboardShortcutsLabel": "Keyboard shortcuts",
   "resetAll": "Reset all",
@@ -3155,5 +3154,14 @@
       }
     }
   },
-  "applyBeforeArticleChange": "Apply the property changes before assigning an article."
+  "applyBeforeArticleChange": "Apply the property changes before assigning an article.",
+  "articleUnassign": "Unassign part",
+  "articleReserveProblem": "Assign without adding unused functions. {reason}",
+  "@articleReserveProblem": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  }
 }

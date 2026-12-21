@@ -998,7 +998,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     super.dispose();
   }
 
-  void save() {
+  Future<void> save() async {
     try {
       if (!widget.app.isDocumentCurrent(widget.generation)) {
         throw FormatException(l10n.originalProjectIsNoLongerOpen);
@@ -1070,7 +1070,23 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                 )
                 : null,
       );
-      if (widget.app.saveComponent(component)) {
+      if (current != null && current.articleId != component.articleId) {
+        final article =
+            articleId == null
+                ? null
+                : widget.app.project.articleById(articleId!);
+        if (articleId != null && article == null) {
+          throw const EcadException(Msg.articleAssignmentChanged);
+        }
+        final committed = await assignArticle(
+          context,
+          widget.app,
+          article,
+          component: current,
+          draft: component,
+        );
+        if (mounted && committed) Navigator.pop(context);
+      } else if (widget.app.saveComponent(component)) {
         Navigator.pop(context);
       } else {
         setState(() => error = widget.app.status);
@@ -1306,7 +1322,7 @@ Widget editorDialog(
   required String title,
   required List<Widget> children,
   String? error,
-  required VoidCallback save,
+  required VoidCallback? save,
   String? saveLabel,
 }) => AlertDialog(
   title: Text(title),

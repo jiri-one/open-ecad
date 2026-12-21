@@ -645,6 +645,25 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             beforeOpen: () => ready(() => l10n.applyBeforeReplacing),
           ),
         OutlinedButton(
+          onPressed: () => editPorts(context, app, device),
+          child: Text(l10n.functionBlockAndTerminals),
+        ),
+        if (device.symbol is TerminalSymbolSpec)
+          OutlinedButton(
+            onPressed: () async {
+              final ok = await editTerminalDirections(
+                context,
+                app,
+                device,
+                widget.sheetId,
+              );
+              if (mounted && ok == false) {
+                setState(() => error = app.statusText);
+              }
+            },
+            child: Text(l10n.terminalDirections14),
+          ),
+        OutlinedButton(
           onPressed: () => editComponent(context, app, component: component),
           child: Text(l10n.componentArticleAndAvailability),
         ),
@@ -669,25 +688,6 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
                   article: app.project.articleById(id),
                 ),
             child: Text(l10n.editAssignedArticle),
-          ),
-        OutlinedButton(
-          onPressed: () => editPorts(context, app, device),
-          child: Text(l10n.functionBlockAndTerminals),
-        ),
-        if (device.symbol is TerminalSymbolSpec)
-          OutlinedButton(
-            onPressed: () async {
-              final ok = await editTerminalDirections(
-                context,
-                app,
-                device,
-                widget.sheetId,
-              );
-              if (mounted && ok == false) {
-                setState(() => error = app.statusText);
-              }
-            },
-            child: Text(l10n.terminalDirections14),
           ),
         OutlinedButton(
           onPressed: () => showOccurrenceDialog(context, app, replace: device),

@@ -59,6 +59,137 @@ Matcher _error(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('locked mounting views protect effective width and height', () {
+    final demo = DemoProject.create();
+    final original = demo.articles.first;
+    final replacement = original.copyWith(
+      id: 'next',
+      dimensionsMm: const DimensionsMm(width: 64, height: 60, depth: 30),
+    );
+    final source = _project(replacement);
+    final locked = source.copyWith(
+      pages: [
+        for (final page in source.pages)
+          if (page.mountingView != null) page.copyWith(locked: true) else page,
+      ],
+    );
+    final relay = locked.components.first;
+    final engine = ProjectEngine(locked);
+    final placement = locked.mountingLayouts.single.placements.single;
+    expect(ProjectResolver(locked).mountingBounds(placement)!.width, 48);
+    expect(() => _preview(locked), _error('locked_sheet'));
+    for (final edit in [
+      UpdateComponent(relay.copyWith(articleId: 'next')),
+      UpdateArticle(replacement.copyWith(id: original.id)),
+    ]) {
+      expect(() => engine.execute([edit]), _error('locked_sheet'));
+      expect(engine.project, same(locked));
+      expect(engine.canUndo, isFalse);
+    }
+    engine.execute([
+      UpdateComponent(
+        relay.copyWith(mountingSizeOverrideMm: const DimensionsMm(width: 48)),
+      ),
+    ]);
+    engine.execute([_preview(engine.project).command(engine.project)]);
+    expect(engine.project.components.first.articleId, 'next');
+    expect(
+      ProjectResolver(engine.project).mountingBounds(placement)!.width,
+      48,
+    );
+  });
+
+  test('an altered caption on a locked sheet is rejected in preview', () {
+    final p = _project(
+      DemoProject.create().articles.first.copyWith(
+        id: 'next',
+        specification: 'Different specification',
+      ),
+    );
+    final locked = p.copyWith(
+      pages: [
+        for (final page in p.pages)
+          if (page.id == 'sheet_control') page.copyWith(locked: true) else page,
+      ],
+    );
+    expect(() => _preview(locked), _error('locked_sheet'));
+    final engine = ProjectEngine(locked);
+    expect(
+      () => engine.execute([
+        UpdateComponent(locked.components.first.copyWith(articleId: 'next')),
+      ]),
+      _error('locked_sheet'),
+    );
+    expect(engine.project, same(locked));
+  });
+
+  test('a reserve past the terminal limit leaves the plain option valid', () {
+    final p = _project();
+    final relay = p.components.first;
+    final model = relay.electrical!;
+    for (final count in [254, 255, 256]) {
+      final source = p.copyWith(
+        components: [
+          relay.copyWith(
+            electrical: model.copyWith(
+              terminals: [
+                ...model.terminals,
+                for (var n = model.terminals.length; n < count; n++)
+                  ComponentTerminal(id: 'spare_$n', designation: 'X$n'),
+              ],
+            ),
+          ),
+          ...p.components.skip(1),
+        ],
+      );
+      final plan = _preview(source);
+      expect(plan.canAddFunctions, count == 254);
+      final engine = ProjectEngine(source);
+      if (count > 254) {
+        expect(plan.reserveError?.code, 'limit_exceeded');
+        expect(
+          () => plan.command(source, addUnused: true),
+          _error('limit_exceeded'),
+        );
+        engine.execute([plan.command(source)]);
+      } else {
+        final command = plan.command(source, addUnused: true);
+        expect(command, same(plan.command(source, addUnused: true)));
+        engine.execute([command]);
+      }
+      expect(
+        engine.project.components.first.electrical!.terminals,
+        hasLength(count == 254 ? 256 : count),
+      );
+    }
+  });
+
+  test(
+    'component edits share the article index until the catalogue changes',
+    () {
+      final p = _project();
+      final engine = ProjectEngine(p);
+      final index = ArticleRelations(p);
+      engine.execute([
+        UpdateComponent(p.components.first.copyWith(note: 'Changed')),
+      ]);
+      expect(engine.project.articles, same(p.articles));
+      expect(ArticleRelations(engine.project), same(index));
+      expect(() => engine.project.articles.clear(), throwsUnsupportedError);
+      engine.execute([
+        UpdateArticle(_item('kit', [_part('clip', 4, accessory)])),
+      ]);
+      final edited = ArticleRelations(engine.project);
+      expect(edited, isNot(same(index)));
+      expect(edited.partsFor('kit').single.count, 4);
+      expect(index.partsFor('kit').single.count, 2);
+      engine.undo();
+      expect(ArticleRelations(engine.project), same(index));
+      engine.redo();
+      expect(ArticleRelations(engine.project), same(edited));
+    },
+  );
+
   test(
     'replace once for wiring and references without rewriting the component',
     () {
@@ -533,7 +664,7 @@ void main() {
         dest.pages.first,
         sameDocument: false,
       );
-      expect(again.dependencies.whereType<AddArticle>(), isEmpty);
+      expect(again.dependencies.whereType<AddArticles>(), isEmpty);
       expect(again.preview.components.single.articleId, root);
     },
   );

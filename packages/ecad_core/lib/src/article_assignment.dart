@@ -2,12 +2,15 @@
 import 'article_relations.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'engine.dart';
 import 'model.dart';
 
 final class ArticleFit {
   ArticleFit(this.article, this.component) {
     final available = <String, ArticleFunctionTemplate>{
-      for (final template in article.composition.functions)
+      for (final template
+          in article?.composition.functions ??
+              const <ArticleFunctionTemplate>[])
         template.terminals.join('\u0000'): template,
     };
     final electrical = component.electrical;
@@ -28,13 +31,13 @@ final class ArticleFit {
     unused = List.unmodifiable(available.values);
   }
 
-  final Article article;
+  final Article? article;
   final Component component;
   final _matched = <String, (ArticleFunctionTemplate, ComponentFunction)>{};
   late final List<ArticleFunctionTemplate> unused;
 
   EcadException mismatch(String functionId) => EcadException(
-    Msg.incompatibleArticleFunction(article.name, functionId),
+    Msg.incompatibleArticleFunction(article!.name, functionId),
     code: 'incompatible_article_function',
   );
 
@@ -57,13 +60,13 @@ final class ArticleFit {
         );
   }
 
-  bool get canAddFunctions =>
+  bool get _supportsFunctions =>
       component.kind == ComponentKind.physical &&
       component.usage == ComponentUsage.installed &&
       component.terminal == null;
 
   ElectricalModel withUnusedFunctions() {
-    if (!canAddFunctions) {
+    if (!_supportsFunctions) {
       throw const EcadException(
         Msg.articleReserveUnavailable,
         code: 'article_reserve_unavailable',
@@ -102,41 +105,62 @@ final class ArticleAssignment {
   ArticleAssignment(
     this._project, {
     required String componentId,
-    required String articleId,
+    required String? articleId,
+    Component? draft,
   }) {
-    final component = _project.componentById(componentId);
-    final target = _project.articleById(articleId);
-    if (component == null)
+    final original = _project.componentById(componentId);
+    if (original == null || draft != null && draft.id != componentId) {
       throw EcadException(
         Msg.missingId(componentId),
         code: 'missing_component',
       );
-    if (target == null)
+    }
+    final component = draft ?? original;
+    final target = articleId == null ? null : _project.articleById(articleId);
+    if (articleId != null && target == null) {
       throw EcadException(Msg.missingId(articleId), code: 'missing_article');
-    if (target.unit != component.quantity.unit) {
+    }
+    if (target != null && target.unit != component.quantity.unit) {
       throw const EcadException(
         Msg.componentAndArticleUnitsDiffer,
         code: 'unit_mismatch',
       );
     }
     fit = ArticleFit(target, component);
-    if (target.composition.functions.isNotEmpty) {
-      for (final page in _project.pages) {
-        for (final device in page.devices) {
-          if (device.componentId == componentId && !fit.matchesDevice(device)) {
-            throw fit.mismatch(device.functionId);
-          }
-        }
+    final assigned = component.copyWith(articleId: articleId);
+    _plain = _checked(assigned);
+    parts =
+        articleId == null
+            ? const []
+            : ArticleRelations(
+              _project,
+            ).partsFor(articleId, count: component.quantity.baseUnits);
+    if (fit.unused.isNotEmpty && fit._supportsFunctions) {
+      try {
+        _withReserve = _checked(
+          assigned.copyWith(electrical: fit.withUnusedFunctions()),
+        );
+      } on EcadException catch (error) {
+        _reserveError = error;
       }
     }
-    parts = ArticleRelations(
-      _project,
-    ).partsFor(articleId, count: component.quantity.baseUnits);
   }
 
   final EcadProject _project;
   late final ArticleFit fit;
   late final List<ArticlePartTotal> parts;
+  late final UpdateComponent _plain;
+  UpdateComponent? _withReserve;
+  EcadException? _reserveError;
+
+  bool get canAddFunctions => _withReserve != null;
+  EcadException? get reserveError => _reserveError;
+
+  UpdateComponent _checked(Component component) {
+    final command = UpdateComponent(component);
+    ProjectEngine(_project, prepareIndex: false).execute([command]);
+    return command;
+  }
 
   UpdateComponent command(EcadProject current, {bool addUnused = false}) {
     if (!identical(_project, current)) {
@@ -145,14 +169,12 @@ final class ArticleAssignment {
         code: 'stale_revision',
       );
     }
-    return UpdateComponent(
-      fit.component.copyWith(
-        articleId: fit.article.id,
-        electrical:
-            addUnused && fit.unused.isNotEmpty
-                ? fit.withUnusedFunctions()
-                : fit.component.electrical,
-      ),
-    );
+    if (!addUnused || fit.unused.isEmpty) return _plain;
+    return _withReserve ??
+        (throw _reserveError ??
+            const EcadException(
+              Msg.articleReserveUnavailable,
+              code: 'article_reserve_unavailable',
+            ));
   }
 }

@@ -390,14 +390,17 @@ Future<void> replaceArticle(
   await assignArticle(context, app, selected, component: component);
 }
 
-Future<void> assignArticle(
+Future<bool> assignArticle(
   BuildContext context,
   EditorController app,
-  Article article, {
+  Article? article, {
   Component? component,
-}) {
+  Component? draft,
+}) async {
+  assert(component != null || article != null);
   final project = app.project;
   final resolver = ProjectResolver(project);
+  var committed = false;
   String? error;
   ArticleAssignment? preview;
   bool addUnused = false;
@@ -409,7 +412,8 @@ Future<void> assignArticle(
       preview = ArticleAssignment(
         project,
         componentId: id,
-        articleId: article.id,
+        articleId: article?.id,
+        draft: draft,
       );
     } on EcadException catch (e) {
       error = e.message;
@@ -417,15 +421,15 @@ Future<void> assignArticle(
   }
 
   if (component != null) choose(component.id);
-  return showDocumentEditorDialog(
+  await showDocumentEditorDialog(
     context,
     app,
     (generation) => StatefulBuilder(
       builder: (ctx, refresh) {
         final plan = preview;
         final c = plan?.fit.component;
-        final old = resolver.articles[c?.articleId];
-        final replacing = old != null && old.id != article.id;
+        final old = resolver.articles[(component ?? c)?.articleId];
+        final replacing = old != null && old.id != article?.id;
         String name(Component item) {
           final designation = resolver.fullDesignation(item);
           return designation.isNotEmpty
@@ -435,12 +439,20 @@ Future<void> assignArticle(
               : item.id;
         }
 
-        String label() => replacing ? l10n.articleReplace : l10n.articleAssign;
+        String label() =>
+            article == null
+                ? l10n.articleUnassign
+                : replacing
+                ? l10n.articleReplace
+                : l10n.articleAssign;
         return editorDialog(
           ctx,
-          title: replacing ? l10n.articleReplace : l10n.assign(article.name),
+          title:
+              replacing || article == null
+                  ? label()
+                  : l10n.assign(article.name),
           error: error,
-          saveLabel: replacing ? l10n.articleReplace : l10n.save,
+          saveLabel: replacing ? label() : l10n.save,
           children: [
             if (component == null)
               DropdownButtonFormField<String>(
@@ -449,7 +461,7 @@ Future<void> assignArticle(
                 decoration: InputDecoration(labelText: l10n.component),
                 items: [
                   for (final item in project.components)
-                    if (item.quantity.unit == article.unit)
+                    if (item.quantity.unit == article!.unit)
                       DropdownMenuItem(
                         value: item.id,
                         child: Text(
@@ -461,12 +473,12 @@ Future<void> assignArticle(
                 onChanged: (v) => refresh(() => choose(v!)),
               )
             else
-              Text(name(component)),
+              Text(name(c ?? component)),
             if (plan != null && c != null) ...[
               Text(
                 replacing
-                    ? '${_label(old)} → ${_label(article)}'
-                    : _label(article),
+                    ? '${_label(old)} → ${article == null ? l10n.unassignedArticle : _label(article)}'
+                    : _label(article!),
               ),
               Text(
                 '${l10n.quantity} · ${c.quantity.amount == null ? l10n.unspecifiedLabel : decimal(c.quantity.amount)} ${unitLabel(c.quantity.unit)}',
@@ -478,7 +490,9 @@ Future<void> assignArticle(
                   style: Theme.of(ctx).textTheme.titleSmall,
                 ),
                 for (final f in plan.fit.unused) Text(_template(f)),
-                if (plan.fit.canAddFunctions)
+                if (plan.reserveError case final problem?)
+                  Text(l10n.articleReserveProblem(problem.message)),
+                if (plan.canAddFunctions)
                   CheckboxListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(l10n.articleAddUnused),
@@ -490,37 +504,45 @@ Future<void> assignArticle(
                 ArticleBreakdown(resolver: resolver, parts: plan.parts),
             ],
           ],
-          save: () {
-            if (!app.isDocumentCurrent(generation)) {
-              refresh(() => error = l10n.originalProjectIsNoLongerOpen);
-              return;
-            }
-            if (plan == null) {
-              refresh(() => error ??= l10n.chooseAnExistingComponentAndArticle);
-              return;
-            }
-            try {
-              if (!identical(article, project.articleById(article.id))) {
-                throw const EcadException(Msg.articleAssignmentChanged);
-              }
-              final command = plan.command(app.project, addUnused: addUnused);
-              if (app.executeEdit(
-                [command],
-                label,
-                expectedRevision: project.revision,
-              )) {
-                Navigator.pop(ctx);
-              } else {
-                refresh(() => error = app.status);
-              }
-            } on EcadException catch (e) {
-              refresh(() => error = e.message);
-            }
-          },
+          save:
+              plan == null
+                  ? null
+                  : () {
+                    if (!app.isDocumentCurrent(generation)) {
+                      refresh(() => error = l10n.originalProjectIsNoLongerOpen);
+                      return;
+                    }
+                    try {
+                      if (article != null &&
+                          !identical(
+                            article,
+                            project.articleById(article.id),
+                          )) {
+                        throw const EcadException(Msg.articleAssignmentChanged);
+                      }
+                      final command = plan.command(
+                        app.project,
+                        addUnused: addUnused,
+                      );
+                      if (app.executeEdit(
+                        [command],
+                        label,
+                        expectedRevision: project.revision,
+                      )) {
+                        committed = true;
+                        Navigator.pop(ctx);
+                      } else {
+                        refresh(() => error = app.status);
+                      }
+                    } on EcadException catch (e) {
+                      refresh(() => error = e.message);
+                    }
+                  },
         );
       },
     ),
   );
+  return committed;
 }
 
 class ArticleBreakdown extends StatelessWidget {

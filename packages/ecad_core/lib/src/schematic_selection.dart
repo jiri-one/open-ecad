@@ -317,7 +317,8 @@ class SchematicSelection {
     final available = ProjectResolver(project).articles;
     final selected = <String, Article>{};
     if (!sameDocument && data.articles.isNotEmpty) {
-      for (final item in project.articles) {
+      // Pop equal parts in insertion order so a second paste finds the same parent.
+      for (final item in project.articles.reversed) {
         (catalogue[articleKey(item)] ??= []).add(item.id);
       }
     }
@@ -342,10 +343,10 @@ class SchematicSelection {
         final copy = a.copyWith(id: newId('article'));
         selected[copy.id] = copy;
         articles.add(copy);
-        commands.add(AddArticle(copy));
         articleIds[a.id] = copy.id;
       }
     }
+    if (articles.isNotEmpty) commands.add(AddArticles(articles));
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {

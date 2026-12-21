@@ -1008,7 +1008,6 @@
   "allOccurrencesShareTheDesignationAndArticle": "Označení a artikl jsou společné všem zobrazením. Prázdné pole přebírá známý rozměr artiklu.",
   "assign": "Přiřadit: {value}",
   "component": "Komponenta",
-  "chooseAnExistingComponentAndArticle": "Vyberte existující komponentu a artikl.",
   "couldNotLoadSettingsTryAgain": "Nastavení se nepodařilo načíst. Zkuste to znovu.",
   "keyboardShortcutsLabel": "Klávesové zkratky",
   "resetAll": "Vše výchozí",
@@ -1536,5 +1535,7 @@
   "articleContents": "Funkce {functions} · součásti {parts}",
   "articleSearchTitle": "Hledat podle názvu, kódu nebo výrobce",
   "articleRoleEntry": "{role} · {count} ks",
-  "applyBeforeArticleChange": "Před přiřazením artiklu potvrďte změny vlastností."
+  "applyBeforeArticleChange": "Před přiřazením artiklu potvrďte změny vlastností.",
+  "articleUnassign": "Zrušit přiřazení artiklu",
+  "articleReserveProblem": "Artikl lze přiřadit bez doplnění volných funkcí. {reason}"
 }
