@@ -370,6 +370,53 @@ void main() {
     },
   );
 
+  test('renaming a heading retains currency and unpriced rows', () {
+    final p = _project(
+      [
+        _item('lead', price: '2'),
+        _item('fuse', price: '1'),
+        _item('other', price: '3', currency: 'EUR'),
+        _item('pending'),
+      ],
+      [
+        _use('a', 'lead', 3),
+        _use('b', 'fuse', 1),
+        _use('c', 'other', null),
+        _use('d', 'pending', 2),
+      ],
+    );
+    final sheet = p.pages.first;
+    final before = buildReport(p, sheet);
+    ReportData edited({String filter = ''}) {
+      final spec = sheet.report!;
+      final template = ReportTemplate(
+        columns: [
+          for (final field in spec.availableFields.keys)
+            ReportColumn(
+              field,
+              header: field == ReportField.manufacturer ? 'Brand' : '',
+            ),
+        ],
+        filterBy: filter.isEmpty ? null : ReportField.name,
+        filter: filter,
+      );
+      final next = sheet.copyWith(report: spec.copyWith(template: template));
+      return buildReport(p.copyWith(pages: [next]), next);
+    }
+
+    final after = edited();
+    expect(after.columns.first, 'Brand');
+    expect(
+      after.rows.map((r) => r.toJson()),
+      before.rows.map((r) => r.toJson()),
+    );
+    final filtered = edited(filter: 'Test lead');
+    expect(filtered.rows, hasLength(2));
+    expect(filtered.rows.last.sourceKey, 'currency:CZK');
+    expect(filtered.rows.last.cells.last, '6.00');
+    expect(filtered.rows.last.cells[2], Msg.purchaseTotal.render('en'));
+  });
+
   test('only documented quantities of supplied modules share their parts', () {
     final p = _project(
       [

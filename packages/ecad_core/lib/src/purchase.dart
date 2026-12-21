@@ -8,7 +8,7 @@ typedef CurrencyTotal =
 final class PurchaseSummary {
   PurchaseSummary._();
 
-  Iterable<void> _prepare(List<BomArticleRow> articles) sync* {
+  Iterable<void> _prepare(Iterable<BomArticleRow> articles) sync* {
     final rows = <PurchaseLine>[];
     final sums = <String, BigInt>{};
     final unknown = <String>{};
@@ -134,12 +134,6 @@ Iterable<ReportData?> _purchaseReport(
   final purchase = bom.purchase;
   String number(String? amount) =>
       csv ? amount ?? '' : _quantityCell(amount, language);
-  String totalLabel(CurrencyTotal sum) {
-    final partial = sum.incomplete || purchase.unpricedRows != 0;
-    final footer = partial ? _PurchaseFooter.subtotal : _PurchaseFooter.total;
-    return footer.cell(language, csv);
-  }
-
   ReportRow item(PurchaseLine line) {
     final row = line.row;
     final article = row.article;
@@ -192,38 +186,71 @@ Iterable<ReportData?> _purchaseReport(
     spec: spec,
     rows: [
       ...items,
-      if (spec.showPrices) ...[
-        for (final sum in purchase.totals)
-          ReportRow._(
-            kind: ReportRowKind.total,
-            sourceKey: 'currency:${sum.currency}',
-            componentIds: const [],
-            cells: [
-              '',
-              '',
-              totalLabel(sum),
-              ...List.filled(7, ''),
-              sum.currency,
-              sum.incomplete
-                  ? _partial(sum.knownAmount, language, csv)
-                  : number(sum.knownAmount),
-            ],
-          ),
-        if (purchase.unpricedRows > 0)
-          ReportRow._(
-            kind: ReportRowKind.total,
-            sourceKey: 'unpriced',
-            componentIds: const [],
-            cells: [
-              '',
-              '',
-              _PurchaseFooter.unpriced.cell(language, csv),
-              '',
-              purchase.unpricedRows.toString(),
-              ...List.filled(7, ''),
-            ],
-          ),
-      ],
+      if (spec.showPrices)
+        ..._purchaseFooters(
+          purchase,
+          spec.availableFields.keys.toList(),
+          language,
+          csv,
+        ),
     ],
   );
+}
+
+Iterable<ReportRow> _purchaseFooters(
+  PurchaseSummary purchase,
+  List<ReportField> fields,
+  String language,
+  bool csv,
+) sync* {
+  final name = fields.indexOf(ReportField.name);
+  final amount = fields.indexOf(ReportField.amount);
+  final currency = fields.indexOf(ReportField.currency);
+  final count = fields.indexOf(ReportField.toPurchase);
+
+  ReportRow footer(
+    String key,
+    _PurchaseFooter kind,
+    String value, {
+    String? code,
+  }) {
+    final cells = List.filled(fields.length, '');
+    if (code != null && currency >= 0) cells[currency] = code;
+    final target = code == null && count >= 0 ? count : amount;
+    cells[target] = code != null && currency < 0 ? '$value $code' : value;
+    final label = kind.cell(language, csv);
+    final slot = name >= 0 ? name : cells.indexOf('');
+    if (slot < 0) {
+      cells[target] = '$label\n${cells[target]}';
+    } else {
+      cells[slot] = label;
+    }
+    return ReportRow._(
+      kind: ReportRowKind.total,
+      sourceKey: key,
+      componentIds: const [],
+      cells: cells,
+    );
+  }
+
+  for (final sum in purchase.totals) {
+    final partial = sum.incomplete || purchase.unpricedRows != 0;
+    yield footer(
+      'currency:${sum.currency}',
+      partial ? _PurchaseFooter.subtotal : _PurchaseFooter.total,
+      sum.incomplete
+          ? _partial(sum.knownAmount, language, csv)
+          : csv
+          ? sum.knownAmount!
+          : _quantityCell(sum.knownAmount, language),
+      code: sum.currency,
+    );
+  }
+  if (purchase.unpricedRows > 0) {
+    yield footer(
+      'unpriced',
+      _PurchaseFooter.unpriced,
+      purchase.unpricedRows.toString(),
+    );
+  }
 }

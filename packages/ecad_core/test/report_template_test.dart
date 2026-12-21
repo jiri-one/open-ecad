@@ -177,6 +177,47 @@ void main() {
     });
   }
 
+  test('a sheet list with commas matches as one filter pattern', () {
+    final seed = DemoProject.create(language: 'cs');
+    final sheet = _report(
+      'R',
+      ReportTemplate(filterBy: ReportField.sheets, filter: '01, 02, 03'),
+    );
+    final p = seed.copyWith(pages: [...seed.pages, sheet]);
+    expect(buildReport(p, sheet).rows.single.sourceKey, 'component_relay');
+  });
+
+  test('an unpriced group counts its items only in the totals', () {
+    for (final (language, label) in [('cs', 'Bez ceny'), ('en', 'No price')]) {
+      final seed = DemoProject.create(language: language);
+      final sheet = _report(
+        'R',
+        ReportTemplate(
+          columns: const [
+            ReportColumn(ReportField.name),
+            ReportColumn(ReportField.amount),
+          ],
+          groupBy: ReportField.amount,
+          totals: true,
+        ),
+        kind: BomReportKind.purchase,
+        prices: true,
+      );
+      final p = seed.copyWith(pages: [...seed.pages, sheet]);
+      final rows = buildReport(p, sheet).rows;
+      expect(
+        rows.first.cells.first,
+        Msg.reportGroupValue(
+          Msg.purchaseAmount.render(language),
+          label,
+        ).render(language),
+      );
+      expect(rows.where((r) => r.kind == ReportRowKind.item), hasLength(3));
+      final count = '${Msg.purchaseUnpriced.render(language)} · 3';
+      expect(rows.skip(4).map((r) => r.cells.last), [count, count]);
+    }
+  });
+
   test('selected wire number fields survive assignment and undo', () {
     final seed = DemoProject.create(language: 'en');
     final template = ReportTemplate(

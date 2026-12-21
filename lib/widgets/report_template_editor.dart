@@ -50,6 +50,7 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
         ('${fullPageDesignation(page)} · ${page.name}', page.report!),
   ];
   late List<_ColumnDraft> columns;
+  late bool explicitColumns;
   ReportField? filterBy, sortBy, groupBy;
   late String filter;
   late bool descending, pagePerGroup, totals;
@@ -62,6 +63,7 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
   }
 
   void _load(ReportTemplate? template) {
+    explicitColumns = template?.columns != null;
     final visible = template?.columns ?? originalColumns;
     columns = [
       for (final c in visible) _ColumnDraft(c, defaults[c.field]!, true),
@@ -102,7 +104,7 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
       selected.map((c) => c.toJson()).toList(),
     );
     final template = ReportTemplate(
-      columns: unchanged ? null : selected,
+      columns: explicitColumns || !unchanged ? selected : null,
       filterBy: filterBy,
       filter: filterBy == null ? '' : filter.trim(),
       sortBy: sortBy,

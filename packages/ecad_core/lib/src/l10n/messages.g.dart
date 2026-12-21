@@ -1516,6 +1516,7 @@ abstract final class Msg {
   static const purchaseSubtotal = CoreText._('purchaseSubtotal');
   static const purchaseTotal = CoreText._('purchaseTotal');
   static const purchaseUnpriced = CoreText._('purchaseUnpriced');
+  static const purchaseNoPrice = CoreText._('purchaseNoPrice');
   static const partRole = CoreText._('partRole');
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
@@ -2830,6 +2831,7 @@ const _messages = {
     'purchaseSubtotal': "Mezisoučet",
     'purchaseTotal': "Celkem",
     'purchaseUnpriced': "Řádky bez ceny",
+    'purchaseNoPrice': "Bez ceny",
     'partRole': "Úloha",
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
@@ -4148,6 +4150,7 @@ const _messages = {
     'purchaseSubtotal': "Subtotal",
     'purchaseTotal': "Total",
     'purchaseUnpriced': "Rows without a price",
+    'purchaseNoPrice': "No price",
     'partRole': "Role",
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",

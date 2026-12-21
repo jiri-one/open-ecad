@@ -27,26 +27,14 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
-  testWidgets('edit and preview a report in one undoable change', (
-    tester,
+  Future<EditorController> openEditor(
+    WidgetTester tester,
+    EcadProject initial,
   ) async {
     tester.view.devicePixelRatio = 1;
     tester.view.physicalSize = const Size(1600, 1250);
     addTearDown(tester.view.resetDevicePixelRatio);
     addTearDown(tester.view.resetPhysicalSize);
-    final seed = navigationProject();
-    final sample = seed.pages.last.copyWith(
-      report: BomTableSpec(
-        kind: BomReportKind.components,
-        template: ReportTemplate(
-          columns: const [ReportColumn(ReportField.device, header: 'Panel ID')],
-        ),
-      ),
-    );
-    final initial = seed.copyWith(
-      sheetTemplates: [SheetTemplates.capture(seed, sample, 'Workshop')],
-      pages: [seed.pages.last, ...seed.pages.take(seed.pages.length - 1)],
-    );
     final app = EditorController(
       initialProject: initial,
       autosaveEnabled: false,
@@ -67,6 +55,67 @@ void main() {
     );
     await _tap(tester, find.text('Sheet'));
     await _tap(tester, find.text(l10n.reportTemplateEdit));
+    return app;
+  }
+
+  testWidgets('sorting keeps explicit wiring columns until reset', (
+    tester,
+  ) async {
+    final seed = DemoProject.create();
+    const spec = BomTableSpec(kind: BomReportKind.wiring);
+    final sheet = seed
+        .sheetById('sheet_components')!
+        .copyWith(
+          report: spec.copyWith(
+            template: ReportTemplate(columns: spec.visibleColumns(seed)),
+          ),
+        );
+    final app = await openEditor(
+      tester,
+      seed.copyWith(
+        pages: [sheet, ...seed.pages.where((s) => s.id != sheet.id)],
+      ),
+    );
+    await _tap(tester, find.text(l10n.reportTemplateRules));
+    await _tap(tester, find.byKey(ValueKey(l10n.reportSortBy)));
+    await _tap(tester, find.text(Msg.reportTo.render()).last);
+    await _tap(tester, find.text(l10n.applyToDraft));
+    await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
+    expect(app.sheet.report!.template!.sortBy, ReportField.to);
+    expect(
+      app.executeEdit(
+        [WireNumbering(app.project).preview(prefix: 'K').command],
+        () => 'Number',
+        expectedRevision: app.project.revision,
+      ),
+      isTrue,
+    );
+    expect(buildReport(app.project, app.sheet).columns, hasLength(8));
+    await _tap(tester, find.text('Sheet'));
+    await _tap(tester, find.text(l10n.reportTemplateEdit));
+    await _tap(tester, find.text(l10n.reportTemplateReset));
+    await _tap(tester, find.text(l10n.applyToDraft));
+    await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
+    expect(buildReport(app.project, app.sheet).columns, hasLength(10));
+  });
+
+  testWidgets('edit and preview a report in one undoable change', (
+    tester,
+  ) async {
+    final seed = navigationProject();
+    final sample = seed.pages.last.copyWith(
+      report: BomTableSpec(
+        kind: BomReportKind.components,
+        template: ReportTemplate(
+          columns: const [ReportColumn(ReportField.device, header: 'Panel ID')],
+        ),
+      ),
+    );
+    final initial = seed.copyWith(
+      sheetTemplates: [SheetTemplates.capture(seed, sample, 'Workshop')],
+      pages: [seed.pages.last, ...seed.pages.take(seed.pages.length - 1)],
+    );
+    final app = await openEditor(tester, initial);
     await _tap(tester, find.text(l10n.reportTemplateCopy));
     await _tap(tester, find.text('Workshop'));
     expect(find.text('Panel ID'), findsOneWidget);

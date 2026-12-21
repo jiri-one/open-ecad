@@ -2189,6 +2189,7 @@
   "purchaseSubtotal": "Subtotal",
   "purchaseTotal": "Total",
   "purchaseUnpriced": "Rows without a price",
+  "purchaseNoPrice": "No price",
   "partRole": "Role",
   "partRequiredAccessory": "Required accessory",
   "partAssemblyMember": "Assembly member",

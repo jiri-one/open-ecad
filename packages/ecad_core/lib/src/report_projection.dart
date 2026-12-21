@@ -60,9 +60,10 @@ final class _Amount {
     part: unit.part,
   );
 
-  String display(String language) {
+  String display(String language, {bool group = false}) {
     final quantity = unit.quantity;
     if (quantity == null && unit.currency == null) {
+      if (group) return Msg.purchaseNoPrice.render(language);
       return '${Msg.purchaseUnpriced.render(language)} · $known';
     }
     final suffix =
@@ -164,7 +165,7 @@ Iterable<ReportData?> _projectRows(
   final patterns =
       template.filter
           .toLowerCase()
-          .split(RegExp(r';|,\s+'))
+          .split(';')
           .map((s) => s.trim())
           .where((s) => s.isNotEmpty)
           .toList();
@@ -187,7 +188,7 @@ Iterable<ReportData?> _projectRows(
       final r = raw.rows[i];
       final amount =
           r._amounts.where((a) => a.field == template.groupBy).firstOrNull;
-      groups[i] = amount?.display(language) ?? cell(r, group);
+      groups[i] = amount?.display(language, group: true) ?? cell(r, group);
     }
   }
   int compare(int a, int b, int column, String x, String y) {
@@ -297,6 +298,26 @@ Iterable<ReportData?> _projectRows(
   }
   finishGroup();
   if (total.count > 0) rows.add(total.row(columns, language));
+  if (!template.totals &&
+      raw.spec.showPrices &&
+      columns.any((c) => c.field == ReportField.amount)) {
+    var purchase = raw._source.purchase;
+    if (filter != null) {
+      final lines = purchase.lines;
+      purchase = PurchaseSummary._();
+      for (final _ in purchase._prepare(selected.map((i) => lines[i].row))) {
+        yield null;
+      }
+    }
+    rows.addAll(
+      _purchaseFooters(
+        purchase,
+        [for (final c in columns) c.field],
+        language,
+        false,
+      ),
+    );
+  }
   yield ReportData._(
     raw._source,
     spec: raw.spec,

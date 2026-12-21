@@ -837,6 +837,7 @@
   "purchaseSubtotal": "Mezisoučet",
   "purchaseTotal": "Celkem",
   "purchaseUnpriced": "Řádky bez ceny",
+  "purchaseNoPrice": "Bez ceny",
   "partRole": "Úloha",
   "partRequiredAccessory": "Povinné příslušenství",
   "partAssemblyMember": "Díl sestavy",
