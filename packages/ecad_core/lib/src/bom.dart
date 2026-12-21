@@ -449,7 +449,7 @@ Iterable<Null> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
 
 Iterable<void> _prepareBom(EcadProject project) sync* {
   if (_projections[project] != null) return;
-  yield* validateProjectStructure(project);
+  yield* validateProjectStructure(project, forPrinting: true);
   final resolver = ProjectResolver(project);
   yield* resolver.prepareAddresses();
   final articles = resolver.articles;

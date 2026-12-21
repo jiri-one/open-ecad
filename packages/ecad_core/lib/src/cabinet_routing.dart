@@ -174,7 +174,7 @@ final class _RoutingBuild {
     }
     if (mounts.isNotEmpty &&
         project.pages.any((s) => s.type == SheetType.multiLine)) {
-      yield* validateProjectStructure(project);
+      yield* validateProjectStructure(project, forPrinting: true);
       final reports = WiringReports(project);
       yield* reports.prepareConnections();
       yield* assignments.prepare();

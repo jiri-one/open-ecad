@@ -71,4 +71,69 @@ void main() {
       expect(await exporter.pdf(p), isNotEmpty);
     });
   }
+
+  for (final report in [false, true]) {
+    test(
+      'overlapping cutouts still print with wiring, report=$report',
+      () async {
+        final p = routedPanel();
+        final layout = p.mountingLayouts.single;
+        final project = p.copyWith(
+          mountingLayouts: [
+            layout.copyWith(
+              placements:
+                  report ? layout.placements : [layout.placements.first],
+              openings: const [
+                MountingOpening(
+                  id: 'circle-A',
+                  centerMm: Vec2(150, 100),
+                  widthMm: 20,
+                ),
+                MountingOpening(
+                  id: 'cut',
+                  centerMm: Vec2(165, 100),
+                  widthMm: 18,
+                  heightMm: 12,
+                ),
+              ],
+            ),
+          ],
+          pages: [
+            ...p.pages,
+            if (report)
+              Sheet(
+                id: 'list',
+                name: 'Wiring',
+                number: '3',
+                type: SheetType.billOfMaterials,
+                report: const BomTableSpec(kind: BomReportKind.wiring),
+              ),
+          ],
+        );
+        final errors = validateProject(
+          project,
+        ).where((d) => d.severity == DiagnosticSeverity.error);
+        expect(errors.single.code, 'mounting_opening_overlap');
+        final service = ProjectExportService();
+        final svg = service.svg(project);
+        expect(svg, contains('data-opening="circle-A"'));
+        expect(svg, contains('data-opening-cutout="cut"'));
+        if (report) {
+          expect(svg, contains('data-cabinet-wire="link"'));
+          expect(svg, contains('>290.0</text>'));
+        }
+        expect(await service.pdf(project), isNotEmpty);
+        expect(
+          () => ProjectEngine(project),
+          throwsA(
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'mounting_opening_overlap',
+            ),
+          ),
+        );
+      },
+    );
+  }
 }

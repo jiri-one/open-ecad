@@ -127,6 +127,7 @@ List<Diagnostic> diagnosticSnapshot(EcadProject project) {
 
 final class _Checks {
   List<Diagnostic>? diagnostics;
+  bool printable = false;
 }
 
 final _checks = Expando<_Checks>();
@@ -2021,6 +2022,7 @@ Iterable<void> validateProjectStructure(
   bool forPrinting = false,
 }) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
+  if (forPrinting && _checks[project]?.printable == true) return;
   var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
     final check = _Validation(project);
@@ -2033,7 +2035,10 @@ Iterable<void> validateProjectStructure(
     if (forPrinting) {
       errors.removeWhere((d) => d.code == 'mounting_opening_overlap');
       // A printable drawing may still be invalid for editing.
-      if (errors.isEmpty) return;
+      if (errors.isEmpty) {
+        (_checks[project] ??= _Checks()).printable = true;
+        return;
+      }
     }
     throw EcadException(
       errors.take(6).map((e) => e.text).reduce(Msg.combined),

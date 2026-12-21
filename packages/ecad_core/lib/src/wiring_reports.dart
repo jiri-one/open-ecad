@@ -300,7 +300,7 @@ final class WiringReports {
       _cache[project] ??= WiringReports._(project);
 
   WiringReports._(this._project) {
-    requireValidProject(_project);
+    for (final _ in validateProjectStructure(_project, forPrinting: true)) {}
   }
 
   static final _cache = Expando<WiringReports>();

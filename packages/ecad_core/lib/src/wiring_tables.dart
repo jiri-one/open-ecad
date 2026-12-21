@@ -44,7 +44,7 @@ Iterable<WiringTable?> prepareWiringTable(
     yield cached;
     return;
   }
-  for (final _ in validateProjectStructure(project)) {
+  for (final _ in validateProjectStructure(project, forPrinting: true)) {
     yield null;
   }
   final builder = _WiringTableBuilder(project);
