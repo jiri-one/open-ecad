@@ -27,7 +27,7 @@ bool foregroundGuide(String kind) =>
     kind == 'busbar-marker' ||
     kind.startsWith('measure-');
 
-typedef _GuideCircle = ({String id, Offset center, double radius});
+typedef GuideCircle = ({String id, Offset center, double radius});
 typedef GuideLine = ({String kind, String id, Offset a, Offset b, bool dashed});
 
 class GuideLabel {
@@ -237,21 +237,25 @@ class CabinetGuides {
   late final Map<(String, bool, double), LabelLayout> _metrics;
   final annotations = <MountingAnnotation>[];
   final _lines = <GuideLine>[];
-  final _fixed = <_MechanicalStrokes>[];
+  final _fixed = <_MechanicalInk>[];
   List<GuideLine> get lines =>
       _fixed.isEmpty
           ? _lines
           : [..._lines, for (final batch in _fixed) ...batch.lines];
-  List<_GuideCircle> get circles =>
+  List<GuideCircle> get circles =>
       _fixed.isEmpty
           ? _circles
           : [..._circles, for (final batch in _fixed) ...batch.circles];
   late final _partLines = _lines.where((l) => _partGuide(l.kind)).toList();
   late final _partLabels = labels.where((l) => _partGuide(l.kind)).toList();
   late final _side = labels.where((l) => l.kind == 'opening-side').firstOrNull;
-  final labels = <GuideLabel>[];
+  final _labels = <GuideLabel>[];
+  List<GuideLabel> get labels =>
+      _fixed.isEmpty
+          ? _labels
+          : [..._labels, for (final batch in _fixed) ...batch.labels];
   final warnings = <Diagnostic>[];
-  final _circles = <_GuideCircle>[];
+  final _circles = <GuideCircle>[];
   final _moved = <String>{};
   late final _MechanicalLayer _mechanics;
   final _bodies = <String, Rect>{};
@@ -418,7 +422,7 @@ class CabinetGuides {
     Color muted,
     bool? entries,
     List<GuideLine> lines,
-    List<_GuideCircle> circles,
+    List<GuideCircle> circles,
   ) {
     final pen =
         Paint()
@@ -458,6 +462,20 @@ class CabinetGuides {
     bool? entries,
     bool outside = false,
   }) {
+    for (final batch in _fixed) {
+      batch.paint(canvas, this, ink, muted, entries, outside: outside);
+    }
+    _paintLabels(canvas, ink, muted, entries, outside, _labels);
+  }
+
+  void _paintLabels(
+    Canvas canvas,
+    Color ink,
+    Color muted,
+    bool? entries,
+    bool outside,
+    List<GuideLabel> labels,
+  ) {
     for (final label in labels) {
       if (label.outside != outside) continue;
       final entry = foregroundGuide(label.kind);

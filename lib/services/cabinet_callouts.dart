@@ -224,7 +224,7 @@ class _CabinetCallouts {
         }
         continue;
       }
-      drawing.labels.add(label);
+      drawing._labels.add(label);
       space.reserve(label.bounds);
     }
     if (!drawing._view.view.projection.holesOnly) {
@@ -287,8 +287,7 @@ class _CabinetCallouts {
       }
     }
     for (final l in original._partLabels) {
-      if (keep.contains(l.id) && !l.outside)
-        touch(l.id, l.ink(drawing._markStroke));
+      if (!l.outside) touch(l.id, l.ink(drawing._markStroke));
     }
     for (final l in original._partLines) {
       if (keep.contains(l.id)) {
@@ -308,7 +307,7 @@ class _CabinetCallouts {
     }
     for (final l in original._partLabels) {
       if (!keep.contains(l.id)) continue;
-      drawing.labels.add(l);
+      drawing._labels.add(l);
       if (!l.outside) space.reserve(l.ink(drawing._markStroke));
     }
     for (final l in original._partLines) {
@@ -426,7 +425,7 @@ class _CabinetCallouts {
     )) {
       if (!_connect(id, slot, '$kind-leader')) continue;
       space.reserve(slot);
-      drawing.labels.add(
+      drawing._labels.add(
         caption.label(
           entry ? 'entry-label' : 'component-dimensions',
           id,
@@ -549,7 +548,7 @@ class _CabinetCallouts {
         slot.center - caption.size.center(Offset.zero),
         ring: radius,
       );
-      drawing.labels.add(key);
+      drawing._labels.add(key);
       space.reserve(slot);
       return key;
     }
@@ -605,7 +604,7 @@ class _CabinetCallouts {
         if (key != null) {
           final number = _measure(key.text, fontSize: key.layout.fontSize);
           final centre = slot.centerLeft + Offset(diameter / 2, 0);
-          drawing.labels.add(
+          drawing._labels.add(
             number.label(
               'component-legend-index',
               p.id,
@@ -615,7 +614,7 @@ class _CabinetCallouts {
             ),
           );
         }
-        drawing.labels.add(
+        drawing._labels.add(
           caption.label(
             'component-legend',
             p.id,
@@ -651,8 +650,7 @@ typedef _Obstacle = ({Rect bounds, String? owner});
 class _CalloutSpace {
   _CalloutSpace(this.clip, {this.base});
   final _CalloutSpace? base;
-  _CalloutSpace? strokes;
-  Set<String>? replaced;
+  final shared = <(_CalloutSpace, Set<String>?)>[];
   final Rect clip;
   final _cells = <(int, int), List<_Obstacle>>{};
   final _large = <_Obstacle>[];
@@ -691,13 +689,15 @@ class _CalloutSpace {
     bool foregroundOnly = false,
     Set<String>? except,
   }) {
-    final hit = strokes?._blocker(
-      r,
-      owner,
-      except: replaced,
-      foregroundOnly: foregroundOnly,
-    );
-    if (hit != null) return hit;
+    for (final (layer, replaced) in shared) {
+      final hit = layer._blocker(
+        r,
+        owner,
+        except: replaced,
+        foregroundOnly: foregroundOnly,
+      );
+      if (hit != null) return hit;
+    }
     // An inset mark can share the footprint of a rail hidden by the body.
     final fixed = foregroundOnly ? null : base?._blocker(r, owner);
     bool blocks(_Obstacle o) =>

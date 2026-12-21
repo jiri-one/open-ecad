@@ -23,10 +23,11 @@ class _MechanicalNote {
   final marks = <GuideLine>[];
 }
 
-class _MechanicalStrokes {
+class _MechanicalInk {
   final lines = <GuideLine>[];
-  final circles = <_GuideCircle>[];
-  final _passes = <bool?, Picture>{};
+  final circles = <GuideCircle>[];
+  final labels = <GuideLabel>[];
+  final _passes = <(bool?, bool?), Picture>{};
   (Color, Color)? _palette;
 
   void paint(
@@ -34,8 +35,12 @@ class _MechanicalStrokes {
     CabinetGuides guides,
     Color ink,
     Color muted,
-    bool? entries,
-  ) {
+    bool? entries, {
+    bool? outside,
+  }) {
+    if (outside == null ? lines.isEmpty && circles.isEmpty : labels.isEmpty) {
+      return;
+    }
     if (_palette != (ink, muted)) {
       for (final picture in _passes.values) {
         picture.dispose();
@@ -45,11 +50,28 @@ class _MechanicalStrokes {
     }
     Picture record() {
       final recorder = PictureRecorder();
-      guides._paintLines(Canvas(recorder), ink, muted, entries, lines, circles);
+      final target = Canvas(recorder);
+      if (outside == null) {
+        guides._paintLines(target, ink, muted, entries, lines, circles);
+      } else {
+        guides._paintLabels(target, ink, muted, entries, outside, labels);
+      }
       return recorder.endRecording();
     }
 
-    canvas.drawPicture(_passes[entries] ??= record());
+    canvas.drawPicture(_passes[(entries, outside)] ??= record());
+  }
+}
+
+class _NoteTile extends _MechanicalInk {
+  final notes = <(_MechanicalNote, Rect)>[];
+  Rect bounds = Rect.zero;
+
+  void add(_MechanicalNote note, Rect area) {
+    bounds = notes.isEmpty ? area : bounds.expandToInclude(area);
+    notes.add((note, area));
+    lines.addAll(note.marks);
+    labels.addAll(note.labels);
   }
 }
 
@@ -57,16 +79,39 @@ class _MechanicalLayer {
   _MechanicalLayer(Rect clip) : strokes = _CalloutSpace(clip);
   final _CalloutSpace strokes;
   final attached = <String, List<DrillingPoint>>{};
-  final batches = <String?, _MechanicalStrokes>{};
+  final batches = <String?, _MechanicalInk>{};
   final notes = <_MechanicalNote>[];
 
-  void group(Iterable<GuideLine> lines, List<_GuideCircle> circles) {
+  final tiles = <(int, int), _NoteTile>{};
+  late final captions = _CalloutSpace(strokes.clip);
+
+  void indexNotes(CabinetGuides drawing) {
+    if (tiles.isNotEmpty) return;
+    for (final note in notes) {
+      var area = note.anchor.inflate(.5);
+      void reserve(Rect r) {
+        captions.reserve(r, owner: note.id);
+        area = area.expandToInclude(r);
+      }
+
+      for (final label in note.labels) {
+        if (!label.outside) reserve(label.bounds);
+      }
+      for (final line in note.marks) {
+        reserve(drawing._stroke(line.a, line.b));
+      }
+      final point = note.anchor.center;
+      final tile = ((point.dx / 128).floor(), (point.dy / 64).floor());
+      (tiles[tile] ??= _NoteTile()).add(note, area);
+    }
+  }
+
+  void group(Iterable<GuideLine> lines, List<GuideCircle> circles) {
     final owners = {
       for (final e in attached.entries)
         for (final h in e.value) h.id: e.key,
     };
-    _MechanicalStrokes batch(String id) =>
-        batches[owners[id]] ??= _MechanicalStrokes();
+    _MechanicalInk batch(String id) => batches[owners[id]] ??= _MechanicalInk();
     for (final l in lines) {
       batch(l.id).lines.add(l);
     }
@@ -83,15 +128,15 @@ extension _MechanicalDrawing on _CabinetCallouts {
   ) {
     final layer =
         drawing._mechanics = original?._mechanics ?? _MechanicalLayer(clip);
-    space.strokes = layer.strokes;
     if (original != null) {
       final notes = _movedMechanics(layer, changed);
       if (original._side case final l?) {
-        drawing.labels.add(l);
+        drawing._labels.add(l);
         if (!l.outside) space.reserve(l.bounds);
       }
       return notes;
     }
+    space.shared.add((layer.strokes, null));
     final view = drawing._view.view;
     final projection = view.projection;
     final scale = drawing._view.unitsPerMm;
@@ -252,31 +297,29 @@ extension _MechanicalDrawing on _CabinetCallouts {
         if (mountingOverlap(next.bounds, drawing._window)) _hole(next, space);
       }
     }
-    if (shifted.isNotEmpty) space.replaced = shifted;
+    space.shared.add((layer.strokes, shifted.isEmpty ? null : shifted));
     for (final batch in layer.batches.entries) {
       if (!drawing._moved.contains(batch.key)) drawing._fixed.add(batch.value);
     }
     if (layer.notes.isEmpty) return const [];
     final dirty = changed.map((b) => drawing._box(b).inflate(5)).toList();
     final fresh = <_MechanicalNote>[];
-    for (final note in layer.notes) {
-      if (dirty.any(
-        (r) =>
-            r.contains(note.anchor.center) ||
-            note.labels.any((l) => !l.outside && l.bounds.overlaps(r)),
-      )) {
-        fresh.add(note);
+    layer.indexNotes(drawing);
+    for (final tile in layer.tiles.values) {
+      if (!dirty.any(tile.bounds.overlaps)) {
+        drawing._fixed.add(tile);
         continue;
       }
-      drawing._lines.addAll(note.marks);
-      drawing.labels.addAll(note.labels);
-      for (final label in note.labels) {
-        if (!label.outside) space.reserve(label.bounds);
-      }
-      for (final line in note.marks) {
-        space.reserve(drawing._stroke(line.a, line.b));
+      for (final (note, area) in tile.notes) {
+        if (dirty.any(area.overlaps)) {
+          fresh.add(note);
+        } else {
+          drawing._lines.addAll(note.marks);
+          drawing._labels.addAll(note.labels);
+        }
       }
     }
+    space.shared.add((layer.captions, {for (final note in fresh) note.id}));
     return fresh;
   }
 
@@ -291,7 +334,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
           space.legendSlot(caption.size, limit: frame.intersect(clip));
       if (slot == null) continue;
       (external != null ? outside : space).reserve(slot);
-      drawing.labels.add(
+      drawing._labels.add(
         caption.label(
           'opening-side',
           id,
@@ -322,7 +365,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
     ).label('opening-side', id, area.topLeft, outside: true, backed: true);
     space.reserve(strip.bounds);
     outside.reserve(strip.bounds);
-    drawing.labels.add(strip);
+    drawing._labels.add(strip);
     drawing._omit('mounting_datum_overlay', Msg.mountTightTitle);
   }
 
@@ -343,7 +386,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
     for (final note in missing) {
       final first = drawing._lines.length;
-      final start = drawing.labels.length;
+      final start = drawing._labels.length;
       final compact = _label(note, _measure(note.index, fontSize: 7), 'index');
       if (note.hole case final h?) {
         if (compact != null) {
@@ -373,7 +416,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
           );
       if (slot != null) {
         (external != null ? outside : space).reserve(slot);
-        drawing.labels.add(
+        drawing._labels.add(
           caption.label(
             '${note.kind}-legend',
             note.id,
@@ -382,7 +425,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
           ),
         );
       }
-      note.labels.addAll(drawing.labels.skip(start));
+      note.labels.addAll(drawing._labels.skip(start));
       note.marks.addAll(drawing._lines.skip(first));
       final message = switch (note.kind) {
         'opening' => Msg.mountHoleDetail(note.index),
@@ -415,7 +458,9 @@ extension _MechanicalDrawing on _CabinetCallouts {
           !space.free(rect, owner: note.id)) {
         continue;
       }
-      drawing.labels.add(caption.label('opening-index', note.id, rect.topLeft));
+      drawing._labels.add(
+        caption.label('opening-index', note.id, rect.topLeft),
+      );
       space.reserve(rect);
       return true;
     }
@@ -436,7 +481,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
         vertical: vertical,
       );
       space.reserve(box);
-      drawing.labels.add(label);
+      drawing._labels.add(label);
       return label;
     }
 

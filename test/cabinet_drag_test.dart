@@ -142,6 +142,13 @@ void main() {
         recorder.endRecording().dispose();
         timer.stop();
         if (i >= 12) samples.add(timer.elapsedMicroseconds);
+        if (i == 0 || i == 51) {
+          expect(preview.circles, orderedEquals(guides.circles));
+          expect(
+            preview.lines.where((l) => l.kind == 'measure-line'),
+            orderedEquals(guides.lines.where((l) => l.kind == 'measure-line')),
+          );
+        }
         expect(
           preview.labels.where(fixed.contains).length,
           greaterThan(fixed.length * .9),
@@ -165,6 +172,7 @@ void main() {
       );
       final panel = p.mountingLayouts.single.copyWith(
         openings: const [
+          MountingOpening(id: 'fixed', centerMm: Vec2(30, 130), widthMm: 4),
           MountingOpening(
             id: 'pin',
             ownerId: 'first',
@@ -204,8 +212,13 @@ void main() {
           ],
         ),
       );
-      expect(preview.circles.single.center.dx, closeTo(415, .01));
-      expect(near.bounds.contains(preview.circles.single.center), isTrue);
+      final pin = preview.circles.singleWhere((c) => c.id == 'pin');
+      expect(
+        preview.circles.singleWhere((c) => c.id == 'fixed'),
+        guides.circles.singleWhere((c) => c.id == 'fixed'),
+      );
+      expect(pin.center.dx, closeTo(415, .01));
+      expect(near.bounds.contains(pin.center), isTrue);
       expect(value(preview, 'near').bounds.overlaps(near.bounds), isFalse);
       expect(value(preview, 'far'), same(far));
     },
