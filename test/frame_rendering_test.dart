@@ -287,9 +287,18 @@ void main() {
       frameTemplates: [template],
       documentFields: {'long': 'ž' * 2048},
     );
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    final page = layoutDocument(project).pages.first;
+    Languages.current = 'cs';
     expect(
-      layoutDocument(project).pages.first.layoutError,
-      contains('Text rámu nelze připravit'),
+      page.layoutError,
+      startsWith('Text rámečku nelze připravit (limit_exceeded)'),
+    );
+    Languages.current = 'en';
+    expect(
+      page.layoutError,
+      startsWith('Could not prepare frame text (limit_exceeded)'),
     );
     expect(() => ProjectExportService().svg(project), throwsFormatException);
   });
