@@ -2,6 +2,7 @@
 part of 'document_layout.dart';
 
 enum ReadabilityKind {
+  omitted,
   overlap,
   near,
   line,
@@ -13,11 +14,18 @@ enum ReadabilityKind {
 }
 
 class ReadabilityIssue {
-  const ReadabilityIssue(this.kind, this.item, {this.other, this.size});
+  const ReadabilityIssue(
+    this.kind,
+    this.item, {
+    this.other,
+    this.size,
+    this.omission,
+  });
   final ReadabilityKind kind;
   final String item;
   final String? other;
   final double? size;
+  final CoreText? omission;
   String get _sizeLabel => l10n.drawingUnitCount((size! * 10).round() / 10);
   DiagnosticSeverity get severity =>
       kind == ReadabilityKind.belowFloor
@@ -25,6 +33,10 @@ class ReadabilityIssue {
           : DiagnosticSeverity.warning;
 
   String get message => switch (kind) {
+    ReadabilityKind.omitted => l10n.sheet(
+      other!,
+      '$item · ${omission!.render()}',
+    ),
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
     ReadabilityKind.line => l10n.labelOnLine(item, other!),
@@ -217,6 +229,13 @@ List<ReadabilityIssue> checkReadability(
     visual.dispose();
   }
   return List.unmodifiable([
+    for (final d in layout.warnings)
+      ReadabilityIssue(
+        ReadabilityKind.omitted,
+        d.deviceId ?? d.markerId!,
+        other: fullPageDesignation(sheet),
+        omission: d.text,
+      ),
     for (final id in outside.difference(inTitle))
       ReadabilityIssue(ReadabilityKind.outside, id),
     for (final id in inTitle) ReadabilityIssue(ReadabilityKind.titleBlock, id),

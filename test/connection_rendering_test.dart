@@ -6,7 +6,9 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/live_findings.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -213,6 +215,120 @@ void main() {
     expect(wrapSchematicText('abcdefg h', 4), ['abcd', 'efg', 'h']);
     expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);
   });
+
+  EcadProject coil(String name, Vec2 point, {double width = 1100}) {
+    final seed = createBuiltinComponent(
+      componentId: 'coil',
+      deviceId: 'coil-symbol',
+      kind: DeviceKind.coil,
+      designation: name,
+      position: point,
+      description: 'DŮKAZ Z9',
+    );
+    return EcadProject(
+      id: 'lab',
+      name: 'Edge captions',
+      components: [seed.component],
+      pages: [
+        Sheet(
+          id: 'edge',
+          number: '1',
+          name: 'Test',
+          width: width,
+          height: width * 780 / 1100,
+          paperSizeMm: SizeMm.a4Landscape,
+          frame: const FrameChoice.none(),
+          devices: [seed.device],
+        ),
+      ],
+    );
+  }
+
+  test(
+    'the complete automatic caption stays on paper near both edges',
+    () async {
+      await ExportFonts.load();
+      for (final language in ['cs', 'en']) {
+        for (final (name, point) in [
+          ('-K\nI9', const Vec2(790, 748)),
+          ('-${'W' * 46}', const Vec2(1070, 280)),
+        ]) {
+          final project = coil(
+            name,
+            point,
+          ).copyWith(documentLanguage: language);
+          requireValidProject(project);
+          final page = project.pages.single;
+          final layout = SchematicLayout(ProjectResolver(project), page);
+          final paper = schematicContent(project, page);
+          final caption = layout.captionAreas['coil-symbol']!;
+          expect(caption.intersect(paper), caption);
+          expect(
+            caption.overlaps(layout.bodies['coil-symbol']!.single),
+            isFalse,
+          );
+          final rows = layout.captionLines['coil-symbol']!;
+          expect(
+            rows.map((l) => l.text),
+            containsAll([...name.split('\n'), 'DŮKAZ Z9']),
+          );
+          expect(layout.warnings, isEmpty);
+          final export = ProjectExportService();
+          final svg = export.svg(project);
+          final pdf = _pdfPage(await export.pdf(project));
+          for (final row in rows) {
+            expect(svg, contains('>${row.text}</text>'));
+            final baseline = RegExp(
+              r'1 0 -?0 -1 ([\d.]+) ([\d.]+) cm [\d. ]+rg BT /F\d+ ([\d.]+) Tf',
+            ).allMatches(pdf);
+            expect(
+              baseline.any(
+                (m) =>
+                    (double.parse(m[1]!) - row.bounds.left).abs() < .001 &&
+                    (double.parse(m[2]!) - row.baseline).abs() < .001,
+              ),
+              isTrue,
+              reason: '$row',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'an oversized caption is omitted with its sheet and device in project checks',
+    () async {
+      await ExportFonts.load();
+      final name = '-${'W' * 60}';
+      final project = coil(name, const Vec2(100, 80), width: 240);
+      requireValidProject(project);
+      final layout = SchematicLayout(
+        ProjectResolver(project),
+        project.pages.single,
+      );
+      final item = layout.warnings.singleWhere(
+        (w) => w.code == 'schematic_caption_omitted',
+      );
+      expect(
+        (item.sheetId, item.deviceId, item.componentId),
+        ('edge', 'coil-symbol', 'coil'),
+      );
+      expect(layout.captionLines['coil-symbol'], isEmpty);
+      expect(ProjectExportService().svg(project), isNot(contains('DŮKAZ Z9')));
+      expect(
+        layoutDocument(project).pages.single.diagnostics.join(),
+        contains('coil-symbol'),
+      );
+      final live = LiveFindings(project);
+      addTearDown(live.dispose);
+      await live.refresh();
+      final finding = live.current!.items.singleWhere(
+        (f) => f.key.code == item.code,
+      );
+      expect((finding.sheetId, finding.deviceId), ('edge', 'coil-symbol'));
+    },
+  );
 
   test(
     'a moved caption follows article edits and returns to automatic layout',

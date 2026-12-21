@@ -168,6 +168,7 @@ class SchematicLayout {
   }
 
   final _fonts = ExportFonts.loaded;
+  final warnings = <Diagnostic>[];
   final bodies = <String, List<Rect>>{};
   final routes = <Wire, List<Vec2>>{};
   final ports = <String, List<PortAnnotation>>{};
@@ -206,15 +207,19 @@ class SchematicLayout {
       }
     }
     if (markerLabels[id] case final label?) {
-      yield SchematicLabel(id, LabelPart.name, label.nameBounds);
-      yield SchematicLabel(id, LabelPart.reference, label.referenceBounds);
+      if (!label.nameBounds.isEmpty) {
+        yield SchematicLabel(id, LabelPart.name, label.nameBounds);
+      }
+      if (!label.referenceBounds.isEmpty) {
+        yield SchematicLabel(id, LabelPart.reference, label.referenceBounds);
+      }
     }
   }
 
   Iterable<Rect> texts(String id) sync* {
     if (markerLabels[id] case final label?) {
-      yield label.nameBounds;
-      yield label.referenceBounds;
+      if (!label.nameBounds.isEmpty) yield label.nameBounds;
+      if (!label.referenceBounds.isEmpty) yield label.referenceBounds;
       return;
     }
     for (final port in ports[id] ?? const <PortAnnotation>[]) {
@@ -272,6 +277,19 @@ class SchematicLayout {
         preview != null || identical(resolver.sheets[sheet.id], sheet)
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
+    void omit(Device device, String code, CoreText text) {
+      warnings.add(
+        Diagnostic(
+          severity: DiagnosticSeverity.warning,
+          sheetId: sheet.id,
+          componentId: device.componentId,
+          deviceId: device.id,
+          code: code,
+          text: text,
+        ),
+      );
+    }
+
     final metrics = <(String, bool), LabelLayout>{};
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
@@ -340,9 +358,14 @@ class SchematicLayout {
                 paper,
                 area,
                 area.translate(left - area.right, 0),
-                keepInside: refs.isNotEmpty,
               )
               : _center(d.transform, anchor) - caption.center;
+      if (offset == null) {
+        omit(d, 'schematic_caption_omitted', Msg.automaticCaptionOmitted);
+        if (!terminal) captionLines[d.id] = const [];
+        references[d.id] = [];
+        return;
+      }
       if (anchor != null && !terminal) {
         occupied.insert(area.shift(offset), area.shift(offset));
       }
@@ -381,6 +404,11 @@ class SchematicLayout {
         captionAreas[d.id],
         paper,
         occupied,
+        () => omit(
+          d,
+          'schematic_contact_image_omitted',
+          Msg.automaticImageOmitted,
+        ),
       );
       if (image != null) contactImages[d.id] = image;
     }
@@ -470,10 +498,30 @@ class SchematicLayout {
       );
     }
     for (final d in devices.values) {
-      ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
+      ports[d.id] = _placePorts(
+        resolver,
+        d,
+        occupied,
+        paper,
+        pinned: pinned,
+        onOmitted:
+            () =>
+                omit(d, 'schematic_pin_label_omitted', Msg.automaticPinOmitted),
+      );
     }
     for (final placement in placements) {
-      markerLabels[placement.marker.id] = placement.place(occupied, paper);
+      final id = placement.marker.id;
+      markerLabels[id] = placement.place(occupied, paper, () {
+        warnings.add(
+          Diagnostic(
+            severity: DiagnosticSeverity.warning,
+            sheetId: sheet.id,
+            markerId: id,
+            code: 'schematic_continuation_label_omitted',
+            text: Msg.automaticContinuationOmitted,
+          ),
+        );
+      });
     }
     for (final d in devices.values) {
       if (!captions.containsKey(d.id)) placeCaption(d);
@@ -495,7 +543,19 @@ class SchematicLayout {
         occupied.insert(arm, arm);
       }
     }
-    terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
+    terminals.addAll(
+      _layoutTerminals(
+        resolver,
+        sheet,
+        occupied,
+        paper,
+        (d) => omit(
+          d,
+          'schematic_terminal_label_omitted',
+          Msg.automaticTerminalOmitted,
+        ),
+      ),
+    );
     if (automaticImages.isNotEmpty) {
       for (final drawing in sheet.visibleGraphics()) {
         final visual = DrawingVisual(drawing);
@@ -517,21 +577,20 @@ class SchematicLayout {
   }
 }
 
-Offset _placeText(
+Offset? _placeText(
   SpatialIndex<Rect> occupied,
   Rect paper,
   Rect preferred,
-  Rect alternate, {
-  bool keepInside = false,
-}) {
-  bool fits(Rect r) =>
-      r.left >= paper.left &&
-      r.right <= paper.right &&
-      r.top >= paper.top &&
-      r.bottom <= paper.bottom;
+  Rect alternate,
+) {
+  paper = paper.deflate(1);
+  if (preferred.width > paper.width || preferred.height > paper.height) {
+    return null;
+  }
+  bool fits(Rect r) => encloses(paper, r);
 
   Rect start(Rect r) {
-    if (!keepInside || fits(r)) return r;
+    if (fits(r)) return r;
     return r.translate(
       math.max(paper.left - r.left, math.min(0, paper.right - r.right)),
       math.max(paper.top - r.top, math.min(0, paper.bottom - r.bottom)),
@@ -557,6 +616,7 @@ Offset _placeText(
                     candidate.top +
                     2;
         candidate = candidate.translate(0, dy);
+        if (!fits(candidate)) break;
         conflicts = occupied.query(candidate.inflate(1));
       }
       return candidate;
@@ -570,10 +630,26 @@ Offset _placeText(
 
   final first = start(preferred), second = start(alternate);
   var result = place(first, second);
-  if (keepInside && !fits(result)) {
-    final other = place(second, first);
-    if (fits(other)) result = other;
+  if (!fits(result)) result = place(second, first);
+  if (!fits(result)) {
+    // A free column starts at the edge of the paper or of an obstacle.
+    final columns = <double>{paper.left, paper.right - preferred.width};
+    for (final hit in occupied.query(paper)) {
+      columns.add(hit.left - preferred.width - 2);
+      columns.add(hit.right + 2);
+    }
+    final ordered =
+        columns.toList()..sort(
+          (a, b) => (a - first.left).abs().compareTo((b - first.left).abs()),
+        );
+    for (final x in ordered) {
+      final column = first.translate(x - first.left, 0);
+      if (!fits(column)) continue;
+      result = place(column, column);
+      if (fits(result)) break;
+    }
   }
+  if (!fits(result)) return null;
   occupied.insert(result, result);
   return result.topLeft - preferred.topLeft;
 }
@@ -617,6 +693,8 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
   ProjectResolver resolver,
   Sheet sheet,
   SpatialIndex<Rect> occupied,
+  Rect paper,
+  void Function(Device) onOmitted,
 ) {
   final rows = <(bool, double), List<Device>>{};
   for (final device in sheet.devices) {
@@ -657,6 +735,8 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
             resolver.terminalStripLabel(component),
             designation: true,
             vertical: vertical,
+            paper: paper,
+            onOmitted: () => onOmitted(device),
             manual:
                 device.labels.caption == null
                     ? null
@@ -666,6 +746,8 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
           occupied,
           device.position,
           resolver.terminalKey(component, device.functionId),
+          paper: paper,
+          onOmitted: () => onOmitted(device),
           manual:
               device.labels.number == null
                   ? null
@@ -684,6 +766,8 @@ Iterable<SchematicTextLine> _placeTerminalLabel(
   bool designation = false,
   bool vertical = false,
   Offset? manual,
+  Rect paper = Rect.largest,
+  VoidCallback? onOmitted,
 }) {
   final size = designation ? 11.0 : 9.0;
   final layout = LabelLayout(text, size, bold: designation);
@@ -710,6 +794,14 @@ Iterable<SchematicTextLine> _placeTerminalLabel(
     final top = conflicts.map((r) => r.top).reduce(math.min);
     bounds = bounds.translate(0, top - bounds.bottom - 2);
     conflicts = occupied.query(bounds);
+  }
+  if (manual == null && !encloses(paper.deflate(1), bounds)) {
+    final offset = _placeText(occupied, paper, right & layout.size, bounds);
+    if (offset == null) {
+      onOmitted?.call();
+      return const [];
+    }
+    return layout.at(right + offset);
   }
   occupied.insert(bounds, bounds);
   return layout.at(bounds.topLeft);
@@ -830,6 +922,7 @@ List<PortAnnotation> _placePorts(
   SpatialIndex<Rect> occupied,
   Rect paper, {
   bool manualOnly = false,
+  VoidCallback? onOmitted,
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) {
   final result = <PortAnnotation>[];
@@ -898,7 +991,12 @@ List<PortAnnotation> _placePorts(
           first = preferred;
         }
       }
-      bounds = first.shift(_placeText(occupied, paper, first, other));
+      final offset = _placeText(occupied, paper, first, other);
+      if (offset == null) {
+        onOmitted?.call();
+        continue;
+      }
+      bounds = first.shift(offset);
     }
     result.add(
       PortAnnotation(

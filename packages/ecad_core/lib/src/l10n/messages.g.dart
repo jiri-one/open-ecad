@@ -1364,6 +1364,15 @@ abstract final class Msg {
       CoreText._('mountMissingRailLabel', {'name': name});
   static CoreText mountNumberedOmission(String index, CoreText what) =>
       CoreText._('mountNumberedOmission', {'index': index, 'what': what});
+  static const automaticImageOmitted = CoreText._('automaticImageOmitted');
+  static const automaticContinuationOmitted = CoreText._(
+    'automaticContinuationOmitted',
+  );
+  static const automaticCaptionOmitted = CoreText._('automaticCaptionOmitted');
+  static const automaticPinOmitted = CoreText._('automaticPinOmitted');
+  static const automaticTerminalOmitted = CoreText._(
+    'automaticTerminalOmitted',
+  );
   static const mountBodyClipped = CoreText._('mountBodyClipped');
 }
 
@@ -2348,6 +2357,15 @@ const _messages = {
     'mountMissingIndex': "Číslovaná značka se nevešla dovnitř přístroje.",
     'mountMissingRailLabel': "Název lišty {name} se nevešel do výkresu.",
     'mountNumberedOmission': "Značka {index} – {what}",
+    'automaticImageOmitted':
+        "Pro celý kontaktní obraz není na listu volné místo.",
+    'automaticContinuationOmitted':
+        "Pro celý popisek přerušovacího bodu není na listu volné místo.",
+    'automaticCaptionOmitted':
+        "Pro celé označení a popis přístroje není na listu volné místo.",
+    'automaticPinOmitted': "Pro celý popisek vývodu není na listu volné místo.",
+    'automaticTerminalOmitted':
+        "Pro celé označení svorky není na listu volné místo.",
     'mountBodyClipped': "Část přístroje ve výřezu leží mimo papír.",
   },
   'en': {
@@ -3335,6 +3353,16 @@ const _messages = {
     'mountMissingIndex': "The numbered mark did not fit inside the component.",
     'mountMissingRailLabel': "The rail name {name} did not fit in the drawing.",
     'mountNumberedOmission': "Mark {index} – {what}",
+    'automaticImageOmitted':
+        "There is no room on the sheet for the full contact image.",
+    'automaticContinuationOmitted':
+        "There is no room on the sheet for the full interruption point label.",
+    'automaticCaptionOmitted':
+        "There is no room on this sheet for the complete device caption and description.",
+    'automaticPinOmitted':
+        "There is no room on this sheet for the complete pin label.",
+    'automaticTerminalOmitted':
+        "There is no room on this sheet for the complete terminal label.",
     'mountBodyClipped':
         "Part of the component in the viewport lies outside the paper.",
   },

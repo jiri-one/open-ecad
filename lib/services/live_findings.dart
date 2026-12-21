@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'cabinet_guides.dart';
+import 'schematic_annotations.dart';
 
 class FindingsResult {
   FindingsResult._(this.findings);
@@ -155,14 +156,19 @@ class LiveFindings extends ChangeNotifier {
       for (final snapshot in [project, if (previous != null) previous]) {
         yield* prepareProjectValidation(snapshot);
         final diagnostics = validateProject(snapshot);
-        if (snapshot.mountingLayouts.isNotEmpty &&
-            !diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+        if (!diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
           final resolver = ProjectResolver(snapshot);
           for (final sheet in snapshot.pages) {
-            if (sheet.mountingView == null) continue;
-            diagnostics.addAll(
-              CabinetGuides.forSheet(resolver, sheet).warnings,
-            );
+            if (sheet.mountingView != null) {
+              diagnostics.addAll(
+                CabinetGuides.forSheet(resolver, sheet).warnings,
+              );
+            } else if (sheet.devices.isNotEmpty ||
+                sheet.continuations.isNotEmpty) {
+              diagnostics.addAll(SchematicLayout(resolver, sheet).warnings);
+            } else {
+              continue;
+            }
             yield null;
           }
         }

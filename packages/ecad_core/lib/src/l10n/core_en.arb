@@ -1895,5 +1895,10 @@
       }
     }
   },
+  "automaticImageOmitted": "There is no room on the sheet for the full contact image.",
+  "automaticContinuationOmitted": "There is no room on the sheet for the full interruption point label.",
+  "automaticCaptionOmitted": "There is no room on this sheet for the complete device caption and description.",
+  "automaticPinOmitted": "There is no room on this sheet for the complete pin label.",
+  "automaticTerminalOmitted": "There is no room on this sheet for the complete terminal label.",
   "mountBodyClipped": "Part of the component in the viewport lies outside the paper."
 }

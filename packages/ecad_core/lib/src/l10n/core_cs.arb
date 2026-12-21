@@ -698,5 +698,10 @@
   "mountMissingIndex": "Číslovaná značka se nevešla dovnitř přístroje.",
   "mountMissingRailLabel": "Název lišty {name} se nevešel do výkresu.",
   "mountNumberedOmission": "Značka {index} – {what}",
+  "automaticImageOmitted": "Pro celý kontaktní obraz není na listu volné místo.",
+  "automaticContinuationOmitted": "Pro celý popisek přerušovacího bodu není na listu volné místo.",
+  "automaticCaptionOmitted": "Pro celé označení a popis přístroje není na listu volné místo.",
+  "automaticPinOmitted": "Pro celý popisek vývodu není na listu volné místo.",
+  "automaticTerminalOmitted": "Pro celé označení svorky není na listu volné místo.",
   "mountBodyClipped": "Část přístroje ve výřezu leží mimo papír."
 }

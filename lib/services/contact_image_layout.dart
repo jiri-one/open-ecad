@@ -163,6 +163,7 @@ ContactImageLayout? _contactImage(
   Rect? caption,
   Rect paper,
   SpatialIndex<Rect> occupied,
+  VoidCallback onOmitted,
 ) {
   final settings = device.labels.contactImage!;
   final rows = resolver.contactRows(device);
@@ -198,12 +199,16 @@ ContactImageLayout? _contactImage(
       caption.bottom + 6 + size.height <= paper.bottom) {
     right = right.translate(0, caption.bottom + 6 - right.top);
   }
-  final available = _freeSlot(right, paper, occupied);
+  final available = _freeSlot(right, paper.deflate(1), occupied);
   if (available != null) {
     occupied.insert(available, available);
     return block.place(device.id, available);
   }
-  final offset = _placeText(occupied, paper, right, left, keepInside: true);
+  final offset = _placeText(occupied, paper, right, left);
+  if (offset == null) {
+    onOmitted();
+    return null;
+  }
   return block.place(device.id, right.shift(offset));
 }
 

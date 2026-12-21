@@ -255,34 +255,29 @@ class _MarkerPlacement {
   final ContinuationMarker marker;
   final _TextBlock name, refs;
 
-  ContinuationCrossReference place(SpatialIndex<Rect> occupied, Rect paper) {
-    void reserve(_TextBlock block, Vec2? anchor) {
-      if (anchor != null) return;
-      var area = block.bounds;
-      if (area.width <= paper.width) {
-        area = area.translate(
-          area.left.clamp(paper.left, paper.right - area.width) - area.left,
-          0,
-        );
-      }
-      if (area.height <= paper.height) {
-        area = area.translate(
-          0,
-          area.top.clamp(paper.top, paper.bottom - area.height) - area.top,
-        );
-      }
+  ContinuationCrossReference place(
+    SpatialIndex<Rect> occupied,
+    Rect paper,
+    VoidCallback onOmitted,
+  ) {
+    bool reserve(_TextBlock block, Vec2? anchor) {
+      if (anchor != null) return true;
+      final area = block.bounds;
       final offset = _placeText(occupied, paper, area, area);
+      if (offset == null) return false;
       block.bounds = area.shift(offset);
+      return true;
     }
 
-    reserve(name, marker.nameAnchor);
-    reserve(refs, marker.referenceAnchor);
+    final showName = reserve(name, marker.nameAnchor);
+    final showRefs = reserve(refs, marker.referenceAnchor);
+    if (!showName || !showRefs) onOmitted();
     return ContinuationCrossReference(
       marker.id,
-      name.bounds,
-      refs.bounds,
-      name.runs,
-      refs.runs,
+      showName ? name.bounds : Rect.zero,
+      showRefs ? refs.bounds : Rect.zero,
+      showName ? name.runs : const [],
+      showRefs ? refs.runs : const [],
     );
   }
 }
