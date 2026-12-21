@@ -7,6 +7,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
+import 'wire_numbering.dart';
 
 enum PreviewState { proposed, rejected, unverified }
 
@@ -38,6 +39,8 @@ class SchematicPreview {
           checkPlacement?.call(_source, candidate, this.commands);
         },
       );
+    } on WireNumberReview catch (review) {
+      next = review.candidate.sheetById(sheetId);
     } on EcadException catch (e) {
       error = e;
     }
@@ -123,7 +126,11 @@ class SchematicPreview {
     return null;
   }
 
-  void commit(ProjectEngine engine, {String Function()? renderLabel}) {
+  void commit(
+    ProjectEngine engine, {
+    String Function()? renderLabel,
+    WireNumberApproval? wireApproval,
+  }) {
     requireRevision(engine.project, _source.revision);
     if (!identical(_source, engine.project)) {
       throw const EcadException(
@@ -135,6 +142,7 @@ class SchematicPreview {
     engine.execute(
       commands,
       expectedRevision: _source.revision,
+      wireApproval: wireApproval,
       renderLabel: renderLabel,
       validateCandidate: (candidate) {
         _checkPlacement?.call(_source, candidate, commands);

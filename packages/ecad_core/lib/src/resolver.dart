@@ -20,6 +20,7 @@ import 'property_table.dart';
 import 'printed_sheet.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'wire_numbering.dart';
 import 'wire_properties.dart';
 
 part 'contact_image.dart';
@@ -32,13 +33,38 @@ final class AmbiguousPort extends EcadException {
   AmbiguousPort(
     String text,
     Iterable<WireEndpoint> matches, {
+    List<WireNumberHit> wires = const [],
     List<UnplacedAddress> unplaced = const [],
   }) : candidates = List.unmodifiable(matches),
+       wireCandidates = List.unmodifiable(wires),
        unplaced = List.unmodifiable(unplaced),
-       super(Msg.ambiguousPort(text), code: 'ambiguous_port');
+       super(
+         wires.isEmpty ? Msg.ambiguousPort(text) : Msg.ambiguousWireLookup,
+         code: 'ambiguous_port',
+       );
 
-  final List<WireEndpoint> candidates;
+  AmbiguousPort._fromHits(
+    String text,
+    List<_AddressHit> hits, {
+    List<WireNumberHit> wires = const [],
+  }) : this(
+         text,
+         hits.map((h) => h.site?.$2).nonNulls,
+         wires: wires,
+         unplaced: [
+           for (final hit in hits)
+             if (hit.site == null)
+               (
+                 designation: hit.owner.text,
+                 stripId: hit.owner.stripId,
+                 componentId: hit.owner.componentId,
+               ),
+         ],
+       );
+
   final List<UnplacedAddress> unplaced;
+  final List<WireEndpoint> candidates;
+  final List<WireNumberHit> wireCandidates;
 }
 
 class ElectricalNode {
@@ -198,6 +224,7 @@ enum PrintedFieldKind {
   caption,
   pin,
   number,
+  wireNumber,
   address,
 }
 
@@ -732,11 +759,11 @@ class ProjectResolver {
   }
 
   bool get addressesReady => _addresses[project] != null;
-
   void reuseWiringSites(EcadProject before) {
     if (_addresses[before] case final known?) {
-      _addresses[project] ??= known;
+      _addresses[project] ??= ConnectionAddresses._(this, known._data);
     }
+    ContinuationIndex.reuseMarkers(before, project, sheets);
   }
 
   ConnectionAddresses get addresses {
@@ -770,6 +797,44 @@ class ProjectResolver {
       _pendingNames[project] = null;
       _addressJobs[project] = null;
     }
+  }
+
+  ({WireEndpoint endpoint, WireNumberHit? wire}) lookupNet(
+    String text, {
+    String? sheetId,
+    String? stripId,
+    String? series,
+    bool numberOnly = false,
+  }) {
+    if (sheetId != null) requireSheet(sheetId);
+    final wires =
+        stripId != null
+            ? const <WireNumberHit>[]
+            : WireNumbering(
+              project,
+            ).occurrences(text, sheetId: sheetId, series: series).toList();
+    if (wires.isEmpty) {
+      if (numberOnly) {
+        throw const EcadException(Msg.wireNumberNotFound, code: 'missing_wire');
+      }
+      return (
+        endpoint: endpointByDesignation(
+          sheetId,
+          text,
+          forNet: true,
+          stripId: stripId,
+        ),
+        wire: null,
+      );
+    }
+    final hits =
+        numberOnly
+            ? const <_AddressHit>[]
+            : addresses._lookup(text, sheetId, forNet: true);
+    if (wires.length != 1 || hits.isNotEmpty) {
+      throw AmbiguousPort._fromHits(text, hits, wires: wires);
+    }
+    return (endpoint: wires.single.path.steps.first.from, wire: wires.single);
   }
 
   WireEndpoint endpointByDesignation(

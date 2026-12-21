@@ -416,7 +416,7 @@ class _ReportBuilder {
         10,
         15,
         11,
-        if (data.columns.length == 9) 12,
+        for (var i = 8; i < data.columns.length; i++) 12,
       ],
       BomReportKind.terminals => [17, 8, 8, 27, 21, 14, 14, 17],
       BomReportKind.connectionPoints => [20, 15, 34, 17, 14],

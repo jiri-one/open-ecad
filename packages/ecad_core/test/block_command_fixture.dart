@@ -131,6 +131,17 @@ List<EcadCommand> blockCommandSamples(EcadProject project) {
     drawing: definitionFor(DeviceKind.coil),
   );
   return [
+    RenumberWires(
+      projectId: project.id,
+      baseRevision: project.revision,
+      series: WireNumberSeries(),
+      fixed: const [],
+    ),
+    const SetWireNumberVisibility(false),
+    MoveWireNumber(wire.id, const Vec2(0, -8)),
+    const ClearWireNumbers(),
+    const EndWireMove(),
+    const NumberPastedWires(),
     DefineBlock(d.revise(), basedOn: d.revisionId),
     LinkBlock(linked.id, b),
     DetachBlock(linked.id, b.id),

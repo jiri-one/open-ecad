@@ -100,19 +100,33 @@ final class PotentialIndex {
   factory PotentialIndex(EcadProject project) =>
       _cache[project] ??= PotentialIndex._(ProjectResolver(project));
 
-  PotentialIndex._(this._resolver, [ContactGraph? contacts])
-    : _temporary = contacts != null,
-      _contacts =
-          contacts ??
-          (_resolver.project.electricalLinks.isEmpty
-              ? ContactGraph.empty
-              : LinkIndex(_resolver.project).contacts);
+  factory PotentialIndex.forEditing(EcadProject project) =>
+      project.sheetProfiles.isEmpty
+          ? PotentialIndex(project)
+          : PotentialIndex._(ProjectResolver(project), includeDrafts: true);
+
+  PotentialIndex._(
+    this._resolver, {
+    ContactGraph? contacts,
+    bool includeDrafts = false,
+  }) : _includeDrafts = includeDrafts,
+       _temporary = contacts != null,
+       _contacts =
+           contacts ??
+           (_resolver.project.electricalLinks.isEmpty
+               ? ContactGraph.empty
+               : LinkIndex(_resolver.project).contacts);
+  final bool _includeDrafts;
   final bool _temporary;
+  bool _includes(Sheet sheet) =>
+      _includeDrafts
+          ? sheet.type.electrical
+          : _resolver.project.analyses(sheet);
   final ContactGraph _contacts;
   final ProjectResolver _resolver;
   late final _hasSources = _resolver.project.pages.any(
     (sheet) =>
-        _resolver.project.analyses(sheet) &&
+        _includes(sheet) &&
         sheet.continuations.any((m) => m.glyph != ContinuationGlyph.arrow),
   );
   final _owners = <String, Sheet>{};
@@ -129,7 +143,7 @@ final class PotentialIndex {
     final project = _resolver.project;
     while (_nextPage < project.pages.length) {
       final sheet = project.pages[_nextPage++];
-      if (!project.analyses(sheet)) continue;
+      if (!_includes(sheet)) continue;
       void track(String id) {
         final first = _locations[id];
         if (first == null) {
@@ -377,7 +391,7 @@ class _Region {
     final resolver = index._resolver;
     if (hasSources) {
       final ConnectivityIndex graph;
-      if (wholeProject && points.length >= 64) {
+      if (wholeProject && points.length >= 64 && !index._includeDrafts) {
         // Full validation and the reports can share the same wiring graph.
         yield* ConnectivityIndex.prepare(resolver.project);
         graph = ConnectivityIndex.build(resolver.project);
@@ -637,7 +651,7 @@ void requireCompatibleLinks(EcadProject before, EcadProject candidate) {
   // Compare supplies after removing former mates and before closing any new contacts.
   final baseline = PotentialIndex._(
     checks.index.resolver,
-    next.retainedIn(old),
+    contacts: next.retainedIn(old),
   );
   Never reject(CoreText message) =>
       throw EcadException(message, code: 'link_potential_conflict');

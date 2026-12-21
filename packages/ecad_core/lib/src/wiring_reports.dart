@@ -92,6 +92,7 @@ final class WiringConnection {
     this.potential,
     this.from,
     this.to,
+    this.binding,
     WirePropertyIndex properties,
   ) : sections = List.unmodifiable([
         for (final part in target.parts)
@@ -128,6 +129,7 @@ final class WiringConnection {
   }
 
   final int order;
+  final WireNumberBinding? binding;
   final String netId;
   final NetPotential? potential;
   final WiringAddress? from, to;
@@ -376,6 +378,7 @@ final class WiringReports {
       _potentials.forNet(netId),
       _address(path.from),
       _address(path.to),
+      _numbering.bindingFor(target.firstWireId),
       _properties,
     );
   }
@@ -464,7 +467,9 @@ final class WiringReports {
         end.opposite.text,
         source: _bom.componentsById[end.point.node.componentId],
         end: end,
-        number: numbers[end.connection.target.firstWireId],
+        number:
+            numbers[end.connection.target.firstWireId] ??
+            end.connection.binding?.number,
       );
     }
     for (final row in _bom.installation.cables) {
@@ -573,12 +578,13 @@ final class WiringReports {
     final pinOccurrences =
         pin == null
             ? const <ContactOccurrence>[]
-            : List<ContactOccurrence>.unmodifiable(pin.occurrences);
+            : List<ContactOccurrence>.unmodifiable(_physical.placements(pin));
     final pinEnds =
         pin == null
             ? const <WiringEnd>[]
             : List<WiringEnd>.unmodifiable(endsFor(pinOccurrences));
     for (final side in _physical.sides(terminal.id)) {
+      final placements = _physical.placements(side).toList();
       yield WiringContact._(
         component,
         _physical.device(terminal.id),
@@ -588,8 +594,8 @@ final class WiringReports {
         side.address,
         _graph.netId(node),
         _potentials.atTerminal(terminal.id),
-        side.occurrences,
-        endsFor(side.occurrences),
+        placements,
+        endsFor(placements),
         pinOccurrences,
         pinEnds,
       );

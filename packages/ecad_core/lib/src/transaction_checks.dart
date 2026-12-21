@@ -24,6 +24,7 @@ Iterable<void> checkSchematicChanges(
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
   JunctionResult? junction, {
+  bool sameWireEnds = false,
   SchematicDelta? delta,
   bool cooperative = false,
 }) sync* {
@@ -85,7 +86,10 @@ Iterable<void> checkSchematicChanges(
     );
     yield null;
   }
-  if (changed && !commands.every(_preservesWiring))
+  if (changed &&
+      !sameWireEnds &&
+      !commands.every(_preservesWiring) &&
+      !_explicitAdditions(commands, delta))
     yield* _checkNets(
       before,
       after,
@@ -97,6 +101,27 @@ Iterable<void> checkSchematicChanges(
       junction?.freeLead,
       delta,
     );
+}
+
+bool _explicitAdditions(List<EcadCommand> commands, SchematicDelta? delta) {
+  if (delta == null ||
+      commands.any(
+        (c) =>
+            c is! AddContinuationMarker &&
+            (c is! AddWire || c.wire.isAutomatic),
+      )) {
+    return false;
+  }
+  // An added port can displace an automatic wire on the same sheet.
+  for (final sheet in delta.changed) {
+    final prior = delta.before.sheetById(sheet.id)!;
+    final original = AutoConnect.automaticWires(prior);
+    final current = AutoConnect.automaticWires(sheet);
+    if (original.length != current.length) return false;
+    final ends = original.map((wire) => wire.orderedEnds).toSet();
+    if (current.any((wire) => !ends.contains(wire.orderedEnds))) return false;
+  }
+  return true;
 }
 
 bool _preservesWiring(EcadCommand command) => switch (command) {

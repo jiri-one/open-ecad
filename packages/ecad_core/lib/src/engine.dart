@@ -31,6 +31,7 @@ import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
 import 'wire_insertion.dart';
+import 'wire_numbering.dart';
 
 part 'block_effects.dart';
 
@@ -86,6 +87,32 @@ EcadProject? _preparedResult(EcadProject project, List<EcadCommand> commands) {
     if (!identical(command, prepared.commands[i])) return null;
   }
   return prepared.result;
+}
+
+enum _WireEdit { other, geometry, properties }
+
+_WireEdit _wireEdit(EcadProject project, List<EcadCommand> commands) {
+  var edit = _WireEdit.properties;
+  for (final c in commands) {
+    if (c is! UpdateWire) return _WireEdit.other;
+    final w = c.wire;
+    final previous =
+        project
+            .sheetById(c.sheetId)
+            ?.wires
+            .where((v) => v.id == w.id)
+            .firstOrNull;
+    if (previous == null || previous.from != w.from || previous.to != w.to) {
+      return _WireEdit.other;
+    }
+    if (previous.fromLeadLimit != w.fromLeadLimit ||
+        previous.toLeadLimit != w.toLeadLimit ||
+        previous.waypoints.length != w.waypoints.length ||
+        previous.waypoints.indexed.any((e) => e.$2 != w.waypoints[e.$1])) {
+      edit = _WireEdit.geometry;
+    }
+  }
+  return edit;
 }
 
 final _blockPreviews =
@@ -472,6 +499,9 @@ class ProjectEngine {
     String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
+    WireNumberApproval? wireApproval,
+    WireNumberTransfer? cutNumbers,
+    WireNumberTransfer? pasteNumbers,
     BlockTextConfirmation? confirmBlockText,
   }) {
     for (final _ in _executeSteps(
@@ -480,6 +510,9 @@ class ProjectEngine {
       renderLabel: renderLabel,
       expectedRevision: expectedRevision,
       validateCandidate: validateCandidate,
+      wireApproval: wireApproval,
+      cutNumbers: cutNumbers,
+      pasteNumbers: pasteNumbers,
       confirmBlockText: confirmBlockText,
     )) {}
   }
@@ -490,6 +523,9 @@ class ProjectEngine {
     String Function()? renderLabel,
     int? expectedRevision,
     void Function(EcadProject)? validateCandidate,
+    WireNumberApproval? wireApproval,
+    WireNumberTransfer? cutNumbers,
+    WireNumberTransfer? pasteNumbers,
     BlockTextConfirmation? confirmBlockText,
     List<BlockTextEffect>? previewEffects,
     bool cooperative = false,
@@ -542,11 +578,17 @@ class ProjectEngine {
       requireRevision(_project, operation.baseRevision);
       commands = expandComponentOperation(_project, operation);
     }
+    final draft = _Draft(_project, batch: commands.length > 1);
+    for (final command in commands) {
+      draft.apply(command, _index);
+      if (cooperative) yield null;
+    }
     final propertyOnly = commands.every((c) => c is PropertyEdit);
     final fieldsOnly = commands.every((c) => c is SetProjectDocumentFields);
     final local =
         !cooperative &&
-        (fieldsOnly ||
+        (draft.numbersOnly ||
+            fieldsOnly ||
             switch (commands) {
               [UpdateSheet(:final sheet)] =>
                 _project
@@ -558,11 +600,6 @@ class ProjectEngine {
                     true,
               _ => commands.every(isSchematicEdit),
             });
-    final draft = _Draft(_project, batch: commands.length > 1);
-    for (final command in commands) {
-      draft.apply(command, _index);
-      if (cooperative) yield null;
-    }
     var textEdit = _textEdit(_project, commands);
     final append = switch (commands) {
       [final AddSheet command] => _emptySheet(command),
@@ -592,13 +629,33 @@ class ProjectEngine {
       return;
     }
     _checkRevisionLimit(1);
+    final wireEdit = _wireEdit(_project, commands);
+    final sameEnds = wireEdit != _WireEdit.other;
+    final follow =
+        !sameEnds &&
+        !propertyOnly &&
+        !draft.numbersOnly &&
+        !fieldsOnly &&
+        !append &&
+        textEdit == null &&
+        (_project.wireNumbers != null || draft.numberPastedWires) &&
+        identical(candidate.wireNumbers, _project.wireNumbers);
+    if (follow)
+      candidate = EcadProject.sheetRevision(
+        candidate,
+        candidate.revision,
+        wireNumbers: null,
+      );
     final delta =
-        local || propertyOnly && _schematic != null
+        local && !draft.numbersOnly || propertyOnly && _schematic != null
             ? SchematicDelta(_index(), _project, candidate)
             : null;
+    if (sameEnds || draft.numbersOnly) {
+      ProjectResolver(candidate).reuseWiringSites(_project);
+    }
     if (cooperative) {
       yield* validateProjectStructure(candidate);
-    } else {
+    } else if (!draft.numbersOnly) {
       requireValidEdit(
         candidate,
         delta,
@@ -606,6 +663,33 @@ class ProjectEngine {
         textOnly: textEdit,
         append: append ? _index() : null,
       );
+    }
+    if (sameEnds && candidate.wireNumbers != null) {
+      WireNumbering(candidate).reuseWireProperties(_project);
+    }
+    WireNumberReview? pending;
+    if (follow) {
+      try {
+        candidate = followWireNumbers(
+          _project,
+          candidate,
+          edit:
+              delta != null && delta.changed.length == 1
+                  ? (delta.previous.single, delta.changed.single)
+                  : null,
+          splits: {
+            for (final split in draft.wireSplits)
+              split.original.id: [split.first.id, split.second.id],
+            for (final cut in draft.cornerCuts)
+              cut.original.id: cut.branches.map((w) => w.id).toList(),
+          },
+          approval: wireApproval,
+          cut: cutNumbers,
+          paste: pasteNumbers,
+        );
+      } on WireNumberReview catch (review) {
+        pending = review;
+      }
     }
     if (append || textEdit != null)
       reusePrintedReports(_project, candidate, textEdit);
@@ -620,26 +704,31 @@ class ProjectEngine {
     final captions =
         propertyOnly ? CaptionChanges(_project, candidate, commands) : null;
     final captionReaders = captions?.lockedReaders();
-    _protectLockedSheets(
-      _project,
-      candidate,
-      delta: delta,
-      captionReaders: captionReaders,
-      readers:
-          append
-              ? _index().appendReaders
-              : textEdit == null
-              ? null
-              : _index().componentTextReaders(_project, candidate, textEdit.id),
-      bindings:
-          append
-              ? const {'project.sheetCount', 'page.count', 'sheet.next'}
-              : null,
-      unlock: switch (commands) {
-        [SetSheetLocked(locked: false)] => true,
-        _ => false,
-      },
-    );
+    if (pending == null)
+      _protectLockedSheets(
+        _project,
+        candidate,
+        delta: delta,
+        captionReaders: captionReaders,
+        readers:
+            append
+                ? _index().appendReaders
+                : textEdit == null
+                ? null
+                : _index().componentTextReaders(
+                  _project,
+                  candidate,
+                  textEdit.id,
+                ),
+        bindings:
+            append
+                ? const {'project.sheetCount', 'page.count', 'sheet.next'}
+                : null,
+        unlock: switch (commands) {
+          [SetSheetLocked(locked: false)] => true,
+          _ => false,
+        },
+      );
     if (!local &&
         !propertyOnly &&
         !append &&
@@ -674,7 +763,7 @@ class ProjectEngine {
       reuseDrawingChecks(_project, candidate, sheet.id);
     }
     validateCandidate?.call(candidate);
-    if (!propertyOnly)
+    if (!propertyOnly && wireEdit != _WireEdit.properties && !draft.numbersOnly)
       yield* checkSchematicChanges(
         _project,
         candidate,
@@ -684,10 +773,12 @@ class ProjectEngine {
         draft.renamedPorts,
         draft.explicitWires,
         draft.junction,
+        sameWireEnds: sameEnds,
         delta: delta,
         cooperative: cooperative,
       );
     if (!identical(source, _project)) throw staleBlock;
+    if (pending != null) throw pending;
     yield* _checkBlockEffects(
       source,
       candidate,
@@ -704,7 +795,7 @@ class ProjectEngine {
       local || propertyOnly,
       delta,
       captionReaders: captionReaders,
-      keepIndex: textEdit != null,
+      keepIndex: draft.numbersOnly || textEdit != null,
     );
   }
 
@@ -878,6 +969,8 @@ class _Draft {
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
   EcadProject? renumbered;
+  bool numbersOnly = false;
+  bool numberPastedWires = false;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -1324,6 +1417,25 @@ class _Draft {
         );
       case SetDesignationProfile():
         _designationProfile = command.profile;
+      case NumberPastedWires():
+        if (!batch)
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        numberPastedWires = true;
+      case RenumberWires() ||
+          EndWireMove() ||
+          SetWireNumberVisibility() ||
+          MoveWireNumber() ||
+          ClearWireNumbers():
+        if (batch)
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        renumbered = WireNumbering(_project).apply(command);
+        numbersOnly = true;
       case RenumberDevices():
         // Other edits could take a number reserved in the preview.
         if (batch || command.projectId != _project.id) {

@@ -1406,6 +1406,31 @@ void main() {
     }
   }
 
+  test('a number on a block follows the pin when its side is unknown', () {
+    final p = _model(_Pair.block, true, true, true);
+    final engine = ProjectEngine(p)..execute([
+      WireNumbering(
+        p,
+      ).preview(fixed: [(wireId: 'field', number: 'TW09')]).command,
+    ]);
+    final saved = engine.project;
+    List<ReportRow> pairRows(BomReportKind kind) =>
+        buildWiringTable(
+          saved,
+          kind,
+        ).rows.where((r) => r.componentIds.contains('pair')).toList();
+    const detail = 'Connector pin -XP:1 [side undetermined] → -X1:1@2:1 (TW09)';
+    expect(pairRows(BomReportKind.wiring).single.cells[8], 'TW09');
+    expect(
+      pairRows(BomReportKind.terminals).single.cells[3],
+      '1.1 → Undetermined\n1.2 → Undetermined\n$detail',
+    );
+    expect(
+      pairRows(BomReportKind.connectionPoints).map((r) => r.cells[2]),
+      List.filled(2, 'Undetermined\n$detail'),
+    );
+  });
+
   for (final view in _Pair.values) {
     for (final bridge in [false, true]) {
       for (final cable in [false, true]) {

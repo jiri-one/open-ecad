@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'l10n/messages.dart';
+import 'printed_text.dart';
 export 'l10n/messages.dart';
 import 'graphics.dart';
 import 'drawing_frames.dart';
@@ -27,6 +28,7 @@ export 'drawing_frames.dart';
 export 'structure.dart';
 
 part 'project_size.dart';
+part 'wire_number_data.dart';
 
 typedef JsonRecords =
     Object Function<T extends Object>(
@@ -1278,6 +1280,7 @@ class EcadProject {
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
     this.electricalLinks = const ElectricalLinks.empty(),
+    this.wireNumbers,
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : drawingKey = Object(),
@@ -1343,6 +1346,7 @@ class EcadProject {
     EcadProject source,
     this.revision, {
     List<Sheet>? pages,
+    Object? wireNumbers = unchanged,
     PropertyBook? propertyBook,
     List<Article>? articles,
     Map<String, String>? documentFields,
@@ -1360,7 +1364,9 @@ class EcadProject {
                    referenceSettings == null &&
                    components == null &&
                    propertyBook == null &&
-                   articles == null
+                   articles == null &&
+                   (identical(wireNumbers, unchanged) ||
+                       identical(wireNumbers, source.wireNumbers))
                ? source.drawingKey
                : Object(),
        documentFields =
@@ -1385,6 +1391,10 @@ class EcadProject {
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
        electricalLinks = source.electricalLinks,
+       wireNumbers =
+           identical(wireNumbers, unchanged)
+               ? source.wireNumbers
+               : wireNumbers as WireNumberBook?,
        terminalStrips = source.terminalStrips,
        mountingLayouts = source.mountingLayouts,
        pages =
@@ -1458,6 +1468,7 @@ class EcadProject {
   final ReferenceSettings referenceSettings;
   final List<ContinuationLink> continuationLinks;
   final ElectricalLinks electricalLinks;
+  final WireNumberBook? wireNumbers;
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
       findById(terminalStrips, id, (s) => s.id);
@@ -1501,6 +1512,7 @@ class EcadProject {
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
     ElectricalLinks? electricalLinks,
+    Object? wireNumbers = unchanged,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
   }) => EcadProject(
@@ -1529,6 +1541,10 @@ class EcadProject {
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
     electricalLinks: electricalLinks ?? this.electricalLinks,
+    wireNumbers:
+        identical(wireNumbers, unchanged)
+            ? this.wireNumbers
+            : wireNumbers as WireNumberBook?,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
@@ -1542,6 +1558,8 @@ class EcadProject {
         return false;
     }
     return sameJson(_metadata(), other._metadata()) &&
+        (identical(wireNumbers, other.wireNumbers) ||
+            wireNumbers?._sameContent(other.wireNumbers) == true) &&
         propertyBook.sameAs(other.propertyBook) &&
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
@@ -1610,6 +1628,8 @@ class EcadProject {
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (!electricalLinks.isEmpty)
       'electricalLinks': electricalLinks.toJson(records: items),
+    if (wireNumbers case final book?)
+      'wireNumbers': book.toJson(records: items),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
@@ -1662,6 +1682,7 @@ class EcadProject {
         'continuationFormat',
         'continuationLinks',
         'electricalLinks',
+        'wireNumbers',
         'terminalStrips',
         'mountingLayouts',
       },
@@ -1959,6 +1980,10 @@ class EcadProject {
         max: 200,
       ),
       continuationLinks: rawLinks.map(ContinuationLink.fromJson).toList(),
+      wireNumbers:
+          map.containsKey('wireNumbers')
+              ? WireNumberBook.fromJson(map['wireNumbers'])
+              : null,
       electricalLinks:
           map.containsKey('electricalLinks')
               ? ElectricalLinks.fromJson(map['electricalLinks'])

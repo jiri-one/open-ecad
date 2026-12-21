@@ -14,6 +14,7 @@ import 'cable_fixture.dart';
 import 'block_command_fixture.dart';
 import 'cli_support.dart';
 import 'mcp_outputs.dart';
+import 'numbered_scene.dart';
 import 'contact_image_fixture.dart' as contacts;
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
@@ -1611,6 +1612,95 @@ void main() {
   });
 
   test(
+    'preview_actions returns the deletion and its wire-number decision',
+    () async {
+      final p = DemoProject.create().copyWith(revision: 6);
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(
+          p,
+        ).preview(fixed: [(wireId: 'wire_coil', number: 'F7')]).command,
+      ]);
+      final source = jsonEncode(engine.project);
+      await file.writeAsString(source);
+      final client = await start();
+      final result = await client.call('preview_actions', {
+        'baseRevision': engine.project.revision,
+        'sheetId': 'sheet_control',
+        'selectedDeviceIds': ['dev_coil'],
+        'actions': [
+          {'op': 'delete_selected'},
+        ],
+      });
+      expect(result['valid'], isTrue);
+      expect(result['requiresConfirmation'], isTrue);
+      expect(result['newRevision'], engine.project.revision + 1);
+      expect(
+        (result['affected'] as List).cast<Json>().map((v) => v['id']),
+        containsAll(['dev_coil', 'wire_coil']),
+      );
+      final change = (result['wireNumberReview'] as List).cast<Json>().single;
+      expect(change['kind'], 'removed');
+      expect(
+        (change['previous'] as List).single,
+        WireNumbering(engine.project).bindingFor('wire_coil')!.toJson(),
+      );
+      expect(change['choices'], ['reserve', 'release']);
+      expect(change['targets'], isEmpty);
+      await client.close();
+      expect(await file.readAsString(), source);
+    },
+  );
+
+  test(
+    'deleting a terminal never silently drops an automatic ID over CLI or MCP',
+    () async {
+      final p = terminalProject(const {
+        'a': Vec2(200, 100),
+        'b': Vec2(200, 250),
+        'c': Vec2(200, 400),
+      }).copyWith(id: project.id);
+      final engine = ProjectEngine(p)
+        ..execute([WireNumbering(p).preview().command]);
+      final saved = jsonEncode(engine.project);
+      await file.writeAsString(saved);
+      final commands = File('${directory.path}/merge.json');
+      await commands.writeAsString(
+        jsonEncode([
+          DeleteDevices('sheet', {'b'}),
+        ]),
+      );
+      final result = await cli.run([
+        'apply',
+        file.path,
+        commands.path,
+        file.path,
+      ]);
+      expect(result.exitCode, isNot(0));
+      expect(result.stderr, contains('wire_number_review'));
+      expect(await file.readAsString(), saved);
+      final client = await start(revision: engine.project.revision);
+      final pending = await client.call('preview_actions', {
+        'baseRevision': engine.project.revision,
+        'sheetId': 'sheet',
+        'selectedDeviceIds': ['b'],
+        'actions': [
+          {'op': 'delete_selected'},
+        ],
+      });
+      expect(pending['requiresConfirmation'], isTrue);
+      final change = (pending['wireNumberReview'] as List).cast<Json>().single;
+      expect(change['kind'], 'merged');
+      expect(change['previous'], [
+        for (final b in engine.project.wireNumbers!.bindings) b.toJson(),
+      ]);
+      expect(change['choices'], [1, 2]);
+      expect(change['unselectedChoices'], ['reserve', 'release']);
+      await client.close();
+      expect(await file.readAsString(), saved);
+    },
+  );
+
+  test(
     'preview_actions simulates one transaction without changing the snapshot or file',
     () async {
       await file.writeAsString(
@@ -2940,11 +3030,18 @@ void main() {
           ],
         }, 'missing_wire');
         await client.call(tool, {'sheetId': 'missing'}, 'missing_sheet');
+        final composed = await client.call(tool, {'prefix': ' Z\u030C '});
+        expect(composed['items'][0]['number'], 'Ž1');
+        await client.call(tool, {'prefix': 'Α'}, 'invalid_numbering');
+        await client.call(tool, {
+          'scope': 'potentialKind',
+          'fields': ['counter'],
+        }, 'invalid_numbering');
         for (final args in [
           {'digits': 13},
           {'start': 0},
           {'step': 0.5},
-          {'prefix': 'W '},
+          {'prefix': 'W\n'},
           {
             'reserved': [''],
           },
@@ -2984,6 +3081,66 @@ void main() {
         await client.close();
       }
       expect(await file.readAsBytes(), before);
+    },
+  );
+
+  test(
+    'printed numbers and unrelated continuations return all candidates over stdio',
+    () async {
+      final p = numberedCollision();
+      await file.writeAsString(jsonEncode(p));
+      final client = await start(revision: p.revision);
+      final ambiguous = await client.call('get_net', {
+        'designation': '1',
+      }, 'ambiguous_port');
+      expect(ambiguous['candidates'], [
+        const ContinuationRef(markerId: 'm2').toJson(),
+      ]);
+      expect(
+        (ambiguous['wireCandidates'] as List).map((w) => w['wireId']),
+        unorderedEquals(['w0', 'w1']),
+      );
+      final wires = await client.call('get_net', {
+        'wireNumber': '01',
+      }, 'ambiguous_port');
+      expect(wires['wireCandidates'], ambiguous['wireCandidates']);
+      expect(wires['candidates'], isEmpty);
+      for (final n in [0, 1]) {
+        final match = await client.call('get_net', {
+          'wireNumber': '1',
+          'sheetId': 'sheet$n',
+          'series': p.id,
+        });
+        expect(match['wireMatch']['wireId'], 'w$n');
+        expect(match['wireMatch']['wireIds'], ['w$n']);
+        expect(match['wireMatch']['storedNumber'], '1');
+        expect(match['items'], isNotEmpty);
+        expect(
+          match['items'],
+          (await client.call('get_net', {
+            'designation': '1',
+            'sheetId': 'sheet$n',
+          }))['items'],
+        );
+      }
+      await client.call('get_net', {
+        'wireNumber': '1',
+        'series': 'missing',
+      }, 'missing_wire');
+      await client.call('get_net', {
+        'wireNumber': '1',
+        'sheetId': 'sheet2',
+      }, 'missing_wire');
+      final other = await client.call('get_net', {'designation': '02'});
+      expect(other['wireMatch']['wireId'], 'w2');
+      expect(
+        other['items'],
+        (await client.call('get_net', {
+          'designation': '1',
+          'sheetId': 'sheet2',
+        }))['items'],
+      );
+      await client.close();
     },
   );
 

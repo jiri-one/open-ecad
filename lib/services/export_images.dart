@@ -13,6 +13,17 @@ import 'export_pdf_objects.dart';
 int printLuma(int red, int green, int blue) =>
     (299 * red + 587 * green + 114 * blue + 500) ~/ 1000;
 
+enum PrintTone {
+  dark,
+  light,
+  white;
+
+  static PrintTone of(int red, int green, int blue) {
+    if (red == 255 && green == 255 && blue == 255) return white;
+    return printLuma(red, green, blue) < 128 ? dark : light;
+  }
+}
+
 raster.Image _decode(String data) {
   try {
     final decoded = raster.decodePng(validatedPngBytes(data), frame: 0);
@@ -61,11 +72,11 @@ class PrintBitmap {
     return true;
   }
 
-  ({double alpha, bool dark}) sample(double x, double y) {
+  ({double alpha, PrintTone tone}) sample(double x, double y) {
     final i = 4 * (_row(y) * _width + _column(x));
     return (
       alpha: _bytes[i + 3] / 255,
-      dark: printLuma(_bytes[i], _bytes[i + 1], _bytes[i + 2]) < 128,
+      tone: PrintTone.of(_bytes[i], _bytes[i + 1], _bytes[i + 2]),
     );
   }
 }

@@ -132,6 +132,35 @@ void main() {
     },
   );
 
+  test('printed poles keep the stored number of the drawn wire', () {
+    final base = feederViews(multi: false);
+    final sheet = base.pages.single;
+    final p = base.copyWith(
+      pages: [
+        sheet.copyWith(wires: [sheet.wires.first]),
+        _report(),
+      ],
+    );
+    final engine = ProjectEngine(p);
+    engine.execute([
+      WireNumbering(p).preview(prefix: 'W').command,
+    ], expectedRevision: p.revision);
+    final saved = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+    final binding = saved.wireNumbers!.bindings.single;
+    final report = saved.pages.last;
+    final data = buildReport(saved, report);
+    expect(data.columns, hasLength(11));
+    expect(data.rows, hasLength(3));
+    for (final row in data.rows) {
+      expect(row.cells, hasLength(data.columns.length));
+      expect(row.cells[8], binding.number);
+      expect(double.parse(row.cells.last), greaterThan(0));
+    }
+    final doc = PrintedDocument(saved).sheet(report);
+    expect(doc.reportError, isNull);
+    expect(doc.reportPages, isNotEmpty);
+  });
+
   test('priority is explicit, undoable and scoped to competing bundles', () {
     final p = feederViews(phases: 2);
     final s = p.pages.first, m = p.pages.last;

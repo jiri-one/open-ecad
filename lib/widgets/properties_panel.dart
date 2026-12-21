@@ -520,6 +520,12 @@ class _WireDetails extends StatelessWidget {
           if (p.distance > 0) Text(l10n.potentialPassages(p.distance)),
         ],
         const SizedBox(height: 16),
+        if (controller.project.wireNumbers != null)
+          if (WireNumbering(controller.project).bindingFor(wire.id)
+              case final binding?)
+            Text(
+              '${Msg.reportWireNumber.render()} · ${binding.number} · ${(binding.fixed ? Msg.reportNumberFixed : Msg.reportNumberAssigned).render()}',
+            ),
         OutlinedButton(
           onPressed: () => showWireNumbering(context, controller, path),
           child: Text(l10n.wireNumberPreview),

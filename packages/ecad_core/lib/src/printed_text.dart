@@ -19,4 +19,34 @@ String printedText(String value) {
   return nfc(words.replaceAll(_space, ' ').trim());
 }
 
-String printedTextKey(String value) => printedText(value).toLowerCase();
+final _identifierSpaces = RegExp(r'\p{Zs}+', unicode: true);
+final _edgeSpace = RegExp(r'^ | $');
+final _identifierCharacters = RegExp(
+  r'[^a-zA-Z0-9 .+\-_/=:()\[\]#@%\u00c0-\u00d6\u00d8-\u00f6\u00f8-\u024f\u1e00-\u1eff]',
+  unicode: true,
+);
+
+String printedIdentifier(String value) {
+  if (!_special.hasMatch(value)) return value;
+  return nfc(
+    value.replaceAll(_identifierSpaces, ' ').replaceAll(_edgeSpace, ''),
+  );
+}
+
+bool isPrintedIdentifier(String value) =>
+    !_identifierCharacters.hasMatch(value);
+
+// These capitals have the same outline in both bundled font weights.
+const printedShapeGroups = ['ÐĐƉ'];
+
+String printedTextKey(String value) {
+  var key = printedText(value).toLowerCase();
+  if (!_special.hasMatch(key)) return key;
+  for (final group in printedShapeGroups) {
+    final letters = group.toLowerCase();
+    for (var i = 1; i < letters.length; i++) {
+      key = key.replaceAll(letters[i], letters[0]);
+    }
+  }
+  return key;
+}
