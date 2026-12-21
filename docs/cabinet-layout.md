@@ -208,7 +208,9 @@ od počátku cílové plochy. Rozměry plochy, skříň a pohled zůstanou půvo
 U kopie dílu dodaného se skříní nebo deskou se použije odpovídající
 komponenta cílové plochy. Pro jinou sestavu musí její složení zahrnovat
 dostatečný počet volných kusů příslušného artiklu. Chybí-li tato vazba,
-vložení se zastaví před první změnou projektu.
+vložení se zastaví před první změnou projektu. Také konce kabelů odkazující
+na skříň nebo desku se přiřadí k odpovídajícímu dílu cílové plochy.
+Když díl chybí nebo je vazba nejednoznačná, vložení se nepovolí.
 Vložení má stejný limit 500 prvků jako schránka pro schéma. Vrátíte ho
 jedním krokem Zpět.
 

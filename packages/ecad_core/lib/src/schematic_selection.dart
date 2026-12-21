@@ -62,7 +62,7 @@ class SchematicSelection {
     List<Device> devices, {
     bool includeSuppliers = false,
     Set<String> requiredComponents = const {},
-    Set<String> existingSuppliers = const {},
+    Set<String> existingComponents = const {},
   }) {
     if (devices.isEmpty && requiredComponents.isEmpty) return const [];
     final resolver = ProjectResolver(project);
@@ -100,7 +100,8 @@ class SchematicSelection {
     // A previously visited symbol may need its whole supply chain as a cable end.
     final cableItems = <String>{};
     void includeCableItem(String? id) {
-      if (id != null && cableItems.add(id)) pending.add(id);
+      if (id != null && !existingComponents.contains(id) && cableItems.add(id))
+        pending.add(id);
     }
 
     for (var i = 0; i < pending.length; i++) {
@@ -108,7 +109,7 @@ class SchematicSelection {
       final c = resolver.components[id];
       if (c == null) continue;
       if (c.procurement.includedInComponentId case final owner?
-          when !existingSuppliers.contains(owner)) {
+          when !existingComponents.contains(owner)) {
         if (cableItems.contains(id) ||
             c.cable != null ||
             resolver.components[owner]?.cable != null) {
@@ -458,19 +459,28 @@ class SchematicSelection {
     required bool sameDocument,
   }) {
     final source = data.mountingLayouts.single;
-    final supports = {
-      if (source.enclosureComponentId case final id?)
-        id: destination.enclosureComponentId,
-      if (source.surfaceComponentId case final id?)
-        id: destination.surfaceComponentId,
-    };
-    if (supports.isEmpty)
-      return prepareCopy(
-        project,
-        target,
-        sameDocument: sameDocument,
-        wholeSheet: true,
-      );
+    const cableConflict = EcadException(
+      Msg.mountingCableConflict,
+      code: 'mounting_cable_conflict',
+    );
+    final supports = <String, String?>{};
+    void bind(String? id, String? targetId) {
+      if (id == null) return;
+      if (supports.containsKey(id) && supports[id] != targetId)
+        throw cableConflict;
+      supports[id] = targetId;
+    }
+
+    bind(source.enclosureComponentId, destination.enclosureComponentId);
+    bind(source.surfaceComponentId, destination.surfaceComponentId);
+    if (sameDocument) {
+      // A cable may end on another face of the same assembly.
+      for (final face in project.mountingLayouts) {
+        for (final id in [face.enclosureComponentId, face.surfaceComponentId]) {
+          if (id != null) supports.putIfAbsent(id, () => id);
+        }
+      }
+    }
 
     final items = SchematicSelection.selectedComponents(
       data,
@@ -480,7 +490,7 @@ class SchematicSelection {
         ...source.stockIds,
         for (final p in source.placements) p.componentId,
       },
-      existingSuppliers: supports.keys.toSet(),
+      existingComponents: supports.keys.toSet(),
     );
     final used = ArticleRelations(data).usedBy(items);
     final stripped = data.copyWith(
@@ -495,18 +505,39 @@ class SchematicSelection {
       code: 'mounting_supply_conflict',
     );
     final remap = <String, String>{};
-    for (final item in items) {
-      final owner = item.procurement.includedInComponentId;
-      if (owner == null || !supports.containsKey(owner)) continue;
-      remap[owner] = supports[owner] ?? (throw conflict);
+    final copies = {for (final item in items) item.id};
+    final existing = ProjectResolver(project).components;
+    void resolve(String? id, EcadException error) {
+      if (id == null) return;
+      if (copies.contains(id)) {
+        if (supports.containsKey(id)) throw error;
+        return;
+      }
+      final targetId = supports[id];
+      if (targetId == null || existing[targetId]?.canBeCabinetPart != true) {
+        throw error;
+      }
+      remap[id] = targetId;
     }
+
+    for (final item in items) {
+      resolve(item.procurement.includedInComponentId, conflict);
+      if (item.cable case final cable?) {
+        for (final end in [cable.from, cable.to]) {
+          resolve(end.componentId, cableConflict);
+          resolve(end.glandComponentId, cableConflict);
+        }
+      }
+    }
+    if (remap.values.toSet().length != remap.length) throw cableConflict;
     final copy = SchematicSelection(stripped, anchor).prepareCopy(
       project,
       target,
       wholeSheet: true,
       sameDocument: sameDocument,
-      existingSuppliers: remap,
+      existingComponents: remap,
     );
+    if (remap.isEmpty) return copy;
     final merged = project.copyWith(
       components: [...project.components, ...copy.preview.components],
       articles: [
@@ -520,7 +551,7 @@ class SchematicSelection {
       final owner = item.procurement.includedInComponentId;
       if (owner == null || !remap.containsValue(owner)) continue;
       final same = sameDocument && remap[owner] == owner;
-      final parent = project.componentById(owner);
+      final parent = existing[owner];
       final parts =
           parent?.articleId == null
               ? null
@@ -559,7 +590,7 @@ class SchematicSelection {
     required bool sameDocument,
     bool wholeSheet = false,
     bool independentLinks = false,
-    Map<String, String> existingSuppliers = const {},
+    Map<String, String> existingComponents = const {},
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
@@ -626,6 +657,7 @@ class SchematicSelection {
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
+      ...existingComponents,
       for (final c in data.components) c.id: newId('component'),
     };
     final terminals = {
@@ -762,7 +794,6 @@ class SchematicSelection {
         procurement: Procurement(
           source: c.procurement.source,
           includedInComponentId:
-              existingSuppliers[c.procurement.includedInComponentId] ??
               componentIds[c.procurement.includedInComponentId] ??
               c.procurement.includedInComponentId,
         ),

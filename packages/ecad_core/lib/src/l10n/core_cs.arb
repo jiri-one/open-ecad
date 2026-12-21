@@ -715,6 +715,7 @@
   "mountEntryUnknown": "Potvrďte, odkud k tomuto přístroji vstupuje kabel.",
   "mountEntryDistance": "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
   "mountHeatRises": "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
+  "mountingCableConflict": "Konec kabelu nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
   "mountingSupplyConflict": "Cílová skříň nebo deska nemá doloženou dodávku pro vkládané kusy. Zkontrolujte sestavu a počet dodávaných kusů.",
   "railDetachRequired": "Před odebráním osazené lišty potvrďte odpojení přístrojů.",
   "railMoveConflict": "Při úpravě lišty zachovejte všechny osazené kusy a jejich polohy vůči liště.",
