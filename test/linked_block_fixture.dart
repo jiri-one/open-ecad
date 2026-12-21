@@ -48,7 +48,7 @@ EcadProject blockLibrary() {
       'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
     },
     parameters: const [
-      BlockParameter('V', BlockValue.number, initial: 24),
+      BlockParameter('V', BlockValue.number, initial: '24'),
       BlockParameter(
         'PART',
         BlockValue.article,

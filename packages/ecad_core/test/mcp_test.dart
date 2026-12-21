@@ -627,7 +627,7 @@ void main() {
       templates: {
         'original': BlockTextTemplate(['Pump ', ' V'], ['V']),
       },
-      parameters: const [BlockParameter('V', BlockValue.number, initial: 12)],
+      parameters: const [BlockParameter('V', BlockValue.number, initial: '12')],
     );
     final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
     engine.execute([
@@ -664,6 +664,25 @@ void main() {
     expect(result['confirmation']['rendered'], 'Pump 12 V');
     expect(result['confirmation']['edited'], 'Pump 12e-3 V');
     expect(result['confirmation']['default'], 'preserve');
+    for (final input in [
+      '1e309',
+      '1,25e-325',
+      '4.9e-324',
+      '9007199254740990.1',
+    ]) {
+      final failed = await client.call('preview_actions', {
+        'sheetId': 's',
+        'baseRevision': 7,
+        'actions': [
+          {
+            'op': 'update_block',
+            'instanceId': b.id,
+            'values': {'V': input},
+          },
+        ],
+      }, 'block_decimal');
+      expect(failed['valid'], isFalse);
+    }
     final list = await client.send('tools/list');
     final tool = (list['tools'] as List).singleWhere(
       (t) => t['name'] == 'preview_actions',

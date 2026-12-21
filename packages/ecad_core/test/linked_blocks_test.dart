@@ -45,7 +45,7 @@ BlockDefinition _definition() => BlockDefinition.capture(
   },
   variant: 'A',
   parameters: [
-    const BlockParameter('V', BlockValue.number, initial: 24, required: true),
+    const BlockParameter('V', BlockValue.number, initial: '24', required: true),
   ],
 );
 BlockDefinition _change(BlockDefinition d, BlockTextTemplate description) {
@@ -80,7 +80,7 @@ ProjectEngine _setup(BlockDefinition d) {
         rotation: 90,
         mirrored: true,
       ),
-      values: {'V': 12},
+      values: {'V': '12'},
     ),
   ], expectedRevision: 1);
   e.execute([
@@ -177,7 +177,7 @@ void main() {
         template,
       );
       expect(e.project.componentById(id)!.description, edited);
-      expect(e.project.pages.first.blocks.single.values['V'], 12);
+      expect(e.project.pages.first.blocks.single.values['V'], '12');
       e.undo();
       expect(e.project.sameContent(before), isTrue);
     }
@@ -239,7 +239,7 @@ void main() {
       final revision = e.project.latestBlocks[d.variantId]!;
       expect(revision.templates.containsKey('c1'), isFalse);
       expect(
-        revision.render({'V': 48}, 'en').data.componentById(id)!.description,
+        revision.render({'V': '48'}, 'en').data.componentById(id)!.description,
         r'${V}',
       );
     },
@@ -254,7 +254,7 @@ void main() {
         b = e.project.pages.last.blocks.single;
     final id = a.ids['c1']!;
     e.execute([
-      UpdateBlock([b.id], values: {'V': 48}),
+      UpdateBlock([b.id], values: {'V': '48'}),
     ]);
     e.execute([
       UpdateComponent(e.project.componentById(id)!.copyWith(description: note)),
@@ -416,9 +416,9 @@ void main() {
       expect(copy.sameContent(e.project), isTrue);
       expect(
         () => e.execute([
-          UpdateBlock([a.id], values: {'V': '12'}),
+          UpdateBlock([a.id], values: {'V': 'wrong'}),
         ]),
-        fails('block_parameter'),
+        fails('block_decimal'),
       );
       expect(
         () => e.execute([DefineBlock(d.revise())]),
@@ -607,7 +607,7 @@ void main() {
         name: 'Coil',
         variant: 'DC',
         parameters: [
-          const BlockParameter('V', BlockValue.number, initial: 24),
+          const BlockParameter('V', BlockValue.number, initial: '24'),
           const BlockParameter(
             'PART',
             BlockValue.article,
@@ -717,7 +717,7 @@ void main() {
         name: 'Pilot',
         variant: 'A',
         parameters: const [
-          BlockParameter('V', BlockValue.number, initial: 24),
+          BlockParameter('V', BlockValue.number, initial: '24'),
           BlockParameter(
             'PART',
             BlockValue.article,
@@ -924,7 +924,7 @@ void main() {
         {
           'op': 'update_block',
           'instanceId': b.id,
-          'values': {'V': 72},
+          'values': {'V': '72'},
         },
         {'op': 'save_block', 'instanceId': b.id},
         {'op': 'detach_block', 'instanceId': b.id},
@@ -1259,7 +1259,7 @@ void main() {
                 't',
                 d.revisionId,
                 const SymbolTransform(origin: Vec2(300, 300)),
-                values: {'V': 12.5},
+                values: {'V': '12.5'},
               ),
             ]);
       final b = e.project.pages.last.blocks.single;

@@ -118,7 +118,8 @@ abstract final class AssistantActions {
     'type': 'object',
     'maxProperties': 128,
     'additionalProperties': {
-      'type': ['number', 'string', 'boolean'],
+      'type': ['string', 'boolean'],
+      'description': 'Use a decimal string for numbers to preserve precision.',
     },
   }, (_, v) => blockValues(v));
 

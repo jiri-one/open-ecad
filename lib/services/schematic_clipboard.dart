@@ -194,56 +194,57 @@ class SchematicFragment extends SchematicSelection {
         () => l10n.invalidDocumentGenerationOnClipboard,
       );
     }
-    final data = EcadProject(
-      id: newId('clipboard'),
-      name: l10n.clipboard,
-      articles:
-          jsonList(
-            map,
-            'articles',
-            max: ProjectLimits.maxArticles,
-          ).map(Article.fromJson).toList(),
-      blockDefinitions:
-          map.containsKey('blockDefinitions')
-              ? read('blockDefinitions', BlockDefinition.fromJson)
-              : const [],
-      customSymbols:
-          map.containsKey('customSymbols')
-              ? read('customSymbols', CustomSymbol.fromJson)
-              : const [],
-      components: read('components', Component.fromJson),
-      electricalLinks:
-          map.containsKey('electricalLinks')
-              ? ElectricalLinks.fromJson(map['electricalLinks'])
-              : const ElectricalLinks.empty(),
-      terminalStrips: read('strips', TerminalStrip.fromJson),
-      continuationFormat: jsonString(
-        map,
-        'continuationFormat',
-        fallback: defaultContinuationFormat,
-      ),
-      continuationLinks: read('links', ContinuationLink.fromJson),
-      pages: [
-        Sheet(
-          id: jsonString(map, 'fragment', max: 128),
+    final data =
+        EcadProject(
+          id: newId('clipboard'),
           name: l10n.clipboard,
-          number: '1',
-          blocks:
-              map.containsKey('blocks')
-                  ? read('blocks', BlockInstance.fromJson)
+          articles:
+              jsonList(
+                map,
+                'articles',
+                max: ProjectLimits.maxArticles,
+              ).map(Article.fromJson).toList(),
+          blockDefinitions:
+              map.containsKey('blockDefinitions')
+                  ? read('blockDefinitions', BlockDefinition.fromJson)
                   : const [],
-          devices: read('devices', Device.fromJson),
-          continuations: read('markers', ContinuationMarker.fromJson),
-          corners: read('corners', ConnectionCorner.fromJson),
-          drawingLayers:
-              map.containsKey('drawingLayers')
-                  ? read('drawingLayers', DrawingLayer.fromJson)
+          customSymbols:
+              map.containsKey('customSymbols')
+                  ? read('customSymbols', CustomSymbol.fromJson)
                   : const [],
-          graphics: read('graphics', DrawingElement.fromJson),
-          wires: read('wires', Wire.fromJson),
-        ),
-      ],
-    );
+          components: read('components', Component.fromJson),
+          electricalLinks:
+              map.containsKey('electricalLinks')
+                  ? ElectricalLinks.fromJson(map['electricalLinks'])
+                  : const ElectricalLinks.empty(),
+          terminalStrips: read('strips', TerminalStrip.fromJson),
+          continuationFormat: jsonString(
+            map,
+            'continuationFormat',
+            fallback: defaultContinuationFormat,
+          ),
+          continuationLinks: read('links', ContinuationLink.fromJson),
+          pages: [
+            Sheet(
+              id: jsonString(map, 'fragment', max: 128),
+              name: l10n.clipboard,
+              number: '1',
+              blocks:
+                  map.containsKey('blocks')
+                      ? read('blocks', BlockInstance.fromJson)
+                      : const [],
+              devices: read('devices', Device.fromJson),
+              continuations: read('markers', ContinuationMarker.fromJson),
+              corners: read('corners', ConnectionCorner.fromJson),
+              drawingLayers:
+                  map.containsKey('drawingLayers')
+                      ? read('drawingLayers', DrawingLayer.fromJson)
+                      : const [],
+              graphics: read('graphics', DrawingElement.fromJson),
+              wires: read('wires', Wire.fromJson),
+            ),
+          ],
+        ).normalizeBlockNumbers();
     final pairs =
         map.containsKey('pairs')
             ? jsonObject(map['pairs'], Msg.schemaClipboard)

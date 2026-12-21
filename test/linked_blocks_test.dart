@@ -62,7 +62,7 @@ EcadProject _placed({bool label = false}) {
       's',
       engine.project.blockDefinitions.single.revisionId,
       const SymbolTransform(origin: Vec2(200, 200)),
-      values: {'V': 12},
+      values: {'V': '12'},
     ),
   ], expectedRevision: 0);
   return engine.project;
@@ -784,7 +784,7 @@ void main() {
         r'Main cooling Voltage ${V} V DC',
       );
       final updated = ProjectEngine(app.project)..execute([
-        UpdateBlock([app.sheet.blocks.single.id], values: {'V': 48}),
+        UpdateBlock([app.sheet.blocks.single.id], values: {'V': '48'}),
       ]);
       expect(
         updated.project.components.single.description,
@@ -828,7 +828,7 @@ void main() {
         r'Main cooling Pump ${V} V',
       );
       expect(
-        d.render({'V': 48}, 'en').data.components.single.description,
+        d.render({'V': '48'}, 'en').data.components.single.description,
         'Main cooling Pump 48 V',
       );
       app.undo();
@@ -867,7 +867,7 @@ void main() {
             .description,
         edited,
       );
-      expect(app.sheet.blocks.single.values['V'], 12);
+      expect(app.sheet.blocks.single.values['V'], '12');
       app.undo();
       expect(app.project.sameContent(initial), isTrue);
     },
@@ -1397,7 +1397,7 @@ void main() {
           isEmpty,
         );
         expect(clone.transform.origin, origin);
-        expect(clone.values['V'], 12);
+        expect(clone.values['V'], '12');
         final component = project.componentById(clone.ids['coil']!)!;
         expect(component.articleId, clone.values['PART']);
         expect(project.articleById(component.articleId!)!.name, 'Pilot');
@@ -1521,6 +1521,96 @@ void main() {
       }
     },
   );
+
+  testWidgets(
+    'empty text, omitted value and default are distinct at insertion and update',
+    (tester) async {
+      final library = blockLibrary();
+      final d = library.blockDefinitions.single.revise(
+        parameters: const [
+          BlockParameter('V', BlockValue.text, initial: 'DEFAULT'),
+        ],
+      );
+      final source = library.copyWith(blockDefinitions: [d]);
+      final e = ProjectEngine(source)..execute([
+        InsertBlock(
+          's',
+          d.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+          values: {'V': 'OLD'},
+        ),
+      ]);
+      final initial = e.project;
+      final id = initial.pages.single.blocks.single.id;
+      final unchanged = ProjectEngine(initial)..execute([
+        UpdateBlock([id]),
+      ]);
+      expect(unchanged.project.components.single.description, 'Pump OLD V');
+      final app = await _openLibrary(tester, initial);
+      await _tap(tester, find.byTooltip(l10n.blockRefresh));
+      await tester.enterText(find.byType(TextFormField).first, '');
+      await _tap(tester, find.text(l10n.libraryChanges));
+      await _tap(tester, find.text(l10n.apply));
+      expect(app.sheet.blocks.single.values['V'], '');
+      expect(app.project.components.single.description, 'Pump  V');
+      await _tap(tester, find.byTooltip(l10n.linkedBlocks));
+      await _tap(tester, find.byTooltip(l10n.blockRefresh).last);
+      await _tap(tester, find.byTooltip(l10n.blockUseDefault));
+      await _tap(tester, find.text(l10n.libraryChanges));
+      await _tap(tester, find.text(l10n.apply));
+      expect(app.sheet.blocks.single.values['V'], 'DEFAULT');
+      await _tap(tester, find.byTooltip(l10n.linkedBlocks));
+      await _tap(tester, find.widgetWithText(FilledButton, l10n.blockPlace));
+      await tester.enterText(find.byType(TextFormField).first, '');
+      await _tap(tester, find.text(l10n.libraryChanges));
+      await _tap(tester, find.widgetWithText(FilledButton, l10n.blockPlace));
+      expect(
+        app.placeClipboard(const Vec2(600, 300)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.sheet.blocks.last.values['V'], '');
+      expect(app.project.components.last.description, 'Pump  V');
+      app.undo();
+      app.undo();
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+      expect(
+        () => d
+            .revise(
+              parameters: const [
+                BlockParameter('V', BlockValue.text, required: true),
+              ],
+            )
+            .resolve({'V': ''}),
+        throwsA(
+          isA<EcadException>().having((v) => v.code, 'code', 'block_parameter'),
+        ),
+      );
+    },
+  );
+
+  testWidgets('decimal underflow stops the form before a preview', (
+    tester,
+  ) async {
+    final initial = _placed();
+    final app = await _openLibrary(tester, initial);
+    await _tap(tester, find.byTooltip(l10n.blockRefresh));
+    final input = find.byType(TextFormField).first;
+    await tester.enterText(input, '1,25e-325');
+    await _tap(tester, find.text(l10n.libraryChanges));
+    expect(
+      find.text(
+        Msg.blockDecimalInvalid('${ProjectLimits.maxRevision}').render(),
+      ),
+      findsOneWidget,
+    );
+    expect(app.project, same(initial));
+    await tester.enterText(input, '1,25000000000000000001');
+    await _tap(tester, find.text(l10n.libraryChanges));
+    await _tap(tester, find.text(l10n.apply));
+    expect(app.sheet.blocks.single.values['V'], '1.25000000000000000001');
+  });
 
   testWidgets(
     'No article clears an optional default before the preview and placement',

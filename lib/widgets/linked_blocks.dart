@@ -69,13 +69,15 @@ class _Parameter {
     type,
     required: required,
     target: target,
-    initial: raw == '' ? null : _parse(type, raw),
+    initial: type == BlockValue.article && raw == '' ? null : _parse(type, raw),
   );
 }
 
 Object? _parse(BlockValue type, Object? value) {
-  if (value == null || value == '' && type != BlockValue.article) return null;
-  if (type == BlockValue.number && value is String) return parseDecimal(value);
+  if (value == null) return null;
+  if (type == BlockValue.number) {
+    return value == '' ? null : blockDecimal(value);
+  }
   return value;
 }
 
@@ -216,6 +218,8 @@ class _BlocksState extends State<_Blocks> {
   final templates = <String, _TemplateDraft>{};
   final pins = <TerminalRef, String>{};
   final inputs = <String, Object?>{};
+  final defaults = <String>{};
+  final resets = <String, int>{};
   final remap = <String, String>{};
   SchematicSelection? source;
   BlockDefinition? editing, proposed, imported;
@@ -554,6 +558,8 @@ class _BlocksState extends State<_Blocks> {
       proposed = d;
       instance = b;
       remap.clear();
+      defaults.clear();
+      resets.clear();
       error = null;
       inputs
         ..clear()
@@ -605,6 +611,7 @@ class _BlocksState extends State<_Blocks> {
             values: args,
             ports: remap,
             defaults: {
+              ...defaults,
               for (final p in d.parameters)
                 if (p.type == BlockValue.article && inputs[p.key] == null)
                   p.key,
@@ -736,7 +743,9 @@ class _BlocksState extends State<_Blocks> {
     }
     return field(
       text,
-      value is num ? localDecimal('$value') : value as String? ?? '',
+      type == BlockValue.number && value != null
+          ? localDecimal('$value')
+          : value as String? ?? '',
       changed,
     );
   }
@@ -848,11 +857,34 @@ class _BlocksState extends State<_Blocks> {
           Text(
             '${l10n.blockDefault} · ${d.source.data.articleById(p.initial! as String)!.name}',
           ),
-        input(
-          '${p.key} · ${_type(p.type)}${p.required ? ' *' : ''}',
-          p.type,
-          inputs[p.key],
-          (v) => inputs[p.key] = v,
+        Row(
+          children: [
+            Expanded(
+              child: KeyedSubtree(
+                key: ValueKey((p.key, resets[p.key] ?? 0)),
+                child: input(
+                  '${p.key} · ${_type(p.type)}${p.required ? ' *' : ''}',
+                  p.type,
+                  inputs[p.key] ??
+                      (defaults.contains(p.key) ? p.initial : null),
+                  (v) {
+                    defaults.remove(p.key);
+                    inputs[p.key] = v;
+                  },
+                ),
+              ),
+            ),
+            if (p.type != BlockValue.article)
+              icon(
+                l10n.blockUseDefault,
+                Icons.restore,
+                () => setState(() {
+                  inputs.remove(p.key);
+                  defaults.add(p.key);
+                  resets[p.key] = (resets[p.key] ?? 0) + 1;
+                }),
+              ),
+          ],
         ),
       ],
       if (d.pins.isNotEmpty || old?.pins.isNotEmpty == true) ...[

@@ -33,17 +33,72 @@ const _limit = ProjectLimits.maxTerminalReferences;
 
 enum BlockValue { text, number, boolean, article, terminalSignal }
 
+final _decimalPattern = RegExp(
+  r'^([+-]?)([0-9]*)(?:[.,]([0-9]*))?(?:[eE]([+-]?[0-9]+))?$',
+);
+final _invalidDecimal = EcadException(
+  Msg.blockDecimalInvalid('${ProjectLimits.maxRevision}'),
+  code: 'block_decimal',
+);
+
+String blockDecimal(Object? input) {
+  if (input is! String || input.length > 8192) throw _invalidDecimal;
+  final match = _decimalPattern.firstMatch(input.trim());
+  if (match == null) throw _invalidDecimal;
+  final whole = match[2]!, fraction = match[3] ?? '';
+  final raw = whole + fraction;
+  if (raw.isEmpty) throw _invalidDecimal;
+  final start = raw.indexOf(RegExp('[1-9]'));
+  if (start < 0) return '0';
+  final exponent = int.tryParse(match[4] ?? '0');
+  if (exponent == null || exponent.abs() > 9000) throw _invalidDecimal;
+  final power = whole.length - start - 1 + exponent;
+  var end = raw.length;
+  while (raw.codeUnitAt(end - 1) == 48) {
+    end--;
+  }
+  final digits = raw.substring(start, end);
+  final limit = ProjectLimits.maxRevision.toString();
+  if (power < -324 ||
+      power == -324 && digits[0].compareTo('5') < 0 ||
+      power >= limit.length ||
+      power == limit.length - 1 &&
+          digits.padRight(limit.length, '0').compareTo(limit) > 0) {
+    throw _invalidDecimal;
+  }
+  final sign = match[1] == '-' ? '-' : '';
+  String bounded(String value) {
+    if (value.length > 8192) throw _invalidDecimal;
+    return value;
+  }
+
+  if (power < -6) {
+    final tail = digits.length == 1 ? '' : '.${digits.substring(1)}';
+    return bounded('$sign${digits[0]}${tail}e$power');
+  }
+  final point = power + 1;
+  if (point <= 0) return bounded('${sign}0.${'0' * -point}$digits');
+  if (point >= digits.length) return sign + digits.padRight(point, '0');
+  return bounded(
+    '$sign${digits.substring(0, point)}.${digits.substring(point)}',
+  );
+}
+
 final class BlockParameter {
   const BlockParameter(
     this.key,
     this.type, {
-    this.initial,
+    Object? initial,
     this.required = false,
     this.target,
-  });
+  }) : _initial = initial;
   final String key;
   final BlockValue type;
-  final Object? initial;
+  final Object? _initial;
+  Object? get initial =>
+      type == BlockValue.number && _initial != null
+          ? blockDecimal(_initial)
+          : _initial;
   final bool required;
   final String? target;
   bool get binding =>
@@ -55,10 +110,7 @@ final class BlockParameter {
             value.length <= (type == BlockValue.text ? 8192 : 200) &&
             !value.contains('\x00') &&
             (!required || value.trim().isNotEmpty),
-      BlockValue.number =>
-        value is num &&
-            value.isFinite &&
-            value.abs() <= ProjectLimits.maxRevision,
+      BlockValue.number => value is String && blockDecimal(value) == value,
       BlockValue.boolean => value is bool,
       BlockValue.article =>
         value is String && (_valid(value) || !required && value.isEmpty),
@@ -79,10 +131,14 @@ final class BlockParameter {
       Msg.invalidLinkedBlock,
       allowed: const {'key', 'type', 'required', 'initial', 'target'},
     );
+    final type = jsonEnum(m, 'type', BlockValue.values);
     return BlockParameter(
       _id(m, 'key'),
-      jsonEnum(m, 'type', BlockValue.values),
-      initial: m['initial'],
+      type,
+      initial:
+          type == BlockValue.number && m['initial'] != null
+              ? blockDecimal(m['initial'])
+              : m['initial'],
       required: jsonBool(m, 'required', fallback: false),
       target: m['target'] == null ? null : _id(m, 'target'),
     );
@@ -158,7 +214,9 @@ final class BlockTextTemplate {
       bool b => b ? '1' : '0',
       null => '',
       final v =>
-        numbers.contains(key) ? Languages.decimal('$v', language) : '$v',
+        numbers.contains(key)
+            ? Languages.decimal(blockDecimal(v), language)
+            : '$v',
     },
   );
 
@@ -479,8 +537,9 @@ final class BlockDefinition {
         if (p.required) throw _badValue(p.key);
         continue;
       }
-      p.check(v);
-      result[p.key] = v;
+      final resolved = p.type == BlockValue.number ? blockDecimal(v) : v;
+      p.check(resolved);
+      result[p.key] = resolved;
     }
     if (rest.isNotEmpty) throw _badValue(rest.first);
     return result;
@@ -665,8 +724,9 @@ bool _point(Vec2 p) =>
     p.y.abs() <= ProjectLimits.maxCoordinate;
 Map<String, Object> blockValues(Object? value) {
   final m = jsonObject(value, Msg.invalidLinkedBlock);
-  if (m.length > 128 ||
-      m.values.any((v) => v is! String && v is! num && v is! bool))
+  // A JSON number may already have underflowed before the parameter type is known.
+  if (m.values.any((v) => v is num)) throw _invalidDecimal;
+  if (m.length > 128 || m.values.any((v) => v is! String && v is! bool))
     throw invalidBlock;
   return m.cast<String, Object>();
 }
@@ -786,6 +846,37 @@ extension SheetBlocks on Sheet {
 }
 
 extension ProjectBlocks on EcadProject {
+  EcadProject normalizeBlockNumbers() {
+    if (blockDefinitions.isEmpty) return this;
+    final definitions = {for (final d in blockDefinitions) d.revisionId: d};
+    final edits = <BlockInstance, BlockInstance>{};
+    for (final page in pages) {
+      for (final b in page.blocks) {
+        final d = definitions[b.revisionId];
+        if (d == null) continue;
+        final normalized = <String, Object>{};
+        for (final key in d.numberKeys) {
+          if (b.values[key] case final value?) {
+            final parsed = blockDecimal(value);
+            if (parsed != value) normalized[key] = parsed;
+          }
+        }
+        if (normalized.isNotEmpty)
+          edits[b] = b.copyWith(values: {...b.values, ...normalized});
+      }
+    }
+    if (edits.isEmpty) return this;
+    return copyWith(
+      pages: [
+        for (final s in pages)
+          if (s.blocks.any(edits.containsKey))
+            s.copyWith(blocks: [for (final b in s.blocks) edits[b] ?? b])
+          else
+            s,
+      ],
+    );
+  }
+
   BlockDefinition blockRevision(String id) =>
       findById(blockDefinitions, id, (d) => d.revisionId) ??
       (throw invalidBlock);
@@ -967,7 +1058,10 @@ final class BlockEditIndex {
       for (final instance in page.blocks) {
         final d = revisions[instance.revisionId] ?? (throw invalidBlock);
         if (instance.ids.length != d._types.length) throw invalidBlock;
-        d.resolve(instance.values);
+        final values = d.resolve(instance.values);
+        for (final key in d.numberKeys) {
+          if (instance.values[key] != values[key]) throw _invalidDecimal;
+        }
         for (final p in d.parameters) {
           if (p.type != BlockValue.article) continue;
           if (instance.values[p.key] case final String id

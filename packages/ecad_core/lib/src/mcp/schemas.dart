@@ -1043,7 +1043,7 @@ final tools = {
             {
               'target': _id,
               'initial': {
-                'type': ['number', 'string', 'boolean'],
+                'type': ['string', 'boolean'],
               },
             },
           ),

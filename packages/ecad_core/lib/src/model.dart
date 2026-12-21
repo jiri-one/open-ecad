@@ -1766,7 +1766,7 @@ class EcadProject {
             optional: true,
           ).map(TerminalStrip.fromJson).toList(),
       mountingLayouts: rawLayouts.map(MountingLayout.fromJson).toList(),
-    );
+    ).normalizeBlockNumbers();
   }
 }
 

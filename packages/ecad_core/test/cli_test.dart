@@ -54,7 +54,7 @@ void main() {
       {'pin'},
       name: 'Pump',
       variant: 'A',
-      parameters: const [BlockParameter('V', BlockValue.number, initial: 12)],
+      parameters: const [BlockParameter('V', BlockValue.number, initial: '12')],
       templates: {
         'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
       },
@@ -79,6 +79,34 @@ void main() {
     final commands = File('${directory.path}/commands.json');
     final output = File('${directory.path}/output.json');
     final save = SaveBlock('s', b.id);
+    for (final input in [
+      '1,25e-325',
+      '1e309',
+      '9007199254740991',
+      '1.25e-325',
+    ]) {
+      await commands.writeAsString(
+        jsonEncode([
+          InsertBlock(
+            's',
+            d.revisionId,
+            const SymbolTransform(origin: Vec2(700, 300)),
+            values: {'V': input},
+          ),
+        ]),
+      );
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('block_decimal'));
+      expect(output.existsSync(), isFalse);
+    }
     for (final choice in [
       null,
       'preserveText',
