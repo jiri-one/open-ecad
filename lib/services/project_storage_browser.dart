@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
-import 'package:ecad_core/ecad_core.dart' show newId;
+import 'package:ecad_core/ecad_core.dart' show ProjectLimits;
 import 'package:web/web.dart' as web;
 
 import '../l10n/language.dart';
@@ -17,7 +18,11 @@ class WorkingCopyGuard {
   }
 
   static String _prefix(String id) => 'open_ecad.pending.$id.';
-  late final _writer = newId('writer');
+  // The quota check in a different tab needs the same key length.
+  late final _writer = base64Url.encode(
+    (web.window.crypto.getRandomValues(Uint8List(24).toJS) as JSUint8Array)
+        .toDart,
+  );
   String? _key;
   late final _preventClose =
       ((web.BeforeUnloadEvent event) {
@@ -64,9 +69,10 @@ class WorkingCopyGuard {
         final pending = int.tryParse(storage.getItem(key) ?? '');
         if (pending != null && pending > revision) return true;
       }
-      // A full store can allow reads while rejecting pending revision markers.
+      // Quota includes the key, and a later revision can have more digits.
       final probe = 'open_ecad.probe.$id.$_writer';
-      storage.setItem(probe, '$revision');
+      final markerSize = '$prefix$_writer${ProjectLimits.maxRevision}'.length;
+      storage.setItem(probe, '0' * (markerSize - probe.length));
       storage.removeItem(probe);
       return false;
     } catch (_) {
