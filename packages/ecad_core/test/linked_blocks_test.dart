@@ -122,6 +122,21 @@ void main() {
       );
     }
     expect(e.project, same(before));
+    for (final choice in ['preserveText', 'literalText']) {
+      final result = ProjectReadTools(before).call('preview_actions', {
+        'baseRevision': before.revision,
+        'sheetId': 's',
+        'actions': [
+          {
+            'op': 'save_block',
+            'instanceId': a.id,
+            choice: [id],
+          },
+        ],
+      });
+      expect(result['valid'], isTrue);
+      expect(e.project, same(before));
+    }
     final keep = SaveBlock('s', a.id, preserveText: {id});
     e.execute([EcadCommand.fromJson(keep.toJson())]);
     expect(

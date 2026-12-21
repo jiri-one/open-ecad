@@ -2271,7 +2271,7 @@ const _messages = {
         "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
     'blockNoSelection': "Vyberte na tomto listu propojený blok.",
     'blockTextConflict':
-        "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Potvrďte nový pevný text, nebo úpravu zrušte.",
+        "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Ponechte původní šablonu, uložte pevný text nebo úpravu zrušte.",
     'libraryRevisionRequired':
         "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
     'blockNeedsArticle':
@@ -3212,7 +3212,7 @@ const _messages = {
         "A newer block revision exists. Update the instance before saving back.",
     'blockNoSelection': "Select a linked block on this sheet.",
     'blockTextConflict':
-        "The edit to {id} changes a parameter or makes its position ambiguous. Confirm the new fixed text or cancel.",
+        "The edit to {id} changes a parameter or makes its position ambiguous. Keep the original template, save fixed text or cancel.",
     'libraryRevisionRequired':
         "Specify expectedRevision or --expected-revision for symbol and block edits.",
     'blockNeedsArticle':

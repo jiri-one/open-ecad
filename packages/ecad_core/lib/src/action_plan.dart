@@ -107,7 +107,13 @@ class ActionPlan {
                 values: values,
               ),
               'update_block' => UpdateBlock([id!], values: values),
-              _ => SaveBlock(sheetId, id!),
+              _ => SaveBlock(
+                sheetId,
+                id!,
+                preserveText:
+                    fields['preserveText'] as Set<String>? ?? const {},
+                literalText: fields['literalText'] as Set<String>? ?? const {},
+              ),
             };
             builder.commands.addAll(expandBlock(project, action));
           }

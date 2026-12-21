@@ -713,6 +713,11 @@ Check the bill of materials before placing or updating a block.
 
 Choose **Save instance as a new revision** to publish edits within the project.
 Include extra objects by selecting them together with a member of the block.
+If the editor cannot match an edited value to its parameter, compare the
+template, the original text and the edit. **Keep original template** leaves the
+edit on this instance. **Save fixed text** removes the bindings from that field
+in the new revision.
+
 Use **Update block** to bring a copy up to date or **Update all instances**
 to review changes across sheets. Local placement, designations and parameter
 values stay with the instance. Resolve conflicting edits, or detach the block
@@ -720,6 +725,8 @@ to retain the drawing as ordinary objects. If an occupied pin changed, confirm
 the new connection explicitly. Removing a variant offers to detach all its
 instances in the same undo step. Export a variant as an `.oecadblock` file to
 share it with another project. File changes take effect only after import.
+Copying a sheet or a complete block brings along its pinned revision. If the
+target already has that variant, its active revision stays unchanged.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
