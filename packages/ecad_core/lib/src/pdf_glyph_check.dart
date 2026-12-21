@@ -44,7 +44,8 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     yield* cached;
     return;
   }
-  final page = fullPageDesignation(sheet);
+  final number = fullPageDesignation(sheet);
+  final page = visibleDrawingText(number);
   final seen = <String>{};
   final warnings = <Diagnostic>[];
   void check(
@@ -57,26 +58,37 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     String? markerId,
     Vec2? position,
   }) {
-    for (final match in printWarnings.allMatches(value)) {
-      final char = match[0]!;
-      if (source == _Source.metadata && visibleDrawingText(char) == char) {
-        continue;
-      }
-      final rune = char.runes.first;
-      final code = 'U+${rune.toRadixString(16).padLeft(4, '0').toUpperCase()}';
+    for (final (char, issue) in printIssues(
+      value,
+      metadata: source == _Source.metadata,
+    )) {
+      final code = char.runes
+          .map(
+            (rune) =>
+                'U+${rune.toRadixString(16).padLeft(4, '0').toUpperCase()}',
+          )
+          .join(' ');
       final key = '${source.name}/$id/$code';
       if (!seen.add(key)) continue;
-      final omitted = omitPrintCharacter(match);
       warnings.add(
         Diagnostic(
           severity: DiagnosticSeverity.warning,
-          code: omitted ? 'pdf_ignored_control' : 'pdf_missing_glyph',
-          text:
-              omitted
-                  ? Msg.ignoredPrintControl(page, id, code)
-                  : visibleDrawingText(char) != char
-                  ? Msg.invalidPrintCharacter(page, id, code)
-                  : Msg.pdfMissingGlyph(page, id, char, code),
+          code: switch (issue) {
+            PrintIssue.omitted => 'pdf_ignored_control',
+            PrintIssue.composite => 'pdf_composite_glyph',
+            PrintIssue.invalid || PrintIssue.missing => 'pdf_missing_glyph',
+          },
+          text: switch (issue) {
+            PrintIssue.omitted => Msg.ignoredPrintControl(page, id, code),
+            PrintIssue.invalid => Msg.invalidPrintCharacter(page, id, code),
+            PrintIssue.missing => Msg.pdfMissingGlyph(page, id, char, code),
+            PrintIssue.composite => Msg.compositePrintGlyph(
+              page,
+              id,
+              char,
+              code,
+            ),
+          },
           sourceKey: key,
           sheetId: sheet.id,
           componentId: componentId,
@@ -95,6 +107,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     check(_Source.metadata, 'project.description', project.description);
   }
   check(_Source.metadata, 'sheet.name', sheet.name);
+  check(_Source.metadata, 'sheet.number', number);
   final template = resolveSheetFrame(project, sheet);
   if (template != null) {
     try {
@@ -103,7 +116,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         project,
         sheet,
         FramePageContext(
-          number: page,
+          number: number,
           documentIndex: 1,
           documentCount: project.pages.length,
         ),

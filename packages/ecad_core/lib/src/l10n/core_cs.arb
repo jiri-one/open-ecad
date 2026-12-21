@@ -17,6 +17,23 @@
       }
     }
   },
+  "compositePrintGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
+  "@compositePrintGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "ignoredPrintControl": "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
   "@ignoredPrintControl": {
     "placeholders": {

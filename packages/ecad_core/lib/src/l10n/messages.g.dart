@@ -14,6 +14,17 @@ abstract final class Msg {
     'character': character,
     'codePoint': codePoint,
   });
+  static CoreText compositePrintGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('compositePrintGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
   static CoreText ignoredPrintControl(
     String sheet,
     String objectId,
@@ -1423,6 +1434,8 @@ const _messages = {
   'cs': {
     'pdfMissingGlyph':
         "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
+    'compositePrintGlyph':
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
     'ignoredPrintControl':
         "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
     'invalidPrintCharacter':
@@ -2397,6 +2410,8 @@ const _messages = {
   'en': {
     'pdfMissingGlyph':
         "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
+    'compositePrintGlyph':
+        "Sheet {sheet}, object {objectId} — “{character}” ({codePoint}) requires multiple glyphs. The position of its marks may be approximate.",
     'ignoredPrintControl':
         "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
     'invalidPrintCharacter':

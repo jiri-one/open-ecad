@@ -17,7 +17,7 @@ are recorded in `pubspec.lock`, `packages/ecad_core/pubspec.lock` and
 | `window_manager`, `screen_retriever` and platform implementations | MIT, LeanFlutter contributors; desktop window controls |
 | `crypto`, `http`, `web` and Dart package dependencies | Their package licenses, included in Flutter license assets |
 | `pdf` | Apache-2.0, David PHAM-VAN and contributors |
-| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for schematic labels |
+| `unorm_dart` | MIT, Yasuhiro Shimizu. Unicode normalization for drawing and report text |
 | `image` | MIT, Brendan Duncan and contributors; PNG validation in the core and normalization for PDF export |
 | Noto Sans Regular and SemiBold | SIL Open Font License 1.1, The Noto Project Authors; complete notice in [assets/fonts/LICENSE.txt](assets/fonts/LICENSE.txt) |
 | EcadSymbols and EcadSigns | Subsets of [Noto Sans Symbols 2.003](https://github.com/notofonts/symbols/blob/NotoSansSymbols-v2.003/OFL.txt) and [Noto Sans Symbols 2 version 2.008](https://github.com/notofonts/symbols/blob/NotoSansSymbols2-v2.008/OFL.txt), Copyright 2022 The Noto Project Authors, [SIL Open Font License 1.1](assets/fonts/LICENSE.txt) |

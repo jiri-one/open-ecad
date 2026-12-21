@@ -48,7 +48,8 @@ export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
 export 'src/pdf_glyphs.g.dart';
-export 'src/print_text.dart' show visibleDrawingText, printedText;
+export 'src/print_text.dart'
+    show PrintCluster, printClusters, visibleDrawingText, printedText;
 export 'src/pdf_glyph_check.dart' hide reuseDrawingChecks;
 export 'src/symbol_replacement.dart'
     show symbolReplacements, SymbolReplacementPreview;

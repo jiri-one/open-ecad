@@ -44,6 +44,65 @@ EcadProject _drawing(String text) {
 }
 
 void main() {
+  test('one covered glyph keeps its original grapheme as text alternative', () {
+    const source = 't\u030ci\u0301→\u0338';
+    final clusters = printClusters(source).toList();
+    expect(clusters.map((c) => c.text), ['ť', 'í', '↛']);
+    expect(clusters.map((c) => c.source).join(), source);
+    expect(
+      validateProject(_drawing(source)).where((d) => d.code.startsWith('pdf_')),
+      isEmpty,
+    );
+  });
+
+  test('a composite warning names the complete grapheme and its object', () {
+    const value = '②\u0308';
+    final warnings = validateProject(
+      _drawing('$value$value →\u0301 q\u0301\u0323'),
+    ).where((d) => d.code == 'pdf_composite_glyph');
+    expect(
+      warnings.map((w) => w.parameters['character']),
+      unorderedEquals([value, '→\u0301', 'q\u0301\u0323']),
+    );
+    final warning = warnings.singleWhere(
+      (w) => w.parameters['character'] == value,
+    );
+    expect(warning.sheetId, 'page');
+    expect(warning.graphicId, 'caption');
+    expect(warning.parameters['objectId'], 'caption');
+    expect(warning.parameters['codePoint'], 'U+2461 U+0308');
+    for (final language in ['cs', 'en']) {
+      expect(warning.text.render(language), contains(value));
+    }
+  });
+
+  test('the original grapheme survives splitting replacement glyphs', () {
+    const source = 'क्ष्ण्य';
+    final clusters = printClusters(source).toList();
+    expect(clusters.map((c) => c.source).join(), source);
+    expect(clusters.map((c) => c.text), List.filled(7, '�'));
+    expect(_glyphs(_drawing(source)).single.parameters['character'], source);
+  });
+
+  test('the page number is checked even when the frame is hidden', () {
+    final drawing = _drawing('OK');
+    final project = drawing.copyWith(
+      pages: [drawing.pages.single.copyWith(number: '1\u202e23\u202c')],
+    );
+    final controls = validateProject(
+      project,
+    ).where((d) => d.code == 'pdf_ignored_control');
+    expect(
+      controls.map((d) => d.parameters['codePoint']),
+      unorderedEquals(['U+202E', 'U+202C']),
+    );
+    expect(controls.map((d) => d.parameters['sheet']), everyElement('123'));
+    expect(
+      controls.map((d) => d.parameters['objectId']),
+      everyElement('sheet.number'),
+    );
+  });
+
   test(
     'direction controls are omitted, invalid scalars have visible replacements',
     () {
