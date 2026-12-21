@@ -497,8 +497,9 @@ class _Drawing {
       }
       if (border ||
           line.kind == 'opening-center' ||
-          line.kind == 'opening-cutout')
+          line.kind == 'opening-cutout') {
         continue;
+      }
       if (_isMark(line.kind)) {
         _insideOwner(
           Rect.fromPoints(line.a, line.b).inflate(line.width / 2),
