@@ -1212,6 +1212,16 @@ void main() {
       ]);
       expect(rows.first['wiringOccurrences'], 1);
       expect(rows.first['referenceOccurrences'], 1);
+      final tail = await client.call('list_functions', {
+        ..._component,
+        'terminalOffset': 1,
+      });
+      expect((tail['items'] as List).single, {
+        ...rows.first,
+        'terminalIds': ['terminal_a2'],
+        'terminalOffset': 1,
+      });
+      expect(tail['nextOffset'], 1);
       expect(rows.last, {
         ..._component,
         'name': extra.name,

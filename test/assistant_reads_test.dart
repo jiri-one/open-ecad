@@ -157,6 +157,77 @@ void main() {
     }
   });
 
+  for (final count in [130, 256]) {
+    test('a function with $count long terminal IDs resumes within 16 KiB', () {
+      final terminals = [
+        for (var i = 0; i < count; i++)
+          ComponentTerminal(
+            id: 't${i.toString().padLeft(127, '0')}',
+            designation: '$i',
+          ),
+      ];
+      final ids = terminals.map((t) => t.id).toList().reversed.toList();
+      final wide = project.copyWith(
+        components: [
+          ...project.components,
+          Component(
+            id: 'component',
+            designation: '-A99',
+            electrical: ElectricalModel(
+              terminals: terminals,
+              functions: [
+                ComponentFunction(id: 'small', name: 'A'),
+                ComponentFunction(
+                  id: 'large',
+                  name: 'Ž' * 200,
+                  terminalIds: ids,
+                ),
+                ComponentFunction(id: 'last', name: 'B'),
+              ],
+            ),
+          ),
+        ],
+      );
+      final args = {
+        'componentId': 'component',
+        'represented': false,
+        'baseRevision': wide.revision,
+        'offset': 1,
+        'limit': 1,
+      };
+      final full = ProjectReadTools(wide).call('list_functions', args);
+      expect((full['items'] as List).single['terminalIds'], ids);
+      for (final verb in ['Čti', 'Read']) {
+        final received = <String>[];
+        int? start;
+        do {
+          final request = {...args, if (start != null) 'terminalOffset': start};
+          final result = read(
+            '$verb list_functions ${jsonEncode(request)}',
+            snapshot: wide,
+          );
+          expect(result.supported, isTrue, reason: result.message);
+          expect(
+            utf8.encode(result.message).length,
+            lessThanOrEqualTo(16 * 1024),
+          );
+          final page = jsonDecode(result.message);
+          expect(page['nextOffset'], 2);
+          final item = page['items'].single;
+          expect(item['functionId'], 'large');
+          expect(item['wiringOccurrences'], 0);
+          expect(item['referenceOccurrences'], 0);
+          expect(item['terminalOffset'], received.length);
+          expect(item['terminalIds'], isNotEmpty);
+          received.addAll((item['terminalIds'] as List).cast<String>());
+          start = item['nextTerminalOffset'] as int?;
+          if (start != null) expect(start, received.length);
+        } while (start != null);
+        expect(received, ids);
+      }
+    });
+  }
+
   test('large local JSON pages resume without dropping or cutting a row', () {
     final wide = project.copyWith(
       components: [

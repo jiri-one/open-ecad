@@ -141,9 +141,12 @@ suggested command to continue from the first omitted item in the same revision.
 For a JSON page, type `Read` followed by a tool name from the
 [MCP section](#read-only-mcp-server) and an optional JSON object. For example,
 `Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
-unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
-items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
-as `baseRevision`. Reads run locally without creating a change proposal.
+unconnected pins. A `Read` command accepts up to 64 KiB and returns up to
+16 KiB. For the next page, pass `nextOffset` as `offset` and `revision`
+as `baseRevision`. If a function in `list_functions` has a `nextTerminalOffset`,
+finish reading its terminal IDs first. Keep the same `offset` and pass that
+value as `terminalOffset`. Omit `terminalOffset` when moving to the next
+function. Reads run locally without creating a change proposal.
 
 To simulate an edit, get the current revision with `Read project_info`.
 For revision 7, try

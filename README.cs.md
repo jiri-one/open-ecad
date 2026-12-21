@@ -142,9 +142,12 @@ příkazu pokračujete od první nezobrazené položky ve stejné revizi.
 Pro stránku ve formátu JSON zadejte `Čti`, název nástroje
 z [oddílu o MCP](#server-mcp-jen-pro-čtení) a případně objekt JSON. Například
 `Čti list_findings {"code":"unconnected_port","limit":5}` vypíše nejvýše pět
-nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB. Odpověď obsahuje celé
-položky do 16 KiB. Pro pokračování předejte `nextOffset` jako `offset`
-a `revision` jako `baseRevision`. Čtení probíhá místně a nevytváří návrh změn.
+nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB a vrací nejvýše 16 KiB.
+Pro další stránku předejte `nextOffset` jako `offset` a `revision` jako
+`baseRevision`. Pokud funkce ve výpisu `list_functions` obsahuje
+`nextTerminalOffset`, dočtěte nejprve její vývody. Ponechte stejný `offset`
+a předejte tuto hodnotu jako `terminalOffset`. Při přechodu na další funkci
+`terminalOffset` vynechte. Čtení probíhá místně a nevytváří návrh změn.
 
 Chcete-li vyzkoušet úpravu, zjistěte aktuální revizi příkazem `Čti project_info`.
 Pro revizi 7 zadejte
