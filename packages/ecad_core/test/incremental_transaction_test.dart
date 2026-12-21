@@ -114,6 +114,28 @@ class _UnrelatedSheet extends Sheet {
 }
 
 void main() {
+  test('rejected crossing previews never read devices on other sheets', () {
+    final other = _UnrelatedSheet();
+    final empty = Sheet(id: 'empty', name: 'Empty', number: '1');
+    final project =
+        ProjectEngine(
+          EcadProject(id: 'drawing', name: 'Plan', pages: [other, empty]),
+        ).project;
+    other.reads = 0;
+    for (var i = 0; i < 30; i++) {
+      final corner = ConnectionCorner(
+        id: 'cross',
+        position: Vec2(200 + i * 10, 200),
+        kind: JunctionKind.cross,
+      );
+      final choices = JunctionPlacement(project, empty.id, corner).choices();
+      final preview = SchematicPreview(project, empty.id, [choices.single]);
+      expect(preview.problem?.code, 'invalid_crossing');
+      expect(preview.state, PreviewState.rejected);
+    }
+    expect(other.reads, 0);
+  });
+
   test('a longer revision cannot overflow the file on edit, undo or redo', () {
     final full = _atFileLimit();
     final sheet = full.pages.single;

@@ -41,13 +41,14 @@ class ProjectEngine {
     EcadProject project, {
     this.historyLimit = 100,
     bool allowMissingSymbols = false,
+    bool prepareIndex = true,
   }) : _project = project {
     if (historyLimit < 1 || historyLimit > 1000) {
       throw const EcadException(Msg.historyLimitMustBeBetween1And);
     }
     readOnly = allowMissingSymbols && requiresSymbolRepair(project);
     if (!allowMissingSymbols) requireValidProject(project);
-    if (!readOnly) {
+    if (prepareIndex && !readOnly) {
       _schematic = SchematicIndex(project);
       // The first edit should only measure changed records.
       projectFileSizeBound(project);
@@ -58,6 +59,7 @@ class ProjectEngine {
 
   EcadProject _project;
   SchematicIndex? _schematic;
+  SchematicIndex _index() => _schematic ??= SchematicIndex(_project);
   final int historyLimit;
   final _undo = <_HistoryEntry>[];
   final _redo = <_HistoryEntry>[];
@@ -99,10 +101,9 @@ class ProjectEngine {
       );
     }
     final local = commands.every(isSchematicEdit);
-    final index = local ? (_schematic ??= SchematicIndex(_project)) : null;
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
-      draft.apply(command, index);
+      draft.apply(command, _index);
     }
     final candidate = draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
@@ -129,8 +130,7 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    final delta =
-        index == null ? null : SchematicDelta(index, _project, candidate);
+    final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
     requireProjectFileSize(candidate);
     validateCandidate?.call(candidate);
@@ -300,7 +300,7 @@ class _Draft {
     return _edited[index] ??= _SheetDraft(_pages[index], cornerCuts, batch);
   }
 
-  void apply(EcadCommand command, SchematicIndex? index) {
+  void apply(EcadCommand command, SchematicIndex Function() index) {
     switch (command) {
       case DefineSheetProfile():
         final profile = command.profile;
@@ -392,7 +392,10 @@ class _Draft {
           command.sheetId,
           command.corner,
           // A batch can move an endpoint between sheets before cutting.
-          networkOn: batch ? null : index?.networkOn,
+          networkOn:
+              batch
+                  ? null
+                  : (project, sheet) => index().networkOn(project, sheet),
         );
         final result = placement.apply(sheet, command);
         junction = result;
