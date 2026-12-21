@@ -8,6 +8,7 @@ export 'article_details.dart' show assignArticle, replaceArticle;
 import 'device_numbering.dart';
 import 'property_search.dart';
 import 'sheet_document_files.dart';
+import 'single_line.dart';
 import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
 import 'structure_tree.dart';
@@ -126,6 +127,18 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   onPressed: () => showPropertySearch(context, app),
                   icon: const Icon(Icons.search, size: 16),
                   label: Text(l10n.findProperties),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('compare-line-views'),
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showLineViews(context, app),
+                  icon: const Icon(Icons.compare_arrows, size: 16),
+                  label: Text(l10n.compareLineViews),
                 ),
               ),
               StructureTree<ComponentRow>(

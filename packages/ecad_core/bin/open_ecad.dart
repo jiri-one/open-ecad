@@ -144,6 +144,28 @@ Future<int> _run(List<String> arguments) async {
         stdout.writeln(Msg.validationSummary(errors).render());
       }
       return errors == 0 ? 0 : 1;
+    case 'single-line':
+      if (args.length != 1 && !(args.length == 3 && args[1] == '--preview')) {
+        _usageError();
+      }
+      final project = EcadProject.fromJson(await _readJson(args.first));
+      requireValidProject(project);
+      final views = SingleLineIndex(project);
+      final view = args.length == 3 ? views.preview(args.last) : null;
+      await _writeJson('-', {
+        'revision': project.revision,
+        'views': views.rows,
+        'differences': views.differences,
+        if (view != null) ...{
+          'issues': view.issues,
+          'transaction': {
+            'expectedRevision': project.revision,
+            'label': view.label.render(),
+            'commands': view.commands,
+          },
+        },
+      });
+      return 0;
     case 'apply':
       int? expectedRevision;
       final expectedIndex = args.indexOf('--expected-revision');

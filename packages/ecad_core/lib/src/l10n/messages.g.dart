@@ -3,6 +3,35 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const singleLineOnly = CoreText._('singleLineOnly');
+  static const linePaired = CoreText._('linePaired');
+  static const lineMultiOnly = CoreText._('lineMultiOnly');
+  static const lineMismatch = CoreText._('lineMismatch');
+  static CoreText lineMissingMulti(String a, String b) =>
+      CoreText._('lineMissingMulti', {'a': a, 'b': b});
+  static CoreText lineMissingSingle(String a, String b) =>
+      CoreText._('lineMissingSingle', {'a': a, 'b': b});
+  static CoreText linePoleCount(String a, int first, String b, int second) =>
+      CoreText._('linePoleCount', {
+        'a': a,
+        'first': first,
+        'b': b,
+        'second': second,
+      });
+  static CoreText lineCreated(String page, int symbols, int lines) =>
+      CoreText._('lineCreated', {
+        'page': page,
+        'symbols': symbols,
+        'lines': lines,
+      });
+  static const lineStale = CoreText._('lineStale');
+  static const lineNotAnalysed = CoreText._('lineNotAnalysed');
+  static const lineNothing = CoreText._('lineNothing');
+  static CoreText lineAmbiguous(String device) =>
+      CoreText._('lineAmbiguous', {'device': device});
+  static CoreText lineIncomplete(String pin) =>
+      CoreText._('lineIncomplete', {'pin': pin});
+  static const lineRoute = CoreText._('lineRoute');
   static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
@@ -1182,6 +1211,21 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'singleLineOnly': "Jen jednopólově",
+    'linePaired': "Obě zobrazení",
+    'lineMultiOnly': "Jen vícepólově",
+    'lineMismatch': "Odlišné značky nebo svorky",
+    'lineMissingMulti': "Ve vícepólovém schématu chybí spojení {a} – {b}.",
+    'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
+    'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
+    'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+    'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
+    'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
+    'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
+    'lineAmbiguous':
+        "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
+    'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
+    'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
@@ -1677,7 +1721,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -1986,6 +2030,25 @@ const _messages = {
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
   },
   'en': {
+    'singleLineOnly': "Single-line only",
+    'linePaired': "Both views",
+    'lineMultiOnly': "Multi-line only",
+    'lineMismatch': "Different symbols or terminals",
+    'lineMissingMulti': "{a} – {b} is missing in the multi-line schematic.",
+    'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
+    'linePoleCount':
+        "Pole counts differ between {a} ({first}) and {b} ({second}).",
+    'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+    'lineStale': "The project has changed. Open the preview again.",
+    'lineNotAnalysed':
+        "Choose a schematic sheet included in electrical analysis.",
+    'lineNothing':
+        "No additional power functions to show on the other diagram.",
+    'lineAmbiguous':
+        "Skipped {device}. Its terminal mapping is incomplete or ambiguous.",
+    'lineIncomplete':
+        "Some poles at {pin} cannot be grouped into a single line.",
+    'lineRoute': "Cannot draw separate lines between these symbols.",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
@@ -2484,7 +2547,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

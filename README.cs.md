@@ -445,6 +445,28 @@ Při úpravě kusu zvolte u rozměru **Zrušit výjimku**. Rozměr se opět ří
 artiklem. Výjimky u ostatních rozměrů zůstanou zachované. Plátno, SVG a PDF
 používají stejné řádky popisu i jejich polohy včetně ručního umístění.
 
+## Jednopólová a vícepólová schémata
+
+Otevřete schéma a zvolte **Přístroje → Porovnat schémata**. Seznam páruje
+silové funkce podle ID kusu a funkce na listech zahrnutých do elektrické
+analýzy. Kliknutím na list přejdete na značku. U rozdílů uvidíte dotčené
+fyzické svorky. Spoj mezi dvěma skupinami portů ve společných bodech se
+při porovnání rozvine na jeden vodič pro každý pól. Počty portů v obou
+skupinách se musí shodovat a záleží na jejich pořadí.
+
+V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
+Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
+**Vytvořit list** přidáte chybějící funkce z aktuálního listu v jednom
+kroku historie. Nové značky
+odkazují na stejné kusy, popisy a svorky. Spojnice jsou kresbou současného
+zapojení. Nepřidají vodiče ani kusy a při změně zapojení zůstanou na místě.
+Rozmístění na původních listech se nezmění.
+
+Příkaz `dart run ecad_core:open_ecad single-line projekt.oecad --preview <id-listu>`
+přidá k porovnání ve formátu JSON také návrh úpravy. Pro vytvoření listu
+předejte objekt `transaction` příkazu `apply`. V MCP slouží ke čtení nástroje
+`list_single_line`, `list_line_differences` a `preview_line_view`.
+
 ## Pokračovací odkazy
 
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou
