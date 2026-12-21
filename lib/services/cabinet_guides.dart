@@ -4,8 +4,15 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
 
+import '../editor/drawing_graphics.dart';
+import '../l10n/language.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
+
+part 'cabinet_callouts.dart';
+
+bool foregroundGuide(String kind) =>
+    kind.startsWith('entry-') || kind.startsWith('component-');
 
 typedef GuideLine = ({String kind, String id, Offset a, Offset b, bool dashed});
 
@@ -17,13 +24,14 @@ class GuideLabel {
     this.origin,
     this.baseline, {
     this.vertical = false,
-    this.bounds,
+    required this.bounds,
+    this.outside = false,
   });
   final String kind, id, text;
   final Offset origin;
   final double baseline;
-  final bool vertical;
-  final Rect? bounds;
+  final bool vertical, outside;
+  final Rect bounds;
 }
 
 class CabinetGuides {
@@ -61,7 +69,6 @@ class CabinetGuides {
       _cross('mounting-zone', layout.id, area, dashed: true);
     }
     final changed = <RectUnits>[];
-    final pending = <String, RectUnits>{};
     for (final (i, p) in layout.placements.indexed) {
       final old = original?.layout.placements[i];
       final same = identical(old, p);
@@ -71,19 +78,14 @@ class CabinetGuides {
         changed.add(old.clearanceMm.expand(original!._bounds[i]));
         changed.add(p.clearanceMm.expand(box));
       }
-      final entry = _resolver.mountingEntry(p);
       if (mountingOverlap(box, _window)) {
         visible.add(p);
-        if (entry == CableEntry.unknown) pending[p.id] = box;
       }
       if (!p.clearanceMm.isEmpty) {
         final envelope = p.clearanceMm.expand(box);
         if (mountingOverlap(envelope, _window)) {
           _outline('clearance', p.id, envelope, dashed: true);
         }
-      }
-      if (entry == CableEntry.top || entry == CableEntry.bottom) {
-        _entry(p, box, entry == CableEntry.top);
       }
     }
     final analysis = CabinetAnalysis(_resolver, layout);
@@ -110,9 +112,8 @@ class CabinetGuides {
           !changed.any((b) => mountingOverlap(area, b));
       final label = reuse ? original._railLabels[r] : _railLabel(r, analysis);
       _railLabels[r] = label;
-      if (label != null) labels.add(label);
     }
-    if (pending.isNotEmpty) _unconfirmed(pending);
+    _CabinetCallouts(this).layout();
   }
 
   static const labelSize = 9.0;
@@ -131,6 +132,7 @@ class CabinetGuides {
   );
   final lines = <GuideLine>[];
   final labels = <GuideLabel>[];
+  String? unplacedDesignation;
 
   CabinetGuides forDrag(MountingLayout moved) {
     if (identical(layout, moved)) return this;
@@ -200,117 +202,6 @@ class CabinetGuides {
     }
   }
 
-  void _entry(MountingPlacement p, RectUnits box, bool top) {
-    final y = top ? 0.0 : layout.heightMm;
-    final room = top ? box.y : y - box.y - box.height;
-    final adjacent = room * _view.unitsPerMm < 9;
-    final size =
-        adjacent
-            ? math.max(9 / _view.unitsPerMm, math.min(14.0, box.height))
-            : math.min(14.0, room);
-    final left = math.max(0.0, _window.x);
-    final right = math.min(layout.widthMm, _window.x + _window.width);
-    if (right <= left || box.x >= right || box.x + box.width <= left) return;
-    final head = math.min(size / 4, (right - left) / 2);
-    var x = p.centerMm.x;
-    if (adjacent) {
-      if (!mountingOverlap(box, _window)) return;
-      final gap = head + 3 / _view.unitsPerMm;
-      final envelope = p.clearanceMm.expand(box);
-      final after = envelope.x + envelope.width + gap;
-      final before = envelope.x - gap;
-      if (after + head <= right) {
-        x = after;
-      } else if (before - head >= left) {
-        x = before;
-      } else {
-        x = (math.max(box.x, left) + math.min(box.x + box.width, right)) / 2;
-      }
-    }
-    x = x.clamp(left + head, math.max(left + head, right - head)).toDouble();
-    final dy = top ? size : -size;
-    final kind = top ? 'entry-top' : 'entry-bottom';
-    final start = Vec2(x, y), end = start + Vec2(0, dy);
-    _line(kind, p.id, start, end);
-    for (final sign in [-1, 1]) {
-      _line(kind, p.id, end, end + Vec2(sign * head, -dy / 3));
-    }
-  }
-
-  void _unconfirmed(Map<String, RectUnits> pending) {
-    final text = Msg.mountEntryPending.render(
-      _resolver.project.documentLanguage,
-    );
-    final painter = reportTextPainter(text, labelSize);
-    final painterHeight = painter.height;
-    final width = painter.width + 14, height = math.max(painter.height, 10.0);
-    final baseline = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    painter.dispose();
-    Rect body(RectUnits b) => Rect.fromPoints(
-      _at(b.topLeft),
-      _at(b.topLeft + Vec2(b.width, b.height)),
-    ).intersect(_clip);
-    final occupied = _CalloutSpace(_clip);
-    for (final b in _bounds) {
-      if (mountingOverlap(b, _window)) occupied.reserve(body(b));
-    }
-    for (final a in annotations) {
-      occupied.reserve(a.bounds);
-    }
-    for (final label in labels) {
-      if (label.bounds case final bounds?) occupied.reserve(bounds);
-    }
-
-    for (final item in pending.entries) {
-      final box = body(item.value);
-      final slot = occupied.find(box, width, height);
-      var centre = box.center;
-      if (slot != null) {
-        occupied.reserve(slot);
-        centre = Offset(slot.left + 6, slot.center.dy);
-        labels.add(
-          GuideLabel(
-            'entry-label',
-            item.key,
-            text,
-            Offset(slot.left + 13, slot.center.dy - painterHeight / 2),
-            baseline,
-            bounds: slot,
-          ),
-        );
-        Offset nearest(Rect target, Offset at) => Offset(
-          at.dx.clamp(target.left, target.right).toDouble(),
-          at.dy.clamp(target.top, target.bottom).toDouble(),
-        );
-        final start = nearest(box, slot.center);
-        lines.add((
-          kind: 'entry-leader',
-          id: item.key,
-          a: start,
-          b: nearest(slot, start),
-          dashed: false,
-        ));
-      }
-      final corners = [
-        centre + const Offset(-4, 0),
-        centre + const Offset(0, 4),
-        centre + const Offset(4, 0),
-        centre + const Offset(0, -4),
-      ];
-      for (var i = 0; i < 4; i++) {
-        lines.add((
-          kind: 'entry-unknown',
-          id: item.key,
-          a: corners[i],
-          b: corners[(i + 1) % 4],
-          dashed: false,
-        ));
-      }
-    }
-  }
-
   Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
     final delta = line.b - line.a;
     final length = delta.distance;
@@ -336,7 +227,7 @@ class CabinetGuides {
   void paint(Canvas canvas, Color ink, Color muted, {bool? entries}) {
     final pen = Paint()..strokeWidth = .9;
     for (final line in lines) {
-      final entry = line.kind.startsWith('entry-');
+      final entry = foregroundGuide(line.kind);
       if (entries != null && entries != entry) continue;
       pen.color = entry ? ink : muted;
       if (!line.dashed) {
@@ -347,8 +238,19 @@ class CabinetGuides {
         }
       }
     }
+    paintLabels(canvas, ink, muted, entries: entries);
+  }
+
+  void paintLabels(
+    Canvas canvas,
+    Color ink,
+    Color muted, {
+    bool? entries,
+    bool outside = false,
+  }) {
     for (final label in labels) {
-      final entry = label.kind == 'entry-label';
+      if (label.outside != outside) continue;
+      final entry = foregroundGuide(label.kind);
       if (entries != null && entries != entry) continue;
       canvas.save();
       canvas.translate(label.origin.dx, label.origin.dy);
@@ -363,65 +265,5 @@ class CabinetGuides {
       painter.dispose();
       canvas.restore();
     }
-  }
-}
-
-class _CalloutSpace {
-  _CalloutSpace(this.clip);
-  final Rect clip;
-  final _cells = <(int, int), List<Rect>>{};
-  final _large = <Rect>[];
-
-  Iterable<(int, int)> cells(Rect r) sync* {
-    for (var x = (r.left / 80).floor(); x <= (r.right / 80).floor(); x++) {
-      for (var y = (r.top / 32).floor(); y <= (r.bottom / 32).floor(); y++) {
-        yield (x, y);
-      }
-    }
-  }
-
-  void reserve(Rect bounds) {
-    final r = bounds.intersect(clip).inflate(2);
-    if (r.isEmpty) return;
-    if (r.width > 640 || r.height > 256) {
-      _large.add(r);
-      return;
-    }
-    for (final cell in cells(r)) {
-      (_cells[cell] ??= []).add(r);
-    }
-  }
-
-  Rect? find(Rect body, double width, double height) {
-    if (width > clip.width || height > clip.height) return null;
-    final x =
-        (body.center.dx - width / 2)
-            .clamp(clip.left, clip.right - width)
-            .toDouble();
-    final y =
-        (body.center.dy - height / 2)
-            .clamp(clip.top, clip.bottom - height)
-            .toDouble();
-    bool free(Rect r) =>
-        r.left >= clip.left &&
-        r.right <= clip.right &&
-        r.top >= clip.top &&
-        r.bottom <= clip.bottom &&
-        !_large.any(r.overlaps) &&
-        !cells(r).any((key) => _cells[key]?.any(r.overlaps) == true);
-    for (final left in [body.right + 5, body.left - 5 - width]) {
-      final slot = Rect.fromLTWH(left, y, width, height);
-      if (free(slot)) return slot;
-    }
-    for (var i = 0; i < 12; i++) {
-      final d = 5 + i * (height + 4);
-      for (final top in [body.top - d - height, body.bottom + d]) {
-        for (final left in [x, x - width - 4, x + width + 4]) {
-          final slot = Rect.fromLTWH(left, top, width, height);
-          if (free(slot)) return slot;
-        }
-      }
-    }
-    return null;
   }
 }

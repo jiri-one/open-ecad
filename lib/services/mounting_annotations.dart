@@ -102,8 +102,8 @@ List<MountingAnnotation> mountingAnnotationsForTransform(
         ({MountingPlacement placement, String text, Size size, double baseline})
       >[];
   for (final p in items) {
-    final body = bodies[p.id]!;
-    if (!body.overlaps(viewport)) continue;
+    final body = bodies[p.id]!.intersect(viewport);
+    if (body.isEmpty) continue;
     final text = resolver.fullDesignation(resolver.components[p.componentId]!);
     final painter = reportTextPainter(text, mountingLabelSize, bold: true);
     final size = painter.size;
@@ -137,7 +137,7 @@ List<MountingAnnotation> mountingAnnotationsForTransform(
     }
   }
   for (final item in pending) {
-    final body = bodies[item.placement.id]!;
+    final body = bodies[item.placement.id]!.intersect(viewport);
     // Vertical callouts keep long names readable at a dense terminal pitch.
     final rotated = body.height > body.width;
     final width = rotated ? item.size.height : item.size.width;
@@ -191,14 +191,9 @@ List<MountingAnnotation> mountingAnnotationsForTransform(
         }
       }
     }
-    final bounds =
-        chosen ??
-        Rect.fromLTWH(
-          body.center.dx - width / 2,
-          body.top - height - 5,
-          width,
-          height,
-        );
+    // The keyed legend handles names that cannot fit in this crop.
+    if (chosen == null) continue;
+    final bounds = chosen;
     final above = bounds.center.dy < body.center.dy;
     result.add(
       MountingAnnotation(

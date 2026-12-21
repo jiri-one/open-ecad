@@ -565,9 +565,12 @@ class _PageRenderer {
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
     final guides = CabinetGuides(resolver, layout, transform);
-    void drawGuides({required bool entries}) {
+    if (guides.unplacedDesignation case final name?) {
+      throw LocalizedFormatException(() => l10n.cabinetLabelOverflow(name));
+    }
+    void drawGuides({required bool entries, bool outside = false}) {
       for (final line in guides.lines) {
-        if (line.kind.startsWith('entry-') != entries) continue;
+        if (outside || foregroundGuide(line.kind) != entries) continue;
         final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
         final ink = entries ? _symbol : _muted;
         buffer.writeln(
@@ -575,11 +578,19 @@ class _PageRenderer {
         );
       }
       for (final label in guides.labels) {
-        if ((label.kind == 'entry-label') != entries) continue;
+        if (outside != label.outside ||
+            foregroundGuide(label.kind) != entries) {
+          continue;
+        }
         final ink = entries ? _symbol : _muted;
+        final width = label.vertical ? label.bounds.height : label.bounds.width;
+        final measured =
+            measureText?.call(label.text, false, CabinetGuides.labelSize).width;
+        final correction =
+            measured == null || measured == 0 ? 1.0 : width / measured;
         buffer.writeln(
-          '<g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0})">'
-          '<text x="0" y="${_n(label.baseline)}" font-size="${_n(CabinetGuides.labelSize)}" fill="$ink">${_xml(label.text)}</text></g>',
+          '<g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0}) scale(${_n(correction)} 1)">'
+          '<text x="0" y="${_n(label.baseline)}" font-family="Noto Sans" textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" font-size="${_n(CabinetGuides.labelSize)}" fill="$ink">${_xml(label.text)}</text></g>',
         );
       }
     }
@@ -599,15 +610,6 @@ class _PageRenderer {
         '<g data-placement="${_xml(placement.id)}" transform="translate(${_n(center.x)} ${_n(center.y)}) rotate(${_n(placement.rotation)})">'
         '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="${resources.fill('#edf1f5', background: true)}" stroke="$_symbol" stroke-width="${_width(1.2)}"/></g>',
       );
-      if (view.showComponentDimensions) {
-        final bounds = resolver.mountingBounds(placement)!;
-        final bottom = transform.toSheet(
-          Vec2(placement.centerMm.x, bounds.y + bounds.height),
-        );
-        buffer.writeln(
-          '<text x="${_n(bottom.x)}" y="${_n(bottom.y + 12)}" text-anchor="middle" font-size="9" fill="$_muted">${localDecimal(_n(size.width!), resolver.project.documentLanguage)} × ${localDecimal(_n(size.height!), resolver.project.documentLanguage)} mm</text>',
-        );
-      }
     }
     final annotations = guides.annotations;
     final placements = {for (final p in guides.visible) p.id: p};
@@ -651,6 +653,7 @@ class _PageRenderer {
     }
     drawGuides(entries: true);
     buffer.writeln('</g>');
+    drawGuides(entries: true, outside: true);
     if (view.showSurfaceDimensions) {
       final caption = mountingSurfaceCaption(
         layout,

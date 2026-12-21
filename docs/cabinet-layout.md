@@ -112,11 +112,18 @@ V dialogu **Skříň a DIN lišty** se u každého profilu zobrazuje součet vol
 délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a konce
 úseků měřené od počátku její osy. Zkřížené čáry na koncích lišty označují
 rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Obdélníky
-s přerušovanými úhlopříčkami označují nepřístupné zóny. Šipky na hranách
-ukazují směr vstupu kabelů. U hrany je šipka vedle přístroje nebo na jeho
-viditelné části. Kosočtverec označuje nepotvrzený směr. Pokud je ve výřezu
-místo, popisek s odkazovou čarou označí příslušný přístroj. U svorky s evidovaným kabelem k vnějšímu
-cíli se objeví i při chybějícím údaji.
+s přerušovanými úhlopříčkami označují nepřístupné zóny.
+
+Šipka u přístroje nebo v jeho obrysu ukazuje směr vstupu kabelů.
+Kosočtverec označuje nepotvrzený směr. Objeví se i u svorky s evidovaným
+kabelem k vnějšímu cíli, pokud směr chybí. Směr platí pro celé osazení,
+takže více kabelů na stejné svorce má společnou značku.
+
+Je-li ve výřezu místo, odkazová čára spojuje popisek s obrysem přístroje.
+V těsném výřezu zůstane samostatná značka. Když se nevejde ani ta nebo
+požadovaný rozměr, hledejte údaj v legendě podle označení přístroje.
+Na chybějící místo pro legendu upozorní editor. Před exportem pak zvětšete
+výřez nebo uvolněte místo na listu.
 
 Úsek lišty v nepřístupné zóně zůstává volný i při zásahu do samotného
 okraje profilu. Platí to pro návrh i ruční osazení. Vybraná instalovaná metráž se

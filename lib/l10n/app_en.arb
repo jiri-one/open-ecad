@@ -3648,5 +3648,13 @@
       }
     }
   },
-  "cabinetDetach": "Detach components and remove rail"
+  "cabinetDetach": "Detach components and remove rail",
+  "cabinetLabelOverflow": "There is no space on the sheet for a label for {device}. Enlarge the view or make room for the legend.",
+  "@cabinetLabelOverflow": {
+    "placeholders": {
+      "device": {
+        "type": "String"
+      }
+    }
+  }
 }

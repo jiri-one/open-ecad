@@ -585,10 +585,10 @@ void main() {
         final labels =
             guides.labels.where((l) => l.kind == 'entry-label').toList();
         expect(labels, hasLength(2));
-        expect(labels.first.bounds!.overlaps(labels.last.bounds!), isFalse);
+        expect(labels.first.bounds.overlaps(labels.last.bounds), isFalse);
         for (final label in labels) {
           expect(
-            guides.annotations.any((a) => a.bounds.overlaps(label.bounds!)),
+            guides.annotations.any((a) => a.bounds.overlaps(label.bounds)),
             isFalse,
           );
           expect(

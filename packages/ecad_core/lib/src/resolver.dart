@@ -655,7 +655,8 @@ bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
 }
 
 class MountingTransform {
-  MountingTransform(Sheet sheet, this.view) : paper = SheetTransform(sheet);
+  MountingTransform(this.sheet, this.view) : paper = SheetTransform(sheet);
+  final Sheet sheet;
   final SheetTransform paper;
   final MountingView view;
   double get unitsPerMm => 1 / (paper.mmPerUnit * view.scaleDenominator);

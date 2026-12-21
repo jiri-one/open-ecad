@@ -493,6 +493,12 @@ class _MountingCanvasState extends State<MountingCanvas> {
           ),
         );
     final transform = MountingTransform(sheet, view);
+    if (layout != null) {
+      _guides ??= CabinetGuides(_resolver!, layout, transform);
+      if (_guides?.unplacedDesignation case final name?) {
+        messages.add(l10n.cabinetLabelOverflow(name));
+      }
+    }
     return Column(
       children: [
         if (widget.showControls || layout == null || messages.isNotEmpty)
@@ -547,9 +553,6 @@ class _MountingCanvasState extends State<MountingCanvas> {
                 Size(bounds.width, bounds.height),
               );
               _surfaceScale = scale;
-              if (layout != null && _guides == null) {
-                _guides = CabinetGuides(_resolver!, layout, transform);
-              }
               final guides =
                   moving == null ? _guides : _guides?.forDrag(moving!.preview);
               _annotations = guides?.annotations ?? const [];
@@ -910,14 +913,6 @@ class _MountingPainter extends CustomPainter {
           ..strokeWidth = 1.5,
       );
       canvas.restore();
-      if (view.showComponentDimensions) {
-        text(
-          canvas,
-          '${localDecimal(dimensions.width.toString(), app.project.documentLanguage)} × ${localDecimal(dimensions.height.toString(), app.project.documentLanguage)} mm',
-          pos + const Offset(3, 18),
-          size: 9,
-        );
-      }
     }
     paintMountingAnnotations(
       canvas,
@@ -929,6 +924,7 @@ class _MountingPainter extends CustomPainter {
     );
     guides.paint(canvas, palette.ink, palette.muted, entries: true);
     canvas.restore();
+    guides.paintLabels(canvas, palette.ink, palette.muted, outside: true);
     if (view.showSurfaceDimensions) {
       text(
         canvas,
