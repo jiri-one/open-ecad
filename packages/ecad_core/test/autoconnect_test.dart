@@ -27,6 +27,63 @@ EcadProject project(Sheet s) =>
     syntheticProject(id: 'project', name: 'Synthetic', pages: [s]);
 
 void main() {
+  test('local paste checks match the complete sheet across distant wires', () {
+    final target = sheet(
+      [
+        block('a', const Vec2(100, 100), PortSide.right),
+        block('b', const Vec2(1400, 100), PortSide.left),
+        block('west', const Vec2(100, 300), PortSide.right),
+        block('east', const Vec2(1400, 300), PortSide.left),
+        block('north', const Vec2(500, 200), PortSide.bottom),
+        block('south', const Vec2(500, 1000), PortSide.top),
+        block('free', const Vec2(1400, 500), PortSide.left),
+        block('far', const Vec2(7000, 6000), PortSide.top),
+      ],
+      wires: [Wire(id: 'rail', from: a, to: b)],
+    );
+    for (final incoming in [
+      sheet([block('one', const Vec2(200, 100), PortSide.right)]),
+      sheet([
+        block('first', const Vec2(200, 100), PortSide.right),
+        block('last', const Vec2(700, 100), PortSide.left),
+      ]),
+      sheet(
+        [],
+        corners: const [ConnectionCorner(id: 'c', position: Vec2(200, 100))],
+      ),
+    ]) {
+      final preview = SchematicConnections(target, incoming);
+      final expected = {
+        for (final part in [target, incoming])
+          for (final wire in AutoConnect.wires(part)) wire.id,
+      };
+      final outcomes = <bool>{};
+      for (final x in [0.0, 100.0, 300.0, 650.0, 1700.0]) {
+        for (final y in [0.0, 100.0, 200.0, 210.0, 400.0, 400.0000005, 800.0]) {
+          final delta = Vec2(x, y);
+          final add = insertSchematicObjects(incoming, delta);
+          final candidate = target.copyWith(
+            devices: [
+              ...target.devices,
+              ...add.whereType<AddDevice>().map((c) => c.device),
+            ],
+            corners: [
+              ...target.corners,
+              ...add.whereType<AddConnectionCorner>().map((c) => c.corner),
+            ],
+          );
+          final wires = AutoConnect.wires(candidate);
+          final allowed =
+              wires.length == expected.length &&
+              wires.every((w) => expected.contains(w.id));
+          expect(preview.allowsOffset(delta), allowed, reason: '($x, $y)');
+          outcomes.add(allowed);
+        }
+      }
+      expect(outcomes, {false, true});
+    }
+  });
+
   for (final manual in [true, false]) {
     test('tee on a continuous rail uses only free arms, manual $manual', () {
       final original = junction.scene(crossing: false, manualRail: manual);

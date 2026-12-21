@@ -303,6 +303,7 @@ class SchematicSelection {
     Sheet target, {
     required bool sameDocument,
     bool wholeSheet = false,
+    bool independentLinks = false,
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
@@ -496,8 +497,9 @@ class SchematicSelection {
     final linkIds = <String, String>{};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
-      // Reusing the link would wire the new sheet to the original circuit.
+      // Reusing the link would wire independent copies to the original circuit.
       if (!wholeSheet &&
+          !independentLinks &&
           sameDocument &&
           project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
@@ -660,31 +662,13 @@ class SchematicConnections {
   SchematicConnections(this.target, this.incoming);
 
   final Sheet target, incoming;
-  late final _expected = _connections([target, incoming]);
+  late final _index = PasteWiringIndex(target);
+  late final _internal = {
+    for (final wire in AutoConnect.automaticWires(incoming)) wire.id,
+  };
   late final _fixed = _WiringBounds(target);
   late final _moving = _WiringBounds(incoming);
   final _positions = <Vec2, bool>{};
-
-  static (String, WireEndpoint, WireEndpoint) _connection(Wire wire) => (
-    wire.id,
-    wire.from,
-    wire.to,
-  );
-
-  static Set<(String, WireEndpoint, WireEndpoint)> _connections(
-    Iterable<Sheet> sheets,
-  ) => {
-    for (final sheet in sheets) ...AutoConnect.wires(sheet).map(_connection),
-  };
-
-  static bool _matches(
-    Sheet candidate,
-    Set<(String, WireEndpoint, WireEndpoint)> expected,
-  ) {
-    final wires = AutoConnect.wires(candidate);
-    return wires.length == expected.length &&
-        wires.every((wire) => expected.contains(_connection(wire)));
-  }
 
   static const _conflict = EcadException(
     Msg.pasteWiringConflict,
@@ -695,47 +679,35 @@ class SchematicConnections {
     EcadProject candidate,
     Iterable<EcadCommand> commands,
   ) {
-    final sheets = <String, Map<String, String>>{};
-    void member(String sheetId, String id, String? group) {
-      if (group != null) (sheets[sheetId] ??= {})[id] = group;
-    }
+    final sheets = <String, _CopiedSheet>{};
+    _CopiedSheet page(String id) => sheets[id] ??= _CopiedSheet();
 
+    // A later move must not redefine the wiring that the copy should preserve.
     for (final command in commands) {
       switch (command) {
-        case AddDevice():
-          member(command.sheetId, command.device.id, command.copyGroup);
-        case AddContinuationMarker():
-          member(command.sheetId, command.marker.id, command.copyGroup);
-        case AddConnectionCorner():
-          member(command.sheetId, command.corner.id, command.copyGroup);
-        case AddSheet(copied: true):
-          final page = candidate.sheetById(command.sheet.id);
-          if (page == null || !_matches(page, _connections([command.sheet])))
-            throw _conflict;
+        case AddDevice(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).devices.add(command.device);
+        case AddContinuationMarker(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).markers.add(command.marker);
+        case AddConnectionCorner(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).corners.add(command.corner);
+        case AddSheet(copied: true, :final sheet):
+          page(sheet.id).part(command)
+            ..devices.addAll(sheet.devices)
+            ..markers.addAll(sheet.continuations)
+            ..corners.addAll(sheet.corners)
+            ..wires.addAll(sheet.wires);
         default:
           break;
       }
     }
-    for (final MapEntry(key: id, value: groups) in sheets.entries) {
+    if (sheets.isEmpty) return;
+    for (final command in commands.whereType<AddWire>()) {
+      sheets[command.sheetId]?.addWire(command.wire);
+    }
+    for (final MapEntry(key: id, value: copies) in sheets.entries) {
       final sheet = candidate.sheetById(id) ?? (throw _conflict);
-      // The untagged part includes other intentional edits from the same proposal.
-      final parts = <String?, _CopyPart>{};
-      _CopyPart part(String owner) => parts[groups[owner]] ??= _CopyPart();
-      for (final d in sheet.devices) {
-        part(d.id).devices.add(d);
-      }
-      for (final m in sheet.continuations) {
-        part(m.id).markers.add(m);
-      }
-      for (final c in sheet.corners) {
-        part(c.id).corners.add(c);
-      }
-      for (final w in sheet.wires) {
-        if (groups[w.from.ownerId] != groups[w.to.ownerId]) throw _conflict;
-        part(w.from.ownerId).wires.add(w);
-      }
-      final expected = _connections(parts.values.map((p) => p.on(sheet)));
-      if (!_matches(sheet, expected)) throw _conflict;
+      if (!copies.matches(sheet)) throw _conflict;
     }
   }
 
@@ -745,30 +717,79 @@ class SchematicConnections {
     if (_positions.length >= 64) _positions.remove(_positions.keys.first);
     return _positions[delta] =
         _moving.separateFrom(_fixed, delta) ||
-        _allows(insertSchematicObjects(incoming, delta));
+        _index.allows(
+          incoming.copyWith(
+            devices: [
+              for (final d in incoming.devices)
+                d.copyWith(position: d.position + delta),
+            ],
+            continuations: [
+              for (final m in incoming.continuations)
+                m.copyWith(position: m.position + delta),
+            ],
+            corners: [
+              for (final c in incoming.corners)
+                c.copyWith(position: c.position + delta),
+            ],
+          ),
+          _internal,
+        );
+  }
+}
+
+class _CopiedSheet {
+  final _parts = <Object, _CopyPart>{};
+  _CopyPart part(Object group) => _parts[group] ??= _CopyPart();
+
+  late final _owners = {
+    for (final part in _parts.values)
+      for (final id in part.ids) id: part,
+  };
+  final _explicit = <Wire>[];
+
+  void addWire(Wire wire) {
+    final from = _owners[wire.from.ownerId];
+    final to = _owners[wire.to.ownerId];
+    if (from != to) {
+      _explicit.add(wire);
+    } else {
+      from?.wires.add(wire);
+    }
   }
 
-  bool _allows(Iterable<EcadCommand> added) => _matches(
-    target.copyWith(
-      devices: [
-        ...target.devices,
-        ...added.whereType<AddDevice>().map((c) => c.device),
-      ],
-      continuations: [
-        ...target.continuations,
-        ...added.whereType<AddContinuationMarker>().map((c) => c.marker),
-      ],
-      corners: [
-        ...target.corners,
-        ...added.whereType<AddConnectionCorner>().map((c) => c.corner),
-      ],
-      wires: [
-        ...target.wires,
-        ...added.whereType<AddWire>().map((c) => c.wire),
-      ],
-    ),
-    _expected,
-  );
+  bool matches(Sheet result) {
+    // Untagged edits belong to the target, including other changes in this proposal.
+    final target = result.copyWith(
+      devices: result.devices.where((d) => !_owners.containsKey(d.id)).toList(),
+      continuations:
+          result.continuations
+              .where((m) => !_owners.containsKey(m.id))
+              .toList(),
+      corners: result.corners.where((c) => !_owners.containsKey(c.id)).toList(),
+      wires:
+          result.wires
+              .where(
+                (w) =>
+                    !_owners.containsKey(w.from.ownerId) &&
+                    !_owners.containsKey(w.to.ownerId),
+              )
+              .toList(),
+    );
+    (String, WireEndpoint, WireEndpoint) connection(Wire w) => (
+      w.id,
+      w.from,
+      w.to,
+    );
+    final expected = {
+      ...AutoConnect.wires(target).map(connection),
+      for (final part in _parts.values)
+        ...AutoConnect.wires(part.on(result)).map(connection),
+      ..._explicit.map(connection),
+    };
+    final wires = AutoConnect.wires(result);
+    return wires.length == expected.length &&
+        wires.every((w) => expected.contains(connection(w)));
+  }
 }
 
 class _CopyPart {
@@ -776,6 +797,11 @@ class _CopyPart {
   final markers = <ContinuationMarker>[];
   final corners = <ConnectionCorner>[];
   final wires = <Wire>[];
+
+  Iterable<String> get ids => devices
+      .map((d) => d.id)
+      .followedBy(markers.map((m) => m.id))
+      .followedBy(corners.map((c) => c.id));
 
   Sheet on(Sheet sheet) => Sheet(
     id: sheet.id,

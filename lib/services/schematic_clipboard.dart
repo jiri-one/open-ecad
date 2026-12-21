@@ -351,7 +351,13 @@ class SchematicFragment extends SchematicSelection {
   final ids = <String>{};
   var allocation = project;
   for (var i = 1; i <= count; i++) {
-    final copy = _prepare(selection, allocation, sheet, sameDocument: true);
+    final copy = _prepare(
+      selection,
+      allocation,
+      sheet,
+      sameDocument: true,
+      independentLinks: true,
+    );
     final delta = step * i.toDouble();
     if (!fitsDrawingArea(project, sheet, copy.preview, delta)) {
       throw LocalizedFormatException(() => l10n.copyOutsideSheet);
@@ -366,6 +372,10 @@ class SchematicFragment extends SchematicSelection {
     ids.addAll(copy.selectedIds);
     allocation = allocation.copyWith(
       components: [...allocation.components, ...copy.preview.components],
+      continuationLinks: [
+        ...allocation.continuationLinks,
+        ...copy.preview.continuationLinks,
+      ],
       terminalStrips: [
         ...allocation.terminalStrips,
         for (final c in copy.dependencies.whereType<AddTerminalStrip>())
@@ -435,11 +445,17 @@ ClipboardPlacement _prepare(
   Sheet target, {
   required bool sameDocument,
   bool move = false,
+  bool independentLinks = false,
 }) {
   final copy =
       move
           ? selection.prepareMove(project, target)
-          : selection.prepareCopy(project, target, sameDocument: sameDocument);
+          : selection.prepareCopy(
+            project,
+            target,
+            sameDocument: sameDocument,
+            independentLinks: independentLinks,
+          );
   return ClipboardPlacement._(
     copy.preview,
     selection.anchor,

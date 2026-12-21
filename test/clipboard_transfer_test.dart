@@ -92,6 +92,14 @@ void main() {
     expect(app.pastePreview, isNull);
     await app.beginClipboardPaste();
     expect(app.pastePreview, isNotNull);
+    expect(
+      app.pastePreview!
+          .commandsAt(good)
+          .whereType<AddDevice>()
+          .single
+          .copyGroup,
+      isNotEmpty,
+    );
     expect(app.placeClipboard(bad), isFalse);
     expect(app.canUndo, isFalse);
     expect(app.placeClipboard(good), isTrue, reason: app.status);
@@ -156,6 +164,7 @@ void main() {
       preview.commands,
     ]) {
       final inserted = commands.whereType<AddDevice>().single;
+      expect(inserted.copyGroup, isNotEmpty);
       expect(inserted.device.position, isNot(const Vec2(360, 300)));
       final engine = ProjectEngine(original);
       final forced = [
@@ -169,6 +178,14 @@ void main() {
       expect(() => engine.execute(forced), conflict);
       expect(engine.project, same(original));
       expect(engine.canUndo, isFalse);
+      final ordinary = ProjectEngine(original)..execute([
+        for (final c in forced)
+          EcadCommand.fromJson(c.toJson()..remove('copyGroup')),
+      ]);
+      expect(
+        AutoConnect.automaticWires(ordinary.project.pages.single),
+        hasLength(1),
+      );
       engine.execute(commands);
       expect(AutoConnect.wires(engine.project.pages.single), isEmpty);
     }
@@ -189,6 +206,7 @@ void main() {
       sameDocument: false,
     );
     final engine = ProjectEngine(original);
+    expect(edits.whereType<AddSheet>().single.copied, isTrue);
     expect(
       () => engine.execute([
         ...edits.map((c) => EcadCommand.fromJson(c.toJson())),
@@ -200,6 +218,186 @@ void main() {
     engine.execute(edits);
     expect(AutoConnect.wires(engine.project.pages.last), isEmpty);
   });
+
+  test(
+    'multiple copies have independent numbered continuation networks',
+    () async {
+      final sheet = page('s', '1').copyWith(
+        devices: [block('source', const Vec2(200, 300), PortSide.right)],
+        continuations: const [
+          ContinuationMarker(
+            id: 'm',
+            linkId: 'link',
+            position: Vec2(500, 300),
+            direction: PortSide.left,
+          ),
+        ],
+      );
+      final original = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [sheet],
+      ).copyWith(
+        continuationLinks: const [
+          ContinuationLink(id: 'link', label: 'SIGNAL'),
+        ],
+      );
+      const ids = {'source', 'm'};
+      const step = Vec2(0, 160);
+      final copies =
+          multipleSchematicCopies(original, sheet, ids, 2, step).commands;
+      final groups =
+          copies.whereType<AddDevice>().map((c) => c.copyGroup).toSet();
+      expect(groups, hasLength(2));
+      expect(groups, isNot(contains(null)));
+      expect(
+        copies
+            .whereType<AddContinuationMarker>()
+            .map((c) => c.copyGroup)
+            .toSet(),
+        groups,
+      );
+      final app = open(original)..select(ids);
+      app.duplicateSelection(multiple: (count: 2, step: step));
+      expect(app.sheet.devices, hasLength(3), reason: app.status);
+      expect(
+        app.sheet.continuations.map((m) => m.linkId).toSet(),
+        hasLength(3),
+      );
+      expect(app.project.continuationLinks.map((l) => l.label), [
+        'SIGNAL',
+        'SIGNAL (2)',
+        'SIGNAL (3)',
+      ]);
+      expect(AutoConnect.automaticWires(app.sheet), hasLength(3));
+      final graph = ConnectivityIndex.forEditing(app.project);
+      final nodes = [
+        for (final d in app.sheet.devices)
+          graph.portNodes[TerminalRef(deviceId: d.id, portId: 'port')]!,
+      ];
+      for (var i = 0; i < nodes.length; i++) {
+        for (var j = 0; j < i; j++) {
+          expect(graph.connected(nodes[i], nodes[j]), isFalse);
+        }
+      }
+      final duplicated = app.project;
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+      app.redo();
+      expect(app.project.sameContent(duplicated), isTrue);
+      app.undo();
+      app.select(ids);
+      await app.copySelectionToClipboard();
+      await app.beginClipboardPaste();
+      expect(
+        app.placeClipboard(const Vec2(200, 460)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.sheet.continuations.last.linkId, 'link');
+      expect(app.project.continuationLinks, hasLength(1));
+    },
+  );
+
+  test(
+    'a later command cannot silently break a copied automatic connection',
+    () {
+      final sheet = page('s', '1').copyWith(
+        devices: [
+          block('a', const Vec2(200, 300), PortSide.right),
+          block('b', const Vec2(800, 300), PortSide.left),
+        ],
+      );
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [sheet],
+      );
+      final copy =
+          multipleSchematicCopies(
+            project,
+            sheet,
+            {'a', 'b'},
+            1,
+            const Vec2(0, 100),
+          ).commands;
+      final added = copy.whereType<AddDevice>().toList();
+      final engine = ProjectEngine(project);
+      final move = MoveDevices('s', {
+        added.last.device.id: const Vec2(800, 500),
+      });
+      expect(
+        () => engine.execute([
+          for (final c in [...copy, move]) EcadCommand.fromJson(c.toJson()),
+        ]),
+        throwsA(
+          isA<EcadException>().having(
+            (e) => e.code,
+            'code',
+            'paste_wiring_conflict',
+          ),
+        ),
+      );
+      expect(engine.project, same(project));
+      expect(engine.canUndo, isFalse);
+      engine.execute([
+        ...copy,
+        MoveDevices('s', {
+          for (final c in added)
+            c.device.id: c.device.position + const Vec2(0, 100),
+        }),
+      ]);
+      expect(
+        AutoConnect.automaticWires(engine.project.pages.single),
+        hasLength(2),
+      );
+    },
+  );
+
+  test(
+    'an explicit wire can connect a new copy within the same transaction',
+    () {
+      final sheet = page('s', '1').copyWith(
+        devices: [
+          block('a', const Vec2(200, 300), PortSide.right),
+          block('b', const Vec2(800, 400), PortSide.left),
+        ],
+      );
+      final project = syntheticProject(
+        id: 'p',
+        name: 'Circuit',
+        pages: [sheet],
+      );
+      final copy =
+          multipleSchematicCopies(
+            project,
+            sheet,
+            {'a'},
+            1,
+            const Vec2(0, 200),
+          ).commands;
+      final device = copy.whereType<AddDevice>().single.device;
+      final connect = Connect(
+        's',
+        from: TerminalRef(deviceId: device.id, portId: 'port'),
+        to: const TerminalRef(deviceId: 'b', portId: 'port'),
+      );
+      for (final explicit in [connect, AddWire('s', connect.wire)]) {
+        final engine = ProjectEngine(project)..execute([
+          for (final c in [...copy, explicit]) EcadCommand.fromJson(c.toJson()),
+        ]);
+        final placed = engine.project;
+        expect(
+          AutoConnect.wires(placed.pages.single).single.id,
+          connect.wire.id,
+        );
+        engine.undo();
+        expect(engine.project.sameContent(project), isTrue);
+        engine.redo();
+        expect(engine.project.sameContent(placed), isTrue);
+      }
+    },
+  );
 
   test('separately safe copies must also remain separate from one another', () {
     final original = syntheticProject(

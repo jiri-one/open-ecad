@@ -56,7 +56,8 @@ void main() {
         width: 20000,
         height: 20000,
         devices: [
-          for (var n = 0; n < 12000; n++)
+          block('upper', const Vec2(200, 150), PortSide.top),
+          for (var n = 0; n < 11999; n++)
             block(
               'foreign-$n',
               Vec2(200 + (n % 100) * 100.0, 1500 + (n ~/ 100) * 110.0),

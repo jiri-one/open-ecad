@@ -452,7 +452,8 @@ the copy to the right would connect it to the original, the editor tries
 neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
 and vertical step in drawing units. The editor refuses the whole batch if
 any copy does not fit or would connect to another copy or the existing
-drawing. One undo reverses the entire batch.
+drawing. Each copy gets its own continuation links with numbered labels.
+One undo reverses the entire batch.
 
 - A copy keeps free designations in the target structure. If a designation
   is taken, the editor keeps its letters and finds a free number.

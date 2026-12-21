@@ -456,8 +456,9 @@ se tam výběr nevejde.
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
 **Ctrl+Shift+D** vytvoří 1 až 20 kopií s vodorovným a svislým krokem
 v jednotkách výkresu. Pokud se některá kopie nevejde nebo by se připojila
-k jiné kopii či stávající kresbě, editor odmítne celou dávku. Všechny kopie
-vrátíte jediným krokem zpět.
+k jiné kopii či stávající kresbě, editor odmítne celou dávku. Každá kopie
+dostane vlastní odkazy pokračování s číselnou příponou. Všechny kopie vrátíte
+jediným krokem zpět.
 
 - Kopie si ponechá volné označení v cílové struktuře. Při shodě editor
   zachová písmena a najde volné číslo.
