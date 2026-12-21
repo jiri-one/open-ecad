@@ -1444,7 +1444,7 @@ const _messages = {
     'mountingLayout': "Výstavba",
     'billOfMaterials': "Kusovník",
     'materialSummary': "Materiálový přehled",
-    'seznamKomponent': "Component list",
+    'seznamKomponent': "Seznam komponent",
     'unknownValue': "Neznámá hodnota „{value}“ pro {field}.",
     'quantityIsOutsideTheSupportedRange':
         "Množství je mimo podporovaný rozsah.",
@@ -2358,7 +2358,7 @@ const _messages = {
     'mountingLayout': "Mounting layout",
     'billOfMaterials': "Bill of materials",
     'materialSummary': "Material summary",
-    'seznamKomponent': "Seznam komponent",
+    'seznamKomponent': "Component list",
     'unknownValue': "Unknown {field} \"{value}\".",
     'quantityIsOutsideTheSupportedRange':
         "Quantity is outside the supported range.",

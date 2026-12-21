@@ -105,7 +105,7 @@
   "mountingLayout": "Výstavba",
   "billOfMaterials": "Kusovník",
   "materialSummary": "Materiálový přehled",
-  "seznamKomponent": "Component list",
+  "seznamKomponent": "Seznam komponent",
   "unknownValue": "Neznámá hodnota „{value}“ pro {field}.",
   "quantityIsOutsideTheSupportedRange": "Množství je mimo podporovaný rozsah.",
   "quantityTotalIsOutsideTheExactInteger": "Součet množství přesahuje rozsah přesných celých čísel.",

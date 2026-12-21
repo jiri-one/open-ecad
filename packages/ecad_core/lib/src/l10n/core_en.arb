@@ -326,7 +326,7 @@
   "mountingLayout": "Mounting layout",
   "billOfMaterials": "Bill of materials",
   "materialSummary": "Material summary",
-  "seznamKomponent": "Seznam komponent",
+  "seznamKomponent": "Component list",
   "unknownValue": "Unknown {field} \"{value}\".",
   "@unknownValue": {
     "placeholders": {
