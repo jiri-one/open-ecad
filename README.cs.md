@@ -418,13 +418,15 @@ beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 ## Vlastnosti a popisy přístrojů
 
 Na kartě **Přístroje** zvolte **Hledat vlastnosti**. Hledat můžete v jednom
-poli nebo napříč vestavěnými vlastnostmi. Hledání je doslovné, volitelně
-rozlišuje velikost písmen nebo hledá jen celá slova. Výsledek uvádí hodnotu
-s jednotkou a její zdroj (kus, artikl nebo výskyt). Pokud má kus značku,
-kliknutím na výsledek na ni přejdete ve schématu.
+poli nebo napříč vestavěnými vlastnostmi. Hledání ve výchozím stavu ignoruje
+velikost písmen a českou diakritiku. Pro přesnou shodu zvolte **Rozlišovat
+velikost písmen a diakritiku**. Hledání lze omezit na celá slova. Výsledek
+uvádí hodnotu s jednotkou a její zdroj (kus, artikl nebo výskyt). Pokud má
+kus značku, kliknutím na výsledek na ni přejdete ve schématu.
 
 Vyberte **Popis** nebo **Umístění** a zapněte **Nahradit text**. Prázdná
 náhrada nalezený text smaže. V náhledu odškrtněte kusy, které chcete vynechat.
+Při úpravě náhradního textu zůstanou vynechané.
 Změna platí pro všechny výskyty kusu. Zamčený list nebo montážní pohled
 chrání celý kus. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 

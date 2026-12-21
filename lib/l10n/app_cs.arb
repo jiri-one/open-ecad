@@ -1520,7 +1520,7 @@
   "findProperties": "Hledat vlastnosti",
   "allProperties": "Všechny vlastnosti",
   "propertyFindHint": "Pro náhradu textu vyberte Popis nebo Umístění. Změna se projeví u všech výskytů kusu.",
-  "propertyCase": "Rozlišovat velikost písmen",
+  "propertyCase": "Rozlišovat velikost písmen a diakritiku",
   "propertyWholeWord": "Celá slova",
   "propertyReplace": "Nahradit text",
   "propertyReplacement": "Nahradit za",

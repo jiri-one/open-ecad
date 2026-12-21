@@ -140,10 +140,18 @@ void main() {
     expect(replace('Čerpadlo ČERPADLO', 'čerpadlo'), r'$1 $1');
     expect(replace('ẞabİ', 'ab'), r'ẞ$1İ');
     expect(replace('STRAẞE 1', 'straße'), r'$1 1');
-    expect(replace('İ', 'i'), isNull);
+    expect(replace('İ', 'i'), r'$1');
+    expect(replace('Čerpadlo C\u030cerpadlo', 'cerpadlo'), r'$1 $1');
+    expect(replace('Čerpadlo', 'Cerpadlo', exact: true), isNull);
+    expect(replace('Aß motór C\u030c', 'motor'), 'Aß \$1 C\u030c');
+    expect(replace('ß Straße', 'ss'), r'$1 Stra$1e');
+    expect(replace('ß', 's'), isNull);
+    expect(replace('sß', 'ss'), r's$1');
+    expect(replace('Čerpadlo', '\u030C'), isNull);
+    expect(replace('aaaaa', 'aa'), r'$1$1a');
     expect(
       replace('ẞAB ΔAB AB_ AB\u0301 AB', 'ab', word: true),
-      'ẞAB ΔAB AB_ AB\u0301 \$1',
+      r'ẞAB ΔAB AB_ $1 $1',
     );
     expect(replace('a.b a+b axb', 'a.b'), r'$1 a+b axb');
   });

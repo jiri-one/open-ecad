@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:characters/characters.dart';
+
 import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'search_text.dart';
 
 enum DeviceProperty {
   designation,
@@ -229,11 +232,15 @@ final class PropertySearch {
       yield PropertyPreview._(resolver.project, results);
       return;
     }
-    final literal = RegExp.escape(text);
+    final needle = caseSensitive ? text : foldForSearch(text);
+    if (needle.isEmpty) {
+      yield PropertyPreview._(resolver.project, results);
+      return;
+    }
+    final literal = RegExp.escape(needle);
     const word = r'[\p{L}\p{M}\p{N}_]';
     final pattern = RegExp(
-      wholeWord ? '(?<!$word)$literal(?!$word)' : literal,
-      caseSensitive: caseSensitive,
+      wholeWord ? '(?<!$word)(?=$literal(?!$word))' : '(?=$literal)',
       unicode: true,
     );
     final limit = key?.replacementLimit;
@@ -249,11 +256,12 @@ final class PropertySearch {
     for (final property in resolver.properties(key: key)) {
       yield null;
       final original = property.display(language);
-      if (!pattern.hasMatch(original)) continue;
+      final hits = _ranges(original, pattern, needle.length).iterator;
+      if (!hits.moveNext()) continue;
       final blocked = locked.contains(property.component.id);
       String? after;
       if (replace != null && !blocked) {
-        final next = _replace(original, pattern, replace, limit!);
+        final next = _replace(original, hits, replace, limit!);
         if (next != original) {
           if (++changes > ProjectLimits.maxCommands) {
             throw EcadException(
@@ -269,9 +277,45 @@ final class PropertySearch {
     yield PropertyPreview._(resolver.project, results);
   }
 
-  String _replace(
+  static final _nonAscii = RegExp(r'[^\x00-\x7f]');
+
+  Iterable<(int, int)> _ranges(
     String original,
     RegExp pattern,
+    int length,
+  ) sync* {
+    final value = caseSensitive ? original : foldForSearch(original);
+    late final needsMapping = !caseSensitive && _nonAscii.hasMatch(original);
+    Map<int, int>? offsets;
+    var next = 0;
+    for (final match in pattern.allMatches(value)) {
+      final start = match.start;
+      if (start < next) continue;
+      final end = start + length;
+      if (offsets == null && needsMapping) {
+        // Folding can remove a mark or expand ß. Only replace complete graphemes.
+        offsets = {0: 0};
+        var source = 0, folded = 0;
+        for (final cluster in original.characters) {
+          source += cluster.length;
+          folded += foldForSearch(cluster).length;
+          offsets[folded] = source;
+        }
+      }
+      if (offsets == null) {
+        yield (start, end);
+      } else {
+        final from = offsets[start], to = offsets[end];
+        if (from == null || to == null) continue;
+        yield (from, to);
+      }
+      next = end;
+    }
+  }
+
+  String _replace(
+    String original,
+    Iterator<(int, int)> hits,
     String replacement,
     int limit,
   ) {
@@ -282,11 +326,18 @@ final class PropertySearch {
     if (replacement.length > limit || replacement.contains('\u0000'))
       throw invalid;
     // Repeated matches could expand a valid input far beyond the field limit.
-    var size = original.length;
-    return original.replaceAllMapped(pattern, (match) {
-      size += replacement.length - (match.end - match.start);
-      if (size > limit) throw invalid;
-      return replacement;
-    });
+    final result = StringBuffer();
+    var offset = 0;
+    do {
+      final (start, end) = hits.current;
+      result
+        ..write(original.substring(offset, start))
+        ..write(replacement);
+      if (result.length > limit) throw invalid;
+      offset = end;
+    } while (hits.moveNext());
+    result.write(original.substring(offset));
+    if (result.length > limit) throw invalid;
+    return result.toString();
   }
 }

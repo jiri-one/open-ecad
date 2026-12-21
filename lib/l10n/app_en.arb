@@ -3112,7 +3112,7 @@
   "findProperties": "Find properties",
   "allProperties": "All properties",
   "propertyFindHint": "To replace text, choose Description or Location. A change affects all occurrences of the component.",
-  "propertyCase": "Match case",
+  "propertyCase": "Match case and accents",
   "propertyWholeWord": "Whole words",
   "propertyReplace": "Replace text",
   "propertyReplacement": "Replace with",

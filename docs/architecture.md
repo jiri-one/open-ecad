@@ -344,7 +344,9 @@ Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
 artiklu a jednotlivých výskytů. Hodnota nese typ, jednotku a zdroj. U rozměrů
 se zdroj určuje pro každou osu zvlášť. I výjimka shodná s rozměrem artiklu
 zůstává hodnotou kusu až do odstranění. `PropertySearch.previewSteps` umožňuje
-editoru přerušit hledání při změně dotazu. Náhled vydá příkazy
+editoru přerušit hledání při změně dotazu. Výchozí hledání sdílí s katalogem
+`foldForSearch`. Náhrada převádí hranice shod zpět na celé grafémy původního
+textu, takže ostatní znaky zůstanou beze změny. Náhled vydá příkazy
 `UpdateComponent` pouze pro popis nebo umístění v téže verzi projektu.
 Sdílený kus se mění jednou a chrání ho zámek kteréhokoli výskytu či montáže.
 
@@ -352,7 +354,8 @@ Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezerv
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
 Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
 stranu nebo nejbližší volnou výšku. Každý řádek popisu přístroje má společný
-text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Ruční
+text v jazyce dokumentu, velikost písma, účaří a změřené hranice. Zalomení
+počítá grafémy po normalizaci do NFC a nemění uložený text. Ruční
 kotva posouvá celý blok podle jeho středu. Kontrola čitelnosti pracuje
 se stejnými řádky. Rozložení se ukládá pro danou verzi celého
 projektu, protože i změna komponenty nebo výskytu na jiném listu mění texty.
