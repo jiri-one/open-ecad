@@ -13,8 +13,8 @@ ve výkresu. Celý návrh vrátíte jediným krokem zpět. Asistent zvládne ně
 úprav na jedno zadání. Editor tak může zůstat jednoduchý.
 
 Rozhraní i dokumentaci projektu můžete mít česky nebo anglicky. V plánu jsou
-další jazyky. Asistenti AI mohou číst uložené projekty přes Model Context
-Protocol (MCP).
+další jazyky. Externí asistenti mohou přes Model Context Protocol (MCP) číst
+uložené projekty a navrhovat úpravy otevřeného dokumentu v desktopové aplikaci.
 
 **[Stáhnout nejnovější testovací verzi pro Windows x64 (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -189,11 +189,44 @@ Testy HTTP používají simulované odpovědi. Ve webové aplikaci musí připoj
 splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
 `OLLAMA_ORIGINS` v [Ollama FAQ](https://docs.ollama.com/faq).
 
+### Návrhy přes MCP v desktopovém editoru
+
+1. Na Linuxu nebo Windows otevřete dokument. V panelu asistenta zvolte
+   **Externí asistent přes MCP → Vytvořit párovací kód**. Webový editor
+   místní párování nepodporuje.
+2. V rozbaleném balíku pro Windows spustíte editor souborem `open_ecad.exe`
+   a server stdio příkazem `.\open_ecad_cli.exe mcp`. V klientovi zadejte
+   úplnou cestu k `open_ecad_cli.exe` a jako jediný argument `mcp`.
+   Při spuštění ze zdrojů v adresáři `packages/ecad_core` jednou spusťte
+   `dart pub get` a pro server použijte `dart bin/open_ecad.dart mcp`.
+   Pomocí výzvy klienta pro tajné údaje předejte kód serveru v proměnné prostředí
+   `OPEN_ECAD_PAIR_CODE`. Kód nepatří do příkazu, uložené konfigurace ani zadání pro model.
+3. Načtěte seznam nástrojů nebo zavolejte `editor_status`. V editoru
+   zkontrolujte jméno uvedené klientem i PID místního serveru. Do dvou minut
+   zvolte **Povolit tohoto klienta**. Klient pak může číst otevřený dokument
+   včetně neuložených úprav. Připojte jen klienta, kterému tato data svěříte.
+4. Tlačítkem **Prohlédnout návrh MCP** porovnejte výkresy, smazané objekty,
+   spoje a závady. **Použít změny** vytvoří jeden krok historie.
+   **Zamítnout návrh** ponechá dokument beze změny. Volbou **Odpojit a zrušit
+   spárování** přístup ukončíte. Nové spojení vyžaduje nový kód.
+
+Po potvrzení vrátí `editor_status` aktuální `documentId`, `sessionId`, `revision`
+a `now` v milisekundách od začátku unixové epochy. Do `propose_actions`
+předejte tato ID, jedinečné `requestId`, hodnotu `revision` v `baseRevision`,
+hodnotu `now` v `issuedAt`, `sheetId` z `list_sheets`, výslovný výběr
+`selectedDeviceIds` (bez výběru `[]`) a pole úprav `actions` podle
+`describe_actions`. Stav návrhu zjistíte přes `proposal_status` s ID dokumentu,
+relace a požadavku. Stejný stav vrátí i opakování totožného požadavku.
+Platnost návrhu vyprší po dvou minutách. Při `editor_busy` vyčkejte, až uživatel
+dokončí práci. Při `stale_revision` načtěte aktuální stav a předložte nový
+návrh s novým ID.
+
 ### Server MCP jen pro čtení
 
-V adresáři `packages/ecad_core` jednou spusťte `dart pub get`. Příkaz
-`open_ecad mcp projekt.oecad` zpřístupní jeden uložený projekt přes stdio.
-Pro spuštění ze zdrojů upravte obě absolutní cesty v této konfiguraci klienta.
+V rozbaleném balíku pro Windows příkaz `.\open_ecad_cli.exe mcp projekt.oecad`
+zpřístupní jeden uložený projekt přes stdio. Pro spuštění ze zdrojů jednou
+spusťte `dart pub get` v adresáři `packages/ecad_core` a upravte obě absolutní
+cesty v této konfiguraci klienta.
 Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
 nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
 
@@ -273,8 +306,8 @@ Při chybě `limit_exceeded` zmenšete dávku nebo výběr.
 
 Samostatná akce `validate` zachová revizi. Snímek nemá historii pro akce
 `undo` a `redo`. Umístění vychází z geometrie výkresu. Editor navíc měří text,
-takže se umístění může lišit. Server neumí zapisovat soubory ani se připojit
-k editoru. Novější revizi načte po restartu.
+takže se umístění může lišit. V tomto režimu server nemůže zapisovat soubory
+ani se připojit k editoru. Novější revizi načte po restartu.
 
 Server podporuje [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
 i [inicializaci podle verze 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25/basic/lifecycle).
