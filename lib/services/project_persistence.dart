@@ -456,11 +456,12 @@ class ProjectPersistence {
   static const maxAutosaveBytes = maxFileBytes;
 
   static Future<void> _autosaveQueue = Future<void>.value();
+  late final _webEncoder = _WebProjectEncoder();
   String encode(EcadProject project) => _projectSource(project);
 
   Future<EncodedProject> prepareProject(EcadProject project) async =>
       kIsWeb
-          ? _prepareWebProject(project)
+          ? _webEncoder.prepare(project)
           : _largeProject(project)
           ? computeLocalized(_encodeProject, project)
           : _encodeProject(project);

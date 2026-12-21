@@ -108,6 +108,17 @@ void main() {
   }, skip: !kIsWeb);
 }
 
+class _CountedSheet extends Sheet {
+  _CountedSheet(String id) : super(id: id, name: id, number: id);
+  int encodings = 0;
+
+  @override
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) {
+    encodings++;
+    return super.toJson(records: records);
+  }
+}
+
 class _ObservedPersistence extends ProjectPersistence {
   _ObservedPersistence() : super(storage: createProjectStorage());
   final revisions = <int>[];
@@ -216,6 +227,32 @@ EcadProject _largeProject() {
 }
 
 void _workingCopies() {
+  test(
+    'web encoding reuses unchanged sheets and drops superseded versions',
+    () async {
+      final persistence = ProjectPersistence();
+      final first = _CountedSheet('first');
+      final other = _CountedSheet('other');
+      final engine = ProjectEngine(
+        EcadProject(id: 'drawing', name: 'Plan', pages: [first, other]),
+      );
+      final original = await persistence.prepareProject(engine.project);
+      engine.execute([UpdateSheet(first.copyWith(name: 'Changed'))]);
+      await persistence.prepareProject(engine.project);
+      expect(engine.undo(), isTrue);
+      final before = (first.encodings, other.encodings);
+      final restored = await persistence.prepareProject(engine.project);
+      expect(first.encodings, before.$1 + 1);
+      expect(other.encodings, before.$2);
+      expect(restored.source, persistence.encode(engine.project));
+      expect(
+        jsonDecode(restored.source)['pages'],
+        jsonDecode(original.source)['pages'],
+      );
+    },
+    skip: !kIsWeb,
+  );
+
   test(
     'browser encoding yields and keeps canonical bytes and both digests',
     () async {

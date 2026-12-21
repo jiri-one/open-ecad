@@ -1,12 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'project_persistence.dart';
 
-final _encodedRecords = Expando<String>();
+class _RecordCache {
+  _RecordCache(this.previous);
+  final Expando<String> previous;
+  final current = Expando<String>();
+
+  Object defer<T extends Object>(
+    List<T> items,
+    Map<String, Object?> Function(T) encode,
+  ) => _Records(items, encode, this);
+}
 
 class _Records<T extends Object> {
-  const _Records(this.items, this.encode);
+  const _Records(this.items, this.encode, this.cache);
   final List<T> items;
   final Map<String, Object?> Function(T) encode;
+  final _RecordCache cache;
 
   Iterable<void> write(StringBuffer out) sync* {
     out.write('[');
@@ -14,8 +24,9 @@ class _Records<T extends Object> {
     for (final item in items) {
       if (!first) out.write(',');
       first = false;
-      final cached = _encodedRecords[item];
+      final cached = cache.previous[item];
       if (cached != null) {
+        cache.current[item] = cached;
         out.write(cached);
       } else if (item is Sheet ||
           item is MountingLayout ||
@@ -23,14 +34,14 @@ class _Records<T extends Object> {
         final body = StringBuffer();
         yield* _writeFields(body, encode(item));
         final source = body.toString();
-        _encodedRecords[item] = source;
+        cache.current[item] = source;
         out.write(source);
       } else if (item is DrawingElement) {
         yield* _writeFields(out, encode(item));
       } else {
         final source = jsonEncode(_canonicalJson(encode(item)));
         if (item is Component || item is Article) {
-          _encodedRecords[item] = source;
+          cache.current[item] = source;
         }
         out.write(source);
       }
@@ -39,11 +50,6 @@ class _Records<T extends Object> {
     out.write(']');
   }
 }
-
-Object _defer<T extends Object>(
-  List<T> items,
-  Map<String, Object?> Function(T) encode,
-) => _Records(items, encode);
 
 Iterable<void> _writeFields(
   StringBuffer out,
@@ -88,37 +94,46 @@ Iterable<String> _chunks(String source, int length) sync* {
   }
 }
 
-Future<EncodedProject> _prepareWebProject(EcadProject project) async {
-  await Future<void>.delayed(Duration.zero);
-  final clock = Stopwatch()..start();
-  final out = StringBuffer();
-  for (final _ in _writeFields(out, project.toJson(records: _defer))) {
-    if (out.length > ProjectPersistence.maxFileBytes) throw _PayloadTooLarge();
-    if (clock.elapsedMicroseconds < 4000) continue;
+class _WebProjectEncoder {
+  var _records = Expando<String>();
+
+  Future<EncodedProject> prepare(EcadProject project) async {
     await Future<void>.delayed(Duration.zero);
-    clock.reset();
-  }
-  final source = out.toString();
-  final parts = BytesBuilder(copy: false);
-  for (final chunk in _chunks(source, 256 * 1024)) {
-    if (clock.elapsedMicroseconds >= 4000) {
+    final clock = Stopwatch()..start();
+    final out = StringBuffer();
+    final cache = _RecordCache(_records);
+    for (final _ in _writeFields(out, project.toJson(records: cache.defer))) {
+      if (out.length > ProjectPersistence.maxFileBytes) {
+        throw _PayloadTooLarge();
+      }
+      if (clock.elapsedMicroseconds < 4000) continue;
       await Future<void>.delayed(Duration.zero);
       clock.reset();
     }
-    parts.add(platform.encodeUtf8(chunk));
-    if (parts.length > ProjectPersistence.maxFileBytes) {
-      throw _PayloadTooLarge();
+    // Undo history holds older sheets alive, even with weak cache keys.
+    _records = cache.current;
+    final source = out.toString();
+    final parts = BytesBuilder(copy: false);
+    for (final chunk in _chunks(source, 256 * 1024)) {
+      if (clock.elapsedMicroseconds >= 4000) {
+        await Future<void>.delayed(Duration.zero);
+        clock.reset();
+      }
+      parts.add(platform.encodeUtf8(chunk));
+      if (parts.length > ProjectPersistence.maxFileBytes) {
+        throw _PayloadTooLarge();
+      }
     }
+    final bytes = parts.takeBytes();
+    if (bytes.length > _backgroundThreshold) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    return EncodedProject(
+      source: source,
+      bytes: bytes,
+      hash: await _webHash(bytes),
+    );
   }
-  final bytes = parts.takeBytes();
-  if (bytes.length > _backgroundThreshold) {
-    await Future<void>.delayed(Duration.zero);
-  }
-  return EncodedProject(
-    source: source,
-    bytes: bytes,
-    hash: await _webHash(bytes),
-  );
 }
 
 Future<String> _webHash(Uint8List bytes) async {
