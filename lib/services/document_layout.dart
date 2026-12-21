@@ -7,6 +7,7 @@ import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'cabinet_guides.dart';
 import 'export_fonts.dart';
+import 'export_options.dart';
 import 'frame_layout.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
@@ -17,14 +18,37 @@ part 'schematic_readability.dart';
 class DocumentPage {
   DocumentPage._({
     required this.sheet,
+    required ProjectResolver resolver,
+    required this.minimumWidthMm,
     required this.index,
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
     required List<ReadabilityIssue> Function() inspect,
-  }) : _prepareFrame = prepareFrame,
+  }) : _resolver = resolver,
+       _prepareFrame = prepareFrame,
        _inspect = inspect;
   final Sheet sheet;
+  final ProjectResolver _resolver;
+  final double minimumWidthMm;
+  late final schematic = SchematicLayout(
+    _resolver,
+    sheet,
+    minimumWidthMm: minimumWidthMm,
+  );
+  late final guides =
+      sheet.mountingView == null
+          ? null
+          : CabinetGuides.forSheet(
+            _resolver,
+            sheet,
+            minimumStroke: minimumWidthMm / SheetTransform(sheet).mmPerUnit,
+          );
+  Iterable<Diagnostic> get warnings sync* {
+    yield* schematic.warnings;
+    if (guides case final view?) yield* view.warnings;
+  }
+
   final int index;
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
@@ -84,11 +108,18 @@ class DocumentLayout {
   }
 }
 
-final _cache = Expando<({ExportFonts? fonts, DocumentLayout layout})>();
+typedef _CachedLayout =
+    ({ExportFonts? fonts, double width, DocumentLayout layout});
+final _cache = Expando<_CachedLayout>();
+final _printCache = Expando<_CachedLayout>();
 
-DocumentLayout layoutDocument(EcadProject project) {
+DocumentLayout layoutDocument(
+  EcadProject project, {
+  ExportOptions options = const ExportOptions(),
+}) {
+  options.resolve(project, null);
   requireValidProject(project);
-  return _layoutDocument(project).last!;
+  return _layoutDocument(project, minimumWidthMm: options.minimumWidthMm).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -103,11 +134,17 @@ DocumentLayout previewDocumentFrames(
 Iterable<DocumentLayout?> prepareExportLayout(
   EcadProject project, {
   Set<String>? sheetIds,
+  ExportOptions options = const ExportOptions(),
 }) sync* {
+  final requested = options.resolve(project, null);
+  final ids = sheetIds ?? requested;
   yield* validateProjectStructure(project).map((_) => null);
-  for (final layout in _layoutDocument(project)) {
+  for (final layout in _layoutDocument(
+    project,
+    minimumWidthMm: options.minimumWidthMm,
+  )) {
     if (layout != null) {
-      yield* layout._prepareFrames(sheetIds).map((_) => null);
+      yield* layout._prepareFrames(ids).map((_) => null);
     }
     yield layout;
   }
@@ -116,9 +153,13 @@ Iterable<DocumentLayout?> prepareExportLayout(
 Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
+  double minimumWidthMm = 0,
 }) sync* {
-  final cached = reportSource == null ? _cache[project] : null;
-  if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
+  final cache = minimumWidthMm == 0 ? _cache : _printCache;
+  final cached = reportSource == null ? cache[project] : null;
+  if (cached != null &&
+      cached.width == minimumWidthMm &&
+      identical(cached.fonts, ExportFonts.loaded)) {
     yield cached.layout;
     return;
   }
@@ -162,52 +203,58 @@ Iterable<DocumentLayout?> _layoutDocument(
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
     final geometry = geometries[sheet.id]!;
-    pages.add(
-      DocumentPage._(
-        sheet: sheet,
-        index: index,
-        report: report,
-        prepareFrame: () {
-          try {
-            return (
-              frame: prepareFrameLayout(
-                bindFrame(
-                  geometry,
-                  project,
-                  sheet,
-                  FramePageContext(
-                    number: report?.number ?? fullPageDesignation(sheet),
-                    documentIndex: index + 1,
-                    documentCount: drafts.length,
-                    sheetPageIndex: (report?.index ?? 0) + 1,
-                    sheetPageCount: reports[sheet.id]?.pages.length ?? 1,
-                  ),
+    late final DocumentPage page;
+    page = DocumentPage._(
+      sheet: sheet,
+      resolver: resolver,
+      minimumWidthMm: minimumWidthMm,
+      index: index,
+      report: report,
+      prepareFrame: () {
+        try {
+          return (
+            frame: prepareFrameLayout(
+              bindFrame(
+                geometry,
+                project,
+                sheet,
+                FramePageContext(
+                  number: report?.number ?? fullPageDesignation(sheet),
+                  documentIndex: index + 1,
+                  documentCount: drafts.length,
+                  sheetPageIndex: (report?.index ?? 0) + 1,
+                  sheetPageCount: reports[sheet.id]?.pages.length ?? 1,
                 ),
               ),
-              error: draft.error,
-            );
-          } on EcadException catch (failure) {
-            return (
-              frame: prepareFrameLayout(
-                FrameLayout(geometry: geometry, texts: const []),
-              ),
-              error:
-                  () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
-            );
-          }
-        },
-        inspect:
-            () => checks.putIfAbsent(
-              sheet.id,
-              () => checkReadability(resolver, sheet, geometry),
             ),
-      ),
+            error: draft.error,
+          );
+        } on EcadException catch (failure) {
+          return (
+            frame: prepareFrameLayout(
+              FrameLayout(geometry: geometry, texts: const []),
+            ),
+            error:
+                () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
+          );
+        }
+      },
+      inspect:
+          () => checks.putIfAbsent(
+            sheet.id,
+            () => checkReadability(resolver, sheet, geometry, page: page),
+          ),
     );
+    pages.add(page);
     yield null;
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {
-    _cache[project] = (fonts: ExportFonts.loaded, layout: result);
+    cache[project] = (
+      fonts: ExportFonts.loaded,
+      width: minimumWidthMm,
+      layout: result,
+    );
   }
   yield result;
 }
@@ -215,6 +262,7 @@ Iterable<DocumentLayout?> _layoutDocument(
 void _checkMountingBounds(
   ProjectResolver resolver,
   Sheet sheet,
+  CabinetGuides? guides,
   void Function(String, Rect) check,
 ) {
   if (sheet.mountingView case final view?) {
@@ -224,8 +272,7 @@ void _checkMountingBounds(
       final p = t.toSheet(Vec2.zero),
           q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
       check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
-      for (final annotation
-          in CabinetGuides.forSheet(resolver, sheet).annotations) {
+      for (final annotation in guides!.annotations) {
         check(annotation.placementId, annotation.bounds);
       }
       if (view.showSurfaceDimensions) {

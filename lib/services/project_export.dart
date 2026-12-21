@@ -41,7 +41,8 @@ class ProjectExportService {
     ExportOptions options = const ExportOptions(),
   }) {
     final ids = options.resolve(project, sheetId);
-    final document = layoutDocument(project)..requireExportable(sheetIds: ids);
+    final document = layoutDocument(project, options: options)
+      ..requireExportable(sheetIds: ids);
     final output = StringBuffer();
     for (final _ in _writeSvg(
       output,
@@ -84,9 +85,14 @@ class ProjectExportService {
     EcadProject project,
     Stopwatch slice,
     Set<String>? sheetIds,
+    ExportOptions options,
   ) async {
     late DocumentLayout layout;
-    for (final step in prepareExportLayout(project, sheetIds: sheetIds)) {
+    for (final step in prepareExportLayout(
+      project,
+      sheetIds: sheetIds,
+      options: options,
+    )) {
       if (step != null) layout = step;
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -104,7 +110,7 @@ class ProjectExportService {
     final ids = options.resolve(project, sheetId);
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice, ids);
+    final layout = await _prepare(project, slice, ids, options);
     final resolver = ProjectResolver(project);
     final pages = _pages(layout, ids);
     final destinations = <String, Map<String, Vec2>>{};
@@ -230,7 +236,7 @@ class ProjectExportService {
     final ids = options.resolve(project, sheetId);
     await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice, ids);
+    final layout = await _prepare(project, slice, ids, options);
     final output = StringBuffer();
     final pages = _pages(layout, ids);
     final resources = _PrintResources(options);
@@ -374,11 +380,7 @@ class _PageRenderer {
       }
     }
 
-    final layout = SchematicLayout(
-      resolver,
-      sheet,
-      minimumWidthMm: resources.options.minimumWidthMm,
-    );
+    final layout = page.schematic;
     if (sheet.mountingView != null) {
       buffer.write(_mountingSvg(resolver, sheet));
     }
@@ -575,11 +577,7 @@ class _PageRenderer {
     final scale = transform.unitsPerMm;
     final origin = transform.toSheet(Vec2.zero);
     final viewport = view.viewport;
-    final guides = CabinetGuides.forSheet(
-      resolver,
-      sheet,
-      minimumStroke: _minimum,
-    );
+    final guides = page.guides!;
     final window = guides.printWindow;
     final clipId = resources.svgId(page.index, _SvgId.viewport);
     final buffer =

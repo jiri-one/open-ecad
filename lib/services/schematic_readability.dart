@@ -62,6 +62,7 @@ List<ReadabilityIssue> checkReadability(
   ProjectResolver resolver,
   Sheet sheet,
   FrameGeometry frame, {
+  DocumentPage? page,
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
@@ -116,7 +117,11 @@ List<ReadabilityIssue> checkReadability(
     ink.insert(_Ink(id, rect, kind, path: path), rect);
   }
 
-  final layout = SchematicLayout(resolver, sheet);
+  final layout = page?.schematic ?? SchematicLayout(resolver, sheet);
+  final guides =
+      sheet.mountingView == null
+          ? null
+          : page?.guides ?? CabinetGuides.forSheet(resolver, sheet);
   for (final entry in layout.bodies.entries) {
     for (final rect in entry.value) {
       check(entry.key, rect);
@@ -181,7 +186,7 @@ List<ReadabilityIssue> checkReadability(
       obstacle(route.key.id, segment, ReadabilityKind.line);
     }
   }
-  _checkMountingBounds(resolver, sheet, check);
+  _checkMountingBounds(resolver, sheet, guides, check);
   for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);
@@ -229,10 +234,10 @@ List<ReadabilityIssue> checkReadability(
     visual.dispose();
   }
   return List.unmodifiable([
-    for (final d in layout.warnings)
+    for (final d in [...layout.warnings, ...?guides?.warnings])
       ReadabilityIssue(
         ReadabilityKind.omitted,
-        d.deviceId ?? d.markerId!,
+        d.deviceId ?? d.markerId ?? d.componentId ?? d.railId ?? d.layoutId!,
         other: fullPageDesignation(sheet),
         omission: d.text,
       ),

@@ -6,6 +6,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/export_dialog.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/live_findings.dart';
@@ -426,6 +428,7 @@ void main() {
     int rotation = 0,
     bool mirrored = false,
     String language = 'cs',
+    SizeMm paper = SizeMm.a3Landscape,
   }) {
     final seed = createBuiltinComponent(
       componentId: 'module',
@@ -445,6 +448,7 @@ void main() {
             id: 'sheet',
             name: 'Inputs',
             number: '1',
+            paperSizeMm: paper,
             frame: const FrameChoice.none(),
             devices: [
               seed.device.copyWith(
@@ -474,6 +478,76 @@ void main() {
     requireValidProject(engine.project);
     return engine.project;
   }
+
+  test(
+    'the print preview, SVG and PDF share the selected stroke and warnings',
+    () async {
+      await ExportFonts.load();
+      final project = plc('I1\n2', paper: SizeMm.a4Landscape);
+      final export = ProjectExportService();
+      for (final width in [.25, .50, 2.0, .50]) {
+        final options = ExportOptions(minimumWidthMm: width);
+        final document = layoutDocument(project, options: options);
+        final page = document.pages.single;
+        final printed = width < 2;
+        expect(page.minimumWidthMm, width);
+        expect(
+          page.warnings.map((w) => w.code),
+          printed ? <String>[] : ['schematic_plc_address_omitted'],
+        );
+        expect(
+          page.readability.any(
+            (i) => i.kind == ReadabilityKind.omitted && i.item == 'input',
+          ),
+          !printed,
+        );
+        final svg = export.svg(project, options: options);
+        expect(svg.contains('>I1</text>'), printed);
+        final pdf = _pdfPage(await export.pdf(project, options: options));
+        expect(
+          RegExp(r'BT /F\d+ [\d.]+ Tf').allMatches(pdf),
+          hasLength(
+            page.schematic.captionLines['input']!.length + (printed ? 2 : 0),
+          ),
+        );
+        expect(
+          prepareExportLayout(project, options: options).last,
+          same(document),
+        );
+        expect(layoutDocument(project).pages.single.warnings, isEmpty);
+      }
+    },
+  );
+
+  testWidgets('the dialog shows omitted addresses before saving', (
+    tester,
+  ) async {
+    await tester.runAsync(ExportFonts.load);
+    final project = plc('I1\n2', paper: SizeMm.a4Landscape);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExportDialog(
+            project: project,
+            current: project.pages.single,
+            pdf: true,
+          ),
+        ),
+      ),
+    );
+    final message =
+        layoutDocument(
+          project,
+          options: const ExportOptions(minimumWidthMm: 2),
+        ).pages.single.diagnostics.first;
+    expect(find.text(message), findsNothing);
+    await tester.tap(find.text(l10n.exportOriginalWidth).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.exportWidthMm(localDecimal('2.00'))).last);
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsOneWidget);
+    expect(find.text(l10n.exportConfirm), findsOneWidget);
+  });
 
   test(
     'a PLC address keeps both rows inside the symbol in SVG and PDF',

@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import '../editor/layout_diagnostics.dart';
+import '../services/document_layout.dart';
+import '../services/export_fonts.dart';
 import '../services/export_options.dart';
 import 'sheet_organization.dart' show sectionTitle;
 
@@ -14,6 +17,8 @@ Future<void> showExportDialog(
 }) async {
   if (app.ioBusy) return;
   final source = app.project;
+  if (ExportFonts.loaded == null) await ExportFonts.load();
+  if (!context.mounted || !identical(source, app.project)) return;
   final options = await showDialog<ExportOptions>(
     context: context,
     builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
@@ -118,6 +123,17 @@ class _ExportDialogState extends State<ExportDialog> {
       _Scope.current => {widget.current.id},
       _Scope.selection => selected,
     };
+    final options = ExportOptions(
+      sheetIds: ids,
+      mode: mode,
+      minimumWidthMm: width,
+    );
+    final warnings = [
+      if (ids == null || ids.isNotEmpty)
+        for (final page
+            in layoutDocument(widget.project, options: options).pages)
+          if (ids == null || ids.contains(page.sheet.id)) ...page.diagnostics,
+    ];
     return AlertDialog(
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
@@ -178,9 +194,19 @@ class _ExportDialogState extends State<ExportDialog> {
               }, (value) => mode = value),
               _choice(l10n.exportMinWidth, width, {
                 0.0: l10n.exportOriginalWidth,
-                for (final mm in ExportOptions.minimumWidthsMm)
+                for (final mm in [
+                  ...ExportOptions.minimumWidthsMm,
+                  ExportOptions.maximumWidthMm,
+                ])
                   mm: l10n.exportWidthMm(localDecimal(mm.toStringAsFixed(2))),
               }, (value) => width = value),
+              if (warnings.isNotEmpty)
+                Row(
+                  children: [
+                    LayoutDiagnostics(warnings),
+                    Expanded(child: Text(warnings.first)),
+                  ],
+                ),
             ],
           ),
         ),
@@ -194,14 +220,7 @@ class _ExportDialogState extends State<ExportDialog> {
           onPressed:
               ids != null && ids.isEmpty
                   ? null
-                  : () => Navigator.pop(
-                    context,
-                    ExportOptions(
-                      sheetIds: ids,
-                      mode: mode,
-                      minimumWidthMm: width,
-                    ),
-                  ),
+                  : () => Navigator.pop(context, options),
           child: Text(l10n.exportConfirm),
         ),
       ],
