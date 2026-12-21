@@ -558,5 +558,17 @@
   "templateFrequency": "Jmenovitý kmitočet (Hz)",
   "templateIcc": "Jmenovitý podmíněný zkratový proud (kA)",
   "templateRatingInvalid": "Pro každý jmenovitý údaj zadejte kladné číslo.",
-  "templateBoardLocation": "+DB1"
+  "templateBoardLocation": "+DB1",
+  "schemaArticleComposition": "složení artiklu",
+  "schemaArticleTemplate": "šablona funkce artiklu",
+  "schemaArticlePart": "součást artiklu",
+  "invalidArticleTemplate": "Zadejte nejvýše 64 funkcí s různými seznamy vývodů v pořadí podle značky a nejvýše 256 vývodů na artikl.",
+  "articlePiecesOnly": "Šablony funkcí, sestavy a příslušenství vyžadují artikly v kusech.",
+  "invalidArticlePart": "Vyberte nejvýše 256 různých artiklů a u každého kladný celý počet kusů.",
+  "missingArticlePart": "Artikl {owner} vyžaduje chybějící artikl {part}.",
+  "articleCycle": "Cyklus v sestavě nebo příslušenství: {path}.",
+  "articlePartOverflow": "Součet kusů po rozpisu přesahuje mez přesných celých čísel.",
+  "incompatibleArticleFunction": "Artikl {article} neodpovídá funkci {functionId} nebo pořadí jejích vývodů.",
+  "articleReserveUnavailable": "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
+  "articleAssignmentChanged": "Přiřazení se změnilo. Otevřete náhled znovu."
 }

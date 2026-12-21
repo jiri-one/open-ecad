@@ -221,6 +221,7 @@ For a structurally valid project, use these additional tools.
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
+| What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
 
 Project-wide findings come first, followed by sheets in drawing order.
 Within each group, findings sort by code, key IDs and then current object IDs.
@@ -378,6 +379,18 @@ Open an article to attach local documents or enter a pack size in pieces or
 metres. The catalogue shows the number of whole packs for the known quantity
 to purchase. For example, 13 pieces in packs of six require three packs.
 The BOM still lists 13 pieces. The project embeds the attached files.
+
+For an article measured in pieces, open **Functions and parts**. A function
+template specifies a symbol and its terminal designations in port order.
+Add required accessories or assembly members with a count per unit.
+The editor rejects circular references.
+
+Choose **Replace part** in device properties or the component menu. The preview
+totals the parts in nested assemblies. This breakdown is separate from the
+BOM and purchase totals, which use recorded components. Replacement preserves
+quantities, terminals and connections across all views and rejects incompatible
+templates. You can add unused templates as free functions when confirming.
+Undo restores the whole change in one step.
 
 ## Device references
 

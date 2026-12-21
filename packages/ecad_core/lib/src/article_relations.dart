@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'model.dart';
+
+typedef ArticlePartTotal =
+    ({String articleId, ArticlePartRole role, int? count});
+
+final class ArticleRelationError extends EcadException {
+  const ArticleRelationError(this.articleId, super.text, {required super.code});
+
+  final String articleId;
+}
+
+final class ArticleRelations {
+  factory ArticleRelations(EcadProject project) =>
+      _cache[project.articles] ??= ArticleRelations._(project.articles);
+
+  ArticleRelations._(List<Article> articles)
+    : _byId = {for (final a in articles) a.id: a} {
+    final active = <String, int>{};
+    final stack = <(Article, int)>[];
+    for (final root in articles) {
+      if (_totals.containsKey(root.id)) continue;
+      stack.add((root, 0));
+      // A valid catalogue can be deeper than the call stack.
+      while (stack.isNotEmpty) {
+        final (item, index) = stack.last;
+        final parts = item.composition.parts;
+        if (index == 0) {
+          if (!item.composition.isEmpty && item.unit != QuantityUnit.piece) {
+            throw ArticleRelationError(
+              item.id,
+              Msg.articlePiecesOnly,
+              code: 'article_part_unit',
+            );
+          }
+          active[item.id] = stack.length - 1;
+        }
+        if (index < parts.length) {
+          final id = parts[index].articleId;
+          final child = _byId[id];
+          if (child == null) {
+            throw ArticleRelationError(
+              item.id,
+              Msg.missingArticlePart(item.name, id),
+              code: 'missing_article_part',
+            );
+          }
+          if (child.unit != QuantityUnit.piece) {
+            throw ArticleRelationError(
+              item.id,
+              Msg.articlePiecesOnly,
+              code: 'article_part_unit',
+            );
+          }
+          if (active[id] case final start?) {
+            final path = stack.skip(start).take(6).map((e) => e.$1.id);
+            throw ArticleRelationError(
+              id,
+              Msg.articleCycle(
+                [...path, if (stack.length - start > 6) '…', id].join(' → '),
+              ),
+              code: 'article_cycle',
+            );
+          }
+          stack.last = (item, index + 1);
+          if (!_totals.containsKey(id)) stack.add((child, 0));
+          continue;
+        }
+        var total = 0;
+        for (final part in parts) {
+          final nested = _totals[part.articleId]!;
+          if (nested >= (ProjectLimits.maxRevision - total) ~/ part.count) {
+            throw ArticleRelationError(
+              item.id,
+              Msg.articlePartOverflow,
+              code: 'article_part_overflow',
+            );
+          }
+          total += (1 + nested) * part.count;
+        }
+        _totals[item.id] = total;
+        stack.removeLast();
+        active.remove(item.id);
+      }
+    }
+  }
+
+  static final _cache = Expando<ArticleRelations>();
+  final Map<String, Article> _byId;
+  final _totals = <String, int>{};
+
+  Iterable<Article> get dependenciesFirst =>
+      _totals.keys.map((id) => _byId[id]!);
+
+  Set<String> usedBy(Iterable<Component> components) {
+    final selected =
+        components.map((c) => c.articleId).whereType<String>().toSet();
+    final pending = selected.toList();
+    while (pending.isNotEmpty) {
+      final article = _byId[pending.removeLast()];
+      if (article == null) continue;
+      for (final part in article.composition.parts) {
+        if (selected.add(part.articleId)) pending.add(part.articleId);
+      }
+    }
+    return selected;
+  }
+
+  void checkQuantity(String id, int? count) {
+    final total = _totals[id];
+    if (total == null)
+      throw EcadException(Msg.missingId(id), code: 'missing_article');
+    if (count != null && (count < 1 || count > Quantity.maxBaseUnits)) {
+      throw const EcadException(
+        Msg.quantityIsOutsideTheSupportedRange,
+        code: 'invalid_quantity',
+      );
+    }
+    if (count != null && total > ProjectLimits.maxRevision ~/ count) {
+      throw ArticleRelationError(
+        id,
+        Msg.articlePartOverflow,
+        code: 'article_part_overflow',
+      );
+    }
+  }
+
+  List<ArticlePartTotal> partsFor(String id, {int? count = 1}) {
+    checkQuantity(id, count);
+    if (_totals[id] == 0) return const [];
+    final amounts = {id: count ?? 1};
+    final rows = <(String, ArticlePartRole), int>{};
+    // Propagate the combined demand only once, even for shared subassemblies.
+    for (final key in _totals.keys.toList().reversed) {
+      final parent = amounts[key];
+      if (parent == null) continue;
+      for (final part in _byId[key]!.composition.parts) {
+        final n = parent * part.count;
+        final target = part.articleId;
+        amounts[target] = (amounts[target] ?? 0) + n;
+        final row = (target, part.role);
+        rows[row] = (rows[row] ?? 0) + n;
+      }
+    }
+    return [
+      for (final MapEntry(key: (target, role), value: n) in rows.entries)
+        (articleId: target, role: role, count: count == null ? null : n),
+    ];
+  }
+}

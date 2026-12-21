@@ -283,7 +283,7 @@ class SchematicFragment extends SchematicSelection {
         ]) ||
         !exact(
           data.articles.map((v) => v.id),
-          data.components.map((v) => v.articleId),
+          ArticleRelations(data).usedBy(data.components),
         ) ||
         !exact(
           data.terminalStrips.map((v) => v.id),

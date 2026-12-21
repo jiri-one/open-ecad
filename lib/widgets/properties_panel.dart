@@ -512,6 +512,20 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
+    bool ready(LocalizedText message) {
+      if (designation.text == initialDesignation &&
+          description.text == component.description &&
+          x.text == decimal(device.position.x) &&
+          y.text == decimal(device.position.y) &&
+          (device.symbol is! TerminalSymbolSpec ||
+              hideStripLabel ==
+                  (device.symbol as TerminalSymbolSpec).hideStripLabel)) {
+        return true;
+      }
+      setState(() => error = message);
+      return false;
+    }
+
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -611,20 +625,23 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           ReplaceSymbolButton(
             controller: app,
             devices: [device],
-            beforeOpen: () {
-              if (designation.text == initialDesignation &&
-                  description.text == component.description &&
-                  x.text == decimal(device.position.x) &&
-                  y.text == decimal(device.position.y)) {
-                return true;
-              }
-              setState(() => error = () => l10n.applyBeforeReplacing);
-              return false;
-            },
+            beforeOpen: () => ready(() => l10n.applyBeforeReplacing),
           ),
         OutlinedButton(
           onPressed: () => editComponent(context, app, component: component),
           child: Text(l10n.componentArticleAndAvailability),
+        ),
+        OutlinedButton(
+          onPressed: () {
+            if (ready(() => l10n.applyBeforeArticleChange)) {
+              replaceArticle(context, app, component);
+            }
+          },
+          child: Text(
+            component.articleId == null
+                ? l10n.articleAssign
+                : l10n.articleReplace,
+          ),
         ),
         if (component.articleId case final id?)
           TextButton(

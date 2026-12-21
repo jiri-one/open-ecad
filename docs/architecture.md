@@ -48,6 +48,22 @@ známý nákup nahoru. Na součty v kusovníku to nemá vliv. Artiklu patří a�
 `SheetDocument` na 16 MiB na soubor, společný limit obrázků a dokumentů
 v projektu a limit 128 MiB na celý soubor projektu.
 
+Volitelné `Article.composition` kusového artiklu obsahuje nejvýše 64 šablon
+funkcí s 256 různými vývody a až 256 přímých odkazů na jiné kusové artikly.
+`ArticleFit` porovnává seznamy označení v pořadí vývodů, druh funkce, pokud
+je známý, a vazby portů katalogových značek. Každá funkce spotřebuje jednu
+šablonu bez ohledu na počet výskytů. Bez šablon se kontroluje jen běžná
+kompatibilita komponenty. Při výslovném doplnění volných funkcí se stejná
+označení sdílejí. `ArticleAssignment` připraví jediný `UpdateComponent`
+a odmítne zastaralý náhled.
+
+`ArticleRelations` ověřuje platnost odkazů, nepřítomnost cyklů
+a rozsah celých počtů. Rozpis sčítá nároky podle cílového ID a úlohy
+v bezprostřední sestavě. Násobí je množstvím komponenty. Neznámé množství
+zůstává neznámé. Samostatné komponenty a jejich způsob nákupu se nemění.
+Schránka a šablony listů přenášejí i nepřímo použité artikly. Kopie mezi
+projekty nejprve přiřadí ID dílům, potom sestavám.
+
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť
 v `ComponentReference`; číslo listu a volitelný kód dokumentu jsou také samostatné.
@@ -472,6 +488,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm
   (`packBaseUnits`) a odhad počtu balení k nákupu (`packsToPurchase`).
+- `list_article_parts` přijímá `articleId` a vrací stránkovaný rozpis pro jeden
+  kus. Každá položka má ID dílu, počet a úlohu `requiredAccessory` nebo
+  `assemblyMember`. Zahrnuje i díly vnořených sestav.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

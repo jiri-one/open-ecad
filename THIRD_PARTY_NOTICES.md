@@ -64,7 +64,7 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, article catalogue, drawing and
+numbering, port blocks, function queries, article catalogue, assignments, drawing and
 export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
@@ -73,6 +73,9 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
+| `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |
+| Widget `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (506) | Confirm an assignment with required parts in one undo step |
 | `test/article_catalog_test.dart` | `crates/openecraft-parts/src/text/tests.rs` (4, 26, 38), `crates/openecraft-parts/src/filter/tests.rs` (21, 29, 45, 54) | Natural part number order, wildcard and long input matching, combined criteria, unfiltered results and distinct manufacturers |
 | `test/article_catalog_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (20), `crates/openecraft-analysis/tests/it/check_queries.rs` (75), `crates/openecraft-parts/src/quality/tests.rs` (25, 34, 47, 62, 79, 96) | One localized warning per group of case variants, missing fields, dimensions, quantities and document addresses |
 | `test/article_catalog_test.dart` | `crates/openecraft-core/src/store/parts_index/tests.rs` (182, 210, 327, 376, 391), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Search the current project after an edit and distinguish articles with the same code |

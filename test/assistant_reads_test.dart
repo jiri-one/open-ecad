@@ -346,6 +346,7 @@ void main() {
       ('list_findings', {'code': 'unconnected_port', 'offset': 1, 'limit': 1}),
       ('list_components', {'designation': '-K1'}),
       ('list_articles', {'assigned': true}),
+      ('list_article_parts', {'articleId': 'article_relay'}),
       ('list_bom_items', {'represented': false}),
       ('list_functions', component),
       ('list_occurrences', component),

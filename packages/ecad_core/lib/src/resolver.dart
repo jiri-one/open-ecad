@@ -70,9 +70,11 @@ class ProjectResolver {
   ProjectResolver(this.project);
   final EcadProject project;
   static final _components = Expando<Map<String, Component>>();
-  late final Map<String, Article> articles = Map.unmodifiable({
-    for (final a in project.articles) a.id: a,
-  });
+  static final _articles = Expando<Map<String, Article>>();
+  late final Map<String, Article> articles =
+      _articles[project.articles] ??= Map.unmodifiable({
+        for (final a in project.articles) a.id: a,
+      });
   late final Map<String, Component> components =
       _components[project.components] ??= Map.unmodifiable({
         for (final c in project.components) c.id: c,
