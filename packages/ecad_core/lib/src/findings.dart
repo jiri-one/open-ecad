@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:collection';
+
 import 'model.dart';
 import 'potentials.dart';
 import 'resolver.dart';
@@ -48,17 +50,17 @@ final class FindingDelta {
     ProjectFindings before,
     ProjectFindings after, {
     this.reason,
-    Iterable<ProjectFinding> introduced = const [],
-    Iterable<ProjectFinding> resolved = const [],
-    Iterable<ProjectFinding> persisting = const [],
+    List<ProjectFinding> introduced = const [],
+    List<ProjectFinding> resolved = const [],
+    List<ProjectFinding> persisting = const [],
     Iterable<UncomparedFinding> uncompared = const [],
   }) : projectId = after.projectId,
        beforeRevision = before.revision,
        afterRevision = after.revision,
        structuralErrors = after.structuralErrors,
-       introduced = List.unmodifiable(introduced),
-       resolved = List.unmodifiable(resolved),
-       persisting = List.unmodifiable(persisting),
+       introduced = UnmodifiableListView(introduced),
+       resolved = UnmodifiableListView(resolved),
+       persisting = UnmodifiableListView(persisting),
        uncompared = List.unmodifiable(uncompared);
 
   final String projectId;
@@ -119,7 +121,8 @@ final class ProjectFindings {
         if (item == null || result.length % 64 == 0) yield null;
       }
     }
-    _items ??= List.unmodifiable(result);
+    // Copying thousands of typed records can consume another frame after the last yield.
+    _items ??= UnmodifiableListView(result);
     _project = null;
   }
 
@@ -172,11 +175,16 @@ final class ProjectFindings {
         persisting.add(item);
       }
     }
+    final resolved = <ProjectFinding>[];
+    for (final (i, remaining) in unmatched.values.indexed) {
+      if (i % 128 == 127) yield null;
+      resolved.addAll(remaining);
+    }
     yield FindingDelta._(
       before,
       this,
       introduced: introduced,
-      resolved: unmatched.values.expand((remaining) => remaining),
+      resolved: resolved,
       persisting: persisting,
     );
   }
