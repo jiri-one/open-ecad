@@ -131,10 +131,10 @@
       }
     }
   },
-  "lineExplanation": "The views share devices, functions and terminals. Lines on a generated sheet are a drawing of the current connections. They do not update when wiring changes.",
+  "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
   "lineNoFunctions": "No supported power functions on analysed sheets.",
   "linePreviewSingle": "Preview single-line diagram",
-  "linePreviewMulti": "Preview multi-line schematic",
+  "linePreviewMulti": "Preview multi-line diagram",
   "lineSummary": "{page} · Reference symbols {symbols} · Drawing lines {lines}",
   "@lineSummary": {
     "placeholders": {
@@ -1024,7 +1024,7 @@
       }
     }
   },
-  "labelTooSmall": "Small text on {item} ({size} drawing units).",
+  "labelTooSmall": "Small text on {item} ({size}).",
   "@labelTooSmall": {
     "placeholders": {
       "item": {
@@ -1035,7 +1035,7 @@
       }
     }
   },
-  "labelBelowFloor": "Error. Text on {item} is too small to read ({size} drawing units).",
+  "labelBelowFloor": "Error. Text on {item} is too small to read ({size}).",
   "@labelBelowFloor": {
     "placeholders": {
       "item": {
@@ -1662,7 +1662,7 @@
   "@andMore": {
     "placeholders": {
       "length": {
-        "type": "Object"
+        "type": "int"
       }
     }
   },
@@ -3336,7 +3336,7 @@
   "articleDerivedHint": "Quantities include nested parts. The bill of materials and purchase totals use recorded components only.",
   "articleChangeHint": "All occurrences keep their functions, terminals and connections.",
   "articlePartInUse": "Another article requires this part. Remove the reference first.",
-  "articleContents": "{functions} functions · {parts} parts",
+  "articleContents": "{functions, plural, one{1 function} other{{functions} functions}} · {parts, plural, one{1 part} other{{parts} parts}}",
   "@articleContents": {
     "placeholders": {
       "functions": {
@@ -3348,14 +3348,14 @@
     }
   },
   "articleSearchTitle": "Search by name, code or manufacturer",
-  "articleRoleEntry": "{role} · {count} pcs",
+  "articleRoleEntry": "{role} · {count, plural, one{1 pc} other{{count} pcs}}",
   "@articleRoleEntry": {
     "placeholders": {
       "role": {
         "type": "String"
       },
       "count": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
@@ -3422,6 +3422,7 @@
   "partsBreakdown": "Assembly parts and accessories",
   "showPurchasePrices": "Include prices and currency totals",
   "purchasePriceHint": "Prices will also appear in exports of this sheet.",
+  "articlePricePerPiece": "Price per piece",
   "articleUnitPrice": "Price per {unit}",
   "@articleUnitPrice": {
     "placeholders": {
@@ -3456,5 +3457,31 @@
   "cableGland": "Cable gland",
   "cableGlandHint": "Select a gland from installed material listed as one piece in the inventory.",
   "cableDraftExpired": "The project has changed. Reopen the cable.",
-  "cableNoMatch": "No matching inventory items."
+  "cableNoMatch": "No matching inventory items.",
+  "ollamaSelectionLimit": "Select at most 200 devices at a time for the model.",
+  "ollamaInvalidResponse": "Ollama returned an invalid response.",
+  "ollamaMissingProposal": "The response does not contain a proposal.",
+  "ollamaInvalidProposal": "The proposal does not match the required schema.",
+  "ollamaNoChanges": "The model suggested no supported changes for this request.",
+  "ollamaTimeout": "Ollama did not respond within 45 seconds.",
+  "ollamaHttpError": "Ollama returned HTTP {status}. Check the server address and model name.",
+  "@ollamaHttpError": {
+    "placeholders": {
+      "status": {
+        "type": "int"
+      }
+    }
+  },
+  "ollamaConnectionFailed": "Could not connect to Ollama. Check the server address and connection.",
+  "ollamaResponseLimit": "The model response exceeded the 64 KiB limit.",
+  "ollamaInvalidText": "The model returned invalid proposal text.",
+  "drawingUnitCount": "{size, plural, one{1 drawing unit} other{{size} drawing units}}",
+  "@drawingUnitCount": {
+    "placeholders": {
+      "size": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

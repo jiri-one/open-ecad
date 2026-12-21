@@ -19,6 +19,15 @@ import 'electrical_links.dart';
 
 String unitLabel(QuantityUnit unit) =>
     unit == QuantityUnit.piece ? l10n.pieces : 'm';
+String quantityText(Quantity quantity) {
+  final unit =
+      quantity.unit == QuantityUnit.piece && quantity.baseUnits == 1
+          ? Msg.pc.render()
+          : unitLabel(quantity.unit);
+  final amount = quantity.amount;
+  return '${amount == null ? l10n.unspecifiedLabel : decimal(amount)} $unit';
+}
+
 String decimal(Object? value) => localDecimal(value?.toString() ?? '');
 String? optionalText(String value) =>
     value.trim().isEmpty ? null : value.trim();
@@ -226,7 +235,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               ? '${row.component.cable!.type} · ${l10n.cableCoreCount} ${row.component.cable!.coreCount}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} m · ${row.article?.name ?? l10n.missingArticle}'
                               : row.component.auxiliaryOnly
                               ? l10n.auxiliaryFunction
-                              : '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
+                              : '${row.article?.name ?? l10n.missingArticle}\n${quantityText(row.component.quantity)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
                         ),
                         onTap:
                             () => editComponent(
@@ -509,10 +518,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                       l10n.codeUnspecified,
                   unitLabel(article.unit),
                   if (catalog.isDuplicate(article)) l10n.articleDuplicate,
-                  if (pack != null)
-                    l10n.articlePack(
-                      '${decimal(pack.amount)} ${unitLabel(pack.unit)}',
-                    ),
+                  if (pack != null) l10n.articlePack(quantityText(pack)),
                   if (packs != null) l10n.articlePackCount(packs),
                   if (rows[article.id]?.toPurchase.isKnown == false)
                     l10n.purchaseIncomplete,
@@ -538,7 +544,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           app,
                           article: article.copyWith(
                             id: newId('article'),
-                            name: l10n.articleCopy(article.name),
+                            name: translations(
+                              app.project.documentLanguage,
+                            ).articleCopy(article.name),
                           ),
                         );
                       }
@@ -955,7 +963,9 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         onChanged: (_) => setState(() {}),
       ),
       formField(
-        l10n.articleUnitPrice(unitLabel(unit)),
+        unit == QuantityUnit.piece
+            ? l10n.articlePricePerPiece
+            : l10n.articleUnitPrice(unitLabel(unit)),
         price,
         onChanged: (_) => setState(() {}),
       ),

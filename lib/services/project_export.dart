@@ -369,7 +369,7 @@ class _PageRenderer {
           opacity: graphic.opacity,
         );
       } else {
-        buffer.write(_graphicSvg(graphic));
+        buffer.write(_graphicSvg(graphic, resolver.project.documentLanguage));
       }
     }
 
@@ -694,7 +694,11 @@ class _PageRenderer {
     return ink;
   }
 
-  String _graphicSvg(DrawingElement element, {bool decoration = false}) {
+  String _graphicSvg(
+    DrawingElement element,
+    String language, {
+    bool decoration = false,
+  }) {
     final opacity =
         resources.monochrome &&
                 element.opacity > 0 &&
@@ -710,7 +714,7 @@ class _PageRenderer {
         StringBuffer()..writeln(
           '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha>',
         );
-    final appearance = element.presentation;
+    final appearance = element.presentation(language);
     switch (element.kind) {
       case DrawingKind.path:
         final path = appearance.body.path
@@ -795,7 +799,7 @@ class _PageRenderer {
     }
     buffer.writeln('</g>');
     for (final part in appearance.decorations) {
-      buffer.write(_graphicSvg(part, decoration: true));
+      buffer.write(_graphicSvg(part, language, decoration: true));
     }
     return buffer.toString();
   }

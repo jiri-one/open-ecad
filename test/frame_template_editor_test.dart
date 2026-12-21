@@ -134,6 +134,23 @@ Offset fieldPoint(WidgetTester tester, String? id) {
 }
 
 void main() {
+  testWidgets('saving without a rename keeps the built-in frame identity', (
+    tester,
+  ) async {
+    FrameTemplate? result;
+    await openEditor(
+      tester,
+      (v) => result = v,
+      initial: FrameTemplates.builtin,
+    );
+    final name = tester.widget<TextField>(
+      find.byKey(const ValueKey('frame-template-name')),
+    );
+    expect(name.controller!.text, 'Základní rámeček');
+    await click(tester, 'Použít v návrhu');
+    expect(result!.name, FrameTemplates.builtin.name);
+  });
+
   testWidgets('zones-off template saves narrow margins', (tester) async {
     final t = template();
     final p = project(
@@ -227,7 +244,7 @@ void main() {
       final origin = preview.frame.source.geometry.titleBlockRectMm!;
       expect(abs.x - origin.x, greaterThan(10));
       expect(abs.y - origin.y, greaterThan(5));
-      await click(tester, 'Pole');
+      await click(tester, 'Položka');
       await number(tester, 'field-movable-x', '21,5');
       await number(tester, 'field-movable-width', '50');
       await click(tester, 'Použít v návrhu');
@@ -252,7 +269,7 @@ void main() {
     expect(result, isNull);
     expect(find.textContaining('Doplňte platná čísla'), findsOneWidget);
     await number(tester, 'margin-left', '10');
-    await click(tester, 'Pole');
+    await click(tester, 'Položka');
     await tester.enterText(
       find.byKey(const ValueKey('frame-field-text')),
       '{{project.password}}',
@@ -275,9 +292,20 @@ void main() {
     'add remove and coordinate editing make actual field and separator definitions',
     (tester) async {
       FrameTemplate? result;
-      await openEditor(tester, (v) => result = v);
-      await click(tester, 'Pole');
-      await click(tester, 'Přidat pole');
+      await openEditor(
+        tester,
+        (v) => result = v,
+        projectData: project(template()).copyWith(documentLanguage: 'en'),
+      );
+      await click(tester, 'Položka');
+      await click(tester, 'Přidat položku');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('frame-field-text')))
+            .controller!
+            .text,
+        'New field',
+      );
       await tester.enterText(
         find.byKey(const ValueKey('frame-field-text')),
         'Vlastní text',
@@ -306,7 +334,7 @@ void main() {
     (tester) async {
       FrameTemplate? result;
       await openEditor(tester, (v) => result = v);
-      await click(tester, 'Pole');
+      await click(tester, 'Položka');
       await tester.enterText(
         find.byKey(const ValueKey('frame-field-text')),
         'Autor: ',
@@ -382,7 +410,7 @@ void main() {
       tester,
     ) async {
       await openEditor(tester, (_) {}, size: size);
-      for (final tab in ['Pole', 'Čáry', 'Rámeček']) {
+      for (final tab in ['Položka', 'Čáry', 'Rámeček']) {
         await click(tester, tab);
         expect(tester.takeException(), isNull);
         expect(find.text('Použít v návrhu').hitTestable(), findsOneWidget);
@@ -396,12 +424,12 @@ void main() {
     (tester) async {
       FrameTemplate? result;
       await openEditor(tester, (v) => result = v);
-      await click(tester, 'Pole');
+      await click(tester, 'Položka');
       await number(tester, 'field-movable-x', '-');
       await tester.tapAt(fieldPoint(tester, 'other'));
       await tester.pumpAndSettle();
       await click(tester, 'Čáry');
-      await click(tester, 'Pole');
+      await click(tester, 'Položka');
       await tester.tapAt(fieldPoint(tester, 'movable'));
       await tester.pumpAndSettle();
       expect(

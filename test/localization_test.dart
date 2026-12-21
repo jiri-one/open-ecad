@@ -123,6 +123,28 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   tearDown(() => Languages.current = 'cs');
+  test(
+    'counts distinguish singular, small groups, fractions and other values',
+    () {
+      final cs = translations('cs'), en = translations('en');
+      expect(cs.andMore(1), 'a 1 další…');
+      expect(cs.andMore(3), 'a 3 další…');
+      expect(cs.andMore(21), 'a 21 dalších…');
+      expect(cs.articleContents(1, 0), '1 funkce · 0 součástí');
+      expect(cs.articleContents(4, 2), '4 funkce · 2 součásti');
+      expect(cs.articleContents(5, 1), '5 funkcí · 1 součást');
+      expect(en.articleContents(1, 1), '1 function · 1 part');
+      expect(en.articleContents(0, 3), '0 functions · 3 parts');
+      expect(en.articleRoleEntry('A', 1), 'A · 1 pc');
+      expect(en.articleRoleEntry('A', 2), 'A · 2 pcs');
+      expect(cs.drawingUnitCount(1), '1 jednotka výkresu');
+      expect(cs.drawingUnitCount(2), '2 jednotky výkresu');
+      expect(cs.drawingUnitCount(5.5), '5,5 jednotky výkresu');
+      expect(cs.drawingUnitCount(21), '21 jednotek výkresu');
+      expect(en.drawingUnitCount(1), '1 drawing unit');
+      expect(en.drawingUnitCount(2.5), '2.5 drawing units');
+    },
+  );
   test('system fallback, supported languages and saved preference', () async {
     expect(
       AppLocalizations.supportedLocales.map((l) => l.languageCode),
@@ -307,6 +329,75 @@ void main() {
       throwsA(isA<EcadException>()),
     );
   });
+
+  testWidgets(
+    'switching languages reformats untouched coordinates and keeps edits',
+    (tester) async {
+      Languages.current = 'cs';
+      SharedPreferences.setMockInitialValues({
+        InterfacePreferences.languageKey: 'cs',
+      });
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final demo = DemoProject.create(language: 'en');
+      final sheet = demo.pages.first, device = sheet.devices.first;
+      final x = device.position.x + .5;
+      final project = demo.copyWith(
+        pages: [
+          sheet.copyWith(
+            devices: [
+              device.copyWith(position: Vec2(x, device.position.y)),
+              ...sheet.devices.skip(1),
+            ],
+          ),
+          ...demo.pages.skip(1),
+        ],
+      );
+      final app = EditorController(
+        initialProject: project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      app.select({device.id});
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      final field = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == l10n.xPosition,
+      );
+      String value() => tester.widget<TextField>(field).controller!.text;
+      Future<void> replace() async {
+        final button = find.text(l10n.replaceSymbols);
+        await tester.ensureVisible(button);
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+      }
+
+      expect(value(), contains(','));
+      await _changeInterfaceLanguage(tester, 'en');
+      expect(value(), x.toString());
+      await replace();
+      expect(find.text(l10n.applyBeforeReplacing), findsNothing);
+      expect(find.text(l10n.chooseReplacement), findsOneWidget);
+      await tester.tap(find.text(l10n.cancel).last);
+      await tester.pumpAndSettle();
+      await tester.enterText(field, '12.75');
+      await _changeInterfaceLanguage(tester, 'cs');
+      expect(value(), '12.75');
+      await replace();
+      expect(find.text(l10n.applyBeforeReplacing), findsOneWidget);
+      await tester.enterText(field, '12,3,');
+      await replace();
+      expect(find.text(l10n.chooseReplacement), findsNothing);
+      await tester.enterText(field, x.toStringAsFixed(2));
+      await replace();
+      expect(find.text(l10n.chooseReplacement), findsOneWidget);
+      expect(app.project, same(project));
+    },
+  );
 
   testWidgets(
     'changing language keeps drafts, panels, tabs and the canvas view',

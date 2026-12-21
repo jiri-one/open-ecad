@@ -588,7 +588,47 @@ class _DeviceInspector extends StatefulWidget {
   State<_DeviceInspector> createState() => _DeviceInspectorState();
 }
 
-class _DeviceInspectorState extends State<_DeviceInspector> {
+mixin _CoordinateFields<T extends StatefulWidget> on State<T> {
+  final _saved = <TextEditingController, double?>{};
+  String? _language;
+
+  TextEditingController coordinate(double? value) {
+    final controller = TextEditingController(text: decimal(value));
+    _saved[controller] = value;
+    return controller;
+  }
+
+  bool coordinateUnchanged(TextEditingController field) {
+    final value = _saved[field];
+    return value == null
+        ? field.text.isEmpty
+        : double.tryParse(field.text.replaceAll(',', '.')) == value;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final previous = _language;
+    _language = Localizations.localeOf(context).languageCode;
+    if (previous == null || previous == _language) return;
+    for (final MapEntry(key: field, :value) in _saved.entries) {
+      if (field.text == localDecimal(value?.toString() ?? '', previous)) {
+        field.text = decimal(value);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final field in _saved.keys) {
+      field.dispose();
+    }
+    super.dispose();
+  }
+}
+
+class _DeviceInspectorState extends State<_DeviceInspector>
+    with _CoordinateFields {
   late final component = widget.controller.componentFor(widget.device);
   late int level =
       component.electrical!.functionById(widget.device.functionId)!.level;
@@ -599,8 +639,8 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
   late ContactImageSettings? image = widget.device.labels.contactImage;
-  late final imageX = TextEditingController(text: decimal(image?.anchor?.x));
-  late final imageY = TextEditingController(text: decimal(image?.anchor?.y));
+  late final imageX = coordinate(widget.device.labels.contactImage?.anchor?.x);
+  late final imageY = coordinate(widget.device.labels.contactImage?.anchor?.y);
   bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
 
   void resetImagePosition() {
@@ -612,14 +652,13 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
     TerminalSymbolSpec s => s.hideStripLabel,
     _ => false,
   };
-  late final x = TextEditingController(text: decimal(widget.device.position.x));
-  late final y = TextEditingController(text: decimal(widget.device.position.y));
+  late final x = coordinate(widget.device.position.x);
+  late final y = coordinate(widget.device.position.y);
   LocalizedText? error;
   @override
   void dispose() {
-    for (final c in [designation, description, x, y, imageX, imageY]) {
-      c.dispose();
-    }
+    designation.dispose();
+    description.dispose();
     super.dispose();
   }
 
@@ -684,11 +723,10 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           image?.form == saved?.form &&
           image?.place == saved?.place &&
           (image == null ||
-              imageX.text == decimal(saved?.anchor?.x) &&
-                  imageY.text == decimal(saved?.anchor?.y)) &&
+              coordinateUnchanged(imageX) && coordinateUnchanged(imageY)) &&
           description.text == component.description &&
-          x.text == decimal(device.position.x) &&
-          y.text == decimal(device.position.y) &&
+          coordinateUnchanged(x) &&
+          coordinateUnchanged(y) &&
           (device.symbol is! TerminalSymbolSpec ||
               hideStripLabel ==
                   (device.symbol as TerminalSymbolSpec).hideStripLabel)) {
@@ -769,21 +807,9 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           if (app.activeSheetId == widget.sheetId)
             OutlinedButton(
               onPressed: () {
-                if (designation.text != component.terminal!.number ||
-                    level != function.level ||
-                    description.text != component.description ||
-                    x.text != decimal(device.position.x) ||
-                    y.text != decimal(device.position.y) ||
-                    (device.symbol is TerminalSymbolSpec &&
-                        hideStripLabel !=
-                            (device.symbol as TerminalSymbolSpec)
-                                .hideStripLabel)) {
-                  setState(
-                    () =>
-                        error =
-                            () =>
-                                l10n.applyPropertyChangesBeforeChoosingATerminal,
-                  );
+                if (!ready(
+                  () => l10n.applyPropertyChangesBeforeChoosingATerminal,
+                )) {
                   return;
                 }
                 if (ModalRoute.of(context) is DialogRoute) {
@@ -1018,20 +1044,11 @@ class _MountingInspector extends StatefulWidget {
   State<_MountingInspector> createState() => _MountingInspectorState();
 }
 
-class _MountingInspectorState extends State<_MountingInspector> {
-  late final x = TextEditingController(
-    text: decimal(widget.placement.centerMm.x),
-  );
-  late final y = TextEditingController(
-    text: decimal(widget.placement.centerMm.y),
-  );
+class _MountingInspectorState extends State<_MountingInspector>
+    with _CoordinateFields {
+  late final x = coordinate(widget.placement.centerMm.x);
+  late final y = coordinate(widget.placement.centerMm.y);
   LocalizedText? error;
-  @override
-  void dispose() {
-    x.dispose();
-    y.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {

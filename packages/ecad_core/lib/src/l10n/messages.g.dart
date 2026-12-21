@@ -1297,6 +1297,7 @@ abstract final class Msg {
       CoreText._('invalidCableTarget', {'id': id});
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
+  static const pc = CoreText._('pc');
 }
 
 const _messages = {
@@ -1362,7 +1363,7 @@ const _messages = {
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
     'invalidDrawingShape': "Zkontrolujte počet bodů, délky, úhly a měřítko.",
-    'invalidFrameLogo': "Logo razítka musí být platný obrázek PNG.",
+    'invalidFrameLogo': "Logo popisového pole musí být platný obrázek PNG.",
     'invalidLanguage': "Nepodporovaný jazyk.",
     'unspecified': "neurčeno",
     'partiallySpecified': "{known} + neurčeno",
@@ -1468,8 +1469,9 @@ const _messages = {
         "Neplatné rozměry v šabloně rámečku „{id}“.",
     'invalidZonesInFrameTemplate': "Neplatné zóny v šabloně rámečku „{id}“.",
     'tooManyTitleBlockItemsIn':
-        "Příliš mnoho položek razítka v šabloně „{id}“.",
-    'invalidTitleBlockLineIn': "Neplatná čára razítka v šabloně „{id}“.",
+        "Příliš mnoho položek popisového pole v šabloně „{id}“.",
+    'invalidTitleBlockLineIn':
+        "Neplatná čára popisového pole v šabloně „{id}“.",
     'invalidFrameFieldId':
         "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
     'invalidFrameFieldGeometry':
@@ -1490,7 +1492,7 @@ const _messages = {
     'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
     'frameDoesNotFitThePaperMargins':
         "Rámeček „{id}“ se nevejde mezi okraje papíru.",
-    'titleBlockDoesNotFitThePaper': "Razítko „{id}“ se nevejde na papír.",
+    'titleBlockDoesNotFitThePaper': "Popisové pole „{id}“ se nevejde na papír.",
     'frameLeavesNoUsableContentRectangle':
         "Rámeček „{id}“ nezanechává místo pro obsah.",
     'frameCoordinateZonesAreTooSmall':
@@ -1587,7 +1589,7 @@ const _messages = {
     'invalidEndpointKind': "Neplatný druh koncového bodu.",
     'multiLineSchematic': "Vícepólové schéma",
     'singleLineSchematic': "Jednopólové schéma",
-    'cabinetLayout': "Výstavba rozvaděče",
+    'cabinetLayout': "Výstavba rozváděče",
     'form': "Formulář",
     'unknownSheetType': "Neznámý typ listu „{name}“.",
     'sheetWidthAndHeightMustBePositive': "Šířka i výška listu musí být kladné.",
@@ -1611,11 +1613,12 @@ const _messages = {
     'objectExpected': "Položka „{context}“ musí být objekt.",
     'unknownFields': "Neznámá pole v objektu „{context}“: {fields}.",
     'stringExpected':
-        "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
+        "Položka {key} musí být text bez NUL. Nejvyšší počet znaků: {max}.",
     'numberExpected': "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
     'booleanExpected': "Položka {key} musí být logická hodnota.",
     'integerExpected': "Položka {key} musí být celé číslo od 0 do {max}.",
-    'listExpected': "Položka {key} musí být seznam s nejvýše {max} položkami.",
+    'listExpected':
+        "Položka {key} musí být seznam. Nejvyšší počet položek: {max}.",
     'noRoute':
         "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body v okolí bodu (x = {x}, y = {y}).",
     'no': "Č.",
@@ -1960,7 +1963,7 @@ const _messages = {
     'schemaFrameLine': "čára rámečku",
     'schemaFrameZones': "zóny rámečku",
     'schemaFrameField': "pole rámečku",
-    'schemaTitleBlock': "rohové razítko",
+    'schemaTitleBlock': "popisové pole",
     'schemaFrameTemplate': "šablona rámečku",
     'schemaFrameTemplateEnvelope': "obal šablony rámečku",
     'schemaDocumentFields': "údaje dokumentace",
@@ -1988,7 +1991,7 @@ const _messages = {
     'schemaPositions': "polohy",
     'newSchematic': "Nové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
-    'newCabinetLayout': "Nová výstavba rozvaděče",
+    'newCabinetLayout': "Nová výstavba rozváděče",
     'newForm': "Nový formulář",
     'firstSchematic': "První schéma",
     'newProject': "Nový projekt",
@@ -2206,6 +2209,7 @@ const _messages = {
         "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
+    'pc': "ks",
   },
   'en': {
     'linkSupplyConflict':
@@ -2251,7 +2255,7 @@ const _messages = {
     'linePaired': "Both views",
     'lineMultiOnly': "Multi-line only",
     'lineMismatch': "Different symbols or terminals",
-    'lineMissingMulti': "{a} – {b} is missing in the multi-line schematic.",
+    'lineMissingMulti': "{a} – {b} is missing in the multi-line diagram.",
     'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
@@ -2466,7 +2470,8 @@ const _messages = {
     'graphicTransformMustBeFiniteWithPositive':
         "Graphic transform must be finite with positive scale.",
     'unknownPathVerb': "Unknown path verb \"{code}\".",
-    'pathVerbRequiresPoints': "Path verb {code} requires {pointCount} points.",
+    'pathVerbRequiresPoints':
+        "Path verb {code} requires this number of points: {pointCount}.",
     'unknownDrawingKind': "Unknown drawing kind \"{kindName}\".",
     'drawingPositionRotationOrBoundsAreInvalid':
         "Drawing position, rotation, or bounds are invalid.",
@@ -2498,8 +2503,8 @@ const _messages = {
     'unknownEndpointKind': "Unknown endpoint kind.",
     'unknownCornerOrientation': "Unknown corner orientation.",
     'invalidEndpointKind': "Invalid endpoint kind.",
-    'multiLineSchematic': "Multi-line schematic",
-    'singleLineSchematic': "Single-line schematic",
+    'multiLineSchematic': "Multi-line diagram",
+    'singleLineSchematic': "Single-line diagram",
     'cabinetLayout': "Cabinet layout",
     'form': "Form",
     'unknownSheetType': "Unknown sheet type \"{name}\".",
@@ -2524,11 +2529,11 @@ const _messages = {
     'objectExpected': "Expected an object for “{context}”.",
     'unknownFields': "Unknown fields in “{context}”: {fields}.",
     'stringExpected':
-        "{key} must be a string of at most {max} characters without NUL.",
+        "{key} must be a string without NUL. Maximum length in characters: {max}.",
     'numberExpected': "{key} must be finite and within ±{max}.",
     'booleanExpected': "{key} must be a boolean.",
     'integerExpected': "{key} must be an integer between 0 and {max}.",
-    'listExpected': "{key} must be a list of at most {max} items.",
+    'listExpected': "{key} must be a list. Maximum number of items: {max}.",
     'noRoute':
         "No clear route for the wire. Move the device or adjust the waypoints near (x = {x}, y = {y}).",
     'no': "No.",
@@ -2894,7 +2899,7 @@ const _messages = {
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
     'newSchematic': "New schematic",
-    'newSingleLineSchematic': "New single-line schematic",
+    'newSingleLineSchematic': "New single-line diagram",
     'newCabinetLayout': "New cabinet layout",
     'newForm': "New form",
     'firstSchematic': "First schematic",
@@ -3114,6 +3119,7 @@ const _messages = {
         "The cable end must refer to an installed device. Check item “{id}”.",
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
+    'pc': "pc",
   },
 };
 const _symbols = {

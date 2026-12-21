@@ -83,6 +83,10 @@ class FrameSettingsDraft {
     templates[templates.indexWhere((t) => t.id == template.id)] = template;
   }
 
+  String copyName(FrameTemplate source) => translations(
+    documentLanguage,
+  ).templateCopy(frameTemplateName(source, language: documentLanguage));
+
   FrameTemplate copyForSelection(FrameTemplate source) {
     final inherited = choice.mode == FrameMode.inherit;
     final defaults = original.defaultFrame;
@@ -102,7 +106,7 @@ class FrameSettingsDraft {
               )
               : block,
       id: newId('frame'),
-      name: l10n.templateCopy(frameTemplateName(source)),
+      name: copyName(source),
     );
     templates.add(copy);
     choice = FrameChoice.template(
@@ -163,11 +167,6 @@ class FrameSettingsDraft {
     ];
   }
 }
-
-String frameTemplateName(FrameTemplate template) =>
-    template.id == FrameTemplates.builtinId && template.name == 'Generic'
-        ? l10n.basicFrame
-        : template.name;
 
 Map<String, String> get frameDocumentLabels => <String, String>{
   'documentNumber': l10n.documentNumber,

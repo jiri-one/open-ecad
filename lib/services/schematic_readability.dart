@@ -18,6 +18,7 @@ class ReadabilityIssue {
   final String item;
   final String? other;
   final double? size;
+  String get _sizeLabel => l10n.drawingUnitCount((size! * 10).round() / 10);
   DiagnosticSeverity get severity =>
       kind == ReadabilityKind.belowFloor
           ? DiagnosticSeverity.error
@@ -30,14 +31,8 @@ class ReadabilityIssue {
     ReadabilityKind.symbol => l10n.labelOnSymbol(item, other!),
     ReadabilityKind.titleBlock => l10n.labelInTitleBlock(item),
     ReadabilityKind.outside => l10n.objectsOutsideTheUsableFrameAreaCheck(1),
-    ReadabilityKind.small => l10n.labelTooSmall(
-      item,
-      localDecimal(size!.toStringAsFixed(1)),
-    ),
-    ReadabilityKind.belowFloor => l10n.labelBelowFloor(
-      item,
-      localDecimal(size!.toStringAsFixed(1)),
-    ),
+    ReadabilityKind.small => l10n.labelTooSmall(item, _sizeLabel),
+    ReadabilityKind.belowFloor => l10n.labelBelowFloor(item, _sizeLabel),
   };
 }
 

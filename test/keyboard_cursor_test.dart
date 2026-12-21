@@ -233,6 +233,23 @@ void main() {
     },
   );
 
+  testWidgets('a decimal comma round-trips through coordinate entry', (
+    tester,
+  ) async {
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    final app = await _mount(tester);
+    Languages.current = 'cs';
+    await _type(tester, '25,5 31,25', step: '1,25');
+    expect(app.viewport.keyboardPoint, const Vec2(51, 62.5));
+    expect(find.text('X 25,50  Y 31,25 mm'), findsOneWidget);
+    await _key(tester, _right);
+    expect(app.viewport.keyboardPoint, const Vec2(53.5, 62.5));
+    await _key(tester, _dialog);
+    expect(tester.widget<TextField>(_step).controller!.text, '1,25');
+    expect(find.text('Základní bod  X 0,00  Y 0,00 mm'), findsOneWidget);
+  });
+
   testWidgets(
     'a typed point uses millimetres and takes priority over grid and point snaps',
     (tester) async {
@@ -634,7 +651,10 @@ void main() {
       expect(app.viewport.basePoint, const Vec2(81, 100));
       await _type(tester, '10,5');
       expect(app.viewport.keyboardPoint, const Vec2(101, 110));
-      expect(find.text('Δ X 2.00  Y 1.00 × 5.00 mm'), findsOneWidget);
+      expect(
+        find.text(localDecimal('Δ X 2.00  Y 1.00 × 5.00 mm')),
+        findsOneWidget,
+      );
       await _key(tester, _dialog);
       await tester.tap(find.text(l10n.cursorBaseReset));
       await tester.pumpAndSettle();

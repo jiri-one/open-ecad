@@ -87,6 +87,8 @@ void main() {
     expect(lengths.first.type, PropertyType.decimal);
     final pieces = values.where((v) => v.unit == PropertyUnit.piece).single;
     expect(pieces.value, 1);
+    expect(pieces.display('en'), '1 pc');
+    expect(pieces.display('cs'), '1 ks');
     expect(pieces.type, PropertyType.integer);
     expect(
       PropertySearch(

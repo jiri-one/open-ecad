@@ -11,7 +11,7 @@ import 'spatial_index.dart';
 class DrawingScene {
   final graphics = <String, DrawingVisual>{};
   final selection = SelectionIndex();
-  final _sources = <String, (DrawingElement, DrawingLayer?)>{};
+  final _sources = <String, (DrawingElement, DrawingLayer?, String?)>{};
   final _order = <String, int>{};
   final _index = SpatialIndex<String>();
   Rect? _area;
@@ -20,18 +20,25 @@ class DrawingScene {
   final _runs = <({Picture? picture, String? moving})>[];
   (Color, Color, bool, double, String?)? _style;
 
-  void update(Sheet sheet) {
+  void update(Sheet sheet, {String? language}) {
     final old = _sources.keys.toSet();
     for (final (order, element)
         in sheet.visibleGraphics(resolveStyles: false).indexed) {
       final id = element.id;
       old.remove(id);
       final layer = sheet.drawingLayer(element.layerId);
-      final source = (element, layer);
+      final locale =
+          element.geometry?.shape.isDimension == true
+              ? language ?? Languages.current
+              : null;
+      final source = (element, layer, locale);
       if (_sources[id] != source) {
         selection.removeGraphic(id);
         graphics[id]?.dispose();
-        final visual = DrawingVisual(layer?.resolve(element) ?? element);
+        final visual = DrawingVisual(
+          layer?.resolve(element) ?? element,
+          language: locale,
+        );
         graphics[id] = visual;
         _sources[id] = source;
         _index.insert(id, visual.searchBounds);

@@ -30,7 +30,12 @@ class CoordinateDialog extends StatefulWidget {
 }
 
 class _CoordinateDialogState extends State<CoordinateDialog> {
-  late final step = TextEditingController(text: widget.incrementMm?.toString());
+  late final step = TextEditingController(
+    text:
+        widget.incrementMm == null
+            ? ''
+            : localDecimal(widget.incrementMm.toString()),
+  );
   final input = TextEditingController();
   late bool gridUnits = widget.gridUnits;
   String? pointError, stepError;
@@ -45,7 +50,7 @@ class _CoordinateDialogState extends State<CoordinateDialog> {
   void _submit(PointAction action) {
     final coords = widget.coordinates;
     final length = step.text.trim();
-    final mm = double.tryParse(length);
+    final mm = double.tryParse(length.replaceAll(',', '.'));
     final text = input.text.trim();
     final point = coords.parse(text, last: widget.last);
     setState(() {

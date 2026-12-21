@@ -140,6 +140,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       if (importing) {
         final template = await widget.files.importTemplate(
           canCommit: () => fileOperationCurrent,
+          documentLanguage: draft.documentLanguage,
         );
         if (!mounted) return;
         if (template != null) {
@@ -547,7 +548,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                       : () => setState(() {
                         final copy = template.copyWith(
                           id: newId('frame'),
-                          name: l10n.templateCopy(frameTemplateName(template)),
+                          name: draft.copyName(template),
                         );
                         draft.templates.add(copy);
                         managedId = copy.id;
@@ -592,7 +593,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
                     : () => setState(() {
                       final next = FrameTemplate(
                         id: newId('frame'),
-                        name: l10n.newFrame,
+                        name: translations(draft.documentLanguage).newFrame,
                         titleBlock: FrameTitleBlock(widthMm: 180, heightMm: 36),
                       );
                       draft.templates.add(next);

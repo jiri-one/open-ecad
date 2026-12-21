@@ -7,12 +7,12 @@ typedef DrawingPresentation =
     ({DrawingElement body, List<DrawingElement> decorations});
 
 extension DrawingAppearance on DrawingElement {
-  DrawingPresentation get presentation {
+  DrawingPresentation presentation(String language) {
     final g = geometry;
     if (g == null ||
         stroke == null ||
         g.startArrow == DrawingArrow.none && g.endArrow == DrawingArrow.none) {
-      final label = dimensionLabel;
+      final label = dimensionLabel(language);
       return (body: this, decorations: label == null ? const [] : [label]);
     }
     final heads = <DrawingElement>[];

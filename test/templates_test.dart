@@ -281,6 +281,29 @@ void main() {
     );
   });
 
+  test('a copied built-in frame keeps its local name across insertions', () {
+    final base = pagesProject('Test');
+    final target = base.copyWith(
+      documentLanguage: 'cs',
+      frameTemplates: [
+        FrameTemplates.builtin.copyWith(name: 'Local', contentPaddingMm: 7),
+      ],
+    );
+    final doc = EditorController(
+      initialProject: target,
+      autosaveEnabled: false,
+    );
+    addTearDown(doc.dispose);
+    final saved = SheetTemplates.capture(base, base.pages.first, 'Test');
+    for (var i = 0; i < 2; i++) {
+      expect(doc.insertSheetTemplate(saved), isTrue, reason: doc.status);
+      expect(doc.project.frameTemplates.map((f) => f.name), [
+        'Local',
+        'Základní rámeček',
+      ]);
+    }
+  });
+
   test('a snapshot keeps its title source when the target reuses its ID', () {
     final base = pagesProject('Test');
     final frame = FrameTemplates.builtin;

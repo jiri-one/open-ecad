@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:http/http.dart' as http;
 
+import '../l10n/language.dart';
 import 'provider_settings.dart';
 
 class OllamaActionResult {
@@ -31,10 +32,9 @@ class OllamaProvider {
   }) async {
     settings.validate();
     if (selectedDeviceIds.length > 200) {
-      throw const FormatException(
-        'Pro model vyberte nejvýše 200 přístrojů najednou.',
-      );
+      throw LocalizedFormatException(() => l10n.ollamaSelectionLimit);
     }
+    final language = Languages.current;
     final client = _client ?? http.Client();
     try {
       final contextDevices =
@@ -54,30 +54,14 @@ class OllamaProvider {
               'format': _schema,
               'options': {'temperature': 0.1},
               'messages': [
-                {
-                  'role': 'system',
-                  'content':
-                      'You assist with an electrical CAD prototype. Return only JSON matching the schema. '
-                      'Plan only changes explicitly requested by the user. Use only the listed operations. '
-                      'Selection operations refer to the supplied selected IDs. Never invent a selection. '
-                      'Use motor_branch to feed a motor from shared L1, L2 and L3 potentials through a breaker and contactor, with shared PE. '
-                      'Choose insert_device kind from symbols, a map from kind to Czech name. Earth, potentials and interruption points create continuation markers. Rename changes the shared component. Duplicate creates a new physical component. Omit coordinates for automatic placement. '
-                      'Use insert_device with kind terminal for one feed-through terminal. '
-                      'For an explicit terminal designation, use the local strip and number, e.g. X9:7. '
-                      'Strip membership alone does not connect terminals electrically. '
-                      'End clamps, end plates, bridges and multiple isolated levels in one terminal are unsupported. '
-                      'Never simulate them with terminal symbols or merge isolated connections. '
-                      'No engineering calculations, code, shell commands, external tools or file operations are available. '
-                      'If unsupported or ambiguous, return actions: [] and explain in Czech. '
-                      'Write a concise Czech label and message describing the actual proposal.',
-                },
+                {'role': 'system', 'content': _instructions(language)},
                 {
                   'role': 'user',
                   'content': jsonEncode({
                     'request': prompt,
                     'symbols': {
                       for (final d in SymbolCatalog.definitions)
-                        d.kind.name: d.label,
+                        d.kind.name: d.labelFor(language),
                     },
                     'sheet': {'id': sheet.id, 'name': sheet.name},
                     'selection': selectedDeviceIds.toList(),
@@ -101,27 +85,24 @@ class OllamaProvider {
       final json = jsonDecode(response);
       if (json is! Map<String, dynamic> ||
           json['message'] is! Map<String, dynamic>) {
-        throw const FormatException('Ollama vrátila neplatnou odpověď.');
+        throw LocalizedFormatException(() => l10n.ollamaInvalidResponse);
       }
       final content = (json['message'] as Map<String, dynamic>)['content'];
       if (content is! String) {
-        throw const FormatException('V odpovědi modelu chybí návrh.');
+        throw LocalizedFormatException(() => l10n.ollamaMissingProposal);
       }
       final proposal = jsonDecode(content);
       if (proposal is! Map<String, dynamic> ||
+          proposal['actions'] is! List ||
           proposal.keys.any(
             (key) => !{'label', 'message', 'actions'}.contains(key),
           )) {
-        throw const FormatException('Návrh neodpovídá povolenému schématu.');
+        throw LocalizedFormatException(() => l10n.ollamaInvalidProposal);
       }
       final label = _boundedText(proposal['label'], 80);
       final message = _boundedText(proposal['message'], 500);
-      if (proposal['actions'] is List &&
-          (proposal['actions'] as List).isEmpty) {
-        throw FormatException(
-          message ??
-              'Model pro tento požadavek nenavrhl žádnou podporovanou změnu.',
-        );
+      if ((proposal['actions'] as List).isEmpty) {
+        throw LocalizedFormatException(() => message ?? l10n.ollamaNoChanges);
       }
       return OllamaActionResult(
         actions: proposal['actions'],
@@ -129,7 +110,13 @@ class OllamaProvider {
         message: message,
       );
     } on TimeoutException {
-      throw const FormatException('Ollama neodpověděla do 45 sekund.');
+      throw LocalizedFormatException(() => l10n.ollamaTimeout);
+    } on http.ClientException {
+      throw LocalizedFormatException(() => l10n.ollamaConnectionFailed);
+    } on LocalizedFormatException {
+      rethrow;
+    } on FormatException {
+      throw LocalizedFormatException(() => l10n.ollamaInvalidResponse);
     } finally {
       if (_client == null) client.close();
     }
@@ -139,14 +126,13 @@ class OllamaProvider {
     final response = await client.send(request);
     if (response.statusCode < 200 || response.statusCode >= 300) {
       await response.stream.listen((_) {}).cancel();
-      throw FormatException(
-        'Ollama HTTP ${response.statusCode}. Zkontrolujte adresu serveru a název modelu.',
-      );
+      final status = response.statusCode;
+      throw LocalizedFormatException(() => l10n.ollamaHttpError(status));
     }
     final bytes = <int>[];
     await for (final chunk in response.stream) {
       if (bytes.length + chunk.length > maxResponseBytes) {
-        throw const FormatException('Odpověď modelu překročila limit 64 kB.');
+        throw LocalizedFormatException(() => l10n.ollamaResponseLimit);
       }
       bytes.addAll(chunk);
     }
@@ -158,10 +144,25 @@ class OllamaProvider {
     if (value is! String ||
         value.length > maxLength ||
         value.contains(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'))) {
-      throw const FormatException('Model vrátil neplatný text návrhu.');
+      throw LocalizedFormatException(() => l10n.ollamaInvalidText);
     }
     return value;
   }
+
+  static String _instructions(String language) =>
+      '''You assist with an electrical CAD prototype. Return only JSON matching the schema.
+Plan only changes explicitly requested by the user. Use only the listed operations.
+Selection operations refer to the supplied selected IDs. Never invent a selection.
+Use motor_branch to feed a motor from shared L1, L2 and L3 potentials through a breaker and contactor, with shared PE.
+Choose insert_device kind from symbols, a map from kind to its localised name. Earth, potentials and interruption points create continuation markers. Rename changes the shared component. Duplicate creates a new physical component. Omit coordinates for automatic placement.
+Use insert_device with kind terminal for one feed-through terminal.
+For an explicit terminal designation, use the local strip and number, e.g. X9:7.
+Strip membership alone does not connect terminals electrically.
+End clamps, end plates, bridges and multiple isolated levels in one terminal are unsupported.
+Never simulate them with terminal symbols or merge isolated connections.
+No engineering calculations, code, shell commands, external tools or file operations are available.
+If unsupported or ambiguous, return actions: [] and explain why.
+Write a concise label and message describing the actual proposal. Use language code $language for both.''';
 
   static final _schema = {
     'type': 'object',

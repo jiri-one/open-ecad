@@ -100,7 +100,7 @@
   "linePaired": "Both views",
   "lineMultiOnly": "Multi-line only",
   "lineMismatch": "Different symbols or terminals",
-  "lineMissingMulti": "{a} – {b} is missing in the multi-line schematic.",
+  "lineMissingMulti": "{a} – {b} is missing in the multi-line diagram.",
   "@lineMissingMulti": {
     "placeholders": {
       "a": {
@@ -621,7 +621,7 @@
       }
     }
   },
-  "pathVerbRequiresPoints": "Path verb {code} requires {pointCount} points.",
+  "pathVerbRequiresPoints": "Path verb {code} requires this number of points: {pointCount}.",
   "@pathVerbRequiresPoints": {
     "placeholders": {
       "code": {
@@ -657,8 +657,8 @@
   "unknownEndpointKind": "Unknown endpoint kind.",
   "unknownCornerOrientation": "Unknown corner orientation.",
   "invalidEndpointKind": "Invalid endpoint kind.",
-  "multiLineSchematic": "Multi-line schematic",
-  "singleLineSchematic": "Single-line schematic",
+  "multiLineSchematic": "Multi-line diagram",
+  "singleLineSchematic": "Single-line diagram",
   "cabinetLayout": "Cabinet layout",
   "form": "Form",
   "unknownSheetType": "Unknown sheet type \"{name}\".",
@@ -699,7 +699,7 @@
       }
     }
   },
-  "stringExpected": "{key} must be a string of at most {max} characters without NUL.",
+  "stringExpected": "{key} must be a string without NUL. Maximum length in characters: {max}.",
   "@stringExpected": {
     "placeholders": {
       "key": {
@@ -740,7 +740,7 @@
       }
     }
   },
-  "listExpected": "{key} must be a list of at most {max} items.",
+  "listExpected": "{key} must be a list. Maximum number of items: {max}.",
   "@listExpected": {
     "placeholders": {
       "key": {
@@ -1509,7 +1509,7 @@
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
   "newSchematic": "New schematic",
-  "newSingleLineSchematic": "New single-line schematic",
+  "newSingleLineSchematic": "New single-line diagram",
   "newCabinetLayout": "New cabinet layout",
   "newForm": "New form",
   "firstSchematic": "First schematic",
@@ -1777,5 +1777,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "pc": "pc"
 }

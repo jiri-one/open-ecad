@@ -28,10 +28,10 @@ class AiProviderSettings {
         uri.userInfo.isNotEmpty ||
         uri.hasQuery ||
         uri.hasFragment) {
-      throw FormatException(l10n.ollamaAddressMustBeAnHttpS);
+      throw LocalizedFormatException(() => l10n.ollamaAddressMustBeAnHttpS);
     }
     if (model.trim().isEmpty || model.length > 120) {
-      throw FormatException(l10n.enterAValidOllamaModelName);
+      throw LocalizedFormatException(() => l10n.enterAValidOllamaModelName);
     }
   }
 

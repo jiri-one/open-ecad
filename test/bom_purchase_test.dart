@@ -280,6 +280,27 @@ void main() {
           await tester.pumpAndSettle();
         }
 
+        editArticle(
+          tester.element(find.text('Item')),
+          app,
+          article: app.project.articles.last,
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.widgetWithText(
+            TextField,
+            language == 'cs' ? 'Cena za kus' : 'Price per piece',
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.widgetWithText(
+            TextField,
+            language == 'cs' ? 'Velikost balení (ks)' : 'Pack size (pcs)',
+          ),
+          findsOneWidget,
+        );
+        await _tap(tester, find.widgetWithText(TextButton, l10n.cancel));
         await _tap(tester, find.text('Item'));
         expect(
           tester.widget<TextField>(price).controller!.text,

@@ -15,27 +15,62 @@ TOKEN = re.compile(
     r'''//[^\n]*|/\*.*?\*/|(?P<raw>\br)?(?P<quote>'{3}|"{3}|'|")'''
     r'''(?P<value>(?:\\.|''' + SLOT + r'''|(?!(?P=quote)).)*?)(?P=quote)''', re.S)
 VISIBLE = re.compile(
-    r'(?:\b(?:Text(?:\.rich)?|TextSpan|(?!rpcError)\w*(?:Error|Exception)|'
+    r'(?:\b(?:Text(?:\.rich)?|TextSpan|SelectableText(?:\.rich)?|RichText|'
+    r'(?!rpcError)\w*(?:Error|Exception)|'
     r'on\w*(?:Error|Warning|Status|Message|Hint|Feedback)(?:\s*\??\.\s*call)?|'
     r'reportStatus|reportLocalized|_setStatus|showMessage|'
     r'print|debugPrint|(?:stdout|stderr)\.write(?:ln)?)\s*\(|'
-    r'\b(?:tooltip|hintText|labelText|helperText|errorText|semanticLabel|title|message|'
+    r'\b(?:tooltip|hint|hintText|labelText|helperText|errorText|semanticLabel|semanticsLabel|'
+    r'prefixText|suffixText|barrierLabel|confirmText|cancelText|helpText|title|message|'
     r'label|status|name|text|caption|description|subtitle)\s*(?::|=(?![=>])))')
 DISPLAY_FUNCTION = re.compile(
-    r'\bString\??\s+(?:get\s+)?\w*(?i:Hint|Message|Label|Caption|Warning|Status|Tooltip|Feedback)\b\s*')
+    r'\bString\??\s+(?:get\s+)?\w*(?i:Hint|Message|Label|Caption|Warning|Status|Tooltip|Feedback|'
+    r'Title|Description|Summary|Prompt|Help|Error)\b\s*')
 FUNCTION_BODY = re.compile(r'\s*(=>|\{)')
 RETURN = re.compile(r'\breturn\b')
 BINDING = re.compile(
     r'\b(?:const|final|var|String\??)(?:\s+\w+(?:<[\w<>?, ]+>)?\??)?\s+(\w+)\s*=(?![=>])|[{}]')
 EXPRESSION = re.compile(
-    r'\b(?:json(?:Bool|Enum|Integer|List|Number|Object|SheetType|String|StringMap)|'
+    r'\b(?:json(?:Bool|Decode|Enum|Integer|List|Number|Object|SheetType|String|StringMap)|'
     r'newId|_terminalJson|Process\.run|File)\s*(?P<call>\()|'
     r'(?<=\w)(?P<index>\[)|(?P<argument>(?<=[(,])\s*\w+:)|'
     r'(?P<string>#)|(?P<ref>(?<![\w.])\w+\b)')
 PHRASE = re.compile(r'\b[A-Za-z]{2,}[ \t]+[A-Za-z]{2,}\b')
 WORD = re.compile(r'[A-Za-z]{2,}')
+UNIT = re.compile(r'(?:[cmk]?m[²³]?|[mkM]?(?:A|V|W|Hz|Ω|VA|Ah|Wh)|°C|px)')
 SINGLE = re.compile(r'^[A-Z][a-z]+[ .!?:…]*$')
 CORE = 'packages/ecad_core/lib/src/'
+SHARED = {
+    'app': {
+        'exportWidthMm': '{width} mm', 'framePitchMm': '{value} mm',
+        'cursorPositionReading': 'X {x}  Y {y} {scale}mm',
+        'textTool': 'Text', 'model': 'Model: {text}', 'labelImport': 'Import · {value}',
+        'xY': 'X {x} · Y {y} · {id}', 'mountingScaleCaption': '{name} · mm · 1:{scale}',
+        'singlePoleFilter': '1P', 'twoPoleFilter': '2P', 'threePoleFilter': '3P', 'fourPoleFilter': '4P',
+    },
+    'core': {'combined': '{first} {next}', 'functionMotor': 'Motor', 'templateBoardLocation': '+DB1'},
+    'symbols': {'varistor': 'Varistor'},
+}
+ENGLISH = re.compile(
+    r'(?<!-)\b(?:sheet|device|project|wire|template|select|click|save|cancel|close|press|insert|'
+    r'settings|preferences|open|delete|remove|copy|paste|cut|edit|apply|clear|search|replace|show|'
+    r'hide|create|add|undo|redo|error|warning|properties|layer|name|file|position|report|drawing|'
+    r'width|height|price|step|next|previous|option|unknown|'
+    r'the|with|cannot|please|invalid|missing|must|failed)\b', re.I)
+CZECH_ASCII = re.compile(
+    r'\b(?:zmena|polohy|poloha|zmenit|ulozit|zrusit|nastaveni|otevrit|pridat|odebrat|zavrit|'
+    r'pouzit|zobrazit|vybrat|odstranit|smazat|kopirovat|vlozit|chyba|soubor|projekt|projektu|'
+    r'vlastnosti|vodic|vrstva|vykaz|predchozi|dalsi|nazev|sirka|vyska|polozku|neznamy|strana)\b', re.I)
+PLURAL = re.compile(r'\{(\w+)\s*,\s*plural\s*,')
+BRANCH = re.compile(r'\s*(\w+|=\d+)\s*\{')
+DECIMAL = re.compile(r'(?<!\.toInt\(\))\.toString\(\s*\)|\.toStringAs(?:Fixed|Precision)\((?!\s*0\s*\))')
+FORMATTER = re.compile(r'\b(?:localDecimal|(?:Languages\.)?decimal)\s*\(')
+NON_DECIMAL_RECEIVERS = {
+    'lib/services/assistant_service.dart': r'\berror$',
+    'lib/widgets/continuation_picker.dart': r'\b[ab]\.key$',
+    'lib/widgets/findings_panel.dart': r'\bcount\?$',
+    CORE + 'drawing_frames.dart': r'\bbuffer$',
+}
 TECHNICAL = {
     'lib/app/controller.dart': (r"exportComplete\(pdf \? (?:'PDF' : )?", {'PDF', 'SVG'}),
     'lib/app/workspace.dart': (r'title:', {'Open ECAD'}),
@@ -44,7 +79,8 @@ TECHNICAL = {
     'lib/app/dialogs.dart': (r'hintText:', {'http://localhost:11434'}),
     'lib/widgets/sheet_filter.dart': (
         r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
-    'lib/widgets/frame_settings_draft.dart': (r'template.name ==', {'Generic'}),
+    'lib/widgets/continuation_editor.dart': (r'SelectableText\(', {
+        '{ref} · {page} · {column} · {label} · {device} · {device.short} · {pin}'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
     'lib/services/keyboard_shortcuts.dart': (
         r'(?:if \(\w+\)|LogicalKeyboardKey\.\w+ =>)', {'Ctrl', 'Shift', 'Alt', 'Esc', 'Space', 'PgUp', 'PgDown'}),
@@ -73,6 +109,10 @@ def technical(path, value, prefix, suffix, raw, visible):
         return True
     if path == CORE + 'search_text.dart':
         return value in CZECH and re.match(r"\s*:\s*'[a-z]'", suffix)
+    if path == 'lib/services/ollama_provider.dart':
+        return (not visible and not ACCENT.search(value)
+                and prefix.rstrip().endswith('_instructions(String language) =>')
+                and 'Use language code $language' in value)
     if path == 'lib/services/assistant_service.dart':
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):
             return not ACCENT.search(re.sub(r'\[(?:ií|zž|rř|cč)\]', '', value))
@@ -83,8 +123,6 @@ def technical(path, value, prefix, suffix, raw, visible):
         return ((value == 'Generic' and prefix.rstrip().endswith('id: builtinId,\n    name:'))
                 or (prefix.rstrip().endswith('text:') and
                     re.fullmatch(r'(?:\{\{[a-zA-Z.]+\}\}|[ :·/])+', value)))
-    if path == 'lib/widgets/drawing_cursor_dialog.dart':
-        return prefix.rstrip().endswith('label:') and re.fullmatch(r'\$\{[^{}]+\} px', value)
     if path in ('lib/services/project_export.dart', 'lib/services/frame_layout.dart'):
         return (not visible and not ACCENT.search(value)
                 and value.startswith(('<', 'font-family="Noto Sans"'))
@@ -129,6 +167,50 @@ def display_expressions(code):
                 yield result.end()
 
 
+def plural_branches(value, start):
+    branches = set()
+    while match := BRANCH.match(value, start):
+        if not match[1].startswith('=') and match[1] not in {'zero', 'one', 'two', 'few', 'many', 'other'}:
+            raise ValueError(f'Unknown plural branch {match[1]}')
+        if match[1] in branches:
+            raise ValueError(f'Duplicate plural branch {match[1]}')
+        branches.add(match[1])
+        start = expression_end(value, match.end() - 1, group=True)
+        if not value[match.end():start - 1].strip():
+            raise ValueError('Empty plural branch')
+    if not value[start:].lstrip().startswith('}'):
+        raise ValueError('Malformed plural')
+    return branches
+
+
+def check_translation(name, key, en, cs, parameters):
+    if en.strip() == cs.strip() and SHARED[name].get(key) != en:
+        raise ValueError('Untranslated text')
+    czech = re.sub(r'\{\w+\}|\bOpen ECAD\b', '', cs)
+    if name == 'core' and key == 'cliUsage':
+        czech = re.sub(r'\b[Aa]pply\b', '', czech)
+    if ENGLISH.search(czech):
+        raise ValueError('English text in Czech message')
+    if ACCENT.search(en) or CZECH_ASCII.search(re.sub(r'\{\w+\}', '', en)):
+        raise ValueError('Czech text in English message')
+    for locale, value in [('cs', cs), ('en', en)]:
+        for match in PLURAL.finditer(value):
+            param = match[1]
+            kind = parameters[param]['type']
+            if name != 'app' or kind not in ('int', 'num', 'double'):
+                raise ValueError(f'Unsupported plural parameter {param}')
+            required = {'one', 'other'}
+            if locale == 'cs':
+                # After "z", all integer totals above one take the genitive plural.
+                if param != 'total' or key not in ('pagesReviewedOf', 'inferredSheetTypes'):
+                    required.add('few')
+                if kind != 'int':
+                    required.add('many')
+            missing = required - plural_branches(value, match.end())
+            if missing:
+                raise ValueError(f'{locale}.{param} missing plural branches {sorted(missing)}')
+
+
 def visible_strings(source):
     # Hide punctuation in comments and strings without moving source offsets.
     code = TOKEN.sub(lambda m: ('#' if m['quote'] else ' ').ljust(len(m[0])), source)
@@ -136,19 +218,32 @@ def visible_strings(source):
     bindings = iter(BINDING.finditer(code))
     binding = next(bindings, None)
     visible = set()
+    decimals = set()
     visited = set()
 
-    def reference(name, position):
+    def reference(name, position, formatted):
         for scope in reversed(scopes):
             if name in scope and scope[name] <= position:
-                follow(scope[name])
+                follow(scope[name], formatted)
                 break
 
-    def follow(start):
-        if start in visited:
+    def check_numbers(expression, start, end, formatted, offset=0):
+        formats = [(m.end(), expression_end(expression, m.end() - 1, group=True))
+                   for m in FORMATTER.finditer(expression, start, end)]
+
+        def localised(position):
+            return formatted or any(a <= position < b for a, b in formats)
+
+        decimals.update(offset + m.start() for m in DECIMAL.finditer(expression, start, end)
+                        if not localised(m.start()))
+        return localised
+
+    def follow(start, formatted=False):
+        if (start, formatted) in visited:
             return
-        visited.add(start)
+        visited.add((start, formatted))
         end = expression_end(code, start)
+        localised = check_numbers(code, start, end, formatted)
         skip = start
         for match in EXPRESSION.finditer(code, start, end):
             if match.start() < skip:
@@ -163,10 +258,15 @@ def visible_strings(source):
                     visible.add(match.start())
                     literal = TOKEN.match(source, match.start())
                     if literal and not literal['raw']:
-                        for name in re.findall(r'\$\{?(\w+)', literal['value']):
-                            reference(name, match.start())
+                        for slot in re.finditer(SLOT, literal['value']):
+                            part = TOKEN.sub(lambda t: ' ' * len(t[0]), slot[0])
+                            local = check_numbers(part, 0, len(part), localised(match.start()),
+                                                  literal.start('value') + slot.start())
+                            for name in EXPRESSION.finditer(part):
+                                if name['ref']:
+                                    reference(name['ref'], match.start(), local(name.start()))
             else:
-                reference(match[0], match.start())
+                reference(match[0], match.start(), localised(match.start()))
 
     for start in sorted(display_expressions(code)):
         while binding and binding.start() < start:
@@ -178,11 +278,16 @@ def visible_strings(source):
                 scopes[-1][binding[1]] = binding.end()
             binding = next(bindings, None)
         follow(start)
-    return visible
+    return visible, decimals
 
 
 def literals(path, source):
-    visible = visible_strings(source)
+    visible, decimals = visible_strings(source)
+    for start in sorted(decimals):
+        if (path in NON_DECIMAL_RECEIVERS and source.startswith('.toString()', start)
+                and re.search(NON_DECIMAL_RECEIVERS[path], source[:start])):
+            continue
+        yield source.count('\n', 0, start) + 1, 'unformatted decimal'
     for match in TOKEN.finditer(source):
         value = match['value']
         if not value:
@@ -194,8 +299,11 @@ def literals(path, source):
         if match.start() in visible and not match['raw']:
             for slot in re.finditer(SLOT, value):
                 for nested in TOKEN.finditer(slot[0]):
-                    if nested['value'] and WORD.search(re.sub(SLOT, ' ', nested['value'])):
+                    nested_text = re.sub(SLOT, ' ', nested['value'] or '').strip()
+                    if WORD.search(nested_text) and not UNIT.fullmatch(nested_text):
                         yield source.count('\n', 0, match.start()) + 1, nested['value']
+        if UNIT.fullmatch(text.strip()):
+            continue
         if (ACCENT.search(value) or (match.start() in visible and WORD.search(text))
                 or SINGLE.fullmatch(text.strip()) or PHRASE.search(text)):
             if not technical(path, value, prefix, source[match.end():match.end() + 24],
@@ -207,9 +315,94 @@ class LocalizationTest(unittest.TestCase):
     def test_catalogue_consistency(self):
         generator = runpy.run_path(str(ROOT / 'scripts/generate_messages.py'))
         for name in ('app', 'core', 'symbols'):
-            entries = generator['catalogue'](generator['APP' if name == 'app' else 'CORE'], name)
+            directory = generator['APP' if name == 'app' else 'CORE']
+            entries = generator['catalogue'](directory, name)
+            meta = json.loads((directory / f'{name}_en.arb').read_text(encoding='utf-8'))
             for key, value in entries['en'].items():
-                self.assertNotRegex(value, ACCENT, f'{name}_en.{key}')
+                params = meta.get('@' + key, {}).get('placeholders', {})
+                with self.subTest(catalogue=name, key=key):
+                    check_translation(name, key, value, entries['cs'][key], params)
+
+    def test_bad_catalogue_values(self):
+        for en, cs in (
+            ('Save', 'Save'),
+            ('Save project', 'Uložit project'),
+            ('Show settings', 'Zobrazit settings'),
+            ('Zmena polohy', 'Změna polohy'),
+            ('Change polohy', 'Změnit polohu'),
+            ('Změnit polohu', 'Změna polohy'),
+            ('{n} items', '{n, plural, one{1 kus} other{{n} kusů}}'),
+            ('{n} items', '{n, plural, one{1 kus} few{{n} kusy} other{{n} kusů}}'),
+            ('{n, plural, other{{n} items}}', 'Počet položek: {n}'),
+            ('{n} items', '{n, plural, one{} few{2} many{3} other{4}}'),
+            ('{n} items', '{n, plural, one{1} one{1} few{2} many{3} other{4}}'),
+            ('{n} items', '{n, plural, one{1} few{2} many{3} other{4}'),
+        ):
+            with self.subTest(en=en, cs=cs), self.assertRaises(ValueError):
+                check_translation('app', 'test', en, cs, {'n': {'type': 'num'}})
+
+    def test_plural_categories_and_shared_terms(self):
+        types = {'n': {'type': 'int'}}
+        cs = '{n, plural, =0{Nic} one{1 kus} few{{n} kusy} other{{n} kusů}}'
+        en = '{n, plural, one{1 piece} other{{n} pieces}}'
+        check_translation('app', 'test', en, cs, types)
+        for bad_en, bad_cs in ((en, cs.replace('other{', 'blah{{n} kusů} other{')),
+                               (en.replace('other{', 'unknown{bad} other{'), cs)):
+            with self.subTest(en=bad_en, cs=bad_cs), self.assertRaisesRegex(ValueError, 'Unknown plural'):
+                check_translation('app', 'test', bad_en, bad_cs, types)
+        check_translation('app', 'test', 'Open ECAD settings', 'Nastavení Open ECAD', {})
+        check_translation('app', 'test', 'Save {settings} as PDF', 'Uložit {settings} jako PDF', {})
+        check_translation('app', 'textTool', 'Text', 'Text', {})
+
+    def test_field_affixes_and_units(self):
+        path = 'lib/widgets/editor.dart'
+        for name in ('suffixText', 'prefixText'):
+            with self.subTest(name=name):
+                self.assertEqual(list(literals(path, f"InputDecoration({name}: 'metres')")),
+                                 [(1, 'metres')])
+                self.assertEqual(list(literals(path, f"InputDecoration({name}: 'mm²')")), [])
+        self.assertEqual(list(literals(path, "Text('${localDecimal(value.toStringAsFixed(2))} mm²')")), [])
+        self.assertEqual(list(literals(path, """Text("${area ? 'mm²' : 'mm'}")""")), [])
+        self.assertEqual(list(literals(path, "Text('${value.toStringAsFixed(2)} mm²')")),
+                         [(1, 'unformatted decimal')])
+
+    def test_number_conversion_in_translations_and_interpolation(self):
+        path = 'lib/widgets/editor.dart'
+        for source in (
+            'double value = 12.5; Text(l10n.exportWidthMm(value.toString()))',
+            'Text(l10n.exportWidthMm(value.toString()))',
+            "Text('${decimal(1) + raw.toStringAsFixed(2)}')",
+            "Text('${raw.toString() + decimal(1)}')",
+            "final n = raw.toStringAsFixed(2); Text('${decimal(1) + n}')",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(list(literals(path, source)), [(1, 'unformatted decimal')])
+        for source in (
+            'Text(l10n.exportWidthMm(localDecimal(value.toString())))',
+            'Text(value.toInt().toString())',
+            "Text('${decimal(1) + localDecimal(raw.toStringAsFixed(2))}')",
+            "final n = raw.toString(); Text('${decimal(1) + localDecimal(n)}')",
+        ):
+            with self.subTest(source=source):
+                self.assertEqual(list(literals(path, source)), [])
+
+    def test_display_numbers_and_provider_errors(self):
+        for source in ("Text(value.toStringAsFixed(1))", "Text('${x.toStringAsFixed(2)}')",
+                       "final x = data.toStringAsFixed(3); Text(x)",
+                       "SelectableText('retry')", "Semantics(hint: 'close')",
+                       "showDialog(barrierLabel: 'cancel')", "String get dialogTitle => 'open';",
+                       "throw FormatException('Unknown response');"):
+            with self.subTest(source=source):
+                self.assertTrue(list(literals('lib/services/ollama_provider.dart', source)))
+        for source in ("Text(localDecimal(value.toStringAsFixed(1)))",
+                       "Text(decimal(double.parse(width.toStringAsFixed(6))))",
+                       "final x = data.toStringAsFixed(2); Text(localDecimal(x))",
+                       "Text('${localDecimal(x.toStringAsFixed(2))}')",
+                       "Text(value.toStringAsFixed(0))"):
+            with self.subTest(source=source):
+                self.assertEqual(list(literals('lib/widgets/editor.dart', source)), [])
+        both = "final n = v.toStringAsFixed(1); Text(localDecimal(n)); Text(n);"
+        self.assertEqual(list(literals('lib/widgets/editor.dart', both)), [(1, 'unformatted decimal')])
 
     def test_incomplete_translations_are_rejected(self):
         catalogue = runpy.run_path(str(ROOT / 'scripts/generate_messages.py'))['catalogue']
@@ -287,7 +480,7 @@ class LocalizationTest(unittest.TestCase):
         for path in paths:
             relative = path.relative_to(ROOT).as_posix()
             if (relative.startswith('lib/l10n/generated/')
-                    or relative in (CORE + 'l10n/messages.g.dart', 'lib/services/ollama_provider.dart')):
+                    or relative == CORE + 'l10n/messages.g.dart'):
                 continue
             for line, value in literals(relative, path.read_text(encoding='utf-8')):
                 violations.append(f'{relative}:{line} {value!r}')
