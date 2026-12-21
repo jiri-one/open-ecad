@@ -30,6 +30,44 @@ void main() {
   final exporter = ProjectExportService();
 
   test(
+    'a filtered main leaves the visible auxiliary target in both PDF views',
+    () async {
+      final seed = navigationProject(ambiguous: true);
+      final project = seed.copyWith(
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+        referenceSettings: const ReferenceSettings(includeDrafts: false),
+        pages: [
+          for (final s in seed.pages)
+            if (s.id == 'schematic')
+              s.copyWith(
+                profileId: 'draft',
+                devices: [s.devices.single.copyWith(isMainFunction: true)],
+              )
+            else
+              s,
+        ],
+      );
+      final layout = layoutDocument(project);
+      final pdf = PdfDrawing(await exporter.pdf(project));
+      for (final id in ['mounting', 'report']) {
+        final index = layout.firstPageFor(id).index;
+        final targets = pdf.links
+            .where((l) => l.page == index)
+            .map((l) => l.target);
+        expect(targets, contains('aux'), reason: id);
+        expect(targets, isNot(contains('main')), reason: id);
+      }
+    },
+  );
+
+  test(
     'each row and both changeover columns link to the exact PDF occurrence',
     () async {
       for (final form in ContactImageForm.values) {
