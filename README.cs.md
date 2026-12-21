@@ -819,7 +819,9 @@ nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírov
 nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
 společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
-rozložení list odemkněte.
+rozložení list odemkněte. Zámek chrání také tištěná pole, odkazy a výkazy.
+Pokud změna zasáhne víc zamčených listů, editor je vypíše. Rámeček s celkovým
+počtem stran závisí také na obsahu, podle kterého se stránkují výkazy.
 
 Máte-li otevřené dva projekty, zvolte v nabídce zdrojového listu
 **Kopírovat list do projektu…**. Vyberte cílový projekt. Kopie se otevře

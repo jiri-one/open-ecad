@@ -174,6 +174,7 @@ void main() {
       id: 'other_sheet',
       name: 'Other',
       number: '7',
+      frame: const FrameChoice.inherit(titleBlock: false),
       locked: true,
     );
     final commands = SingleLineIndex(base).preview(source.id).commands;

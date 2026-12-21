@@ -833,7 +833,10 @@ A duplicate gets new object IDs and component designations. When you duplicate
 a sheet or insert a sheet template, markers that shared a continuation link
 share a new one. The copied circuit stays separate from the original.
 Each sheet edit takes one undo step. Unlock a sheet before changing its
-drawing, number or shared mounting layout.
+drawing, number or shared mounting layout. The lock also protects printed
+fields, links and reports. If a change affects several locked sheets, the
+editor lists them. A frame that prints the page count also depends on the
+content used to paginate reports.
 
 With two projects open, choose **Copy sheet to project…** in the source
 sheet menu. Select the destination project. The copy opens after its active

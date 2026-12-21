@@ -308,8 +308,11 @@ void main() {
     engine = ProjectEngine(
       book().copyWith(
         pages: [
-          page('first', '1.1', 's').copyWith(locked: true),
-          page('second', '1.2', 's').copyWith(locked: true),
+          for (final (id, number) in [('first', '1.1'), ('second', '1.2')])
+            page(id, number, 's').copyWith(
+              locked: true,
+              frame: const FrameChoice.inherit(titleBlock: false),
+            ),
           page('third', '1.3', 's'),
           page('reserved', '3.4'),
         ],

@@ -1595,20 +1595,6 @@
   "couldNotDeleteProject": "Could not delete project.",
   "ollamaAddressMustBeAnHttpS": "Ollama address must be an HTTP(S) URL without a password, query or fragment.",
   "enterAValidOllamaModelName": "Enter a valid Ollama model name.",
-  "incompleteArticlesNoArticleUnspecifiedQuantities": "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
-  "@incompleteArticlesNoArticleUnspecifiedQuantities": {
-    "placeholders": {
-      "incomplete": {
-        "type": "Object"
-      },
-      "withoutArticle": {
-        "type": "Object"
-      },
-      "unknown": {
-        "type": "Object"
-      }
-    }
-  },
   "reportColumnIsTooNarrow": "Report column is too narrow.",
   "componentList": "Component list",
   "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",
@@ -1630,7 +1616,6 @@
     }
   },
   "noTargetLabel": "no target",
-  "reference": "Reference",
   "alsoSelectTheParentComponentThatIncludes": "Also select the parent component that includes this item.",
   "selectionExceedsThe2MibClipboardLimit": "Selection exceeds the 2 MiB clipboard limit.",
   "clipboardDoesNotContainASupportedOpen": "Clipboard does not contain a supported Open ECAD selection (version 1).",
@@ -3555,7 +3540,6 @@
   },
   "articleCurrency": "Currency code",
   "articlePriceHint": "Leave both fields empty if the price is unknown.",
-  "partsBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
   "purchaseIncomplete": "Incomplete quantity",
   "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
   "newCable": "New cable",

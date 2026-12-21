@@ -57,10 +57,24 @@ class SchematicIndex {
   SchematicIndex(EcadProject project) {
     for (final s in project.pages) {
       _track(s, true);
-      // Lock changes invalidate this index. Reference-only views need no wiring entry.
+      if (s.report?.kind == BomReportKind.components) {
+        _hasComponentReport = true;
+        if (s.locked) _lockedReports.add(s);
+      }
       if (s.locked) {
         for (final d in s.devices) {
-          (_lockedViews[d.componentId] ??= []).add((sheet: s, device: d));
+          _dependsOn(s, d.componentId);
+        }
+        for (final m in s.continuations) {
+          _dependsOn(s, m.linkId);
+        }
+        if (s.mountingView case final view?) {
+          final layout = project.mountingLayouts.firstWhere(
+            (l) => l.id == view.layoutId,
+          );
+          for (final placement in layout.placements) {
+            _dependsOn(s, placement.componentId);
+          }
         }
       }
       for (final g in s.graphics) {
@@ -101,7 +115,13 @@ class SchematicIndex {
 
   final _known = <String>{};
   final _occurrences = <String, Set<Sheet>>{};
-  final _lockedViews = <String, List<DeviceOccurrence>>{};
+  // Lock, layout and report changes invalidate the whole index.
+  final _lockedBySource = <String, Set<Sheet>>{};
+  final _lockedReports = <Sheet>{};
+  bool _hasComponentReport = false;
+
+  void _dependsOn(Sheet sheet, String id) =>
+      (_lockedBySource[id] ??= {}).add(sheet);
   int _portsTotal = 0, _devices = 0, _wires = 0, _corners = 0, _markers = 0;
 
   void _track(Sheet sheet, bool add) {
@@ -232,31 +252,53 @@ class SchematicDelta {
     }
   }
 
-  Map<Sheet, List<Device>>? affectedLockedReferences() {
+  Set<Sheet>? affectedLockedSheets() {
     if (!identical(before.referenceSettings, after.referenceSettings))
       return null;
-    final ids = <String>{};
-    final removed = {
-      for (final page in previous)
-        for (final d in page.devices) (page.id, d),
-    };
-    for (final page in changed) {
-      for (final d in page.devices) {
-        if (!removed.remove((page.id, d))) ids.add(d.componentId);
+    final result = <Sheet>{};
+    void include(String id) {
+      final dependents = _index._lockedBySource[id];
+      if (dependents != null) result.addAll(dependents);
+    }
+
+    void component(String id) {
+      include(id);
+      result.addAll(_index._lockedReports);
+    }
+
+    for (final page in previous) {
+      if (page.locked) result.add(page);
+      // The landing in a continuation label can change with any local wire.
+      for (final marker in page.continuations) {
+        include(marker.linkId);
       }
     }
-    for (final (_, d) in removed) {
-      ids.add(d.componentId);
+    final removed = {
+      for (final page in previous)
+        for (final d in page.devices) (page.id, d.id): d,
+    };
+    for (final page in changed) {
+      for (final marker in page.continuations) {
+        include(marker.linkId);
+      }
+      for (final d in page.devices) {
+        final old = removed.remove((page.id, d.id));
+        if (identical(old, d)) continue;
+        // A new component on a sheet can repaginate the report and all page totals.
+        if (old?.componentId != d.componentId) {
+          if (_index._hasComponentReport) return null;
+          if (old != null) component(old.componentId);
+        }
+        component(d.componentId);
+      }
+    }
+    if (removed.isNotEmpty && _index._hasComponentReport) return null;
+    for (final d in removed.values) {
+      component(d.componentId);
     }
     if (!identical(before.components, after.components)) {
       for (final (i, c) in after.components.indexed) {
-        if (!identical(c, before.components[i])) ids.add(c.id);
-      }
-    }
-    final result = <Sheet, List<Device>>{};
-    for (final id in ids) {
-      for (final o in _index._lockedViews[id] ?? const <DeviceOccurrence>[]) {
-        (result[o.sheet] ??= []).add(o.device);
+        if (!identical(c, before.components[i])) component(c.id);
       }
     }
     return result;

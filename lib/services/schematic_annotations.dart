@@ -286,12 +286,10 @@ class SchematicLayout {
                       ? translations(language).genericBlock
                       : definitionFor(d.kind!).labelFor(language),
                 ]
-                : deviceCaptionDetails(
-                  d,
-                  component,
-                  resolver.articles[component.articleId],
-                  language,
-                );
+                : resolver
+                    .captionDetails(d)
+                    .expand((line) => wrapSchematicText(line, 42))
+                    .toList();
         lines.add(
           measure.line(
             component == null
@@ -745,24 +743,6 @@ double captionX(Rect body, List<PortAnnotation> ports) => ports.fold<double>(
   body.right + 16,
   (x, p) => p.manual ? x : math.max(x, p.bounds.right + 12),
 );
-
-List<String> deviceCaptionDetails(
-  Device device,
-  Component component,
-  Article? article,
-  String language,
-) {
-  final subtitle = [
-    if (device.mode == OccurrenceMode.reference)
-      translations(language).reference,
-    if (deviceSubtitle(device, component, article, language) case final text?)
-      text,
-  ].join(' · ');
-  return [
-    ...wrapSchematicText(subtitle, 42),
-    ...wrapSchematicText(component.description, 42),
-  ];
-}
 
 class DeviceCrossReference {
   const DeviceCrossReference(

@@ -336,7 +336,7 @@ class _PageRenderer {
     }
     frame += frameLayoutSvg(
       page.frame,
-      idPrefix: 'page-${page.index}',
+      idPrefix: '${sheet.id}-${page.report?.index ?? 0}',
       textOnly: separateLogo,
       ink: _ink,
       minimumWidthMm: minimum,

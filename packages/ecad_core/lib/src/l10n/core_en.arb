@@ -1,5 +1,29 @@
 {
   "@@locale": "en",
+  "lockedSheetPrint": "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+  "@lockedSheetPrint": {
+    "placeholders": {
+      "sheets": {
+        "type": "String"
+      }
+    }
+  },
+  "printReference": "Reference",
+  "reportBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+  "reportSummary": "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+  "@reportSummary": {
+    "placeholders": {
+      "incomplete": {
+        "type": "int"
+      },
+      "withoutArticle": {
+        "type": "int"
+      },
+      "unknown": {
+        "type": "int"
+      }
+    }
+  },
   "schemaReferenceSettings": "Cross-reference settings",
   "duplicatePreferredOccurrence": "A function can have only one preferred occurrence.",
   "mcpUnavailable": "The editor is disconnected or the pairing code has expired.",

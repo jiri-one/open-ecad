@@ -2,7 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'commands.dart';
 import 'component_edits.dart';
-import 'continuation_text.dart';
+import 'printed_sheet.dart';
 import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'link_index.dart';
@@ -68,6 +68,35 @@ EcadProject? _preparedAddition(
   return identical(prepared.order, commands.elementAtOrNull(1))
       ? prepared.result
       : null;
+}
+
+void _protectLockedSheets(
+  EcadProject before,
+  EcadProject after, {
+  SchematicDelta? delta,
+  String? unlock,
+  bool history = false,
+}) {
+  if (!before.pages.any((page) => page.locked)) return;
+  final locked =
+      delta?.affectedLockedSheets() ?? before.pages.where((s) => s.locked);
+  if (locked.isEmpty) return;
+  final pages = {for (final page in after.pages) page.id: page};
+  final oldPrint = PrintedDocument(before), newPrint = PrintedDocument(after);
+  final affected = <String>[];
+  for (final page in locked) {
+    final next = pages[page.id];
+    if (page.id == unlock || history && next?.locked != true) continue;
+    if (next == null || !oldPrint.sheet(page).sameAs(newPrint.sheet(next))) {
+      affected.add(fullPageDesignation(page));
+    }
+  }
+  if (affected.isNotEmpty) {
+    throw EcadException(
+      Msg.lockedSheetPrint(affected.join(', ')),
+      code: 'locked_sheet',
+    );
+  }
 }
 
 class _HistoryEntry {
@@ -180,90 +209,16 @@ class ProjectEngine {
     }
     _checkRevisionLimit(1);
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
-    if (_project.pages.any((page) => page.locked)) {
-      final pages = {for (final page in candidate.pages) page.id: page};
-      final layouts = candidate.mountingLayouts.toSet();
-      final lockedViews = <String, List<Sheet>>{};
-      for (final page in _project.pages) {
-        if (page.locked && page.mountingView != null) {
-          (lockedViews[page.mountingView!.layoutId] ??= []).add(page);
-        }
-      }
-      late final before = ProjectResolver(_project);
-      late final after = ProjectResolver(candidate);
-      bool placementChanged(MountingPlacement placement, List<Sheet> views) {
-        final old = before.components[placement.componentId];
-        final next = after.components[placement.componentId];
-        if (old == null || next == null) return true;
-        final a = before.dimensionsFor(old), b = after.dimensionsFor(next);
-        if (a.width != b.width || a.height != b.height) return true;
-        if (before.fullDesignation(old) == after.fullDesignation(next))
-          return false;
-        final bounds = before.mountingBounds(placement)!;
-        return views.any((view) => visibleInMountingView(bounds, view));
-      }
-
-      final changedLayouts = {
-        for (final layout in _project.mountingLayouts)
-          if (lockedViews[layout.id] case final views?)
-            if (!layouts.contains(layout) ||
-                !local &&
-                    layout.placements.any((p) => placementChanged(p, views)))
-              layout.id,
-      };
-      bool deviceTextChanged(Device device) {
-        final id = device.componentId;
-        final old = before.components[id], next = after.components[id];
-        if (old == null || next == null) return true;
-        if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-          return old.terminal == null ||
-              next.terminal == null ||
-              before.terminalKey(old, device.functionId) !=
-                  after.terminalKey(next, device.functionId) ||
-              !hideStripLabel &&
-                  before.terminalStripLabel(old) !=
-                      after.terminalStripLabel(next);
-        }
-        final article = before.articles[old.articleId];
-        final replacement = after.articles[next.articleId];
-        if (identical(old, next) &&
-            identical(article, replacement) &&
-            (old.terminal == null ||
-                identical(_project.terminalStrips, candidate.terminalStrips)))
-          return false;
-        final language = _project.documentLanguage;
-        if (before.fullDesignation(old, functionId: device.functionId) !=
-                after.fullDesignation(next, functionId: device.functionId) ||
-            old.description != next.description ||
-            deviceSubtitle(device, old, article, language) !=
-                deviceSubtitle(device, next, replacement, language) ||
-            before.embeddedAddress(device) != after.embeddedAddress(device))
-          return true;
-        final a = before.pinLabels(device), b = after.pinLabels(device);
-        return a.length != b.length ||
-            a.indexed.any((e) => e.$2.text != b[e.$1].text);
-      }
-
-      final affected = delta?.affectedLockedReferences();
-      for (final page in _project.pages) {
-        if (!page.locked) continue;
-        final sources = affected == null ? page.devices : affected[page];
-        if (identical(page, pages[page.id]) &&
-            !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (local || !page.devices.any(deviceTextChanged)) &&
-            (sources == null ||
-                sources.every(
-                  (d) => before.sameReferenceDisplay(d, after, page),
-                )))
-          continue;
-        if (commands case [
-          SetSheetLocked(:final sheetId),
-        ] when sheetId == page.id)
-          continue;
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
-      }
-    }
     requireValidEdit(candidate, delta);
+    _protectLockedSheets(
+      _project,
+      candidate,
+      delta: delta,
+      unlock: switch (commands) {
+        [SetSheetLocked(:final sheetId, locked: false)] => sheetId,
+        _ => null,
+      },
+    );
     if (!local &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {
@@ -284,15 +239,6 @@ class ProjectEngine {
         }
       }
       requireCompatibleLinks(_project, candidate);
-    }
-    late final oldText = ContinuationText(ProjectResolver(_project));
-    late final newText = ContinuationText(ProjectResolver(candidate));
-    for (final page in _project.pages) {
-      if (page.locked &&
-          page.continuations.isNotEmpty &&
-          !oldText.sameReferences(page, newText)) {
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
-      }
     }
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
@@ -363,8 +309,20 @@ class ProjectEngine {
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
     var previous = _project;
+    var historyIndex = _schematic;
     for (var index = source.length - 1; index >= boundary; index--) {
       final entry = source[index];
+      if (!entry.local) historyIndex = null;
+      // A jump may cross an unlock, an edit and a new lock on the same sheet.
+      _protectLockedSheets(
+        previous,
+        entry.project,
+        history: true,
+        delta:
+            historyIndex == null
+                ? null
+                : SchematicDelta(historyIndex, previous, entry.project),
+      );
       moved.add(_HistoryEntry(previous, entry.renderLabel, entry.local));
       previous = entry.project;
     }

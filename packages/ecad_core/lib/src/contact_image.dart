@@ -180,55 +180,6 @@ extension ContactImages on ProjectResolver {
     }
     return List.unmodifiable(rows);
   }
-
-  bool sameReferenceDisplay(Device source, ProjectResolver other, Sheet sheet) {
-    final before = referenceDisplay(source),
-        after = other.referenceDisplay(source);
-    bool sameTarget(DeviceOccurrence x, DeviceOccurrence y) =>
-        x.sheet.id == y.sheet.id &&
-        x.device.id == y.device.id &&
-        referenceText(x, from: sheet) == other.referenceText(y, from: sheet);
-    if (before.text.length != after.text.length) return false;
-    for (final (i, o) in before.text.indexed) {
-      if (!sameTarget(o, after.text[i])) return false;
-    }
-    final settings = before.image;
-    if (settings?.form != after.image?.form) return false;
-    if (settings == null) return true;
-    final a = before.contacts, b = after.contacts;
-    bool sameLink(ContactRow left, ContactRow right) {
-      final x = left.target, y = right.target;
-      if (x == null || y == null) {
-        return x == y &&
-            project.documentLanguage == other.project.documentLanguage;
-      }
-      return sameTarget(x, y);
-    }
-
-    if (settings.form == ContactImageForm.mirror) {
-      if (a.length != b.length) return false;
-      for (final (i, row) in a.indexed) {
-        if (row.left != b[i].left ||
-            row.right != b[i].right ||
-            row.symbol != b[i].symbol ||
-            !sameLink(row, b[i]))
-          return false;
-      }
-      return true;
-    }
-    final left = contactColumns(a), right = contactColumns(b);
-    if (left.length != right.length) return false;
-    for (final (i, column) in left.indexed) {
-      final next = right[i];
-      if (column.symbol != next.symbol ||
-          column.rows.length != next.rows.length)
-        return false;
-      for (final (j, row) in column.rows.indexed) {
-        if (!sameLink(row, next.rows[j])) return false;
-      }
-    }
-    return true;
-  }
 }
 
 List<ContactColumn> contactColumns(List<ContactRow> rows) {

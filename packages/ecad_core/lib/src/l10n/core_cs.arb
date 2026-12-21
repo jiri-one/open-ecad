@@ -1,5 +1,9 @@
 {
   "@@locale": "cs",
+  "lockedSheetPrint": "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+  "printReference": "Odkaz",
+  "reportBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+  "reportSummary": "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
   "schemaReferenceSettings": "Nastavení křížových odkazů",
   "duplicatePreferredOccurrence": "Funkce může mít jen jeden přednostní výskyt.",
   "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",

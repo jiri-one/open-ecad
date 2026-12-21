@@ -222,6 +222,22 @@ měřítko. Upozornění označí obsah mimo pracovní oblast a příliš dlouh�
 neplatné stránkování zabrání exportu neúplného dokumentu. Úpravy šablon a údajů
 procházejí stejnými atomickými příkazy a historií jako ostatní změny projektu.
 
+Před zápisem porovná `ProjectEngine` pro každý dotčený zamčený list
+`PrintedDocument.sheet` nad původním a budoucím snímkem. Kontroluje kresbu,
+`bindFrame` včetně přepsaných polí, popisky, symboly, obrazy kontaktů,
+pokračování, texty a cíle odkazů, montáž a řádky výkazů. Historie porovná
+každou dvojici sousedních snímků, mezi nimiž zůstal list zamčený. Odemčení
+a nové zamčení tak mohou oddělovat různá vydání.
+
+`SchematicDelta.affectedLockedSheets` použije při místní editaci rejstřík
+kusů a pokračování včetně odkazových výskytů a montáží. Zohlední i cíle
+v seznamu kusů. U společného nebo neznámého vstupu se kontrolují všechny
+zamčené listy. Nové zdroje tisku patří do `PrintedDocument` a do rejstříku,
+pokud je může změnit místní editace. Rozvržení i zámek používají `ReportPrint`.
+Přesné zalomení tabulek závisí na písmech ve vykreslovací vrstvě. Pro vazby
+na fyzické pořadí a počet stran proto jádro chrání i vstupy stránkování
+předchozích nebo všech výkazů, i když se nakonec počet stran nemusí změnit.
+
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní
 oblasti a fontů; posun značky ani textového pole razítka ho znovu nepočítá.
@@ -589,20 +605,19 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_wiring_ports`, `list_net_terminals`, `list_net_wires`, `list_continuations`).
   Hodnota `netId` platí pro daný stav projektu. Nezapojený fyzický vývod ji nemá.
   `ProjectResolver` vybírá hlavní výskyt podle výslovné volby, zapojovacího
-  režimu na vyhodnocovaných listech a pořadí funkcí v definici. Hlavní výskyt
-  je také přednostním výskytem své funkce. `otherOccurrences` zachovává celý
+  režimu na vyhodnocovaných listech a pořadí funkcí v definici. Výslovná hlavní
+  role se uchová i u skrytého konceptu. `preferredOccurrence` pro odkaz
+  vybírá z právě zahrnutých výskytů téže funkce. `otherOccurrences` zachovává celý
   seznam včetně konceptů. Přednostní výskyt, filtr prvních zobrazení a navigace
   používají stejné pořadí přípustných cílů. Druh kontaktu určuje fyzická funkce,
-  u netypované funkce rozhoduje použitá značka. `referenceDisplay` rozděluje
+  u netypované funkce rozhoduje použitá značka. Fyzické pořadí svorek určuje
+  `terminalIds` funkce i při změně pořadí nebo vynechání vývodů na značce.
+  `referenceDisplay` rozděluje
   cíle mezi text a obraz podle ID výskytu. Omezení zpětných odkazů u kontaktu
   platí jen pro text. Obě podoby obrazu zahrnují i nepoužité kontakty bez cíle.
   Výsledek společně používají editor, PDF, SVG, příkaz `references` a dotaz
   `list_reference_rows`. Skrytý odkaz nevytváří plochu popisku ani aktivní
-  oblast. Zámek listu chrání
-  i viditelné odkazy, jejichž cíl se změnil na jiném listu. Při místní změně
-  `SchematicDelta` vybere ze zamčených listů jen výskyty dotčených kusů,
-  včetně čistě odkazových zobrazení. Změna nastavení celého projektu vyžaduje
-  kontrolu všech zamčených listů.
+  oblast. Zámek chrání i odkazy, jejichž cíl se změnil na jiném listu.
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.

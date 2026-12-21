@@ -121,6 +121,33 @@ void main() {
   });
 
   test(
+    'a proposed insertion cannot change a locked component report',
+    () async {
+      final initial = _empty();
+      engine = ProjectEngine(
+        initial.copyWith(
+          pages: [
+            ...initial.pages,
+            Sheet(
+              id: 'report',
+              number: 'R1',
+              name: 'Report',
+              type: SheetType.billOfMaterials,
+              locked: true,
+              report: const BomTableSpec(kind: BomReportKind.components),
+            ),
+          ],
+        ),
+      );
+      final result = await session.call('propose_actions', _batch(status));
+      expect(result['code'], 'locked_sheet', reason: '$result');
+      expect(result['message'], contains('R1'));
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
     'requires an explicit target, current session, fresh time and an edit',
     () async {
       final batch = _batch(status);

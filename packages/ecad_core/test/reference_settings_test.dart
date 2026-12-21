@@ -621,7 +621,7 @@ void main() {
       engine.execute([move], expectedRevision: pass);
       times.add(timer.elapsedMicroseconds);
       final delta = SchematicDelta(index, before, engine.project);
-      expect(delta.affectedLockedReferences(), isEmpty);
+      expect(delta.affectedLockedSheets(), isEmpty);
       delta.commit();
       expect(
         ProjectQueries(engine.project).referenceRows(coil.id),

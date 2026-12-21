@@ -431,7 +431,7 @@ void main() {
       await tester.enterText(_field(l10n.functionName), 'Renamed');
       await tester.tap(find.text(l10n.save));
       await tester.pumpAndSettle();
-      expect(find.text(Msg.lockedSheetEdit.render()), findsOneWidget);
+      expect(find.text(Msg.lockedSheetPrint('2').render()), findsOneWidget);
       expect(app.project, same(original));
       expect(app.undoHistory, isEmpty);
       expect(export(), before);

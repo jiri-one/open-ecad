@@ -3,6 +3,19 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText lockedSheetPrint(String sheets) =>
+      CoreText._('lockedSheetPrint', {'sheets': sheets});
+  static const printReference = CoreText._('printReference');
+  static const reportBreakdownHint = CoreText._('reportBreakdownHint');
+  static CoreText reportSummary(
+    int incomplete,
+    int withoutArticle,
+    int unknown,
+  ) => CoreText._('reportSummary', {
+    'incomplete': incomplete,
+    'withoutArticle': withoutArticle,
+    'unknown': unknown,
+  });
   static const schemaReferenceSettings = CoreText._('schemaReferenceSettings');
   static const duplicatePreferredOccurrence = CoreText._(
     'duplicatePreferredOccurrence',
@@ -1342,6 +1355,13 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'lockedSheetPrint':
+        "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+    'printReference': "Odkaz",
+    'reportBreakdownHint':
+        "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+    'reportSummary':
+        "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
     'schemaReferenceSettings': "Nastavení křížových odkazů",
     'duplicatePreferredOccurrence':
         "Funkce může mít jen jeden přednostní výskyt.",
@@ -2282,6 +2302,13 @@ const _messages = {
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
   },
   'en': {
+    'lockedSheetPrint':
+        "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+    'printReference': "Reference",
+    'reportBreakdownHint':
+        "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+    'reportSummary':
+        "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
     'schemaReferenceSettings': "Cross-reference settings",
     'duplicatePreferredOccurrence':
         "A function can have only one preferred occurrence.",

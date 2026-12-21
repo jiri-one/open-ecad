@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
-import 'dart:convert';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -143,30 +142,12 @@ ReportLayout layoutReport(
         sheet.paperSizeMm,
         resolveSheetFrame(project, sheet),
       ).contentRectMm;
-  final summary = _reportSummary(project, data.spec.kind);
+  final print = ReportPrint(project, sheet, data, content);
   if (!identical(_reportFonts, ExportFonts.loaded)) {
     _reportPages.clear();
     _reportFonts = ExportFonts.loaded;
   }
-  // Position-only edits and title-field drags do not change table pagination.
-  final key = jsonEncode([
-    project.documentLanguage,
-    sheet.id,
-    fullPageDesignation(sheet),
-    sheet.name,
-    sheet.paperSizeMm.width,
-    sheet.paperSizeMm.height,
-    content.x,
-    content.y,
-    content.width,
-    content.height,
-    data.spec.kind.name,
-    data.spec.title,
-    data.spec.note,
-    summary,
-    data.columns,
-    for (final row in data.rows) [row.sourceKey, row.cells],
-  ]);
+  final key = print.layoutKey;
   final cached = _reportPages.remove(key);
   final pages =
       cached ??
@@ -174,35 +155,12 @@ ReportLayout layoutReport(
         sheet,
         data,
         content,
-        summary,
+        print.summary,
         project.documentLanguage,
       ).build().pages;
   _reportPages[key] = pages;
   if (_reportPages.length > 32) _reportPages.remove(_reportPages.keys.first);
   return ReportLayout(data, pages);
-}
-
-String _reportSummary(EcadProject project, BomReportKind kind) {
-  final strings = translations(project.documentLanguage);
-  if (kind == BomReportKind.breakdown) return strings.partsBreakdownHint;
-  final components = project.components.where(
-    (c) =>
-        !c.auxiliaryOnly &&
-        (kind != BomReportKind.purchase ||
-            c.procurement.source == ProcurementSource.purchase),
-  );
-  final usedArticleIds = components.map((c) => c.articleId).toSet();
-  final incomplete =
-      project.articles
-          .where((a) => usedArticleIds.contains(a.id) && !a.complete)
-          .length;
-  final withoutArticle = components.where((c) => c.articleId == null).length;
-  final unknown = components.where((c) => c.quantity.baseUnits == null).length;
-  return strings.incompleteArticlesNoArticleUnspecifiedQuantities(
-    incomplete,
-    withoutArticle,
-    unknown,
-  );
 }
 
 void paintReportPage(
