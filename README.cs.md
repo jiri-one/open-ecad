@@ -316,8 +316,8 @@ spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zp�
 V režimu **Výběr** táhněte úsek ručního vodiče kolmo k jeho směru. Oba
 vývody zůstanou připojené. Klávesou **Esc** úpravu zrušíte. Kliknutím pravým
 tlačítkem na vodič nebo na panelu **Vlastnosti** vyberte **Narovnat vodič**.
-Tím odstraníte ruční lomy. Trasa dál obchází překážky. U automatického
-spoje před tažením zvolte **Převést na ruční vodič**.
+Odstraníte tím zbytečné lomy. Zvolená objížďka kolem překážky zůstane.
+U automatického spoje před tažením zvolte **Převést na ruční vodič**.
 
 Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
 vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu

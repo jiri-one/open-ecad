@@ -308,9 +308,9 @@ One undo removes the completed wire and all its bends.
 
 In **Select** mode, drag a straight section of a manual wire sideways. Both
 pins stay connected. Press **Esc** to cancel. Right-click the wire or open
-**Properties** and choose **Straighten wire** to clear its bends. The route
-still avoids obstacles. For an automatic connection, choose **Convert to
-manual wire** before dragging.
+**Properties** and choose **Straighten wire** to remove unnecessary bends.
+The wire keeps its chosen detour around obstacles. For an automatic
+connection, choose **Convert to manual wire** before dragging.
 
 Facing pins on a clear horizontal or vertical line can connect automatically.
 Manual wires stay attached when you move or rotate a device. Wires leave pins

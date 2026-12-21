@@ -96,6 +96,40 @@ void main() {
     expect(WireSegmentDrag.pick(page, wire, const Vec2(200, 200)), isNotNull);
   });
 
+  test('automatic conversion survives ID collisions and command replay', () {
+    final source = terminalProject(const {
+      'a': Vec2(200, 100),
+      'b': Vec2(200, 120),
+    });
+    final sheet = source.pages.single;
+    final edge = AutoConnect.automaticWires(sheet).single;
+    final initial = Connect.fromAutomatic(source, sheet, edge);
+    final project = source.copyWith(id: initial.wire.id);
+    final selected = Connect.fromAutomatic(project, sheet, edge);
+    expect(selected.wire.id, isNot(initial.wire.id));
+    expect(
+      Connect.fromAutomatic(project, sheet, edge).toJson(),
+      selected.toJson(),
+    );
+    final next = replay(project, [selected]);
+    expect(next.pages.single.wires.single.orderedEnds, edge.orderedEnds);
+    expect(
+      () => Connect.fromAutomatic(next, sheet, edge),
+      failsWith('stale_preview'),
+    );
+    expect(
+      () => ProjectEngine(source).execute([
+        Connect(
+          sheet.id,
+          from: edge.from,
+          to: edge.to,
+          via: const [Vec2(400, 200)],
+        ),
+      ]),
+      failsWith('ambiguous_port'),
+    );
+  });
+
   test('a connection keeps ordered via points and stable identity', () {
     final p = terminalProject(const {'a': Vec2(100, 100), 'b': Vec2(300, 300)});
     final via = [const Vec2(100, 180), const Vec2(300, 180)];

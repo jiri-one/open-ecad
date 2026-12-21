@@ -1222,6 +1222,7 @@ class EditorController extends ChangeNotifier {
       reportLocalized(() => Msg.schematicPreviewChanged.render());
       return;
     }
+    if (identical(edit.wire, edit.original)) return;
     _commitPreview(
       SchematicPreview(project, sheet.id, [UpdateWire(sheet.id, edit.wire)]),
       () =>
@@ -1237,7 +1238,7 @@ class EditorController extends ChangeNotifier {
       reportLocalized(() => Msg.schematicPreviewChanged.render());
       return;
     }
-    final command = Connect(sheet.id, from: wire.from, to: wire.to);
+    final command = Connect.fromAutomatic(project, sheet, wire);
     if (_commitPreview(
       SchematicPreview(project, sheet.id, [command]),
       () => l10n.wireMadeManual,

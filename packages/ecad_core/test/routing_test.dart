@@ -225,6 +225,101 @@ void main() {
       return page;
     }
 
+    test('dragging a short exit leaves distant calculated bends in place', () {
+      final page = fixture().copyWith(
+        devices: [
+          block('a', const Vec2(100, 200), PortSide.top),
+          block('b', const Vec2(400, 300), PortSide.bottom),
+        ],
+      );
+      final wire = page.wires.single;
+      final before = SheetRouting(page).route(wire).points;
+      expect(before, contains(const Vec2(250, 180)));
+      for (final first in [true, false]) {
+        final drag =
+            WireSegmentDrag.pick(
+              page,
+              wire,
+              first ? const Vec2(100, 185) : const Vec2(400, 315),
+            )!;
+        final edited = check(drag.move(Vec2(first ? 30 : -30, 0))!);
+        final after = SheetRouting(edited).route(edited.wires.single).points;
+        expect(
+          first ? after : after.reversed,
+          containsAllInOrder((first ? before : before.reversed).skip(2)),
+        );
+      }
+    });
+
+    test('folding either side of a step cancels the opposite arm', () {
+      final page = fixture(
+        via: const [
+          Vec2(200, 200),
+          Vec2(200, 260),
+          Vec2(300, 260),
+          Vec2(300, 200),
+        ],
+      );
+      for (final x in [200.0, 300.0]) {
+        final drag =
+            WireSegmentDrag.pick(page, page.wires.single, Vec2(x, 230))!;
+        final next = check(drag.move(Vec2(500 - 2 * x, 0))!);
+        expect(SheetRouting(next).route(next.wires.single).points, const [
+          Vec2(110, 200),
+          Vec2(390, 200),
+        ]);
+        expect(next.wires.single.waypoints, isEmpty);
+      }
+    });
+
+    test('folding unequal arms leaves only their unshared length', () {
+      final page = fixture(
+        via: const [
+          Vec2(200, 200),
+          Vec2(200, 260),
+          Vec2(300, 260),
+          Vec2(300, 250),
+          Vec2(300, 220),
+          Vec2(360, 220),
+          Vec2(360, 200),
+        ],
+      );
+      final drag =
+          WireSegmentDrag.pick(page, page.wires.single, const Vec2(200, 230))!;
+      final next = check(drag.move(const Vec2(100, 0))!);
+      expect(SheetRouting(next).route(next.wires.single).points, const [
+        Vec2(110, 200),
+        Vec2(300, 200),
+        Vec2(300, 220),
+        Vec2(360, 220),
+        Vec2(360, 200),
+        Vec2(390, 200),
+      ]);
+    });
+
+    test('straightening preserves the chosen side and height of a detour', () {
+      const via = [
+        Vec2(150, 200),
+        Vec2(150, 140),
+        Vec2(350, 140),
+        Vec2(350, 200),
+      ];
+      final page = fixture(
+        via: [...via.take(2), const Vec2(250, 140), ...via.skip(2)],
+        extra: [block('wall', const Vec2(250, 200), PortSide.bottom)],
+      );
+      final edited = check(WireEdit.straighten(page, page.wires.single)!);
+      expect(edited.wires.single.waypoints, via);
+      expect(
+        WireEdit.straighten(edited, edited.wires.single)!.wire,
+        same(edited.wires.single),
+      );
+      expect(
+        SheetRouting(edited).route(edited.wires.single).points,
+        SheetRouting(page).route(page.wires.single).points,
+      );
+    });
+
     test(
       'a transverse move between pins adds two exits and flattens back to one run',
       () {

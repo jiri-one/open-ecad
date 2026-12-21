@@ -34,6 +34,10 @@ void checkSchematicChanges(
   late final added = {
     for (final c in commands.whereType<AddSheet>()) c.sheet.id: c.sheet,
   };
+  final requested = {
+    for (final command in commands.whereType<Connect>())
+      if (command.wire.waypoints.isEmpty) command.wire,
+  };
   var changed = false;
   for (final sheet in after.pages) {
     final previous = original[sheet.id];
@@ -69,6 +73,7 @@ void checkSchematicChanges(
       replaced,
       junction,
       connections,
+      requested,
     );
   }
   if (changed)
@@ -123,6 +128,7 @@ void _checkRoutes(
   bool replaced,
   JunctionResult? junction,
   Map<String, Wire> connections,
+  Set<Wire> requested,
 ) {
   if (sheet.wires.isEmpty) return;
   final old = {
@@ -168,8 +174,15 @@ void _checkRoutes(
               (s) => s.first.id == wire.id || s.second.id == wire.id,
             ) ==
             true;
+    final converted =
+        previous != null &&
+        requested.contains(wire) &&
+        routing.ports[wire.from]!.point == routing.ports[wire.to]!.point &&
+        AutoConnect.automaticWires(
+          previous,
+        ).any((edge) => _sameEnds(edge, wire));
     for (final (end, other) in [(wire.from, wire.to), (wire.to, wire.from)]) {
-      if (routing.ambiguous(end, except: branch ? other : null)) {
+      if (routing.ambiguous(end, except: branch || converted ? other : null)) {
         final point = routing.ports[end]!.point;
         throw EcadException(
           Msg.severalTerminalsShareThisPointChooseAnother(point.x, point.y),

@@ -587,7 +587,9 @@ class _Draft {
         _requireDevices(sheet.devices, command.ids);
         sheet.deleteDevices(command.ids);
       case AddWire():
-        _sheet(command.sheetId).addWire(command.wire);
+        _sheet(
+          command.sheetId,
+        ).addWire(command.wire, connect: command is Connect);
         explicitWires[command.wire.id] = command.wire;
       case DeleteWire():
         final wires = _sheet(command.sheetId).wires;
@@ -839,11 +841,31 @@ class _SheetDraft {
     devices: _devices?.toList(),
     continuations: _markers?.toList(),
     corners: _corners?.toList(),
-    wires: _wires?.toList(),
+    wires: _orderedWires(),
     graphics: _graphics?.toList(),
   );
 
-  void addWire(Wire wire) {
+  late final _automaticPairs = {
+    for (final wire in AutoConnect.automaticWires(_sheet)) wire.orderedEnds,
+  };
+  final _converted = <Wire>{};
+
+  List<Wire>? _orderedWires() {
+    final all = _wires?.toList();
+    if (all == null || _converted.isEmpty) return all;
+    // Automatic wires reserve their runs before any stored wire.
+    return [
+      ...all.where(_converted.contains),
+      ...all.where((w) => !_converted.contains(w)),
+    ];
+  }
+
+  void addWire(Wire wire, {required bool connect}) {
+    if (connect &&
+        wire.waypoints.isEmpty &&
+        _automaticPairs.contains(wire.orderedEnds)) {
+      _converted.add(wire);
+    }
     final position = wires.add(wire);
     if (_wiresByDevice case final index?) _attach(index, wire, position);
   }
