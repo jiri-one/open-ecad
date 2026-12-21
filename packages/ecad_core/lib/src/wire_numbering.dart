@@ -443,13 +443,15 @@ final class WireNumbering {
       project.wireNumbers != null &&
       _ledger._drawingNumbers.sheets.containsKey(sheetId);
 
+  bool get visibilityLocked => project.pages.any(
+    (sheet) =>
+        sheet.locked && sheet.type.electrical && hasNumbersOnSheet(sheet.id),
+  );
+
   Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
-    String sheetId, {
-    bool includeHidden = false,
-  }) sync* {
-    if (project.wireNumbers == null ||
-        !includeHidden && !project.wireNumbers!.visible)
-      return;
+    String sheetId,
+  ) sync* {
+    if (project.wireNumbers?.visible != true) return;
     final drawing = _ledger._drawingNumbers;
     final entries = drawing.sheets[sheetId];
     if (entries == null) return;

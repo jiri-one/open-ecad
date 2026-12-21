@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "wireVisibilityLocked": "Locked sheets with wire numbers prevent this change.",
   "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
   "wireNumberSearch": "Wire number",
   "wireNumberSettings": "Numbering settings",

@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "wireVisibilityLocked": "Změnu blokují zamčené listy s čísly vodičů.",
   "wireNumberOutside": "Na listu {sheet} přesahuje číslo {number} vodiče {wire} okraj papíru. V tisku je vynechané.",
   "wireNumberSearch": "Číslo vodiče",
   "wireNumberSettings": "Nastavení číselné řady",

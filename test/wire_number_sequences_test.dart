@@ -259,14 +259,12 @@ class _Sequence {
     for (final s in before.pages.where((s) => s.locked)) {
       final old = WireNumbering(before);
       final updated = WireNumbering(after);
-      if (previous.visible && current.visible) {
-        final first = SchematicLayout(ProjectResolver(before), s);
-        final second = SchematicLayout(
-          ProjectResolver(after),
-          after.sheetById(s.id)!,
-        );
-        expect(second.wireNumbers, first.wireNumbers, reason: s.id);
-      }
+      final first = SchematicLayout(ProjectResolver(before), s);
+      final second = SchematicLayout(
+        ProjectResolver(after),
+        after.sheetById(s.id)!,
+      );
+      expect(second.wireNumbers, first.wireNumbers, reason: s.id);
       for (final path in PhysicalConnections(s).connections) {
         final wireId = path.steps.first.wire.id;
         expect(
@@ -447,14 +445,22 @@ class _Sequence {
         await edit([ReorderSheets(order)]);
       },
       () async {
-        await edit([const SetWireNumberVisibility(false)]);
-        await edit([const SetWireNumberVisibility(true)]);
+        final locked = engine.project;
+        expect(
+          () => engine.execute([const SetWireNumberVisibility(false)]),
+          throwsA(
+            isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+          ),
+        );
+        expect(engine.project, same(locked));
       },
     ]..shuffle(random);
     for (final group in groups) {
       await group();
     }
     await edit([const SetSheetLocked('sheet1', false)]);
+    await edit([const SetWireNumberVisibility(false)]);
+    await edit([const SetWireNumberVisibility(true)]);
   }
 }
 

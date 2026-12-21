@@ -166,10 +166,7 @@ final class PrintedSheet {
   RectUnits get content => frameContentUnits(sheet, geometry);
   bool get canonical => identical(_drawing.resolver.sheets[sheet.id], sheet);
   Object get measurementKey => _document._project.components;
-  List<PrintedWireNumber> get wireNumbers =>
-      _document._project.wireNumbers?.visible == true
-          ? _drawing.wireNumbers
-          : const [];
+  List<PrintedWireNumber> get wireNumbers => _drawing.wireNumbers;
   Map<Wire, List<Vec2>> get routes => _drawing.routes;
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
   PrintedField? graphic(DrawingElement element) =>
@@ -341,7 +338,7 @@ class _Drawing {
     final labels = <PrintedWireNumber>[];
     for (final item in WireNumbering(
       document.project,
-    ).labelsForSheet(sheet.id, includeHidden: true)) {
+    ).labelsForSheet(sheet.id)) {
       final id = item.part.path.steps.first.wire.id;
       labels.add((
         id: id,
@@ -452,7 +449,6 @@ class _Drawing {
       for (final marker in markers.values) marker._parts,
       for (final terminal in terminals.values)
         (terminal.designation, terminal.number, terminal.vertical),
-      // The project visibility switch can hide numbers without changing their assignment.
       ...wireNumbers,
       if (sheet.graphics.isNotEmpty) language,
     ],

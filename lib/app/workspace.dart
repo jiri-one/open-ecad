@@ -2119,6 +2119,27 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ],
   };
 
+  CheckedPopupMenuItem<String> _wireVisibilityItem(WireNumberBook book) {
+    final locked = WireNumbering(app.project).visibilityLocked;
+    return CheckedPopupMenuItem(
+      value: 'wireNumbers',
+      checked: book.visible,
+      enabled: !app.readOnly && !locked,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.wireShowNumbers),
+          if (locked)
+            Text(
+              l10n.wireVisibilityLocked,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
+
   Widget _settingsMenu() => SizedBox(
     width: 30,
     height: 30,
@@ -2178,12 +2199,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 child: Text(l10n.wireNumberPreview),
               ),
             if (app.project.wireNumbers case final book?)
-              CheckedPopupMenuItem(
-                value: 'wireNumbers',
-                checked: book.visible,
-                enabled: !app.readOnly,
-                child: Text(l10n.wireShowNumbers),
-              ),
+              _wireVisibilityItem(book),
             if (!app.readOnly &&
                 app.project.wireNumbers?.pendingMoves.isNotEmpty == true)
               PopupMenuItem(

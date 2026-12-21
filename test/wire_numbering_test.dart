@@ -458,15 +458,41 @@ void main() {
       },
     );
   }
+  for (final visible in [true, false]) {
+    testWidgets('settings explain locked wire number visibility ($visible)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      final p = junction.scene(crossing: false);
+      final engine = ProjectEngine(p)
+        ..execute([WireNumbering(p).preview().command]);
+      if (!visible) engine.execute([const SetWireNumberVisibility(false)]);
+      engine.execute([SetSheetLocked(p.pages.single.id, true)]);
+      final app = await mountEditor(tester, engine.project);
+      await tester.tap(find.byIcon(Icons.settings_outlined));
+      await tester.pumpAndSettle();
+      final item = find.widgetWithText(
+        CheckedPopupMenuItem<String>,
+        l10n.wireShowNumbers,
+      );
+      final toggle = tester.widget<CheckedPopupMenuItem<String>>(item);
+      expect(toggle.enabled, isFalse);
+      expect(toggle.checked, visible);
+      expect(find.text(l10n.wireVisibilityLocked), findsOneWidget);
+      await tester.tap(item, warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(app.project.wireNumbers!.visible, visible);
+      expect(app.canUndo, isFalse);
+    });
+  }
+
   testWidgets('settings hide saved labels in a single undo step', (
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({});
     final p = junction.scene(crossing: false);
-    final engine =
-        ProjectEngine(p)
-          ..execute([WireNumbering(p).preview().command])
-          ..execute([SetSheetLocked(p.pages.single.id, true)]);
+    final engine = ProjectEngine(p)
+      ..execute([WireNumbering(p).preview().command]);
     final app = await mountEditor(tester, engine.project);
     await tester.tap(find.byIcon(Icons.settings_outlined));
     await tester.pumpAndSettle();

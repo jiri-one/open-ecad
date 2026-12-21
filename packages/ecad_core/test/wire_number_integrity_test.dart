@@ -760,7 +760,7 @@ void main() {
   );
 
   test(
-    'a locked sheet protects bindings and reservations independently from visibility',
+    'locked wire numbers keep their positions, reservations and visibility',
     () {
       final p = DemoProject.create();
       final engine =
@@ -789,14 +789,62 @@ void main() {
         () => engine.execute([const MoveWireNumber('wire_coil', Vec2.zero)]),
         locked,
       );
-      for (final visible in [false, true]) {
-        engine.execute([SetWireNumberVisibility(visible)]);
-        final next = WireNumbering(engine.project);
-        expect(next.bindingFor('wire_coil')!.toJson(), old.toJson());
-        expect(next.labelsForSheet(p.pages.first.id).isNotEmpty, visible);
-      }
+      expect(
+        () => engine.execute([const SetWireNumberVisibility(false)]),
+        locked,
+      );
+      expect(WireNumbering(engine.project).bindingFor('wire_coil'), same(old));
+      expect(engine.project.wireNumbers!.visible, isTrue);
     },
   );
+
+  for (final visible in [true, false]) {
+    test(
+      'visibility from $visible reports exactly the affected locked sheets',
+      () {
+        final demo = DemoProject.create();
+        final p = demo.copyWith(
+          pages: [
+            ...demo.pages,
+            Sheet(id: 'empty', number: '04', name: 'Spare'),
+          ],
+        );
+        final engine = ProjectEngine(p)
+          ..execute([WireNumbering(p).preview().command]);
+        if (!visible) engine.execute([const SetWireNumberVisibility(false)]);
+        for (final id in ['sheet_control', 'sheet_contact', 'empty']) {
+          engine.execute([SetSheetLocked(id, true)]);
+        }
+        final before = engine.project;
+        final history = engine.undoHistory.length;
+        expect(WireNumbering(before).visibilityLocked, isTrue);
+        final toggle = [SetWireNumberVisibility(!visible)];
+        expect(
+          () => engine.execute(toggle),
+          throwsA(
+            isA<EcadException>()
+                .having((e) => e.code, 'code', 'locked_sheet')
+                .having(
+                  (e) => e.message,
+                  'message',
+                  Msg.lockedSheetPrint('01, 02').render(),
+                ),
+          ),
+        );
+        expect(engine.project, same(before));
+        expect(engine.undoHistory, hasLength(history));
+        engine.execute([const SetSheetLocked('sheet_control', false)]);
+        engine.execute([const SetSheetLocked('sheet_contact', false)]);
+        final unlocked = engine.project;
+        expect(WireNumbering(unlocked).visibilityLocked, isFalse);
+        engine.execute(toggle);
+        expect(engine.project.wireNumbers!.visible, !visible);
+        expect(engine.project.sheetById('empty')!.locked, isTrue);
+        expect(engine.undo(), isTrue);
+        expect(engine.project.sameContent(unlocked), isTrue);
+      },
+    );
+  }
 
   test(
     'a local addition skips remote shared reservations and numbers in transit',
