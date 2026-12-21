@@ -1622,7 +1622,7 @@
   "wireUnspecified": "Nezadáno",
   "wireNoAgreement": "Údaj se nepřevzal, protože se zdroje liší.",
   "wireLocalValue": "{value} · tento úsek",
-  "wireConnectedValue": "{value} · list {sheet} · vodič {wire}",
+  "wireConnectedValue": "{value} · list {sheet} ({sheetId}) · vodič {wire}",
   "wireConflictingValue": "Rozpor s údajem {source}",
   "wireNumberPreview": "Náhled čísel vodičů",
   "wireNumberHint": "Každý fyzický spoj na listu má vlastní číslo. Na odbočce nebo značce pokračování spoj končí. Zavřením náhledu čísla zahodíte.",

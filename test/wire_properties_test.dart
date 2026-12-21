@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -87,7 +88,7 @@ void main() {
         (l10n.wireClass, 'Lighting', 'left'),
       ]) {
         expect(
-          find.text(l10n.wireConnectedValue(value, page, id)),
+          find.text(l10n.wireConnectedValue(value, page, app.sheet.id, id)),
           findsOneWidget,
         );
         expect(
@@ -117,6 +118,62 @@ void main() {
       final color = WirePropertyIndex(app.project).ofWire('middle').colorCode!;
       expect(color.origin, WireOrigin.connected);
       expect(color.value, 'BN');
+    });
+
+    testWidgets('pasting several rows cannot join values ($language)', (
+      tester,
+    ) async {
+      final app = await _show(tester, language: language, otherColor: 'RD');
+      final original = app.project;
+      final page = fullPageDesignation(app.sheet);
+      expect(
+        find.text(l10n.wireConnectedValue('BN', page, app.sheet.id, 'left')),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          l10n.wireConflictingValue(
+            l10n.wireConnectedValue('RD', page, app.sheet.id, 'right'),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('(${app.sheet.id})'), findsNWidgets(4));
+      final messenger = tester.binding.defaultBinaryMessenger;
+      var pasted = '';
+      messenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async =>
+            call.method == 'Clipboard.getData' ? {'text': pasted} : null,
+      );
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      for (final (label, text) in [
+        (l10n.wireSection, '1\n5'),
+        (l10n.wireColourCode, 'RD\nBU'),
+        (l10n.wireClass, 'Line 1\r\nLine 2'),
+      ]) {
+        pasted = text;
+        final field = _field(label);
+        await tester.ensureVisible(field);
+        await tester.tap(field);
+        await tester.pumpAndSettle();
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyV);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+      }
+      await _apply(tester);
+      for (final msg in [
+        Msg.invalidWireCrossSection,
+        Msg.invalidWireColor,
+        Msg.invalidWireClass,
+      ]) {
+        expect(find.text(msg.render(language)), findsOneWidget);
+      }
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
     });
 
     testWidgets(
@@ -170,7 +227,7 @@ void main() {
         );
         final page = fullPageDesignation(app.sheet);
         expect(
-          find.text(l10n.wireConnectedValue('BN', page, 'left')),
+          find.text(l10n.wireConnectedValue('BN', page, app.sheet.id, 'left')),
           findsOneWidget,
         );
         if (!automatic) {
@@ -178,7 +235,7 @@ void main() {
           expect(
             find.text(
               l10n.wireConflictingValue(
-                l10n.wireConnectedValue('RD', page, 'right'),
+                l10n.wireConnectedValue('RD', page, app.sheet.id, 'right'),
               ),
             ),
             findsOneWidget,

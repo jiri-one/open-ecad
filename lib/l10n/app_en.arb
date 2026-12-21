@@ -3339,13 +3339,16 @@
       }
     }
   },
-  "wireConnectedValue": "{value} · sheet {sheet} · wire {wire}",
+  "wireConnectedValue": "{value} · sheet {sheet} ({sheetId}) · wire {wire}",
   "@wireConnectedValue": {
     "placeholders": {
       "value": {
         "type": "String"
       },
       "sheet": {
+        "type": "String"
+      },
+      "sheetId": {
         "type": "String"
       },
       "wire": {

@@ -61,13 +61,19 @@ class _PropertiesState extends State<_Properties> {
     await Future<void>.delayed(Duration.zero);
     if (!mounted || !widget.guard.current) return;
     final clock = Stopwatch()..start();
-    for (final _ in index.prepare()) {
+    for (final _ in index.prepare(sheetId: widget.guard.sheetId)) {
       if (clock.elapsedMicroseconds < 4000) continue;
       await Future<void>.delayed(Duration.zero);
       if (!mounted || !widget.guard.current) return;
       clock.reset();
     }
-    setState(() => properties = index.ofWire(widget.wire.id));
+    setState(
+      () =>
+          properties = index.ofWire(
+            widget.wire.id,
+            sheetId: widget.guard.sheetId,
+          ),
+    );
   }
 
   double? get size => double.tryParse(section.trim().replaceAll(',', '.'));
@@ -98,6 +104,7 @@ class _PropertiesState extends State<_Properties> {
     String from(WireSource<T> source) => l10n.wireConnectedValue(
       format(source.value),
       fullPageDesignation(resolver.sheets[source.sheetId]!),
+      source.sheetId,
       source.wireId,
     );
     final value = switch (field?.origin) {
@@ -123,6 +130,24 @@ class _PropertiesState extends State<_Properties> {
     );
   }
 
+  // Flutter's single-line formatter strips LF before the validator can reject a paste.
+  Widget _input(
+    String label,
+    String value,
+    ValueChanged<String> change,
+    String? Function(String?) validate, {
+    TextInputType keyboard = TextInputType.text,
+  }) => TextFormField(
+    initialValue: value,
+    minLines: 1,
+    maxLines: 2,
+    keyboardType: keyboard,
+    textInputAction: TextInputAction.done,
+    decoration: InputDecoration(errorMaxLines: 4, labelText: label),
+    onChanged: change,
+    validator: validate,
+  );
+
   Widget _content(WireProperties values) => Form(
     key: form,
     child: Column(
@@ -140,53 +165,33 @@ class _PropertiesState extends State<_Properties> {
           const Divider(height: 24),
           Text(l10n.wireLocalHint),
           const SizedBox(height: 14),
-          TextFormField(
-            initialValue: section,
-            decoration: InputDecoration(
-              errorMaxLines: 4,
-              labelText: l10n.wireSection,
-            ),
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            onChanged: (v) => section = v,
-            validator: (_) {
-              final n = size;
-              if (section.trim().isEmpty ||
-                  (n != null && n > 0 && n <= ProjectLimits.maxCoordinate)) {
-                return null;
-              }
-              return Msg.invalidWireCrossSection.render();
-            },
+          _input(l10n.wireSection, section, (v) => section = v, (_) {
+            final n = size;
+            if (section.trim().isEmpty ||
+                (n != null && n > 0 && n <= ProjectLimits.maxCoordinate)) {
+              return null;
+            }
+            return Msg.invalidWireCrossSection.render();
+          }, keyboard: const TextInputType.numberWithOptions(decimal: true)),
+          const SizedBox(height: 12),
+          _input(
+            l10n.wireColourCode,
+            color,
+            (v) => color = v,
+            (_) =>
+                Wire.validLabel(_label(color), ProjectLimits.maxWireColor)
+                    ? null
+                    : Msg.invalidWireColor.render(),
           ),
           const SizedBox(height: 12),
-          TextFormField(
-            initialValue: color,
-            decoration: InputDecoration(
-              errorMaxLines: 4,
-              labelText: l10n.wireColourCode,
-            ),
-            onChanged: (v) => color = v,
-            validator:
-                (_) =>
-                    Wire.validLabel(_label(color), ProjectLimits.maxWireColor)
-                        ? null
-                        : Msg.invalidWireColor.render(),
-          ),
-          const SizedBox(height: 12),
-          TextFormField(
-            initialValue: category,
-            decoration: InputDecoration(
-              errorMaxLines: 4,
-              labelText: l10n.wireClass,
-            ),
-            onChanged: (v) => category = v,
-            validator:
-                (_) =>
-                    Wire.validLabel(
-                          _label(category),
-                          ProjectLimits.maxWireClass,
-                        )
-                        ? null
-                        : Msg.invalidWireClass.render(),
+          _input(
+            l10n.wireClass,
+            category,
+            (v) => category = v,
+            (_) =>
+                Wire.validLabel(_label(category), ProjectLimits.maxWireClass)
+                    ? null
+                    : Msg.invalidWireClass.render(),
           ),
           if (failure case final message?)
             Text(
