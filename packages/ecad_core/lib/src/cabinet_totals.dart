@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_relations.dart';
 import 'model.dart';
 import 'resolver.dart';
 
@@ -81,24 +82,32 @@ final class CabinetTotals {
         for (final p in face.placements) p.componentId,
       ],
     };
-    final consumed = <(String, String), int>{};
+    final included = ArticleRelations(
+      resolver.project,
+    ).includedPieces(resolver.project.components);
+    final owners = <String, String?>{};
     String? includedMass(Component c) {
-      final parent = c.procurement.includedInComponentId;
-      if (parent == null || !pieces.contains(parent)) return null;
-      final assembly =
-          resolver.articles[resolver.components[parent]?.articleId];
-      if (assembly?.massKg == null) return null;
-      for (final member in assembly!.composition.parts) {
-        if (member.role != ArticlePartRole.assemblyMember ||
-            member.articleId != c.articleId)
-          continue;
-        final key = (parent, member.articleId);
-        final count = consumed[key] ?? 0;
-        if (count >= member.count) return null;
-        consumed[key] = count + 1;
-        return parent;
+      final path = <(String, Component)>[];
+      String? owner;
+      while (included.containsKey(c.id)) {
+        if (owners.containsKey(c.id)) {
+          owner = owners[c.id];
+          break;
+        }
+        final parent =
+            resolver.components[c.procurement.includedInComponentId]!;
+        path.add((c.id, parent));
+        c = parent;
       }
-      return null;
+      // A member's own mass can be missing even when its assembly was weighed.
+      for (final (id, parent) in path.reversed) {
+        if (pieces.contains(parent.id) &&
+            resolver.articles[parent.articleId]?.massKg != null) {
+          owner ??= parent.id;
+        }
+        owners[id] = owner;
+      }
+      return owner;
     }
 
     final seen = <String>{};

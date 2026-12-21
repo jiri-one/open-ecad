@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
@@ -422,6 +423,169 @@ void main() {
           ],
         ),
       );
+    },
+  );
+
+  test('a weighed cabinet covers the device through an unweighed plate', () {
+    const chain = {'one': 'plate', 'plate': 'box'};
+    final sample = p.copyWith(
+      components: [
+        for (final c in p.components)
+          if (chain[c.id] case final parent?)
+            c.copyWith(
+              procurement: Procurement(
+                source: ProcurementSource.included,
+                includedInComponentId: parent,
+              ),
+            )
+          else
+            c,
+      ],
+      articles: [
+        for (final a in p.articles)
+          if (a.id == 'part_box' || a.id == 'part_plate')
+            a.copyWith(
+              massKg: a.id == 'part_box' ? 8 : null,
+              composition: ArticleComposition(
+                parts: [
+                  ArticlePart(
+                    articleId: a.id == 'part_box' ? 'part_plate' : 'part_one',
+                    role: ArticlePartRole.assemblyMember,
+                  ),
+                ],
+              ),
+            )
+          else
+            a,
+      ],
+    );
+    requireValidProject(sample);
+    final totals = ProjectQueries(sample).cabinetTotals(l.id);
+    expect(totals.massKg, closeTo(9.81, 1e-8));
+    expect(totals.lossWatts, 14);
+    expect(
+      totals.items.where((i) => i.massIncludedInId == 'box').map((i) => i.id),
+      ['plate', 'first'],
+    );
+    expect(buildBom(sample).breakdown.map((r) => r.knownPieces.toInt()), [
+      1,
+      1,
+    ]);
+    final face = CabinetTotals.forLayout(
+      ProjectResolver(sample),
+      sample.mountingLayouts.single,
+      wholeEnclosure: false,
+    );
+    expect(face.missingMass.single.id, 'plate');
+    expect(face.knownMassKg, closeTo(2.81, 1e-8));
+  });
+
+  test(
+    'nested supplies match a recursive count independent of input order',
+    () {
+      final random = Random(519);
+      for (var trial = 0; trial < 80; trial++) {
+        final n = 4 + random.nextInt(14);
+        final parent = [-1, for (var i = 1; i < n; i++) random.nextInt(i)];
+        final kg = List.generate(
+          n,
+          (i) => random.nextInt(3) == 0 ? null : i + 1.0,
+        );
+        final included = List.generate(
+          n,
+          (i) => i > 0 && random.nextInt(4) != 0,
+        );
+        final articles = [
+          for (var i = 0; i < n; i++)
+            Article(
+              id: 'a$i',
+              name: 'Test $i',
+              unit: QuantityUnit.piece,
+              massKg: kg[i],
+              composition: ArticleComposition(
+                parts: [
+                  for (var j = i + 1; j < n; j++)
+                    if (parent[j] == i)
+                      ArticlePart(
+                        articleId: 'a$j',
+                        role: ArticlePartRole.assemblyMember,
+                      ),
+                ],
+              ),
+            ),
+        ]..shuffle(random);
+        final components = [
+          for (var i = 0; i < n; i++)
+            Component(
+              id: 'c$i',
+              designation: '-N$i',
+              articleId: 'a$i',
+              mountingSizeOverrideMm: const DimensionsMm(
+                width: 8,
+                height: 8,
+                depth: 8,
+              ),
+              procurement:
+                  included[i]
+                      ? Procurement(
+                        source: ProcurementSource.included,
+                        includedInComponentId: 'c${parent[i]}',
+                      )
+                      : const Procurement(),
+            ),
+        ]..shuffle(random);
+        final sample = p.copyWith(
+          articles: articles,
+          components: components,
+          mountingLayouts: [
+            l.copyWith(
+              enclosureComponentId: 'c0',
+              surfaceComponentId: 'c1',
+              rails: [],
+              busbars: [],
+              openings: [],
+              placements: [
+                for (var i = 2; i < n; i++)
+                  MountingPlacement(
+                    id: 'u$i',
+                    componentId: 'c$i',
+                    centerMm: Vec2(20 + i * 12.0, 90),
+                  ),
+              ],
+            ),
+          ],
+        );
+        requireValidProject(sample);
+        final counts = <String, int>{};
+        var mass = 0.0, missing = 0;
+        void visit(int i, bool weighed, int copies) {
+          if (!weighed) {
+            if (kg[i] == null) {
+              missing++;
+            } else {
+              mass += kg[i]!;
+            }
+          }
+          for (var j = 1; j < n; j++) {
+            if (parent[j] != i) continue;
+            counts['a$j'] = copies;
+            visit(
+              j,
+              included[j] && (weighed || kg[i] != null),
+              copies + (included[j] ? 0 : 1),
+            );
+          }
+        }
+
+        visit(0, false, 1);
+        final totals = ProjectQueries(sample).cabinetTotals(l.id);
+        expect(totals.knownMassKg, mass);
+        expect(totals.missingMass.length, missing);
+        expect({
+          for (final row in buildBom(sample).breakdown)
+            row.article.id: row.knownPieces.toInt(),
+        }, counts);
+      }
     },
   );
 
