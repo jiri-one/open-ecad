@@ -774,7 +774,8 @@ final class WireNumbering {
         if (book == null) throw invalidWireBinding;
         return book.copyWith(visible: command.visible);
       case MoveWireNumber():
-        if (book == null || !_validOffset(command.offset))
+        final offset = command.offset;
+        if (book == null || offset != null && !_validOffset(offset))
           throw invalidWireBinding;
         final entry = _drawingNumbers.wires[command.wireId];
         if (entry == null) throw invalidWireBinding;
@@ -782,10 +783,10 @@ final class WireNumbering {
         final b = book.bindings[entry.slot];
         final key = entry.anchor;
         final offsets = {...b.offsets};
-        if (command.offset == Vec2.zero) {
+        if (offset == null) {
           offsets.remove(key);
         } else {
-          offsets[key] = command.offset;
+          offsets[key] = offset;
         }
         final bindings = book.bindings.toList();
         bindings[entry.slot] = b.withOffsets(offsets);

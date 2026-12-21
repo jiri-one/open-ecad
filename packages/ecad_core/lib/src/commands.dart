@@ -51,7 +51,9 @@ sealed class EcadCommand {
         fields({'wireId', 'offset'});
         return MoveWireNumber(
           jsonString(map, 'wireId', max: 533),
-          Vec2.fromJson(map['offset']),
+          map.containsKey('offset') && map['offset'] == null
+              ? null
+              : Vec2.fromJson(map['offset']),
         );
       case 'clearWireNumbers':
         fields({});
@@ -1561,12 +1563,12 @@ final class SetWireNumberVisibility extends EcadCommand {
 final class MoveWireNumber extends EcadCommand {
   const MoveWireNumber(this.wireId, this.offset);
   final String wireId;
-  final Vec2 offset;
+  final Vec2? offset;
   @override
-  Map<String, Object> toJson() => {
+  Map<String, Object?> toJson() => {
     'type': 'moveWireNumber',
     'wireId': wireId,
-    'offset': offset.toJson(),
+    'offset': offset?.toJson(),
   };
 }
 

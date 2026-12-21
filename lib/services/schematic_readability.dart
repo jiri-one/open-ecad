@@ -11,13 +11,20 @@ enum ReadabilityKind {
   small,
   belowFloor,
   wireNumber,
+  wireNumberOutside,
 }
 
 class ReadabilityIssue {
-  const ReadabilityIssue(this.kind, this.item, {this.other, this.size});
+  const ReadabilityIssue(
+    this.kind,
+    this.item, {
+    this.other,
+    this.size,
+    this.sheetNumber,
+  });
   final ReadabilityKind kind;
   final String item;
-  final String? other;
+  final String? other, sheetNumber;
   final double? size;
   String get _sizeLabel => l10n.drawingUnitCount((size! * 10).round() / 10);
   DiagnosticSeverity get severity =>
@@ -26,7 +33,16 @@ class ReadabilityIssue {
           : DiagnosticSeverity.warning;
 
   String get message => switch (kind) {
-    ReadabilityKind.wireNumber => l10n.wireNumberNoSpace(other!),
+    ReadabilityKind.wireNumber => l10n.wireNumberNoSpace(
+      sheetNumber!,
+      item,
+      other!,
+    ),
+    ReadabilityKind.wireNumberOutside => l10n.wireNumberOutside(
+      sheetNumber!,
+      item,
+      other!,
+    ),
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
     ReadabilityKind.line => l10n.labelOnLine(item, other!),
@@ -115,7 +131,7 @@ List<ReadabilityIssue> checkReadability(
       }
     }
   }
-  for (final entry in layout.wireNumbers.entries) {
+  for (final entry in layout.printableWireNumbers) {
     final line = entry.value;
     text(entry.key, 'number', line.bounds, line.size);
   }
@@ -225,8 +241,11 @@ List<ReadabilityIssue> checkReadability(
   return List.unmodifiable([
     for (final id in layout.unplacedWireNumbers)
       ReadabilityIssue(
-        ReadabilityKind.wireNumber,
+        layout.outsideWireNumbers.contains(id)
+            ? ReadabilityKind.wireNumberOutside
+            : ReadabilityKind.wireNumber,
         id,
+        sheetNumber: fullPageDesignation(sheet),
         other: layout.wireNumbers[id]!.text,
       ),
     for (final id in outside.difference(inTitle))

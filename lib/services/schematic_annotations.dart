@@ -50,9 +50,11 @@ class SchematicLabel {
     this.part,
     this.bounds, {
     this.portId,
-    this.wireOffset = Vec2.zero,
+    this.wireOrigin,
+    this.manual = false,
   });
-  final Vec2 wireOffset;
+  final Vec2? wireOrigin;
+  final bool manual;
   final String owner;
   final LabelPart part;
   final Rect bounds;
@@ -61,7 +63,7 @@ class SchematicLabel {
   bool hasAnchor(Sheet sheet) {
     final device = sheet.deviceById(owner);
     return switch (part) {
-      LabelPart.wireNumber => wireOffset != Vec2.zero,
+      LabelPart.wireNumber => manual,
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
       LabelPart.contactImage => device!.labels.contactImage?.anchor != null,
@@ -78,13 +80,7 @@ class SchematicLabel {
     if (part == LabelPart.wireNumber) {
       return MoveWireNumber(
         owner,
-        center == null
-            ? Vec2.zero
-            : wireOffset +
-                Vec2(
-                  center.dx - bounds.center.dx,
-                  center.dy - bounds.center.dy,
-                ),
+        center == null ? null : Vec2(center.dx, center.dy) - wireOrigin!,
       );
     }
     if (part == LabelPart.name || part == LabelPart.reference) {
@@ -233,6 +229,9 @@ class SchematicLayout {
   final captionLines = <String, List<SchematicTextLine>>{};
   final wireNumbers = <String, SchematicTextLine>{};
   final unplacedWireNumbers = <String>{};
+  final outsideWireNumbers = <String>{};
+  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers =>
+      wireNumbers.entries.where((e) => !unplacedWireNumbers.contains(e.key));
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -646,31 +645,43 @@ class SchematicLayout {
           width: line.bounds.width,
           height: line.bounds.height,
         );
-        final automatic = _wireText(
-          occupied,
-          paper,
-          preferred,
-          preferred.shift(gap * 2),
-        );
-        final offset = item.binding.offsets[id] ?? Vec2.zero;
-        final requested = (automatic ?? preferred).shift(
-          Offset(offset.x, offset.y),
-        );
-        final bounds = _insidePaper(requested, paper);
-        if (automatic == null && offset == Vec2.zero ||
-            requested != bounds ||
-            bounds.width > paper.width ||
-            bounds.height > paper.height) {
+        final offset = item.binding.offsets[id];
+        final Rect bounds;
+        if (offset == null) {
+          final automatic = _wireText(
+            occupied,
+            paper,
+            preferred,
+            preferred.shift(gap * 2),
+          );
+          if (automatic == null) unplacedWireNumbers.add(id);
+          bounds = automatic ?? _insidePaper(preferred, paper);
+        } else {
+          bounds = Rect.fromCenter(
+            center: center + Offset(offset.x, offset.y),
+            width: line.bounds.width,
+            height: line.bounds.height,
+          );
+          if (occupied.query(bounds).isNotEmpty) unplacedWireNumbers.add(id);
+        }
+        if (paper.inflate(1e-7).intersect(bounds) != bounds) {
+          outsideWireNumbers.add(id);
           unplacedWireNumbers.add(id);
         }
-        occupied.insert(bounds, bounds);
+        if (!unplacedWireNumbers.contains(id)) occupied.insert(bounds, bounds);
         wireNumbers[id] = measure.line(
           line.text,
           bounds.left,
           bounds.top - line.bounds.top,
         );
         labels.insert(
-          SchematicLabel(id, LabelPart.wireNumber, bounds, wireOffset: offset),
+          SchematicLabel(
+            id,
+            LabelPart.wireNumber,
+            bounds,
+            wireOrigin: anchor.point,
+            manual: offset != null,
+          ),
           bounds,
         );
         yield null;

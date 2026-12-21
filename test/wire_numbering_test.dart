@@ -734,11 +734,17 @@ void main() {
           ProjectResolver(engine.project),
           engine.project.pages.last,
         );
-        final layout = scene().wireNumbers;
-        final delta =
-            layout['w1_${1 - moved}']!.bounds.center -
-            layout['w1_$moved']!.bounds.center;
-        engine.execute([MoveWireNumber('w1_$moved', Vec2(delta.dx, delta.dy))]);
+        final initial = scene();
+        final layout = initial.wireNumbers;
+        final label = initial.labels
+            .query(layout['w1_$moved']!.bounds)
+            .singleWhere((l) => l.part == LabelPart.wireNumber);
+        engine.execute([
+          label.move(
+            engine.project.pages.last,
+            layout['w1_${1 - moved}']!.bounds.center,
+          ),
+        ]);
         engine.execute([const SetSheetLocked('s1', true)]);
         final locked = engine.project.pages.last;
         final exporter = ProjectExportService();
@@ -785,6 +791,7 @@ void main() {
 
   for (final (full, printable) in [
     (false, true),
+    (false, false),
     (true, true),
     (true, false),
   ]) {
@@ -794,8 +801,18 @@ void main() {
         final p = junction.scene(crossing: false);
         final sheet = p.pages.single.copyWith(showFrame: false);
         final paper = schematicContent(p, sheet);
-        final width = full ? paper.width : 68.0;
-        final x = full ? paper.left : 266.0;
+        final width =
+            full
+                ? paper.width
+                : printable
+                ? 68.0
+                : 340.0;
+        final x =
+            full
+                ? paper.left
+                : printable
+                ? 266.0
+                : 84.0;
         final bar = DrawingElement(
           id: 'bar',
           layerId: 'notes',
@@ -847,7 +864,16 @@ void main() {
         if (full && printable) {
           expect(warnings.single.severity, DiagnosticSeverity.warning);
           expect(warnings.single.item, 'rail');
-          expect(page.diagnostics, contains(l10n.wireNumberNoSpace('TW09')));
+          expect(
+            page.diagnostics,
+            contains(
+              l10n.wireNumberNoSpace(
+                fullPageDesignation(sheet),
+                'rail',
+                'TW09',
+              ),
+            ),
+          );
         } else {
           expect(warnings, isEmpty);
         }
@@ -855,15 +881,86 @@ void main() {
           expect(layout.unplacedWireNumbers, isEmpty);
           expect(bounds.right <= x || bounds.left >= x + width, isTrue);
         }
-        expect(exporter.svg(project), contains('>TW09</text>'));
-        if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
-          expect(
-            await pdfText(
-              await exporter.pdf(project),
+        Future<void> checkOutput(
+          EcadProject current, {
+          required bool visible,
+          Rect? expected,
+        }) async {
+          final svg = exporter.svg(current);
+          expect(svg.contains('>TW09</text>'), visible);
+          if (expected != null) {
+            final match =
+                RegExp('data-wire-number="rail" x="([^"]+)"').firstMatch(svg)!;
+            expect(double.parse(match[1]!), closeTo(expected.left, .01));
+          }
+          if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
+            final text = await pdfText(
+              await exporter.pdf(current),
               Platform.environment['ECAD_PDF_PYTHON']!,
-            ),
-            contains('TW09'),
+            );
+            expect(text.contains('TW09'), visible);
+          }
+        }
+
+        await checkOutput(project, visible: !full || !printable);
+        if (!full && !printable) {
+          SchematicLayout scene(EcadProject p, {bool printing = false}) =>
+              SchematicLayout(
+                ProjectResolver(p),
+                p.pages.single,
+                printing: printing,
+              );
+          final screen = scene(project);
+          final original = screen.wireNumbers['rail']!.bounds;
+          final automatic =
+              scene(project, printing: true).wireNumbers['rail']!.bounds;
+          expect(original.center.dx, greaterThan(automatic.center.dx + 100));
+          final label = screen.labels
+              .query(original)
+              .singleWhere((l) => l.part == LabelPart.wireNumber);
+          expect(label.hasAnchor(sheet), isFalse);
+          const target = Offset(46.5, 180);
+          engine.execute([label.move(sheet, target)]);
+          final moved = engine.project;
+          final rect = scene(moved).wireNumbers['rail']!.bounds;
+          expect(rect.center, target);
+          expect(
+            scene(moved, printing: true).wireNumbers['rail']!.bounds,
+            rect,
           );
+          expect(
+            moved.wireNumbers!.bindings.single.offsets['rail'],
+            const Vec2(-253.5, -60),
+          );
+          await checkOutput(moved, visible: true, expected: rect);
+          for (final (center, kind) in [
+            (const Offset(-50, 180), ReadabilityKind.wireNumberOutside),
+            (const Offset(300, 240), ReadabilityKind.wireNumber),
+          ]) {
+            engine.execute([
+              EcadCommand.fromJson(label.move(sheet, center).toJson()),
+            ]);
+            final outside = engine.project;
+            expect(scene(outside).wireNumbers['rail']!.bounds.center, center);
+            final diagnostic = layoutDocument(outside).pages.single.readability
+                .singleWhere((issue) => issue.kind == kind);
+            expect(diagnostic.item, 'rail');
+            expect(
+              diagnostic.message,
+              allOf(
+                contains('rail'),
+                contains('TW09'),
+                contains(fullPageDesignation(sheet)),
+              ),
+            );
+            await checkOutput(outside, visible: false);
+            expect(engine.undo(), isTrue);
+            expect(engine.project.sameContent(moved), isTrue);
+          }
+          engine.execute([
+            EcadCommand.fromJson(label.move(sheet, null).toJson()),
+          ]);
+          expect(scene(engine.project).wireNumbers['rail']!.bounds, original);
         }
       },
     );

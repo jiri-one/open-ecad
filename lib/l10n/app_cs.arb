@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "wireNumberOutside": "Na listu {sheet} leží číslo {number} vodiče {wire} mimo výkres. V tisku je vynechané.",
   "wireNumberSearch": "Číslo vodiče",
   "wireNumberSettings": "Nastavení číselné řady",
   "wireScope": "Rozsah řady",
@@ -21,7 +22,7 @@
   "wireNumberDeleted": "Smazaný vodič",
   "wireEndMove": "Uvolnit čísla vyjmutých vodičů",
   "wireNumberReserveLater": "Rezervovat až po uvolnění posledním vodičem",
-  "wireNumberNoSpace": "Na výkresu není volné místo pro číslo vodiče {number}. Zkontrolujte polohu popisku.",
+  "wireNumberNoSpace": "Na listu {sheet} se číslo {number} vodiče {wire} překrývá s kresbou. V tisku je vynechané.",
   "wireNumberReserve": "Rezervovat číslo",
   "wireNumberRelease": "Uvolnit číslo",
   "wireNumberReconnect": "Ponechat číslo po změně vývodu?",

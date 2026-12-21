@@ -451,7 +451,7 @@ class _PageRenderer {
         );
       }
     }
-    for (final entry in layout.wireNumbers.entries) {
+    for (final entry in layout.printableWireNumbers) {
       final line = entry.value;
       buffer.writeln(
         '<text data-wire-number="${_xml(entry.key)}" x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}" fill="$_symbol">${_xml(line.text)}</text>',
