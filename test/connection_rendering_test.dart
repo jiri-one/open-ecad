@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
@@ -561,6 +562,20 @@ void main() {
             expect(
               svg,
               contains('data-junction="join" cx="400" cy="300" r="$radius"'),
+            );
+          }
+          final mono = export.svg(
+            restored,
+            options: const ExportOptions(mode: PrintMode.monochrome),
+          );
+          expect(
+            RegExp(r'data-corner="join"[^>]+stroke="#000000"').allMatches(mono),
+            hasLength(2),
+          );
+          if (radius > 0) {
+            expect(
+              mono,
+              matches(RegExp(r'data-junction="join"[^>]+fill="#000000"')),
             );
           }
           final page = _pdfPage(await export.pdf(restored));

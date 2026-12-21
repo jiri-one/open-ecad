@@ -2483,7 +2483,10 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> exportProject({required bool pdf}) async {
+  Future<void> exportProject({
+    required bool pdf,
+    required ExportOptions options,
+  }) async {
     if (_disposed || ioBusy) return;
     final generation = _documentGeneration;
     ioBusy = true;
@@ -2492,8 +2495,8 @@ class EditorController extends ChangeNotifier {
     try {
       final path =
           pdf
-              ? await exporter.savePdf(project)
-              : await exporter.saveSvg(project, sheetId: activeSheetId);
+              ? await exporter.savePdf(project, options: options)
+              : await exporter.saveSvg(project, options: options);
       if (_isCurrentDocument(generation)) {
         _setStatus(
           () =>

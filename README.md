@@ -46,7 +46,7 @@ installed separately.
   component list updates as you edit the project and spans as many pages as
   needed.
 - Set a drawing frame and title block for the project or for individual sheets.
-  Export all sheets to PDF or the current sheet to SVG.
+  Select the sheets to export as PDF or SVG.
 - Click the error and warning counts in the status bar to see project findings.
   Filter them by severity or current sheet. Click a finding to locate its object
   or open its editor. The panel marks new findings and counts those resolved by
@@ -592,8 +592,21 @@ local project.
 
 ### PDF, SVG and CSV
 
-In **File**, export the project as a vector PDF or the active sheet as SVG.
-Both formats preserve Czech text, paper sizes and the cabinet layout scale.
+In **File**, choose **Export PDF…** or **Export SVG…**. PDF defaults to the
+whole project and SVG to the current sheet. For a subset, tick individual sheets
+or entire sections including their subsections. You can also enter numbers,
+ranges and parts of a designation, for example `1, 3–6, =F1, +A, &D`.
+Use a full designation such as `=F1+D/3` if a number occurs more than once.
+Quote numbers that contain commas or semicolons. For example, `"A,B"` selects
+one sheet and `"A","B"` selects two. Double a quote inside a number.
+A range includes the sheets between its endpoints in project order. A report
+includes all its pages. PDF bookmarks follow this order and links lead only
+to included destinations. SVG stacks the pages vertically in one file.
+
+Choose colour, grayscale or black and white. You can set a minimum stroke
+width in millimetres on paper. Both formats keep the paper size, text and
+cabinet scale, and omit hidden layers and layers excluded from printing.
+
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.
 
