@@ -1680,10 +1680,13 @@ class EditorController extends ChangeNotifier {
   bool renameStructureBranch(
     StructureAspect aspect,
     List<String> prefix,
-    List<String> replacement,
-  ) => executeEdit([
-    RenameStructureBranch(aspect, prefix, replacement),
-  ], () => l10n.structureBranchRenamed);
+    List<String> replacement, {
+    int? expectedRevision,
+  }) => executeEdit(
+    [RenameStructureBranch(aspect, prefix, replacement)],
+    () => l10n.structureBranchRenamed,
+    expectedRevision: expectedRevision,
+  );
 
   void deleteSheet() => executeEdit([
     DeleteSheet(sheet.id),

@@ -348,7 +348,10 @@ class _Validation {
         add('invalid_structure', Msg.terminalStripReferenceIsInvalid);
       }
       if (!designations.add(referenceKey(strip.reference.full))) {
-        add('duplicate_designation', Msg.terminalStripDesignationIsRepeated);
+        add(
+          'duplicate_designation',
+          Msg.terminalStripDesignationIsRepeated(strip.reference.full),
+        );
       }
     }
     for (final component in project.components) {

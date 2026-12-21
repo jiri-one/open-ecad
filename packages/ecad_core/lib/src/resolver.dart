@@ -172,42 +172,73 @@ class ProjectResolver {
     for (final link in project.continuationLinks) link.id: link,
   };
 
+  static String _portKey(String label) =>
+      label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
+
+  // An unplaced component still owns its printed port addresses.
+  Set<String> _fullPortOwners(String text) {
+    if (!text.contains(':')) return const {};
+    final printed = referenceKey(text);
+    final target = _portKey(text);
+    final exact = <String>{};
+    final aliases = <String>{};
+    for (final component in components.values) {
+      final name = fullDesignation(component);
+      if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
+      final labels =
+          component.terminal?.connectionPoints.values ??
+          component.electrical?.terminals.map((t) => t.designation);
+      if (labels == null) continue;
+      for (final label in labels) {
+        final address = '$name:$label';
+        if (referenceKey(address) == printed) {
+          exact.add(component.id);
+        } else if (_portKey(address) == target) {
+          aliases.add(component.id);
+        }
+      }
+    }
+    return exact.isEmpty ? aliases : exact;
+  }
+
   WireEndpoint endpointByDesignation(
     String? sheetId,
     String text, {
     bool forNet = false,
   }) {
-    String key(String label) =>
-        label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
-    final target = key(text);
+    final target = _portKey(text);
+    final owners = forNet ? _fullPortOwners(text) : const <String>{};
     final matches = <WireEndpoint>{};
     for (final sheet
         in sheetId == null ? project.pages : [requireSheet(sheetId)]) {
       if (forNet && !project.analyses(sheet)) continue;
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring) continue;
+        if (owners.isNotEmpty && !owners.contains(device.componentId)) continue;
         final component = components[device.componentId]!;
         final names = {
           fullDesignation(component),
-          relativeDesignation(component, sheet.structure),
+          if (owners.isEmpty) relativeDesignation(component, sheet.structure),
         };
         for (final port in ports(device)) {
           if (names.any(
             (name) =>
-                key('$name:${port.label}') == target ||
-                key('$name:${port.ref.portId}') == target,
+                _portKey('$name:${port.label}') == target ||
+                (owners.isEmpty &&
+                    _portKey('$name:${port.ref.portId}') == target),
           )) {
             matches.add(port.ref);
           }
         }
       }
       for (final marker in sheet.continuations) {
-        if (key(links[marker.linkId]!.label) == target) {
+        if (_portKey(links[marker.linkId]!.label) == target) {
           matches.add(ContinuationRef(markerId: marker.id));
         }
       }
     }
-    if (matches.isEmpty) {
+    if (matches.isEmpty ||
+        (owners.isNotEmpty && !matches.any((m) => m is TerminalRef))) {
       throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
     if (matches.length == 1) return matches.single;

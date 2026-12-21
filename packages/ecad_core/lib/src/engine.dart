@@ -672,33 +672,48 @@ class _Draft {
   }
 
   void _renameStructureBranch(RenameStructureBranch command) {
-    if ([
-      command.prefix,
-      command.replacement,
-    ].any((path) => path.length > 16 || !path.every(validReferenceSegment))) {
+    final RenameStructureBranch(:aspect, :prefix, :replacement) = command;
+    bool valid(List<String> path) =>
+        path.isNotEmpty &&
+        path.length <= 16 &&
+        path.every(validReferenceSegment);
+    final startsAtSource = structurePathStartsWith(replacement, prefix);
+    if (!valid(prefix) ||
+        !valid(replacement) ||
+        (startsAtSource && replacement.length > prefix.length)) {
       throw const EcadException(
         Msg.invalidStructurePath,
         code: 'invalid_structure',
       );
     }
-    StructureContext replace(StructureContext value) => replaceStructurePrefix(
-      value,
-      command.aspect,
-      command.prefix,
-      command.replacement,
-    );
+    final samePath = startsAtSource && replacement.length == prefix.length;
+    var found = false;
+    StructureContext? replace(StructureContext value) {
+      final path = value.paths[aspect.index];
+      // An existing target would merge two branches even with distinct local names.
+      if (!samePath && structurePathStartsWith(path, replacement)) {
+        throw EcadException(
+          Msg.structureBranchExists(aspect.label(replacement)),
+          code: 'duplicate_structure_branch',
+        );
+      }
+      if (!structurePathStartsWith(path, prefix)) return null;
+      found = true;
+      if (samePath) return null;
+      return replaceStructurePrefix(value, aspect, prefix, replacement);
+    }
+
     _flushSheets();
     for (var i = 0; i < _pages.length; i++) {
       final page = _pages[i];
-      final context = replace(page.structure);
-      if (context != page.structure)
+      if (replace(page.structure) case final context?) {
         _pages[i] = page.copyWith(structure: context);
+      }
     }
     for (final component in _components.toList()) {
       final reference = component.reference;
       if (reference == null) continue;
-      final context = replace(reference.context);
-      if (context != reference.context) {
+      if (replace(reference.context) case final context?) {
         _replace(
           _components,
           component.copyWith(
@@ -712,8 +727,7 @@ class _Draft {
       }
     }
     for (final strip in _strips.toList()) {
-      final context = replace(strip.reference.context);
-      if (context != strip.reference.context) {
+      if (replace(strip.reference.context) case final context?) {
         _replace(
           _strips,
           strip.copyWith(
@@ -725,6 +739,12 @@ class _Draft {
           strip.id,
         );
       }
+    }
+    if (!found) {
+      throw EcadException(
+        Msg.structureBranchMissing(aspect.label(prefix)),
+        code: 'missing_structure_branch',
+      );
     }
   }
 

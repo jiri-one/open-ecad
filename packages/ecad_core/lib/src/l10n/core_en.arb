@@ -381,6 +381,23 @@
     }
   },
   "invalidStructurePath": "Invalid structure path.",
+  "designationRequired": "Enter the full component designation.",
+  "structureBranchMissing": "Branch “{branch}” no longer exists in the structure.",
+  "@structureBranchMissing": {
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
+  "structureBranchExists": "Branch “{branch}” already exists in the structure. Enter a different code.",
+  "@structureBranchExists": {
+    "placeholders": {
+      "branch": {
+        "type": "String"
+      }
+    }
+  },
   "existingId": "Identifier {id} already exists.",
   "@existingId": {
     "placeholders": {
@@ -645,7 +662,14 @@
   },
   "projectExceedsDomainCollectionLimits": "Project exceeds domain collection limits.",
   "terminalStripReferenceIsInvalid": "Terminal strip reference is invalid.",
-  "terminalStripDesignationIsRepeated": "Terminal strip designation is repeated.",
+  "terminalStripDesignationIsRepeated": "Terminal strip designation \"{designation}\" is repeated.",
+  "@terminalStripDesignationIsRepeated": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      }
+    }
+  },
   "componentDesignationIsRepeated": "Component designation \"{designation}\" is repeated.",
   "@componentDesignationIsRepeated": {
     "placeholders": {

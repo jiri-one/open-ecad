@@ -369,6 +369,13 @@ to open the sheet, centre the view and select the target at the current zoom.
 You can also jump from the properties panel. Identical designations on separate
 devices and graphics imported from PDF do not create links.
 
+Use **Rename branch** in the sheet or component tree to change one level
+throughout the project. The dialog counts all sheets, components and terminal
+strips on that path, including descendants in other groups. Renaming `+A+R1`
+also changes `+A+R1+Cab` and leaves `+A+R10` alone. An existing target branch
+or a duplicate full designation blocks the entire edit. You can undo a
+successful rename in one step.
+
 ## Continuation links
 
 Choose **Insert continuation** and click in the schematic. Name a new net
