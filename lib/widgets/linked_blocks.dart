@@ -567,14 +567,16 @@ class _BlocksState extends State<_Blocks> {
   List<Widget> group(BlockDefinition d) {
     final uses = project.blockUses(d.variantId).toList();
     final affected = uses.map((u) => u.sheet.number).toSet().join(', ');
-    final outdated =
-        uses
-            .where((u) => u.instance.revisionId != d.revisionId)
-            .map((u) => u.instance.id)
-            .toList();
+    final stale = uses.where((u) => u.instance.revisionId != d.revisionId);
+    final outdated = stale.map((u) => u.instance.id).toList();
+    final count =
+        project.blockDefinitions
+            .where((v) => v.variantId == d.variantId)
+            .length;
     return [
       const Divider(),
       heading(title(d)),
+      Text('${l10n.blockRevisionList} · $count'),
       Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
         children: [
@@ -601,7 +603,11 @@ class _BlocksState extends State<_Blocks> {
                 () => check(
                   [UpdateBlock(outdated)],
                   () => l10n.blockRefreshAll,
-                  info: [title(d), l10n.blockAffected, affected],
+                  info: [
+                    title(d),
+                    l10n.blockAffected,
+                    stale.map((u) => u.sheet.number).toSet().join(', '),
+                  ],
                 ),
               ),
             ),
@@ -688,12 +694,60 @@ class _BlocksState extends State<_Blocks> {
     );
   }
 
+  Iterable<Widget> drawingChanges(EcadProject next) sync* {
+    final names = {
+      for (final c in [...project.components, ...next.components])
+        c.id: c.designation ?? c.id,
+    };
+    Map<String, String> describe(Sheet sheet) {
+      final devices = {
+        for (final d in sheet.devices) d.id: names[d.componentId],
+      };
+      String point(Vec2 p) => '(${decimal(p.x)}, ${decimal(p.y)})';
+      String end(WireEndpoint p) =>
+          p is TerminalRef ? '${devices[p.deviceId]} · ${p.portId}' : p.ownerId;
+      return {
+        for (final d in sheet.devices)
+          d.id:
+              '${devices[d.id]} · ${d.kind == null ? l10n.blockWithTerminals : d.symbolDrawing.label} · ${point(d.position)} · ${decimal(d.rotation)}°${d.mirrored ? ' ↔' : ''}',
+        for (final g in sheet.graphics)
+          g.id:
+              '${g.kind == DrawingKind.text ? g.text : l10n.drawing} · ${point(g.position)}',
+        for (final w in AutoConnect.wires(sheet))
+          w.id: '${l10n.wire} · ${end(w.from)} — ${end(w.to)}',
+      };
+    }
+
+    final original = {for (final s in project.pages) s.id: s};
+    for (final page in next.pages) {
+      final previous = original[page.id]!;
+      if (identical(previous, page)) continue;
+      final a = describe(previous), b = describe(page);
+      for (final id in {...a.keys, ...b.keys}) {
+        if (a[id] != b[id]) {
+          yield Text('${page.number} · ${a[id] ?? '—'} → ${b[id] ?? '—'}');
+        }
+      }
+    }
+  }
+
   List<Widget> review() {
     final next = preview!;
     final before = {for (final c in project.components) c.id: c};
     final after = {for (final c in next.components) c.id: c};
     String member(Component? c) =>
-        c == null ? '—' : '${c.designation ?? c.id} · ${c.description}';
+        c == null
+            ? '—'
+            : [
+              c.designation ?? c.id,
+              if (c.description.isNotEmpty) c.description,
+              if (c.location.isNotEmpty) c.location,
+              if (c.articleId case final key?)
+                (next.articleById(key) ?? project.articleById(key))?.name ??
+                    key,
+              for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
+                if (t.signal.isNotEmpty) '${t.designation} ${t.signal}',
+            ].join(' · ');
     return [
       heading(label!()),
       for (final line in details) Text(line),
@@ -701,6 +755,7 @@ class _BlocksState extends State<_Blocks> {
       if (placement != null ||
           pending!.any((c) => c is UpdateSheet || c is LinkBlock)) ...[
         heading(l10n.blockMemberChanges),
+        ...drawingChanges(next),
         for (final id in {...before.keys, ...after.keys})
           if (!identical(before[id], after[id]) &&
               jsonEncode(before[id]) != jsonEncode(after[id]))

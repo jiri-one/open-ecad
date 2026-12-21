@@ -334,12 +334,26 @@ void main() {
       expect(current().articleId, isNot('part'));
       expect(b.values['PART'], current().articleId);
       expect(current().electrical!.terminals.first.signal, 'L1');
+      final electrical = current().electrical!;
+      e.execute([
+        UpdateComponent(
+          current().copyWith(
+            electrical: electrical.copyWith(
+              terminals: [
+                electrical.terminals.first,
+                electrical.terminals.last.copyWith(signal: 'PE'),
+              ],
+            ),
+          ),
+        ),
+      ]);
       expect(e.project.articleById('part')!.name, 'Local fuse');
       e.execute([
         UpdateBlock([b.id], values: {'PART': 'part', 'SIGNAL': 'L2'}),
       ]);
       expect(current().articleId, 'part');
       expect(current().electrical!.terminals.first.signal, 'L2');
+      expect(current().electrical!.terminals.last.signal, 'PE');
       e.execute([SaveBlock('t', b.id)]);
       final saved = e.project.latestBlocks[d.variantId]!;
       expect(saved.source.data.components.single.articleId, isNull);

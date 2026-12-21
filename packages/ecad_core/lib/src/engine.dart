@@ -486,11 +486,16 @@ class _Draft {
           );
         _blocks.removeWhere((d) => revisions.contains(d.revisionId));
       case InstallSymbol(:final symbol, :final conflict):
-        final i = _symbols.indexWhere(
-          (s) =>
-              s.key == symbol.key ||
-              s.name.toLowerCase() == symbol.name.toLowerCase(),
+        final byKey = _symbols.indexWhere((s) => s.key == symbol.key);
+        final byName = _symbols.indexWhere(
+          (s) => s.name.toLowerCase() == symbol.name.toLowerCase(),
         );
+        if (byKey >= 0 && byName >= 0 && byKey != byName)
+          throw EcadException(
+            Msg.symbolNameTaken(symbol.name),
+            code: 'symbol_conflict',
+          );
+        final i = byKey >= 0 ? byKey : byName;
         if (i < 0) {
           _symbols.add(symbol);
         } else if (!symbol.same(_symbols[i])) {

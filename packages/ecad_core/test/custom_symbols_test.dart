@@ -89,6 +89,16 @@ void main() {
       engine.execute([const MoveSymbol('other', 0)], expectedRevision: 1);
       expect(engine.project.customSymbols.first.key, 'other');
       final before = engine.project;
+      expect(
+        () => engine.execute([
+          InstallSymbol(
+            a.copyWith(name: b.name),
+            conflict: LibraryConflict.replace,
+          ),
+        ]),
+        code('symbol_conflict'),
+      );
+      expect(engine.project, same(before));
       final changed = a.copyWith(scale: 2);
       expect(
         () => engine.execute([

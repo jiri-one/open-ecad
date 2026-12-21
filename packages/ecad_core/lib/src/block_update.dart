@@ -8,6 +8,24 @@ bool _same(Object? a, Object? b) =>
 Object? _merge(String id, Object? base, Object? local, Object? next) {
   if (_same(base, local)) return next;
   if (_same(base, next) || _same(local, next)) return local;
+  if (base is List &&
+      local is List &&
+      next is List &&
+      base.length == local.length &&
+      base.length == next.length) {
+    final result = <Object?>[];
+    for (final (i, item) in base.indexed) {
+      final original = item is _Json ? item['id'] : null;
+      if (original is! String ||
+          local[i] is! _Json ||
+          next[i] is! _Json ||
+          local[i]['id'] != original ||
+          next[i]['id'] != original)
+        throw blockConflict(id);
+      result.add(_merge(original, item, local[i], next[i]));
+    }
+    return result;
+  }
   if (base is _Json && local is _Json && next is _Json) {
     final result = <String, Object?>{};
     for (final key in {...base.keys, ...local.keys, ...next.keys}) {
@@ -149,6 +167,10 @@ List<EcadCommand> _refresh(
   );
   final previousPins = instance.interface(old),
       newPins = after.instance.interface(next);
+  for (final e in request.ports.entries) {
+    if (!previousPins.containsKey(e.key) || !newPins.containsKey(e.value))
+      throw blockPinConflict(e.key);
+  }
   final pinNames = {for (final e in previousPins.entries) e.value: e.key};
   final originalObjects = {
     for (final id in old.source.objectIds) instance.ids[old.key(id)]!,
