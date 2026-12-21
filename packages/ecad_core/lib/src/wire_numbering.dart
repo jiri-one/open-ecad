@@ -64,13 +64,17 @@ final class WireNumbering {
       if (!project.analyses(sheet)) continue;
       final rows = <WireNumberTarget>[];
       final ports = SheetRouting(sheet).ports;
+      yield null;
+      yield* PhysicalConnections.prepare(sheet);
       for (final path in PhysicalConnections(sheet).connections) {
         final ends =
             path.closed
                 ? path.steps.expand((step) => [step.from, step.to])
                 : [path.from!, path.to!];
         WireNumberTarget? first;
+        var work = 0;
         for (final end in ends) {
+          if (++work % 128 == 0) yield null;
           final point = ports[end]?.point;
           if (point == null) {
             throw EcadException(
@@ -82,12 +86,13 @@ final class WireNumbering {
             sheet,
             path,
             point,
-            frameAddress(project, sheet, point),
+            frameAddress(project, sheet, point, clamp: false),
           );
           if (first == null || _compare(row, first) < 0) first = row;
         }
         rows.add(first!);
         for (final step in path.steps) {
+          if (++work % 128 == 0) yield null;
           byWire[step.wire.id] = first;
         }
         yield null;

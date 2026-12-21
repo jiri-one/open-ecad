@@ -279,6 +279,83 @@ void main() {
     },
   );
 
+  test('paper margins have no frame column or address in the read tool', () {
+    final sheet = Sheet(id: 's', number: '1', name: 'Page');
+    final transform = SheetTransform(sheet);
+    final page = sheet.copyWith(
+      corners: [
+        for (final (id, x) in [('a', 60.0), ('b', 120.0)])
+          _bend(id, 0, 0).copyWith(position: transform.fromPaperMm(Vec2(x, 5))),
+      ],
+      wires: [Wire(id: 'w', from: _arm('a', 'a'), to: _arm('b', 'a'))],
+    );
+    final project = EcadProject(id: 'p', name: 'Margins', pages: [page]);
+    expect(_rows(project).single.target.address, isNull);
+    final result = ProjectReadTools(project).call('preview_wire_numbering');
+    expect((result['items'] as List).single, isNot(contains('address')));
+  });
+
+  test('a cold sheet can pause before any physical path is complete', () {
+    final sheet = Sheet(
+      id: 's',
+      name: 'Dense',
+      number: '1',
+      corners: [
+        for (var i = 0; i < 300; i++) ...[
+          _bend('a$i', 100, 100 + i * 3.0),
+          _bend('b$i', 300, 100 + i * 3.0),
+        ],
+      ],
+      wires: [
+        for (var i = 0; i < 300; i++)
+          Wire(id: 'w$i', from: _arm('a$i', 'a'), to: _arm('b$i', 'a')),
+      ],
+    );
+    final project = EcadProject(id: 'p', name: 'Cold', pages: [sheet]);
+    final numbering = WireNumbering(project);
+    final paused = numbering.prepare().iterator;
+    expect(paused.moveNext(), isTrue);
+    final building = PhysicalConnections.prepare(sheet).iterator;
+    expect(building.moveNext(), isTrue);
+    expect(building.moveNext(), isTrue);
+    final selected = PhysicalConnections(sheet).ofWire('w0');
+    while (building.moveNext()) {}
+    while (paused.moveNext()) {}
+    expect(numbering.targets, hasLength(300));
+    final first = numbering.targets.singleWhere((t) => t.firstWireId == 'w0');
+    expect(first.path, same(selected));
+    expect(PhysicalConnections.prepare(sheet), isEmpty);
+  });
+
+  test('a blocked manual arm still rules out the other automatic arm', () {
+    final corner = ConnectionCorner(
+      id: 'bend',
+      position: const Vec2(200, 200),
+      manualPorts: ManualPorts(['b']),
+    );
+    final right = block('right', const Vec2(400, 200), PortSide.left);
+    final sheet = Sheet(
+      id: 's',
+      name: 'Corner',
+      number: '1',
+      corners: [corner],
+      devices: [right],
+    );
+    final blocked = sheet.copyWith(
+      devices: [right, block('below', const Vec2(200, 215), PortSide.bottom)],
+    );
+    for (final page in [sheet, blocked]) {
+      final project = syntheticProject(id: 'p', name: 'Test', pages: [page]);
+      final work = WireNumbering(project).prepare().iterator;
+      expect(work.moveNext(), isTrue);
+      while (work.moveNext()) {}
+      expect(
+        AutoConnect.automaticWires(page),
+        hasLength(page == sheet ? 1 : 0),
+      );
+    }
+  });
+
   test('a cancelled calculation never replaces the prepared targets', () {
     final project = DemoProject.create();
     final numbering = WireNumbering(project);

@@ -30,18 +30,39 @@ enum WireSide { from, to }
 typedef PhysicalTarget = ({WireSide side, WireEndpoint endpoint, Wire wire});
 
 final class PhysicalConnections {
-  factory PhysicalConnections(Sheet sheet) =>
-      _cache[sheet] ??= PhysicalConnections._(sheet);
+  factory PhysicalConnections(Sheet sheet) {
+    if (_cache[sheet] == null) {
+      for (final _ in prepare(sheet)) {}
+    }
+    return _cache[sheet]!;
+  }
+
+  PhysicalConnections._();
+
+  static Iterable<void> prepare(Sheet sheet) sync* {
+    if (_cache[sheet] != null) return;
+    yield* AutoConnect.prepare(sheet);
+    if (_cache[sheet] != null) return;
+    final paths = PhysicalConnections._();
+    for (final _ in paths._build(sheet)) {
+      yield null;
+      // The editor may have requested the same paths while preparation was paused.
+      if (_cache[sheet] != null) return;
+    }
+    _cache[sheet] ??= paths;
+  }
 
   static final _cache = Expando<PhysicalConnections>();
   final _branches = <String, List<PhysicalStep>>{};
   final _byWire = <String, ({PhysicalConnection path, PhysicalStep step})>{};
   late final List<PhysicalConnection> connections;
 
-  PhysicalConnections._(Sheet sheet) {
+  Iterable<void> _build(Sheet sheet) sync* {
     final wires =
         AutoConnect.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
+    var work = 0;
     for (final wire in wires) {
+      if (++work % 128 == 0) yield null;
       for (final reversed in [false, true]) {
         final step = PhysicalStep._(wire, reversed);
         if (step.from case CornerRef(:final cornerId)) {
@@ -51,10 +72,11 @@ final class PhysicalConnections {
     }
 
     final paths = <PhysicalConnection>[];
-    void add(PhysicalStep first, {required bool closed}) {
+    Iterable<void> add(PhysicalStep first, {required bool closed}) sync* {
       final steps = <PhysicalStep>[];
       var step = first;
       do {
+        if (++work % 128 == 0) yield null;
         steps.add(step);
         final next = _next(step.to);
         if (next == null) break;
@@ -72,23 +94,25 @@ final class PhysicalConnections {
         }
       }
       for (final item in path.steps) {
+        if (++work % 128 == 0) yield null;
         _byWire[item.wire.id] = (path: path, step: item);
       }
       paths.add(path);
     }
 
     for (final wire in wires) {
+      if (++work % 128 == 0) yield null;
       if (_byWire.containsKey(wire.id)) continue;
       if (_next(wire.from) == null) {
-        add(PhysicalStep._(wire, false), closed: false);
+        yield* add(PhysicalStep._(wire, false), closed: false);
       } else if (_next(wire.to) == null) {
-        add(PhysicalStep._(wire, true), closed: false);
+        yield* add(PhysicalStep._(wire, true), closed: false);
       }
     }
     // A ring has no terminal to anchor its order. Start at its lowest wire ID.
     for (final wire in wires) {
       if (!_byWire.containsKey(wire.id)) {
-        add(
+        yield* add(
           PhysicalStep._(wire, wire.from != wire.orderedEnds.$1),
           closed: true,
         );
