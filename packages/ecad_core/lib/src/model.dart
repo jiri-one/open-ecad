@@ -17,6 +17,17 @@ export 'structure.dart';
 
 part 'project_size.dart';
 
+typedef JsonRecords =
+    Object Function<T extends Object>(
+      List<T> items,
+      Map<String, Object?> Function(T) encode,
+    );
+
+List<Map<String, Object?>> encodeRecords<T extends Object>(
+  List<T> items,
+  Map<String, Object?> Function(T) encode,
+) => items.map(encode).toList();
+
 /// Shared format limits. Project files are data, never executable instructions.
 abstract final class ProjectLimits {
   static final identifier = RegExp(r'^[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}$');
@@ -163,7 +174,9 @@ enum CornerOrientation {
   final String glyph;
   final Vec2 a;
   final Vec2 b;
-  CornerOrientation get rotated => values[(index + 1) % values.length];
+  CornerOrientation turned(int quarterTurns) =>
+      values[(index + quarterTurns) % values.length];
+  CornerOrientation get rotated => turned(1);
 }
 
 enum JunctionKind {
@@ -809,9 +822,14 @@ class Sheet {
     if (teeDot != TeeDot.normal) 'teeDot': teeDot.name,
   };
 
-  Map<String, Object?> toJson() => _json(_encodeItems);
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) =>
+      _json(records, nested: records);
 
-  Map<String, Object?> _json(_JsonItems items, {bool expand = true}) => {
+  Map<String, Object?> _json(
+    JsonRecords items, {
+    JsonRecords nested = encodeRecords,
+    bool expand = true,
+  }) => {
     ..._metadata(expand: expand),
     if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
     'continuations': items(continuations, (v) => v.toJson()),
@@ -820,7 +838,7 @@ class Sheet {
     if (drawingLayers.isNotEmpty)
       'drawingLayers': items(drawingLayers, (l) => l.toJson()),
     if (activeLayerId.isNotEmpty) 'activeLayerId': activeLayerId,
-    'graphics': items(graphics, (g) => g.toJson()),
+    'graphics': items(graphics, (g) => g.toJson(records: nested)),
   };
 
   factory Sheet.fromJson(Object? value) {
@@ -989,6 +1007,7 @@ const _unchangedSourcePage = Object();
 
 // Untouched objects can contain millions of path segments.
 bool _sameItems<T>(List<T> a, List<T> b, Object Function(T) fields) {
+  if (identical(a, b)) return true;
   if (a.length != b.length) return false;
   for (var i = 0; i < a.length; i++) {
     if (!identical(a[i], b[i]) && !_sameJson(fields(a[i]), fields(b[i])))
@@ -1097,9 +1116,17 @@ class EcadProject {
   static Iterable<Sheet> _documentPages(
     List<Sheet> pages,
     String language,
-    String format,
-  ) sync* {
-    for (var page in pages) {
+    String format, {
+    List<Sheet>? previous,
+  }) sync* {
+    for (final (index, current) in pages.indexed) {
+      if (previous != null &&
+          index < previous.length &&
+          identical(previous[index], current)) {
+        yield current;
+        continue;
+      }
+      var page = current;
       if (format.isNotEmpty &&
           page.continuations.any((m) => m.referenceFormat == format)) {
         page = page.copyWith(
@@ -1114,6 +1141,40 @@ class EcadProject {
           : page;
     }
   }
+
+  EcadProject.sheetRevision(
+    EcadProject source,
+    this.revision, {
+    List<Sheet>? pages,
+  }) : id = source.id,
+       name = source.name,
+       automaticName = source.automaticName,
+       description = source.description,
+       documentLanguage = source.documentLanguage,
+       frameTemplates = source.frameTemplates,
+       defaultFrame = source.defaultFrame,
+       documentFields = source.documentFields,
+       sections = source.sections,
+       pageSeparator = source.pageSeparator,
+       sheetProfiles = source.sheetProfiles,
+       sheetTemplates = source.sheetTemplates,
+       articles = source.articles,
+       components = source.components,
+       continuationFormat = source.continuationFormat,
+       continuationLinks = source.continuationLinks,
+       terminalStrips = source.terminalStrips,
+       mountingLayouts = source.mountingLayouts,
+       pages =
+           pages == null
+               ? source.pages
+               : List.unmodifiable(
+                 _documentPages(
+                   pages,
+                   source.documentLanguage,
+                   source.continuationFormat,
+                   previous: source.pages,
+                 ),
+               );
 
   static const format = 'open-ecad';
 
@@ -1245,9 +1306,13 @@ class EcadProject {
     'documentFields': documentFields,
   };
 
-  Map<String, Object?> toJson() => _json(_encodeItems);
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) =>
+      _json(records, nested: records);
 
-  Map<String, Object?> _json(_JsonItems items) => {
+  Map<String, Object?> _json(
+    JsonRecords items, {
+    JsonRecords nested = encodeRecords,
+  }) => {
     ..._metadata(),
     'revision': revision,
     'frameTemplates': items(frameTemplates, (v) => v.toJson()),
@@ -1256,14 +1321,17 @@ class EcadProject {
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
-    'mountingLayouts': items(mountingLayouts, (v) => v.toJson()),
+    'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
     if (sheetProfiles.isNotEmpty)
       'sheetProfiles': items(sheetProfiles, (s) => s.toJson()),
     if (sheetTemplates.isNotEmpty)
-      'sheetTemplates': items(sheetTemplates, (s) => s.toJson()),
+      'sheetTemplates': items(
+        sheetTemplates,
+        (s) => s.content.toJson(records: nested),
+      ),
     if (sections.isNotEmpty) 'sections': items(sections, (s) => s.toJson()),
     if (pageSeparator != '.') 'pageSeparator': pageSeparator,
-    'pages': items(pages, (p) => p.toJson()),
+    'pages': items(pages, (p) => p.toJson(records: nested)),
   };
 
   /// Use ProjectEngine or requireValidProject to check reference integrity.

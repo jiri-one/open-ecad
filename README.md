@@ -315,7 +315,17 @@ The editor keeps the simple route if it is clear. If an obstacle blocks it,
 the editor looks for a detour through your bends in order. It checks the
 whole route, including both ends. Wires can cross without connecting.
 
-Drag a device, continuation marker or connection corner to preview the change.
+Drag a device, continuation marker or junction to preview the change.
+While dragging or holding an arrow key to move the selection, **R** turns
+each symbol about its origin and each graphic about its centre.
+Use **Shift+R** for the opposite direction. With a custom rotation shortcut,
+add **Shift** if that combination is free. Right-drag still pans the view.
+Release the mouse or arrow key to apply the move and rotation together.
+If the editor offers to split a wire, press **Enter** to confirm the split.
+Press **Esc** to cancel.
+The editing menu can also align origins or space three or more objects
+evenly between the outermost two.
+
 **− Lost connections** and **+ New connections** show the counts, including
 automatic connections. The preview also warns if a corner would cut a wire.
 **Unverified route** means the editor needs more time to check the route.
@@ -569,7 +579,7 @@ desktop, you edit an open `.oecad` file directly. Open ECAD also keeps a
 local copy and reuses it when you reopen the same synchronised file. It
 writes local projects atomically to separate files in the application data
 directory. New and imported projects start as local projects. The web app
-saves changes in browser storage.
+saves local projects in IndexedDB. Clearing site data removes these copies.
 
 Under **File → Local projects…** you can reopen or delete closed projects.
 The editor keeps them until you remove them. **Create project copy…**
@@ -587,7 +597,10 @@ The status bar shows save progress and lets you retry a failed write. The
 editor waits for pending saves when you close a project or the desktop window.
 If saving fails, you can keep editing, save a copy or close and lose unsaved
 changes. **Before closing a browser tab**, wait for the status bar to confirm
-that each edited project is saved. Closing the tab can interrupt a write.
+that each edited project is saved. The editor asks the browser to confirm
+closing while a save is pending. Browsers can suppress this prompt. If the
+editor finds a later pending revision when restoring a local copy, it warns
+you in the status bar. Check your last changes before continuing.
 
 After a local write error, the editor still tries to update the source file.
 It warns you if the local copy remains out of date. If another window has

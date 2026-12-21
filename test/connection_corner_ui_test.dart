@@ -414,6 +414,39 @@ void main() {
     },
   );
 
+  testWidgets('cursor rotates only the new tee until Enter confirms', (
+    tester,
+  ) async {
+    final app = editor(
+      wiringScene(rail: true, orientation: CornerOrientation.bottomLeft),
+    );
+    await start(tester, app, 'Odbočka T');
+    final before = app.project;
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: at(tester, center));
+    await mouse.moveTo(at(tester, center));
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pumpAndSettle();
+    final initial = app.viewport.junctionOrientation!;
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(app.viewport.junctionOrientation!.rotated, initial);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pumpAndSettle();
+    expect(app.viewport.junctionOrientation, initial);
+    expect(app.viewport.keyboardPoint, center);
+    expect(app.project, same(before));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(app.sheet.corners.single.orientation, initial);
+    expect(app.undoHistory, hasLength(1));
+    await mouse.removePointer();
+  });
+
   testWidgets('the keyboard cursor offers the same tee choice as the mouse', (
     tester,
   ) async {

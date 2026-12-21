@@ -62,7 +62,11 @@ class _TeeMove {
     return result;
   }
 
-  static _TeeMove follow(Sheet sheet, Map<String, Vec2> positions) {
+  static _TeeMove follow(
+    Sheet sheet,
+    Map<String, Vec2> positions,
+    SymbolTransform turn,
+  ) {
     if (positions.isEmpty || sheet.corners.isEmpty) return _TeeMove(positions);
     final tracks = _cache[sheet] ??= _tracks(sheet);
     if (tracks.isEmpty) return _TeeMove(positions);
@@ -80,7 +84,16 @@ class _TeeMove {
 
     for (final track in tracks) {
       final tee = track.tee;
-      final delta = shift(track.owner);
+      var delta = shift(track.owner);
+      final turnPin = turn.rotation != 0 && positions.containsKey(track.owner);
+      final turnTee = turn.rotation != 0 && positions.containsKey(tee.id);
+      if (turnPin) {
+        final pin =
+            track.drop.from.ownerId == tee.id ? track.drop.to : track.drop.from;
+        final origin = positions[track.owner]! - delta;
+        final local = SheetRouting(sheet).ports[pin]!.point - origin;
+        delta += turn.vector(local) - local;
+      }
       final horizontal = tee.orientation.a.x != 0;
       final along = horizontal ? Vec2(delta.x, 0) : Vec2(0, delta.y);
       var next = positions[tee.id];
@@ -101,10 +114,12 @@ class _TeeMove {
         if (next != null) result[tee.id] = next;
       }
       if (!track.drop.isAutomatic) continue;
-      // Beyond the end of the rail the former straight ray needs a bend.
+      // Turning either end can break the straight ray even on the same axis.
       final offset = (next ?? tee.position) - tee.position;
-      if ((horizontal ? offset.x : offset.y) !=
-          (horizontal ? along.x : along.y)) {
+      if (turnPin ||
+          turnTee ||
+          (horizontal ? offset.x : offset.y) !=
+              (horizontal ? along.x : along.y)) {
         final id = sha256.convert(utf8.encode(track.drop.id));
         leads.add(track.drop.copyWith(id: 'lead_$id'));
       }

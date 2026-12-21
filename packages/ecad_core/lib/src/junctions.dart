@@ -24,9 +24,15 @@ typedef _Hit = ({Wire wire, WireRoute route, bool? horizontal});
 bool _attached(Wire w, String id) => w.from.ownerId == id || w.to.ownerId == id;
 
 class JunctionPlacement {
-  JunctionPlacement(this.project, String sheetId, this.corner)
-    : sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
+  JunctionPlacement(
+    this.project,
+    String sheetId,
+    this.corner, {
+    ConnectivityIndex Function(EcadProject, Sheet)? networkOn,
+  }) : _networkOn = networkOn,
+       sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
 
+  final ConnectivityIndex Function(EcadProject, Sheet)? _networkOn;
   final EcadProject project;
   final Sheet sheet;
   final ConnectionCorner corner;
@@ -61,7 +67,8 @@ class JunctionPlacement {
     }
   }
 
-  late final _nets = ConnectivityIndex.build(project);
+  late final _nets =
+      _networkOn?.call(project, sheet) ?? ConnectivityIndex.build(project);
 
   bool _foreign(WireEndpoint pin, Wire? target) {
     final node = _nets.portNodes[pin];

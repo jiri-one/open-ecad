@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
@@ -7,9 +8,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/keyboard_shortcuts.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/services/wire_route_description.dart';
 
 import '../packages/ecad_core/test/drag_fixture.dart';
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
@@ -34,8 +38,22 @@ Device _block(String id, Vec2 at, PortSide side) => Device(
   ),
 );
 
+class _CountedMarker extends ContinuationMarker {
+  _CountedMarker({
+    required super.id,
+    required super.linkId,
+    required super.position,
+  });
+  int reads = 0;
+  @override
+  String get id {
+    reads++;
+    return super.id;
+  }
+}
+
 class _CountedSheet extends Sheet {
-  _CountedSheet()
+  _CountedSheet({super.continuations})
     : super(
         id: 'hidden',
         name: 'Unshown',
@@ -47,6 +65,12 @@ class _CountedSheet extends Sheet {
       );
 
   int reads = 0;
+
+  @override
+  List<ContinuationMarker> get continuations {
+    reads++;
+    return super.continuations;
+  }
 
   @override
   List<Device> get devices {
@@ -66,11 +90,14 @@ const _palette = CanvasPalette(
   sheetBorder: Colors.black,
 );
 
-Future<EditorController> _mount(
+Future<EditorController> mountWiring(
   WidgetTester tester,
   Sheet sheet,
   Set<String> selected, {
   Size size = const Size(1100, 780),
+  KeyboardShortcuts shortcuts = const KeyboardShortcuts.defaults(),
+  Sheet? hidden,
+  List<ContinuationLink> links = const [],
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -79,8 +106,8 @@ Future<EditorController> _mount(
   final project = syntheticProject(
     id: 'synthetic',
     name: sheet.name,
-    pages: [sheet],
-  );
+    pages: [sheet, if (hidden != null) hidden],
+  ).copyWith(continuationLinks: links);
   final app = EditorController(
     initialProject: project,
     persistence: _MemoryPersistence(),
@@ -95,6 +122,7 @@ Future<EditorController> _mount(
         builder:
             (context, _) => SchematicCanvas(
               project: app.project,
+              shortcuts: shortcuts,
               sheet: app.sheet,
               documentIdentity: app,
               selectedIds: app.selectedIds,
@@ -121,7 +149,455 @@ Future<EditorController> _mount(
   return app;
 }
 
+Sheet _markers(String id, List<ContinuationMarker> markers) => Sheet(
+  id: 's$id',
+  name: 'Links',
+  number: id,
+  showFrame: false,
+  continuations: markers,
+);
+
+int _referencesAt(WidgetTester tester, double xMin) =>
+    _textCentres(tester).where((p) => p.dx >= xMin).length;
+
+List<Offset> _textCentres(WidgetTester tester) {
+  final centres = <Offset>[];
+  var at = Offset.zero;
+  expect(
+    find
+        .descendant(
+          of: find.byType(SchematicCanvas),
+          matching: find.byType(CustomPaint),
+        )
+        .first,
+    paints..everything((method, args) {
+      if (method == #translate) {
+        at = Offset(args[0] as double, args[1] as double);
+      }
+      if (method == #drawParagraph) centres.add(at);
+      return true;
+    }),
+  );
+  return centres;
+}
+
 void main() {
+  testWidgets('a configured arrow turns the selection during a drag', (
+    tester,
+  ) async {
+    final sheet = junction.scene(crossing: false).pages.single;
+    final app = await mountWiring(
+      tester,
+      sheet,
+      {'west'},
+      shortcuts: const KeyboardShortcuts.defaults().withBindings(
+        EditorCommand.rotate,
+        const [ShortcutBinding(key: LogicalKeyboardKey.arrowUp)],
+      ),
+    );
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(const Vec2(100, 240))!,
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(20, 40));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    expect(app.canUndo, isFalse);
+    await drag.up();
+    await tester.pump();
+    expect(app.undoHistory, hasLength(1));
+    expect(app.sheet.deviceById('west')!.position, const Vec2(120, 280));
+    expect(app.sheet.deviceById('west')!.rotation, 90);
+  });
+
+  testWidgets('reverse rotation never stores an obstructed anchor', (
+    tester,
+  ) async {
+    final s =
+        junction
+            .scene(crossing: false, via: const [Vec2(170, 240), Vec2(430, 240)])
+            .pages
+            .single;
+    final page = s.copyWith(
+      devices: [
+        ...s.devices,
+        block('obstacle', const Vec2(170, 215), PortSide.right),
+      ],
+    );
+    final app = await mountWiring(tester, page, {'west'});
+    app.rotateSelection(reverse: true);
+    await tester.pump();
+    final saved = EcadProject.fromJson(app.project.toJson()).pages.single;
+    expect(SheetRouting(saved).route(saved.wires.single).problem, isNull);
+    expect(saved.wires.single.waypoints, s.wires.single.waypoints);
+    expect(saved.deviceById('west')!.rotation, 270);
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  testWidgets('a stable star keeps remote peers indexed during a local drag', (
+    tester,
+  ) async {
+    const leaf = ContinuationMarker(
+      id: 'leaf',
+      linkId: 'star',
+      position: Vec2(220, 220),
+    );
+    const centre = ContinuationMarker(
+      id: 'hub',
+      linkId: 'star',
+      position: Vec2(100, 100),
+    );
+    final distant = [
+      for (final group in ['star', 'other'])
+        for (var i = 0; i < 240; i++)
+          _CountedMarker(
+            id: '${group}_$i',
+            linkId: group,
+            position: Vec2(120 + i * 4.0, group == 'star' ? 100 : 650),
+          ),
+    ];
+    final app = await mountWiring(
+      tester,
+      _markers('1', [centre, leaf]),
+      {'leaf'},
+      hidden: _markers('2', distant),
+      links: const [
+        ContinuationLink(
+          id: 'star',
+          label: 'Star',
+          mode: ContinuationMode.star,
+        ),
+        ContinuationLink(
+          id: 'other',
+          label: 'Other',
+          mode: ContinuationMode.star,
+        ),
+      ],
+    );
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(leaf.position)!,
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(20, 20));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    for (final peer in distant) {
+      peer.reads = 0;
+    }
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    expect(distant.fold(0, (n, m) => n + m.reads), 0);
+    expect(app.project.revision, 0);
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, 1, reason: app.status);
+  });
+
+  testWidgets('a stationary label stays inside the page during a peer drag', (
+    tester,
+  ) async {
+    const local = ContinuationMarker(
+      id: 'a',
+      linkId: 'ref',
+      position: Vec2(210, 230),
+    );
+    const stationary = ContinuationMarker(
+      id: 'edge',
+      linkId: 'ref',
+      position: Vec2(1050, 400),
+      direction: PortSide.top,
+    );
+    final app = await mountWiring(
+      tester,
+      _markers('1', [local, stationary]),
+      {'a'},
+      links: const [
+        ContinuationLink(
+          id: 'ref',
+          label: 'Long continuation name near the edge',
+        ),
+      ],
+    );
+    final edge = schematicContent(app.project, app.sheet).right;
+    List<Offset> atEdge() =>
+        _textCentres(
+          tester,
+        ).where((p) => p.dx >= 800 && p.dy > 350 && p.dy < 475).toList();
+    final before = atEdge();
+    expect(before, hasLength(2));
+    expect(before.every((p) => p.dx < edge), isTrue);
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(local.position)!,
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(100, 30));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(atEdge(), before);
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, 1, reason: app.status);
+    expect(atEdge(), before);
+  });
+
+  testWidgets('a turn with a change of star centre previews the new targets', (
+    tester,
+  ) async {
+    const source = ContinuationMarker(
+      id: 'a',
+      linkId: 'star',
+      position: Vec2(210, 230),
+    );
+    const stationary = ContinuationMarker(
+      id: 'b',
+      linkId: 'star',
+      position: Vec2(320, 400),
+    );
+    final hidden = _CountedSheet(
+      continuations: const [
+        ContinuationMarker(id: 'c', linkId: 'star', position: Vec2(370, 520)),
+      ],
+    );
+    final app = await mountWiring(
+      tester,
+      _markers('1', [source, stationary]),
+      {'a'},
+      hidden: hidden,
+      links: const [
+        ContinuationLink(
+          id: 'star',
+          label: 'Star',
+          mode: ContinuationMode.star,
+        ),
+      ],
+    );
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(source.position)!,
+      kind: PointerDeviceKind.mouse,
+    );
+    hidden.reads = 0;
+    await drag.moveBy(const Offset(430, 30));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    final preview = _referencesAt(tester, 540);
+    final total = _referencesAt(tester, 0);
+    expect(app.project.revision, 0);
+    expect(hidden.reads, 0);
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, 1, reason: app.status);
+    expect(preview, 2);
+    expect(preview, _referencesAt(tester, 540));
+    expect(total, _referencesAt(tester, 0));
+    expect(
+      app.resolver.continuations
+          .drawingTargets(app.sheet.continuations.first)
+          .single
+          .marker
+          .id,
+      'b',
+    );
+  });
+
+  testWidgets(
+    'a full turn restores both continuation text angles across a save',
+    (tester) async {
+      const marker = ContinuationMarker(
+        id: 'a',
+        linkId: 'link',
+        position: Vec2(210, 230),
+        direction: PortSide.top,
+        nameAngle: 90,
+        referenceAngle: 270,
+      );
+      final app = await mountWiring(
+        tester,
+        _markers('1', [marker]),
+        {'a'},
+        links: const [ContinuationLink(id: 'link', label: 'Link')],
+      );
+      for (var i = 0; i < 4; i++) {
+        app.rotateSelection();
+        await tester.pump();
+        final current = app.sheet.continuations.single;
+        expect(current.validTextAngles, isTrue);
+        final saved = ContinuationMarker.fromJson(current.toJson());
+        expect(saved.facing(PortSide.top).toJson(), marker.toJson());
+        if (!current.vertical) {
+          expect((current.nameAngle, current.referenceAngle), (0, 0));
+        }
+      }
+      expect(app.undoHistory, hasLength(4), reason: app.status);
+      expect(app.sheet.continuations.single.toJson(), marker.toJson());
+    },
+  );
+
+  testWidgets('a long off-grid drag and turn commits only the last pose', (
+    tester,
+  ) async {
+    const origin = Vec2(153.5, 151.25);
+    final sheet = Sheet(
+      id: 'group',
+      name: 'Group',
+      number: '1',
+      showFrame: false,
+      devices: [
+        _block('a', origin, PortSide.right).copyWith(mirrored: true),
+        _block('b', const Vec2(540, 370), PortSide.top),
+      ],
+      continuations: const [
+        ContinuationMarker(
+          id: 'source',
+          linkId: 'link',
+          position: Vec2(720.5, 510.25),
+          direction: PortSide.top,
+          nameAngle: 90,
+          referenceAngle: 270,
+          flow: ContinuationFlow.outgoing,
+        ),
+      ],
+      corners: const [
+        ConnectionCorner(id: 'elbow', position: Vec2(350, 180)),
+        ConnectionCorner(
+          id: 'tee',
+          position: Vec2(660, 200),
+          kind: JunctionKind.tee,
+        ),
+      ],
+      graphics: [
+        DrawingElement(
+          id: 'text',
+          kind: DrawingKind.text,
+          position: const Vec2(350, 480),
+          width: 85,
+          height: 22,
+          text: 'Group',
+        ),
+      ],
+      wires: [
+        Wire(
+          id: 'w',
+          from: const TerminalRef(deviceId: 'a', portId: 'p'),
+          to: const TerminalRef(deviceId: 'b', portId: 'p'),
+        ),
+      ],
+    );
+    final hidden = _CountedSheet(
+      continuations: const [
+        ContinuationMarker(
+          id: 'target',
+          linkId: 'link',
+          position: Vec2(290, 280),
+          direction: PortSide.right,
+        ),
+      ],
+    );
+    final app = await mountWiring(
+      tester,
+      sheet,
+      {'a', 'elbow', 'tee', 'text', 'source'},
+      hidden: hidden,
+      links: const [ContinuationLink(id: 'link', label: 'Link')],
+    );
+    final base = app.project;
+    final start = app.viewport.worldToLocal(origin)!;
+    final drag = await tester.startGesture(start);
+    await tester.pump();
+    hidden.reads = 0;
+    for (var i = 1; i <= 30; i++) {
+      await drag.moveTo(start + Offset(i * 4, i * 2));
+      if (i == 6 || i == 14 || i == 25) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      }
+      await tester.pump();
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+      expect(app.viewport.hasActiveGesture, isTrue);
+      expect(hidden.reads, 0, reason: 'Frame $i');
+    }
+    final turn = app.viewport.selectionBounds('text')!;
+    expect(turn.height, greaterThan(turn.width));
+    await drag.up();
+    await tester.pump();
+    expect(app.project.revision, base.revision + 1, reason: app.status);
+    expect(app.undoHistory, hasLength(1));
+    expect(app.sheet.deviceById('a')!.position, origin + const Vec2(120, 60));
+    expect(app.sheet.deviceById('a')!.rotation, 270);
+    expect(app.sheet.deviceById('a')!.mirrored, isTrue);
+    final turnedGraphic = sheet.graphics.single.turned(270);
+    expect(app.sheet.graphics.single.rotation, 270);
+    expect(
+      app.sheet.graphics.single.position,
+      turnedGraphic.position + const Vec2(120, 60),
+    );
+    expect(app.viewport.selectionBounds('text'), turn);
+    for (final corner in app.sheet.corners) {
+      expect(corner.orientation, CornerOrientation.bottomLeft);
+      expect(
+        corner.position,
+        sheet.cornerById(corner.id)!.position + const Vec2(120, 60),
+      );
+    }
+    final marker = app.sheet.continuations.single;
+    expect(marker.position, const Vec2(840.5, 570.25));
+    expect(marker.direction, PortSide.left);
+    expect(marker.flow, ContinuationFlow.outgoing);
+    expect((marker.nameAngle, marker.referenceAngle), (0, 0));
+    final after = app.sheet.toJson();
+    expect(app.sheet.wires.single.id, 'w');
+    app.undo();
+    expect(app.sheet, same(sheet));
+    expect(app.canUndo, isFalse);
+    app.redo();
+    expect(app.sheet.toJson(), after);
+  });
+
+  testWidgets(
+    'a full turn at the drag origin, Escape and a new revision leave no drag edit',
+    (tester) async {
+      final sheet = Sheet(
+        id: 'group',
+        name: 'Group',
+        number: '1',
+        showFrame: false,
+        devices: [_block('a', const Vec2(210, 160), PortSide.bottom)],
+      );
+      final app = await mountWiring(tester, sheet, {'a'});
+      final start = app.viewport.worldToLocal(sheet.devices.single.position)!;
+      for (final mode in ['return', 'cancel', 'revision']) {
+        final drag = await tester.startGesture(start);
+        await drag.moveBy(const Offset(70, 80));
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+        if (mode == 'return') {
+          for (var i = 0; i < 3; i++) {
+            await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+          }
+          await drag.moveTo(start);
+        } else if (mode == 'cancel') {
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        } else {
+          expect(
+            app.execute([const RenameProject('Another')], 'Rename'),
+            isTrue,
+          );
+        }
+        await tester.pump();
+        await drag.up();
+        await tester.pump();
+        expect(app.sheet, same(sheet));
+        expect(app.undoHistory, hasLength(mode == 'revision' ? 1 : 0));
+        expect(app.viewport.hasActiveGesture, isFalse);
+      }
+    },
+  );
+
   testWidgets('placement, arrow and wire split previews skip distant anchors', (
     tester,
   ) async {
@@ -133,7 +609,7 @@ void main() {
       rotation: 270,
     );
     final sheet = original.copyWith(devices: [...original.devices, fuse]);
-    final app = await _mount(tester, sheet, {'fuse'});
+    final app = await mountWiring(tester, sheet, {'fuse'});
     final view = app.viewport;
     view.revealDevice(
       documentIdentity: app,
@@ -167,6 +643,10 @@ void main() {
     await tester.pump();
     expect(find.textContaining('Nové spoje (2)'), findsOneWidget);
     untouched();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(find.textContaining('Nové spoje (2)'), findsNothing);
+    untouched();
     await mouse.cancel();
     await mouse.removePointer();
     app.select({});
@@ -190,7 +670,7 @@ void main() {
       final (sheet, wires) = anchoredSheet(extraCorners: 5, distant: distant);
       expect(sheet.corners, hasLength(6));
       expect(wires, hasLength(80 + distant));
-      final app = await _mount(tester, sheet, {
+      final app = await mountWiring(tester, sheet, {
         'spare0',
         for (final c in sheet.corners) c.id,
       }, size: const Size(2200, 1100));
@@ -268,7 +748,7 @@ void main() {
     expect(routing.route(long).unverified, isTrue);
     expect(routing.route(long).points, isEmpty);
     expect(routing.route(long).conflict, const Vec2(250, 200));
-    final app = await _mount(tester, sheet, {});
+    final app = await mountWiring(tester, sheet, {});
     final view = app.viewport;
     expect(
       view.revealDevice(
@@ -344,7 +824,7 @@ void main() {
             ),
           ],
         );
-        final app = await _mount(tester, sheet, {
+        final app = await mountWiring(tester, sheet, {
           'c',
           'corner',
           if (second) 'other',
@@ -375,7 +855,7 @@ void main() {
       'dragging corner endpoints ${created ? 'creates' : 'clears'} a crossing',
       (tester) async {
         final (:sheet, :positions) = movingCornerCrossing(created: created);
-        final app = await _mount(tester, sheet, positions.keys.toSet());
+        final app = await mountWiring(tester, sheet, positions.keys.toSet());
         final before = app.project;
         final drag = await tester.startGesture(
           app.viewport.worldToLocal(sheet.cornerById('drop')!.position)!,
@@ -445,7 +925,7 @@ void main() {
         ),
       ],
     );
-    final app = await _mount(tester, sheet, {'corner', 'text'});
+    final app = await mountWiring(tester, sheet, {'corner', 'text'});
     final drag = await tester.startGesture(const Offset(340, 250));
     await drag.moveTo(const Offset(340, 200));
     await tester.pump();
@@ -474,7 +954,7 @@ void main() {
         Vec2(240, 200),
       ],
     );
-    final app = await _mount(
+    final app = await mountWiring(
       tester,
       Sheet(
         id: 's',

@@ -143,6 +143,8 @@ final _sheetItem = {
         'referenceAnchor': _point,
         'nameAngle': _integer,
         'referenceAngle': _integer,
+        'verticalNameAngle': _integer,
+        'verticalReferenceAngle': _integer,
         'referenceFormat': _string,
       },
     ),

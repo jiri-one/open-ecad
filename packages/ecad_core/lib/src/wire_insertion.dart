@@ -69,6 +69,7 @@ class WireInsertion {
     RoutingPreview preview,
     Device device, {
     required bool moving,
+    required int quarterTurns,
   }) {
     final insertion = WireInsertion._local(sheet, preview);
     final hit = insertion._hit(device);
@@ -83,6 +84,7 @@ class WireInsertion {
       '@preview:first',
       '@preview:second',
       moving: moving,
+      quarterTurns: quarterTurns,
     );
   }
 
@@ -90,14 +92,21 @@ class WireInsertion {
     EcadProject project,
     String sheetId,
     String deviceId,
-    Vec2 position,
-  ) {
+    Vec2 position, {
+    int quarterTurns = 0,
+  }) {
+    quarterTurns %= 4;
     final sheet = project.sheetById(sheetId);
     final device = sheet?.deviceById(deviceId);
     if (sheet == null || device == null || device.position == position)
       return null;
     final insertion = WireInsertion(sheet);
-    final moved = device.copyWith(position: position);
+    final moved = device.copyWith(
+      position: position,
+      rotation: SymbolTransform(
+        rotation: quarterTurns * 90.0,
+      ).angle(device.rotation),
+    );
     final hit = insertion._hit(moved);
     if (hit == null ||
         hit.route.conflict != null ||
@@ -107,7 +116,9 @@ class WireInsertion {
       return null;
     // Separate edits can produce the same revision number in two open documents.
     final confirmation = sha256.convert(
-      utf8.encode(jsonEncode([project, sheetId, deviceId, position])),
+      utf8.encode(
+        jsonEncode([project, sheetId, deviceId, position, quarterTurns]),
+      ),
     );
     return WireMoveTarget(
       confirmation: confirmation.toString(),
@@ -116,6 +127,7 @@ class WireInsertion {
       sheetId: sheetId,
       deviceId: deviceId,
       position: position,
+      quarterTurns: quarterTurns,
       wireId: hit.wire.id,
       from: hit.wire.from,
       to: hit.wire.to,
@@ -137,12 +149,17 @@ class WireInsertion {
       target.sheetId,
       target.deviceId,
       target.position,
+      quarterTurns: target.quarterTurns,
     );
     if (!target.matches(current)) throw _stale;
     final sheet = project.sheetById(target.sheetId)!;
-    final device = sheet
-        .deviceById(target.deviceId)!
-        .copyWith(position: target.position);
+    final original = sheet.deviceById(target.deviceId)!;
+    final device = original.copyWith(
+      position: target.position,
+      rotation: SymbolTransform(
+        rotation: target.quarterTurns * 90.0,
+      ).angle(original.rotation),
+    );
     return WireInsertion(sheet)._split(
       device,
       target.from,
@@ -150,6 +167,7 @@ class WireInsertion {
       command.firstWireId,
       command.secondWireId,
       moving: true,
+      quarterTurns: target.quarterTurns,
     );
   }
 
@@ -300,6 +318,7 @@ class WireInsertion {
     String firstId,
     String secondId, {
     required bool moving,
+    int quarterTurns = 0,
   }) {
     final pins = _pins(device);
     if (pins == null) throw _invalidCut;
@@ -315,7 +334,9 @@ class WireInsertion {
     // The consent refers to the original path, before the move reroutes it.
     final placed =
         moving
-            ? moveSchematicSelection(sheet, {device.id: device.position})
+            ? moveSchematicSelection(sheet, {
+              device.id: device.position,
+            }, quarterTurns: quarterTurns)
             : sheet.copyWith(devices: [...sheet.devices, device]);
     late final Wire first, second;
     late final Sheet result;

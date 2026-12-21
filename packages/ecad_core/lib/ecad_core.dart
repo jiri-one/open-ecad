@@ -19,7 +19,7 @@ export 'src/engine.dart';
 export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
-export 'src/model.dart';
+export 'src/model.dart' hide projectFileSizeBound;
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
@@ -31,7 +31,7 @@ export 'src/pin_snap.dart';
 export 'src/symbol_replacement.dart' show symbolReplacements;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
-export 'src/validation.dart';
+export 'src/validation.dart' hide requireValidEdit;
 
 export 'src/bom.dart';
 export 'src/resolver.dart';

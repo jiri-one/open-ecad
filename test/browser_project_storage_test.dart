@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,34 +29,32 @@ String _record(String id, String token) => jsonEncode({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  _workingCopies();
+
+  test('simultaneous stale writers preserve typed conflicts', () async {
+    final first = createProjectStorage(), second = createProjectStorage();
+    final original = 'a' * 64, left = 'b' * 64, right = 'c' * 64;
+    await first.write(
+      'shared',
+      _record('shared', original),
+      expectedToken: null,
+    );
+    final saving = first.write(
+      'shared',
+      _record('shared', left),
+      expectedToken: original,
+    );
+    final stale = second
+        .write('shared', _record('shared', right), expectedToken: original)
+        .then<Object?>((_) => null, onError: (Object error) => error);
+    await saving;
+    expect(await stale, isA<ProjectStorageConflict>());
+    expect(jsonDecode((await second.read('shared'))!)['storageToken'], left);
+    await second.remove('shared', expectedToken: left);
+  }, skip: !kIsWeb);
 
   test(
-    'browser locks preserve typed conflicts for simultaneous stale writers',
-    () async {
-      final first = createProjectStorage(), second = createProjectStorage();
-      final original = 'a' * 64, left = 'b' * 64, right = 'c' * 64;
-      await first.write(
-        'shared',
-        _record('shared', original),
-        expectedToken: null,
-      );
-      final saving = first.write(
-        'shared',
-        _record('shared', left),
-        expectedToken: original,
-      );
-      final stale = second
-          .write('shared', _record('shared', right), expectedToken: original)
-          .then<Object?>((_) => null, onError: (Object error) => error);
-      await saving;
-      expect(await stale, isA<ProjectStorageConflict>());
-      expect(jsonDecode((await second.read('shared'))!)['storageToken'], left);
-    },
-    skip: !kIsWeb,
-  );
-
-  test(
-    'browser project discovery survives an incomplete cached index',
+    'the most recent browser write comes first across storage instances',
     () async {
       final storage = createProjectStorage();
       await storage.write(
@@ -66,12 +67,20 @@ void main() {
         _record('second', 'b' * 64),
         expectedToken: null,
       );
-      final preferences = await SharedPreferences.getInstance();
-      await preferences.setStringList(ProjectPersistence.recoveryIndexKey, [
-        'second',
-      ]);
-      expect(await storage.list(), containsAll(['first', 'second']));
-      expect(await storage.list(), hasLength(2));
+      final other = createProjectStorage();
+      expect(await other.list(), ['second', 'first']);
+      await other.write(
+        'first',
+        _record('first', 'c' * 64),
+        expectedToken: 'a' * 64,
+      );
+      expect(await storage.list(), ['first', 'second']);
+      expect(projectStorageToken(await storage.readHeader('first')), 'c' * 64);
+      await storage.remove('first', expectedToken: 'c' * 64);
+      expect(await other.list(), ['second']);
+      expect(await other.read('first'), isNull);
+      expect(await other.readHeader('first'), isNull);
+      await other.remove('second', expectedToken: 'b' * 64);
     },
     skip: !kIsWeb,
   );
@@ -97,4 +106,220 @@ void main() {
     await storage.remove('shared', expectedToken: after);
     expect(await storage.list(), isEmpty);
   }, skip: !kIsWeb);
+}
+
+class _CountedSheet extends Sheet {
+  _CountedSheet(String id) : super(id: id, name: id, number: id);
+  int encodings = 0;
+
+  @override
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) {
+    encodings++;
+    return super.toJson(records: records);
+  }
+}
+
+class _ObservedPersistence extends ProjectPersistence {
+  _ObservedPersistence() : super(storage: createProjectStorage());
+  final revisions = <int>[];
+
+  @override
+  Future<String> saveWorkingCopy(
+    WorkingCopy copy, {
+    EncodedProject? encoded,
+  }) async {
+    final token = await super.saveWorkingCopy(copy, encoded: encoded);
+    revisions.add(copy.project.revision);
+    return token;
+  }
+}
+
+EcadProject _largeProject() {
+  final document = SheetDocument('Notes.txt', utf8.encode('Žluťoučký ' * 5000));
+  final attachment = Sheet(
+    id: 'notes',
+    name: 'Notes',
+    number: '2',
+    type: SheetType.form,
+    document: document,
+    graphics: [document.caption('caption')],
+  );
+  final seeds = [
+    for (var i = 0; i < 80; i++)
+      createBuiltinComponent(
+        componentId: 'component_$i',
+        deviceId: 'device_$i',
+        designation: '-Q${i + 1}',
+        kind: DeviceKind.breaker,
+        position: Vec2(100.0 + (i % 10) * 80, 100.0 + (i ~/ 10) * 70),
+      ),
+  ];
+  return EcadProject(
+    id: 'drawing',
+    name: 'Přípojnice',
+    continuationFormat: '>{ref}',
+    pageSeparator: '-',
+    sections: const [SheetSection(id: 'group', name: 'Group', number: '4')],
+    sheetProfiles: const [
+      SheetProfile(
+        id: 'draft',
+        name: 'Draft',
+        base: SheetType.multiLine,
+        analysed: false,
+      ),
+    ],
+    sheetTemplates: [
+      SheetTemplate(
+        EcadProject(id: 'template', name: 'Template', pages: [attachment]),
+      ),
+    ],
+    components: seeds.map((item) => item.component).toList(),
+    pages: [
+      Sheet(
+        id: 'plan',
+        number: '4-1',
+        sectionId: 'group',
+        profileId: 'draft',
+        name: 'Plan',
+        jumpStyle: JumpStyle.bridge,
+        jumpWire: JumpWire.horizontal,
+        teeDot: TeeDot.large,
+        drawingLayers: const [DrawingLayer(id: 'outline', name: 'Outline')],
+        activeLayerId: 'outline',
+        devices: seeds.map((item) => item.device).toList(),
+        graphics: [
+          drawingFromPoints(
+            'line',
+            DrawingGeometry(DrawingShape.line, const [
+              Vec2(60, 60),
+              Vec2(90, 90),
+            ]),
+          ).copyWith(layerId: 'outline'),
+          DrawingElement(
+            id: 'graphic',
+            kind: DrawingKind.text,
+            position: const Vec2(100, 50),
+            width: 300,
+            height: 50,
+            fill: '#000000',
+            text: '${'a' * 32767}💡\n"α"',
+          ),
+          DrawingElement(
+            id: 'path',
+            kind: DrawingKind.path,
+            position: const Vec2(30, 40),
+            width: 300,
+            height: 300,
+            stroke: '#000000',
+            path: [
+              for (var i = 0; i < 300; i++)
+                PathSegment(
+                  verb: i == 0 ? PathVerb.moveTo : PathVerb.lineTo,
+                  points: [Vec2(i.toDouble(), i * 0.5)],
+                ),
+            ],
+          ),
+        ],
+      ),
+      attachment.copyWith(locked: true),
+    ],
+  );
+}
+
+void _workingCopies() {
+  test(
+    'web encoding reuses unchanged sheets and drops superseded versions',
+    () async {
+      final persistence = ProjectPersistence();
+      final first = _CountedSheet('first');
+      final other = _CountedSheet('other');
+      final engine = ProjectEngine(
+        EcadProject(id: 'drawing', name: 'Plan', pages: [first, other]),
+      );
+      final original = await persistence.prepareProject(engine.project);
+      engine.execute([UpdateSheet(first.copyWith(name: 'Changed'))]);
+      await persistence.prepareProject(engine.project);
+      expect(engine.undo(), isTrue);
+      final before = (first.encodings, other.encodings);
+      final restored = await persistence.prepareProject(engine.project);
+      expect(first.encodings, before.$1 + 1);
+      expect(other.encodings, before.$2);
+      expect(restored.source, persistence.encode(engine.project));
+      expect(
+        jsonDecode(restored.source)['pages'],
+        jsonDecode(original.source)['pages'],
+      );
+    },
+    skip: !kIsWeb,
+  );
+
+  test(
+    'browser encoding yields and keeps canonical bytes and both digests',
+    () async {
+      final persistence = ProjectPersistence(storage: createProjectStorage());
+      final project = _largeProject();
+      var yielded = false;
+      Timer.run(() => yielded = true);
+      final encoded = await persistence.prepareProject(project);
+      expect(yielded, isTrue);
+      expect(encoded.source, persistence.encode(project));
+      expect(encoded.bytes, utf8.encode(encoded.source));
+      expect(encoded.hash, sha256.convert(encoded.bytes).toString());
+      const id = 'synthetic';
+      final token = await persistence.saveWorkingCopy(
+        WorkingCopy(project, sessionId: id),
+        encoded: encoded,
+      );
+      final source = (await persistence.storage.read(id))!;
+      final header = (await persistence.storage.readHeader(id))!;
+      expect(header, projectStorageHeader(source));
+      expect(header.length, lessThan(1024));
+      final metadata = projectStorageMetadata(source)..remove('storageToken');
+      expect(
+        token,
+        sha256.convert([
+          ...utf8.encode(jsonEncode(metadata)),
+          ...encoded.bytes,
+        ]).toString(),
+      );
+      expect(
+        (await persistence.loadAutosave(sessionId: id))!.project.toJson(),
+        project.toJson(),
+      );
+      await persistence.storage.remove(id, expectedToken: token);
+    },
+    skip: !kIsWeb,
+  );
+
+  test(
+    'rapid edits and history during a save end at the last revision',
+    () async {
+      final persistence = _ObservedPersistence();
+      final editor = EditorController(
+        initialProject: _largeProject(),
+        persistence: persistence,
+      );
+      addTearDown(editor.dispose);
+      expect(editor.execute([const RenameProject('First')], 'First'), isTrue);
+      final save = editor.flushWorkingCopy();
+      await Future<void>.delayed(Duration.zero);
+      expect(persistence.revisions, isEmpty);
+      editor.undo();
+      editor.redo();
+      expect(editor.execute([const RenameProject('Last')], 'Last'), isTrue);
+      expect(await save, isTrue, reason: editor.status);
+      expect(persistence.revisions, [1, 4]);
+      final saved = await persistence.loadAutosave(
+        sessionId: editor.documentSessionId,
+      );
+      expect(saved!.project.revision, 4);
+      expect(saved.project.name, 'Last');
+      expect(editor.changesSaved, isTrue);
+      await persistence.storage.remove(
+        editor.documentSessionId,
+        expectedToken: saved.storageToken,
+      );
+    },
+    skip: !kIsWeb,
+  );
 }

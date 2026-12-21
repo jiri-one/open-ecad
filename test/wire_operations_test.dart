@@ -18,6 +18,7 @@ import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart' show blockedAttachmentProject;
 import 'connection_corner_ui_test.dart' as ui;
 import 'model_fixtures.dart';
@@ -154,6 +155,178 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  _routingTest('idle Shift+R keeps the automatic tee drop connected', (
+    tester,
+    english,
+  ) async {
+    final source = junction.scene(crossing: false);
+    final prepared = ProjectEngine(source)
+      ..execute(JunctionPlacement(source, 'diagram', junction.tee).choices());
+    final app = _editor(prepared.project);
+    await _mountWorkspace(tester, app);
+    final original = app.sheet;
+    final origin = original.deviceById('north')!.position;
+    final drop = AutoConnect.wires(
+      original,
+    ).singleWhere((wire) => wire.isAutomatic);
+    final expected = moveSchematicSelection(original, {
+      'north': origin,
+    }, quarterTurns: -1);
+    app.select({'north'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+    await tester.pumpAndSettle();
+    expect(app.undoHistory, hasLength(1), reason: app.status);
+    expect(app.sheet.toJson(), expected.toJson());
+    expect(app.sheet.deviceById('north')!.rotation, 270);
+    final retained = app.sheet.wires.singleWhere(
+      (w) => w.joins(drop.from, drop.to),
+    );
+    expect(SheetRouting(app.sheet).route(retained).problem, isNull);
+    app.undo();
+    expect(app.sheet.toJson(), original.toJson());
+    app.redo();
+    expect(app.sheet.toJson(), expected.toJson());
+    await tester.pumpAndSettle();
+  });
+
+  _routingTest('editing menu distributes three selected origins vertically', (
+    tester,
+    english,
+  ) async {
+    final original = _project(blocked: true);
+    final app = _editor(original);
+    await _mountWorkspace(tester, app);
+    app.select({'q', 'k', 'f'});
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.toolGroup));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) =>
+            w is CheckedPopupMenuItem &&
+            w.child is Text &&
+            (w.child as Text).data == l10n.editing,
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip(l10n.toolGroup));
+    await tester.pumpAndSettle();
+    final distribute = find.text(l10n.distributeVertically);
+    await tester.ensureVisible(distribute);
+    await tester.pumpAndSettle();
+    await tester.tap(distribute);
+    await tester.pumpAndSettle();
+    expect(
+      app.sheet.devices.singleWhere((d) => d.id == 'f').position,
+      const Vec2(400, 325),
+    );
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.sheet.toJson(), original.pages.single.toJson());
+  });
+
+  _routingTest(
+    'a turn while dragging re-evaluates the exact split before consent',
+    (tester, english) async {
+      final original = _project(blocked: true, x: 300);
+      final app = _editor(original);
+      final widgetOrigin = await _mountWorkspace(tester, app);
+      Offset at(Vec2 p) => widgetOrigin + app.viewport.worldToLocal(p)!;
+      final drag = await tester.startGesture(at(const Vec2(400, 300)));
+      await drag.moveTo(at(const Vec2(300, 300)));
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsOneWidget);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      expect(app.canUndo, isFalse);
+      await tester.tap(find.widgetWithText(FilledButton, l10n.splitWire));
+      await tester.pumpAndSettle();
+      expect(app.sheet.deviceById('f')!.rotation, 180, reason: app.status);
+      final wires = AutoConnect.wires(app.sheet);
+      expect(wires, hasLength(2));
+      expect(
+        wires.any(
+          (w) => w.joins(_a, const TerminalRef(deviceId: 'f', portId: 'out')),
+        ),
+        isTrue,
+      );
+      expect(
+        wires.any(
+          (w) => w.joins(_b, const TerminalRef(deviceId: 'f', portId: 'in')),
+        ),
+        isTrue,
+      );
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.sheet, same(original.pages.single));
+    },
+  );
+
+  _routingTest('a rotated group snaps the new pin, and right drag still pans', (
+    tester,
+    english,
+  ) async {
+    final base = _project(blocked: true);
+    final s = base.pages.single;
+    final original = base.copyWith(
+      pages: [
+        s.copyWith(
+          devices: [
+            s.devices.first.copyWith(position: const Vec2(303.5, 150)),
+            s.devices[1].copyWith(position: const Vec2(617.5, 473.5)),
+            s.devices.last,
+          ],
+        ),
+      ],
+    );
+    final app = _editor(original)..select({'f', 'k'});
+    await _mount(tester, app);
+    const origin = Vec2(400, 300);
+    final at = app.viewport.worldToLocal(origin)!;
+    final pan = await tester.startGesture(
+      at,
+      buttons: kSecondaryMouseButton,
+      kind: PointerDeviceKind.mouse,
+    );
+    await pan.moveBy(const Offset(40, 25));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await pan.up();
+    await tester.pump();
+    final start = app.viewport.worldToLocal(origin)!;
+    expect(start, at + const Offset(40, 25));
+    expect(app.project, same(original));
+    final drag = await tester.startGesture(start);
+    await drag.moveBy(const Offset(-106.6, 20));
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.project, same(original));
+    await drag.up();
+    await tester.pump();
+    final fuse = app.sheet.deviceById('f')!;
+    expect(fuse.rotation, 90, reason: app.status);
+    expect(fuse.position, const Vec2(293.5, 320));
+    expect(worldPortPosition(fuse, 'in').x, 303.5);
+    expect(app.sheet.deviceById('k')!.position, const Vec2(511, 493.5));
+    expect(
+      app.undoLabel,
+      english ? 'Move and rotate selection' : 'Přesunutí a otočení výběru',
+    );
+    expect(app.undoHistory, hasLength(1));
+  });
 
   testWidgets('R rotates the next placement even with a selection', (
     tester,
@@ -517,6 +690,125 @@ void main() {
     expect(app.project, same(original));
     expect(app.canUndo, isFalse);
     expect(find.byKey(const ValueKey('move-preview')), findsNothing);
+  });
+
+  testWidgets('cursor and nudge keep rotation in the active gesture', (
+    tester,
+  ) async {
+    final original = _project();
+    final app = _editor(original)..select({'q'});
+    await _mountWorkspace(tester, app);
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    Future<void> reverse() async {
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+    }
+
+    const right = LogicalKeyboardKey.arrowRight;
+    await tester.sendKeyDownEvent(right);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pump();
+    expect(app.project, same(original));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.sendKeyUpEvent(right);
+    await tester.pumpAndSettle();
+    expect(app.project, same(original));
+    expect(app.undoHistory, isEmpty);
+    app.select({'q'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(right);
+    await reverse();
+    await tester.sendKeyRepeatEvent(right);
+    await tester.pump();
+    final rotated = app.viewport.selectionBounds('q');
+    expect(app.viewport.keyboardPoint, isNull);
+    expect(app.project, same(original));
+    await tester.sendKeyUpEvent(right);
+    await tester.pumpAndSettle();
+    expect(app.sheet.deviceById('q')!.rotation, 270);
+    expect(app.sheet.deviceById('q')!.position, const Vec2(320, 150));
+    expect(app.viewport.selectionBounds('q'), rotated);
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.sheet, same(original.pages.single));
+    app.select({'q'});
+    app.viewport.focus();
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+    await tester.pump();
+    final cursor = app.viewport.keyboardPoint!;
+    await tester.sendKeyEvent(right);
+    await reverse();
+    expect(app.viewport.keyboardPoint, cursor + const Vec2(10, 0));
+    expect(app.sheet.deviceById('q')!.position, const Vec2(300, 150));
+    expect(app.sheet.deviceById('q')!.rotation, 270);
+    expect(app.undoHistory, hasLength(1));
+  });
+
+  _routingTest('a keyboard split needs Enter and Escape leaves no edit', (
+    tester,
+    english,
+  ) async {
+    final original = _project(blocked: true, x: 300);
+    final app = _editor(original);
+    await _mountWorkspace(tester, app);
+    final confirm = find.text(english ? 'Split wire' : 'Rozdělit vodič');
+    Future<void> offer() async {
+      app.select({'f'});
+      app.viewport.focus();
+      await tester.pumpAndSettle();
+      const left = LogicalKeyboardKey.arrowLeft;
+      await tester.sendKeyDownEvent(left);
+      for (var i = 1; i < 10; i++) {
+        await tester.sendKeyRepeatEvent(left);
+      }
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.pump();
+      expect(find.text(l10n.moveIntoWire), findsNothing);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+      await tester.sendKeyUpEvent(left);
+      await tester.pumpAndSettle();
+      expect(confirm, findsOneWidget, reason: app.status);
+      expect(app.project, same(original));
+      expect(app.undoHistory, isEmpty);
+    }
+
+    await offer();
+    final stale =
+        tester
+            .widget<FilledButton>(
+              find.widgetWithText(FilledButton, l10n.splitWire),
+            )
+            .onPressed!;
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    await offer();
+    stale();
+    await tester.pumpAndSettle();
+    expect(app.project, same(original));
+    expect(confirm, findsOneWidget);
+    await tester.sendKeyEvent(
+      english ? LogicalKeyboardKey.numpadEnter : LogicalKeyboardKey.enter,
+    );
+    await tester.pumpAndSettle();
+    expect(confirm, findsNothing);
+    expect(app.undoHistory, hasLength(1), reason: app.status);
+    expect(app.project.revision, original.revision + 1);
+    expect(app.sheet.deviceById('f')!.position, const Vec2(300, 300));
+    expect(app.sheet.deviceById('f')!.rotation, 180);
+    expect(AutoConnect.wires(app.sheet), hasLength(2));
+    app.undo();
+    expect(app.sheet, same(original.pages.single));
   });
 
   testWidgets('a held arrow commits one edit and Escape cancels it', (

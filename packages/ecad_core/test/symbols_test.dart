@@ -1,10 +1,29 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 import 'support.dart';
 
 void main() {
+  test('each mirrored or rotated pin has a unique inverse', () {
+    const point = Vec2(6.25, -13.5);
+    for (final mirrored in [true, false]) {
+      for (final angle in [0.0, 90.0, 180.0, 270.0]) {
+        final transform = SymbolTransform(
+          origin: const Vec2(127.5, 328.75),
+          rotation: angle,
+          mirrored: mirrored,
+        );
+        expect(transform.toLocal(transform.toWorld(point)), point);
+        expect(transform.inverseVector(transform.vector(point)), point);
+        for (final side in PortSide.values) {
+          expect(transform.localSide(transform.side(side)), side);
+        }
+      }
+    }
+  });
+
   test('IEC catalog has distinct keys and complete drawable ports', () {
     final catalog = SymbolCatalog.definitions;
     expect(catalog, hasLength(372));
