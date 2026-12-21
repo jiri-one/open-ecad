@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/widgets/unplaced_functions.dart';
 
 EcadProject _book() {
@@ -55,7 +57,100 @@ EcadProject _book() {
   );
 }
 
+Future<void> _open(WidgetTester tester, int count) async {
+  Component coil(int n) =>
+      createBuiltinComponent(
+        componentId: 'part$n',
+        deviceId: 'dev$n',
+        kind: DeviceKind.coil,
+        designation: '-K$n',
+        position: Vec2.zero,
+      ).component;
+  final project = EcadProject(
+    id: 'controls',
+    name: 'Controls',
+    articles: [
+      Article(
+        id: 'module',
+        name: 'Module',
+        unit: QuantityUnit.piece,
+        composition: ArticleComposition(
+          functions: [
+            ArticleFunctionTemplate(DeviceKind.coil, ['A1', 'A2']),
+          ],
+        ),
+      ),
+    ],
+    components: [
+      const Component(id: 'part1', designation: '-K1', articleId: 'module'),
+      for (var i = 2; i <= count; i++) coil(i),
+    ],
+    pages: [Sheet(id: 's', name: 'Sheet', number: '1')],
+  );
+  final app = EditorController(initialProject: project, autosaveEnabled: false);
+  addTearDown(app.dispose);
+  await tester.pumpWidget(
+    MaterialApp(
+      home: Scaffold(
+        body: Builder(
+          builder:
+              (context) => TextButton(
+                onPressed: () => showUnplacedFunctions(context, app),
+                child: const Text('Open'),
+              ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pump();
+}
+
 void main() {
+  testWidgets(
+    'a template switch cancels older batches even when the same mode returns',
+    (tester) async {
+      await _open(tester, 4300);
+      final cancelled = <FunctionRows?>[];
+      for (final next in [true, false, true]) {
+        final builder = tester.widget<FutureBuilder<FunctionRows?>>(
+          find.byType(FutureBuilder<FunctionRows?>),
+        );
+        builder.future!.then(cancelled.add);
+        tester
+            .widget<CheckboxListTile>(find.byType(CheckboxListTile))
+            .onChanged!(next);
+        await tester.pump();
+      }
+      await tester.pump(const Duration(milliseconds: 1));
+      expect(cancelled, [null, null, null]);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('-K1 · '), findsOneWidget);
+      expect(find.textContaining('-K2 · '), findsOneWidget);
+    },
+  );
+
+  testWidgets('revisiting loaded rows never replaces them with a spinner', (
+    tester,
+  ) async {
+    await _open(tester, 2);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('-K1 · '), findsNothing);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('-K1 · '), findsOneWidget);
+    for (final show in [false, true]) {
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(find.textContaining('-K2 · '), findsOneWidget);
+      expect(
+        find.textContaining('-K1 · '),
+        show ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpAndSettle();
+    }
+  });
   test(
     '400 sheets yield between batches and filters reuse the indexed entries',
     () async {

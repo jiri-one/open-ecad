@@ -53,25 +53,32 @@ Future<void> showUnplacedFunctions(
   final resolver = app.resolver;
   FunctionPlacement? filter;
   var reserves = false;
-  final cache = <bool, Future<FunctionRows?>>{};
+  final cache = <bool, FunctionRows>{};
+  var generation = 0;
+  Future<FunctionRows?>? pending;
   final selection = await showDialog<FunctionEntry>(
     context: context,
     builder:
         (context) => StatefulBuilder(
           builder: (context, change) {
             final route = ModalRoute.of(context);
-            final future = cache.putIfAbsent(
-              reserves,
-              () => prepareFunctionRows(
+            final request = generation, mode = reserves;
+            bool active() =>
+                request == generation &&
+                context.mounted &&
+                route?.isActive == true &&
+                guard.current;
+            Future<FunctionRows?> load() async {
+              final rows = await prepareFunctionRows(
                 resolver,
-                includeReserves: reserves,
-                active:
-                    () =>
-                        context.mounted &&
-                        route?.isActive == true &&
-                        guard.current,
-              ),
-            );
+                includeReserves: mode,
+                active: active,
+              );
+              if (rows == null || !active()) return null;
+              return cache[mode] = rows;
+            }
+
+            final ready = cache[mode];
             return AlertDialog(
               title: Text(l10n.unplacedFunctions),
               content: SizedBox(
@@ -106,14 +113,27 @@ Future<void> showUnplacedFunctions(
                     CheckboxListTile(
                       value: reserves,
                       title: Text(l10n.showTemplatesAndSpares),
-                      onChanged: (v) => change(() => reserves = v!),
+                      onChanged:
+                          (v) => change(() {
+                            generation++;
+                            reserves = v!;
+                            pending = null;
+                          }),
                     ),
                     Expanded(
                       child: FutureBuilder<FunctionRows?>(
-                        future: future,
+                        key: ValueKey(mode),
+                        initialData: ready,
+                        future:
+                            ready == null && guard.current
+                                ? pending ??= load()
+                                : null,
                         builder: (context, snapshot) {
-                          if (snapshot.connectionState !=
-                              ConnectionState.done) {
+                          if (!guard.current) {
+                            return Text(FrameEditGuard.staleMessage);
+                          }
+                          if (snapshot.connectionState ==
+                              ConnectionState.waiting) {
                             return const Center(
                               child: CircularProgressIndicator(),
                             );
@@ -121,7 +141,7 @@ Future<void> showUnplacedFunctions(
                           if (snapshot.hasError) {
                             return Text(errorText(snapshot.error!));
                           }
-                          if (!snapshot.hasData || !guard.current) {
+                          if (!snapshot.hasData) {
                             return Text(FrameEditGuard.staleMessage);
                           }
                           final rows =
