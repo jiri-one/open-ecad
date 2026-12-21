@@ -279,6 +279,22 @@ or projection leaves the shared `layout` unchanged.
   and `widthMm`. Supply `thicknessMm`, `lossWatts` and `materialComponentId`
   only when known. A straight bar uses separate installed stock from rails.
   Both bars and openings accept an explicit edge clearance `clearanceMm`.
+- Each entry in `ducts` has an `id`, `name`, `startMm` on its centre line,
+  `axis`, `lengthMm`, `materialComponentId` and optional `limitPercent`
+  (default 50). Use installed metre stock whose article supplies width,
+  depth and `ductAreaMm2`. A cable article can provide `cableDiameterMm`
+  so the whole jacket counts once per duct instead of individual cores.
+- The layout's `wiring` contains `reserveMm`, `hinge` (`none`, `left` or
+  `right`) and `loopMm`. A door and fixed plate share an enclosure.
+  The longer reserve and one hinge loop apply to a crossing. The wiring
+  report marks fallback lengths from the schematic as estimates.
+- With a `layoutId`, read `list_ducts`, `list_cabinet_routes` and
+  `list_cabinet_issues`. For a mounting sheet, propose one `set_duct`
+  action with `name`, `materialComponentId`, `xMm`, `yMm`, `axis`,
+  `lengthMm` and optionally `limitPercent`. Supply `ductId` to replace
+  an existing cut. Use `delete_duct` with `ductId` to remove it or
+  `set_cabinet_wiring` with all three wiring settings to adjust the layout.
+  Each proposal requires approval and undoes in one step.
 - `measures` specify `id`, `fromMm`, `toMm`, `axis` (`horizontal`, `vertical`
   or `aligned`) and signed `offsetMm`. `list_mounting_dimensions` and
   `list_busbars` use the front face's upper left as origin.

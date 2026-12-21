@@ -91,6 +91,9 @@ class SchematicIndex {
         if (s.harnessId != null) _wiringReaders.add(s);
         if (s.report != null) _lockedTables.add(s);
         if (page.listsOccurrences) _lockedReports.add(s);
+        if (s.mountingView case final view? when !view.projection.holesOnly) {
+          _wiringReaders.add(s);
+        }
         if (firstWiring >= 0 &&
             (BomReportKind.wiringReports.contains(s.report?.kind) ||
                 page.readsCount ||

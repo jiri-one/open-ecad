@@ -11,12 +11,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/editor/mounting_canvas.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../packages/ecad_core/test/cable_fixture.dart';
+import '../packages/ecad_core/test/cabinet_route_fixture.dart';
 import '../packages/ecad_core/test/support.dart';
 import 'mirror_test.dart' show mountEditor, screenPoint;
 import 'tooltip_finder.dart';
@@ -261,6 +263,57 @@ void main() {
     },
     skip: !McpHost.supported,
   );
+
+  testWidgets('compare a duct on the mounting view before approval and undo', (
+    tester,
+  ) async {
+    final p = routedPanel(withDuct: false);
+    final app = await mountEditor(tester, p);
+    await _pair(tester, app);
+    final session = app.mcp!.session!;
+    final status = await session.call('editor_status', {});
+    final reply = await tester.runAsync(
+      () => session.call('propose_actions', {
+        'requestId': 'cabinet',
+        'documentId': status['documentId'],
+        'sessionId': status['sessionId'],
+        'sheetId': app.activeSheetId,
+        'baseRevision': status['revision'],
+        'issuedAt': status['now'],
+        'selectedDeviceIds': <String>[],
+        'actions': [
+          {
+            'op': 'set_duct',
+            'name': 'K1',
+            'materialComponentId': 'stock',
+            'axis': 'horizontal',
+            'lengthMm': 220,
+            'xMm': 30,
+            'yMm': 40,
+          },
+        ],
+      }),
+    );
+    expect(reply!['status'], 'pending', reason: reply.toString());
+    await tester.pumpAndSettle();
+    await _tap(tester, find.widgetWithText(FilledButton, l10n.mcpReview));
+    MountingLayout preview() =>
+        tester
+            .widget<MountingPreview>(find.byType(MountingPreview))
+            .resolver
+            .layouts['panel']!;
+    expect(preview().ducts.single.name, 'K1');
+    await _tap(tester, find.widgetWithText(TextButton, l10n.mcpBefore));
+    expect(preview().ducts, isEmpty);
+    expect(app.project, same(p));
+    await _tap(tester, find.widgetWithText(TextButton, l10n.mcpAfter));
+    await _tap(tester, find.text(l10n.applyChanges));
+    expect(app.activeLayout!.ducts.single.name, 'K1');
+    expect(app.undoHistory, hasLength(1));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.sameContent(p), isTrue);
+  }, skip: !McpHost.supported);
 
   testWidgets('manual work, existing proposals and replacement documents win', (
     tester,

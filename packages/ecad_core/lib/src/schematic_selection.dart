@@ -1443,6 +1443,10 @@ class SchematicSelection {
       final anchors = {...railIds, ...placementIds, ...barIds};
       layout = original.copyWith(
         id: newId('layout'),
+        ducts: [
+          for (final d in original.ducts)
+            d.remap(newId('duct'), componentIds[d.materialComponentId]!),
+        ],
         busbars: [
           for (final b in original.busbars)
             b.copyWith(

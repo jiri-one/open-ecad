@@ -541,6 +541,7 @@ class SchematicFragment extends SchematicSelection {
         rails: [...destination.rails, ...items.rails],
         placements: [...destination.placements, ...items.placements],
         openings: [...destination.openings, ...items.openings],
+        ducts: [...destination.ducts, ...items.ducts],
         busbars: [...destination.busbars, ...items.busbars],
         measures: [...destination.measures, ...items.measures],
       );
@@ -691,6 +692,10 @@ SchematicSelection _captureMounting(
       for (final r in source.rails)
         if (all || ids.contains(r.id)) r,
     ],
+    ducts: [
+      for (final d in source.ducts)
+        if (all || ids.contains(d.id)) d,
+    ],
     busbars: [
       for (final b in source.busbars)
         if (all || ids.contains(b.id)) b,
@@ -727,6 +732,8 @@ SchematicSelection _captureMounting(
     if (!all) ...[
       for (final r in source.rails)
         if (!ids.contains(r.id)) r.materialComponentId,
+      for (final d in source.ducts)
+        if (!ids.contains(d.id)) d.materialComponentId,
       for (final b in source.busbars)
         if (!ids.contains(b.id)) b.materialComponentId,
     ],

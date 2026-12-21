@@ -117,6 +117,7 @@ void main() {
       for (final row in table.rows) {
         expect(row.cells, hasLength(table.columns.length));
         expect(row.cells, containsAll(['BN', '2.5']));
+        expect(row.cells[8], contains('estimate'));
         expect(double.parse(row.cells.last), greaterThan(0));
       }
       for (final csv in [false, true]) {
@@ -149,11 +150,12 @@ void main() {
     final binding = saved.wireNumbers!.bindings.single;
     final report = saved.pages.last;
     final data = buildReport(saved, report);
-    expect(data.columns, hasLength(11));
+    expect(data.columns, hasLength(12));
     expect(data.rows, hasLength(3));
     for (final row in data.rows) {
       expect(row.cells, hasLength(data.columns.length));
       expect(row.cells[8], binding.number);
+      expect(row.cells[10], contains('estimate'));
       expect(double.parse(row.cells.last), greaterThan(0));
     }
     final doc = PrintedDocument(saved).sheet(report);
@@ -413,7 +415,7 @@ void main() {
       );
       expect(
         buildWiringTable(ordinary, BomReportKind.wiring).columns,
-        hasLength(8),
+        hasLength(9),
       );
       final s = p.pages.first, d = s.devices[1];
       final block = d.symbol as PortBlockSpec;

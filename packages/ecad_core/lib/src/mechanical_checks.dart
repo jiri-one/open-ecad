@@ -8,6 +8,7 @@ extension _MechanicalChecks on _Validation {
     MountingLayout l,
     List<_MountedBox> bodies,
     Map<String, double> railCuts,
+    Set<String> otherStock,
   ) sync* {
     bool within(Vec2 p) =>
         point(p) &&
@@ -33,7 +34,7 @@ extension _MechanicalChecks on _Validation {
         );
       }
     }
-    if (l.openings.isEmpty && l.busbars.isEmpty) return;
+    if (l.openings.isEmpty && l.busbars.isEmpty && l.ducts.isEmpty) return;
     final geometry = MountingGeometry(l);
     final bars = <String, Busbar>{};
     final footprints = <_Footprint>[];
@@ -42,6 +43,48 @@ extension _MechanicalChecks on _Validation {
         footprints.add((part: part, box: box, envelope: envelope));
     }
 
+    final ducts = {
+      for (final d in CabinetAnalysis(resolver, l).ducts) d.duct.id: d,
+    };
+    for (final (i, d) in l.ducts.indexed) {
+      if (i % 128 == 0) yield null;
+      id(d.id);
+      final item = ducts[d.id];
+      if (item == null || otherStock.contains(d.materialComponentId)) {
+        add(
+          'invalid_duct_material',
+          Msg.ductMaterial,
+          layoutId: l.id,
+          mechanicalId: d.id,
+          componentId: d.materialComponentId,
+        );
+        continue;
+      }
+      if (!text(d.name, 200, required: true) ||
+          !point(d.startMm) ||
+          !positive(d.lengthMm) ||
+          !positive(d.limitPercent) ||
+          d.limitPercent > 100) {
+        add(
+          'invalid_duct',
+          Msg.ductInvalid,
+          layoutId: l.id,
+          mechanicalId: d.id,
+        );
+        continue;
+      }
+      if (!fitsInside(l.usableArea, item.bounds) ||
+          l.usableDepthMm != null &&
+              item.depthMm > l.usableDepthMm! + mountingTolerance) {
+        add(
+          'duct_outside_surface',
+          Msg.ductBoundary(d.name),
+          layoutId: l.id,
+          mechanicalId: d.id,
+        );
+      }
+      place(d, item.bounds, item.bounds);
+    }
     for (final (i, b) in l.busbars.indexed) {
       if (i % 128 == 0) yield null;
       id(b.id);
@@ -148,7 +191,7 @@ extension _MechanicalChecks on _Validation {
     final nextDetail = List.filled(footprints.length + 1, footprints.length);
     for (var i = footprints.length - 1; i >= 0; i--) {
       final item = footprints[i].part;
-      if (item is Busbar || item is DrillingPoint) {
+      if (item is Busbar || item is DrillingPoint || item is CableDuct) {
         nextDetail[i] = i;
       } else {
         nextDetail[i] = nextDetail[i + 1];
@@ -202,6 +245,18 @@ extension _MechanicalChecks on _Validation {
               Msg.openingObstructed,
               layoutId: l.id,
               mechanicalId: h.id,
+            );
+          }
+          continue;
+        }
+        final duct = a.part is CableDuct ? a.part : b.part;
+        if (duct is CableDuct) {
+          if (flagged.add(duct.id)) {
+            add(
+              'duct_collision',
+              Msg.ductCollision(duct.name),
+              layoutId: l.id,
+              mechanicalId: duct.id,
             );
           }
           continue;

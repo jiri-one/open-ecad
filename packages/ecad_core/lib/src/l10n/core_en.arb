@@ -2315,10 +2315,10 @@
   "listSymbolsHelp": "List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.",
   "listSymbolReplacementsHelp": "List compatible symbols for all selected devices on a sheet. Placement and routing checks run when the edit is applied.",
   "validateHelp": "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
-  "describeActionsHelp": "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. set_harness replaces the wire selection and keeps matching branches. set_harness_branch replaces parts only when supplied. A termination needs the assigned wireId. Use preview_actions to simulate a batch without saving.",
+  "describeActionsHelp": "Read the editor assistant’s action schemas. Supply standalone actions alone. On a mounting sheet use set_duct with stock in metres and the axis start in mm. Omit ductId to insert, pass it to replace. Use delete_duct to remove a cut and set_cabinet_wiring to set a door hinge, loop and reserve. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. set_harness replaces the wire selection and keeps matching branches. set_harness_branch replaces parts only when supplied. A termination needs the assigned wireId. Use preview_actions to simulate a batch without saving.",
   "previewActionsHelp": "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
   "editorStatusHelp": "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
-  "proposeActionsHelp": "Submit one batch for user review in the editor. Submit each harness change, refresh_line_view, mark_cable or set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+  "proposeActionsHelp": "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable, set_cable_cores, set_report_template and each harness or cabinet wiring action individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
   "proposalStatusHelp": "Check the outcome of an earlier proposal in this document and session.",
   "documentCharacters": "The text contains a character that cannot be printed.",
   "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
@@ -2896,5 +2896,95 @@
         "type": "String"
       }
     }
-  }
+  },
+  "listDuctsHelp": "List duct cuts and fill on a mounting surface. Dimensions are in mm from the front upper left. Fill counts each cable with a known outside diameter once, otherwise individual conductor areas. Unknown areas are excluded and counted in unknownCount.",
+  "listCabinetRoutesHelp": "List physical wire and core routes touching this mounting surface. Each leg uses local mm from the top left. Total length includes the reserve and any door loop once.",
+  "listCabinetIssuesHelp": "List wiring and duct fill warnings for a mounting surface. Routing failures identify the connection point on the source schematic.",
+  "cabinetWiring": "Cabinet wiring",
+  "cableDuct": "Wiring duct",
+  "ductEditAlone": "Submit the cabinet wiring change on its own.",
+  "ductMaterial": "Select installed stock in metres with a duct article. Keep it separate from rails and busbars.",
+  "ductArticleInvalid": "Enter duct width and depth in mm. Usable area must be positive and fit within their product. Use a separate article for cable.",
+  "cableDiameterInvalid": "Enter a positive outside cable diameter in mm for an article sold by the metre.",
+  "ductInvalid": "Enter the duct name, start, positive length and a fill limit above 0 and up to 100 %.",
+  "ductBoundary": "Duct {duct} exceeds the usable area or depth.",
+  "@ductBoundary": {
+    "placeholders": {
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductCollision": "Duct {duct} overlaps another object or its clearance.",
+  "@ductCollision": {
+    "placeholders": {
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductStockMismatch": "Check the installed duct stock against the total cut length of {cut} mm.",
+  "@ductStockMismatch": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      }
+    }
+  },
+  "wiringInvalid": "Enter a non-negative reserve and a positive hinge loop length in mm.",
+  "routeMissingEnd": "Check the mounting of both ends.",
+  "routeMissingHinge": "Check the shared enclosure and the hinge on the door surface.",
+  "routeBlocked": "Check the space at the terminal and the path around obstacles.",
+  "cabinetRouteFailed": "No mounting route at {point}. {reason}",
+  "@cabinetRouteFailed": {
+    "placeholders": {
+      "point": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "ductFull": "Duct is full · sheet {sheet} · {duct}",
+  "@ductFull": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductUnknown": "Incomplete fill · sheet {sheet} · {duct}. Check conductor cross-sections and cable diameters.",
+  "@ductUnknown": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "mountDuctDetail": "The fill label for duct {index} did not fit. Check the duct list.",
+  "@mountDuctDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountDuctMissing": "The duct key did not fit. Check the duct list.",
+  "reportWireLength": "Length (mm)",
+  "reportEstimate": "{value} (estimate)",
+  "@reportEstimate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ductViewRequired": "Select a mounting view to edit ducts."
 }

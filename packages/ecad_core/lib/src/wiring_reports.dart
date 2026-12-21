@@ -300,7 +300,7 @@ final class WiringReports {
       _cache[project] ??= WiringReports._(project);
 
   WiringReports._(this._project) {
-    requireValidProject(_project);
+    for (final _ in validateProjectStructure(_project, forPrinting: true)) {}
   }
 
   static final _cache = Expando<WiringReports>();
@@ -310,9 +310,10 @@ final class WiringReports {
   bool get hasGroupedWires => _lines.hasGroups;
   bool get incompleteWiring => _lines.incomplete;
 
-  Iterable<void> prepareDiagramLengths() sync* {
+  Iterable<void> prepareDiagramLengths({Set<String>? skip}) sync* {
     final prepared = <Sheet>{};
     for (final row in connections) {
+      if (skip?.contains(row.id) == true) continue;
       for (final sheet in row.target.sheets) {
         if (prepared.add(sheet)) yield* SheetRouting(sheet).prepareRoutes();
       }

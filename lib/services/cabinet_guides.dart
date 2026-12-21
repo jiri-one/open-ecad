@@ -25,6 +25,8 @@ bool _partGuide(String kind) =>
 bool foregroundGuide(String kind) =>
     _partGuide(kind) ||
     kind.startsWith('opening-') ||
+    kind == 'cabinet-wire' ||
+    kind.startsWith('duct-') ||
     kind == 'busbar-label' ||
     kind == 'busbar-legend' ||
     kind == 'busbar-index' ||
@@ -173,6 +175,21 @@ class CabinetGuides {
       yield* _CabinetCallouts(this).layout(null, const []);
       return;
     }
+    if (original == null) {
+      yield* CabinetRouting(_resolver.project).prepare();
+    }
+    for (final d in _print.ducts) {
+      yield null;
+      final item = d.fill.item;
+      _outline('duct', item.duct.id, item.bounds);
+      if (d.fill.full) {
+        _cross('duct-full', item.duct.id, item.bounds, dashed: true);
+      }
+    }
+    for (final line in _print.wiring) {
+      yield null;
+      _line('cabinet-wire', line.wireId, line.a, line.b);
+    }
     if (!layout.marginsMm.isEmpty) {
       _outline('usable-area', layout.id, layout.usableArea, dashed: true);
     }
@@ -260,6 +277,8 @@ class CabinetGuides {
   final ProjectResolver _resolver;
   final MountingLayout layout;
   final MountingTransform _view;
+  late final _print =
+      PrintedDocument(_resolver.project).sheet(_view.sheet).mounting;
   late final Rect _clip, _viewport;
   late final RectUnits _window;
   final _bounds = <RectUnits>[];

@@ -170,6 +170,48 @@ hranu nebo nepotvrzený směr vstupu. Polohy měňte vždy podle skutečných
 podmínek ve skříni. Kompatibilitu příslušenství, proudění vzduchu a tepelnou
 bilanci musí autor ověřit při návrhu a přejímce.
 
+## Kanály a délky vedení
+
+U artiklu kanálu zvolte metry a zadejte šířku, hloubku a užitný průřez
+podle výrobce. V inventáři vytvořte instalovanou metráž. Na montážním
+listu otevřete **Mechanika a bilance → Kabelový kanál**, vyberte metráž,
+zadejte název, počátek osy od levého horního rohu plochy, směr a délku
+řezu. Kolmé kanály přiložte hranami k sobě. Pro každý řez lze změnit
+limit zaplnění, který je zpočátku 50 %.
+
+Osazené přístroje se propojí podle zapojení na vícepólovém schématu.
+Mezi vstupy do propojených kanálů vede pravoúhlá trasa po jejich osách,
+i když by přímá cesta byla kratší. Přívody ke kanálům vedou volným prostorem
+kolem přístrojů, otvorů, přípojnic a nepřístupných zón. Totéž platí tam,
+kde kanály chybějí nebo na sebe nenavazují. Propojka dvou bodů jednoho
+přístroje zůstává u něj. Zvolený horní nebo dolní vstup se vztahuje
+k obrysu po otočení přístroje. Polohy vývodů jsou odvozené z pořadí
+připojovacích bodů a směru vstupu. Ověřte je podle výrobku.
+Pokud trasa nevznikne, kontrola označí příslušný připojovací bod ve schématu.
+Zapojení zůstane zachované.
+
+Ve **Skříň a DIN lišty → Vedení v rozváděči** nastavte rezervu v mm
+na celé propojení. Pro dveře použijte samostatnou plochu téže skříně,
+zvolte levý nebo pravý pant a zadejte délku smyčky. Oba úseky končí
+v polovině zvolené hrany. K jejich součtu se přičte vyšší z obou rezerv
+a jedna smyčka. Výchozí rezerva je 0 mm a smyčka 200 mm. Před řezáním
+ověřte délku ve skutečné skříni včetně pohybu dveří a hloubky osazení.
+
+Výkaz vodičů uvádí délku montážní trasy včetně přídavků. Chybí-li trasa,
+zobrazí ověřenou délku kresby s označením „odhad“. Pokud nelze ověřit ani
+kresbu, zůstane údaj prázdný. Samostatný sloupec délky na výkrese
+u sdružených vedení se měří vždy na schématu.
+
+Zaplnění vychází ze jmenovitých průřezů vodičů a žil. U kabelu se zadaným
+vnějším průměrem se místo jednotlivých žil započte celý plášť. V každém
+kanálu se daný vodič nebo plášť počítá jen jednou. Započítá se i příčný
+průchod vnitřkem kanálu. Pouhý dotyk hrany se nepočítá. Značka ≥ upozorňuje
+na chybějící údaje. Překročení limitu označí vykřičník, přerušované
+úhlopříčky a upozornění **Kanál je plný** s označením listu a kanálu.
+Zkontrolujte skutečné rozměry izolovaných vodičů a požadavky výrobce.
+Přehled tras, délek a upozornění najdete v dialogu **Mechanika a bilance**.
+Na vrtacím výkresu se trasy ani kanály nezobrazují.
+
 ## Vrtací výkres, pohled zezadu a kóty
 
 Pro stejnou desku zvolte na dalších listech tutéž plochu. Pohled zezadu
@@ -236,7 +278,7 @@ uchycení ani izolační vzdálenosti pro konkrétní provozní podmínky.
 
 Hmotnost artiklu uveďte za celý kus včetně jeho součástí, u metráže za
 jeden metr. Do bilance vstupují přiřazená skříň a desky, osazené kusy
-a délky řezů lišt a přípojnic. Plochy propojené stejnou skříní sdílejí
+a délky řezů lišt, kanálů a přípojnic. Plochy propojené stejnou skříní sdílejí
 bilanci. Samostatná plocha má vlastní součet. Volné zásoby, zbytky balení
 a další pohledy na stejnou plochu jej nezvětšují.
 

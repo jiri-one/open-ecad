@@ -409,6 +409,8 @@ class Article {
     this.specification = '',
     this.dimensionsMm,
     this.massKg,
+    this.ductAreaMm2,
+    this.cableDiameterMm,
     this.note = '',
     this.sourceUrl,
     this.packSize,
@@ -424,7 +426,7 @@ class Article {
   final String? partNumber;
   final String specification;
   final DimensionsMm? dimensionsMm;
-  final double? massKg;
+  final double? massKg, ductAreaMm2, cableDiameterMm;
   final String note;
   final String? sourceUrl;
   final Quantity? packSize;
@@ -456,6 +458,8 @@ class Article {
     String? specification,
     Object? dimensionsMm = unchanged,
     Object? massKg = unchanged,
+    Object? ductAreaMm2 = unchanged,
+    Object? cableDiameterMm = unchanged,
     String? note,
     Object? sourceUrl = unchanged,
     Object? packSize = unchanged,
@@ -476,6 +480,14 @@ class Article {
             ? this.partNumber
             : partNumber as String?,
     specification: specification ?? this.specification,
+    ductAreaMm2:
+        identical(ductAreaMm2, unchanged)
+            ? this.ductAreaMm2
+            : (ductAreaMm2 as num?)?.toDouble(),
+    cableDiameterMm:
+        identical(cableDiameterMm, unchanged)
+            ? this.cableDiameterMm
+            : (cableDiameterMm as num?)?.toDouble(),
     massKg:
         identical(massKg, unchanged)
             ? this.massKg
@@ -505,6 +517,8 @@ class Article {
     if (partNumber != null) 'partNumber': partNumber,
     'specification': specification,
     if (dimensionsMm != null) 'dimensionsMm': dimensionsMm!.toJson(),
+    if (ductAreaMm2 != null) 'ductAreaMm2': ductAreaMm2!,
+    if (cableDiameterMm != null) 'cableDiameterMm': cableDiameterMm!,
     if (massKg != null) 'massKg': massKg!,
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
@@ -528,6 +542,8 @@ class Article {
         'specification',
         'dimensionsMm',
         'massKg',
+        'ductAreaMm2',
+        'cableDiameterMm',
         'note',
         'sourceUrl',
         'packSize',
@@ -550,6 +566,14 @@ class Article {
               ? null
               : jsonString(map, 'partNumber', max: 200),
       specification: jsonString(map, 'specification', max: 8192, fallback: ''),
+      ductAreaMm2:
+          map.containsKey('ductAreaMm2')
+              ? jsonNumber(map, 'ductAreaMm2')
+              : null,
+      cableDiameterMm:
+          map.containsKey('cableDiameterMm')
+              ? jsonNumber(map, 'cableDiameterMm')
+              : null,
       massKg: map.containsKey('massKg') ? jsonNumber(map, 'massKg') : null,
       dimensionsMm:
           map['dimensionsMm'] == null
@@ -1788,12 +1812,15 @@ class MountingLayout {
     List<DinRail> rails = const [],
     List<MountingOpening> openings = const [],
     List<Busbar> busbars = const [],
+    List<CableDuct> ducts = const [],
+    this.wiring = const CabinetWiring(),
     List<MountingMeasure> measures = const [],
     required this.widthMm,
     required this.heightMm,
     List<MountingPlacement> placements = const [],
   }) : openings = List.unmodifiable(openings),
        busbars = List.unmodifiable(busbars),
+       ducts = List.unmodifiable(ducts),
        measures = List.unmodifiable(measures),
        keepoutsMm = List.unmodifiable(keepoutsMm),
        rails = List.unmodifiable(rails),
@@ -1809,6 +1836,8 @@ class MountingLayout {
   final List<DinRail> rails;
   final List<MountingOpening> openings;
   final List<Busbar> busbars;
+  final List<CableDuct> ducts;
+  final CabinetWiring wiring;
   final List<MountingMeasure> measures;
   int get itemCount =>
       placements.length +
@@ -1816,10 +1845,12 @@ class MountingLayout {
       keepoutsMm.length +
       openings.length +
       busbars.length +
+      ducts.length +
       measures.length;
   Iterable<String> get detailIds sync* {
     for (final r in rails) yield r.id;
     for (final b in busbars) yield b.id;
+    for (final d in ducts) yield d.id;
     for (final h in openings) yield h.id;
     for (final m in measures) yield m.id;
   }
@@ -1831,6 +1862,7 @@ class MountingLayout {
   }
 
   Iterable<String> get stockIds sync* {
+    for (final d in ducts) yield d.materialComponentId;
     for (final b in busbars) {
       if (b.materialComponentId case final id?) yield id;
     }
@@ -1859,6 +1891,8 @@ class MountingLayout {
     MountingMargins? marginsMm,
     List<DinRail>? rails,
     List<Busbar>? busbars,
+    List<CableDuct>? ducts,
+    CabinetWiring? wiring,
     List<MountingMeasure>? measures,
     List<MountingOpening>? openings,
     double? widthMm,
@@ -1887,6 +1921,8 @@ class MountingLayout {
     marginsMm: marginsMm ?? this.marginsMm,
     rails: rails ?? this.rails,
     busbars: busbars ?? this.busbars,
+    ducts: ducts ?? this.ducts,
+    wiring: wiring ?? this.wiring,
     measures: measures ?? this.measures,
     openings: openings ?? this.openings,
     widthMm: widthMm ?? this.widthMm,
@@ -1906,6 +1942,8 @@ class MountingLayout {
     if (!marginsMm.isEmpty) 'marginsMm': marginsMm.toJson(),
     if (rails.isNotEmpty) 'rails': records(rails, (r) => r.toJson()),
     if (openings.isNotEmpty) 'openings': records(openings, (h) => h.toJson()),
+    if (ducts.isNotEmpty) 'ducts': records(ducts, (d) => d.toJson()),
+    'wiring': wiring.toJson(),
     if (busbars.isNotEmpty) 'busbars': records(busbars, (b) => b.toJson()),
     if (measures.isNotEmpty) 'measures': records(measures, (m) => m.toJson()),
     'widthMm': widthMm,
@@ -1928,6 +1966,8 @@ class MountingLayout {
         'rails',
         'openings',
         'busbars',
+        'ducts',
+        'wiring',
         'measures',
         'widthMm',
         'heightMm',
@@ -1956,6 +1996,17 @@ class MountingLayout {
             max: ProjectLimits.maxDevices,
             optional: true,
           ).map(MountingOpening.fromJson).toList(),
+      ducts:
+          jsonList(
+            map,
+            'ducts',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(CableDuct.fromJson).toList(),
+      wiring:
+          map.containsKey('wiring')
+              ? CabinetWiring.fromJson(map['wiring'])
+              : const CabinetWiring(),
       busbars:
           jsonList(
             map,

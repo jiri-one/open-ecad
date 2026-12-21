@@ -631,8 +631,8 @@ Future<_Tables> _prepareTables(EcadProject project) async {
 
 final _batchReports = Expando<bool>();
 
-bool _needsBatches(EcadProject project) {
-  var size = project.components.length + project.pages.length;
+bool _needsBatches(EcadProject project, {int extra = 0}) {
+  var size = project.components.length + project.pages.length + extra;
   for (final sheet in project.pages) {
     size +=
         sheet.devices.length +
@@ -643,6 +643,11 @@ bool _needsBatches(EcadProject project) {
   }
   return false;
 }
+
+bool needsMountingBatches(EcadProject project) => _needsBatches(
+  project,
+  extra: project.mountingLayouts.fold(0, (n, layout) => n + layout.itemCount),
+);
 
 bool needsReportBatches(EcadProject project) =>
     _batchReports[project] ??=

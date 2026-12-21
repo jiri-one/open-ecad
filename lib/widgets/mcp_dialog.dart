@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../app/theme.dart';
+import '../editor/mounting_canvas.dart';
 import '../editor/schematic_canvas.dart';
 import '../l10n/language.dart';
 import '../services/wire_hover_info.dart';
@@ -249,6 +250,7 @@ class _ReviewState extends State<_Review> {
 
   Widget _drawing(BuildContext context) {
     final view = original ? before : after;
+    final mounting = view.sheet.mountingView != null;
     return Column(
       children: [
         Row(
@@ -263,7 +265,7 @@ class _ReviewState extends State<_Review> {
               onPressed: () => setState(() => original = !original),
               child: Text(original ? l10n.mcpAfter : l10n.mcpBefore),
             ),
-            if (view.sheet.report == null) ...[
+            if (!mounting && view.sheet.report == null) ...[
               IconButton(
                 tooltip: l10n.zoomOut,
                 onPressed: viewport.zoomOut,
@@ -284,7 +286,13 @@ class _ReviewState extends State<_Review> {
         ),
         Expanded(
           child:
-              view.sheet.report != null
+              mounting
+                  ? MountingPreview(
+                    resolver: view.resolver,
+                    sheet: view.sheet,
+                    palette: EcadColors.of(context).canvasPalette,
+                  )
+                  : view.sheet.report != null
                   ? ReportPreview(
                     key: ObjectKey(view.project),
                     project: view.project,
@@ -373,6 +381,8 @@ class _ReviewState extends State<_Review> {
       'component' => l10n.component,
       'harness' => Msg.harness.render(),
       'nailboard' => Msg.nailboard.render(),
+      'duct' => Msg.cableDuct.render(),
+      'cabinetWiring' => Msg.cabinetWiring.render(),
       'report' => Msg.reportTemplate.render(),
       'device' => l10n.mcpDevice,
       'terminal' => l10n.terminal,
@@ -456,6 +466,34 @@ class _Labels {
               ].join(' '),
           ].join(' · '),
       ].join('\n');
+    }
+    if (sheet.mountingView case final view?) {
+      final layout = resolver.layouts[view.layoutId]!;
+      String number(double value) =>
+          Languages.decimal(value.toString(), Languages.current);
+      if (item.type == 'cabinetWiring') {
+        final settings = layout.wiring;
+        return [
+          switch (settings.hinge) {
+            DoorHinge.none => l10n.fixedPanel,
+            DoorHinge.left => l10n.leftDoor,
+            DoorHinge.right => l10n.rightDoor,
+          },
+          '${l10n.wireReserve} ${number(settings.reserveMm)}',
+          '${l10n.wireLoop} ${number(settings.loopMm)}',
+        ].join(' · ');
+      }
+      if (item.type == 'duct') {
+        final d = layout.ducts.firstWhere((d) => d.id == item.id);
+        return [
+          d.name,
+          resolver.fullDesignation(resolver.components[d.materialComponentId]!),
+          'X ${number(d.startMm.x)} Y ${number(d.startMm.y)}',
+          d.vertical ? l10n.cabinetRailVertical : l10n.cabinetRailHorizontal,
+          '${number(d.lengthMm)} mm',
+          '${l10n.ductLimit} ${number(d.limitPercent)}',
+        ].join(' · ');
+      }
     }
     if (item.type == 'report') {
       return sheet.report!

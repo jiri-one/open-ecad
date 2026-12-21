@@ -304,3 +304,108 @@ extension CabinetMaterial on Component {
       kind == ComponentKind.physical &&
       !auxiliaryOnly;
 }
+
+enum DoorHinge { none, left, right }
+
+final class CabinetWiring {
+  const CabinetWiring({
+    this.reserveMm = 0,
+    this.hinge = DoorHinge.none,
+    this.loopMm = 200,
+  });
+  final double reserveMm, loopMm;
+  final DoorHinge hinge;
+
+  Map<String, Object> toJson() => {
+    'reserveMm': reserveMm,
+    'hinge': hinge.name,
+    'loopMm': loopMm,
+  };
+  factory CabinetWiring.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.cabinetWiring,
+      allowed: const {'reserveMm', 'hinge', 'loopMm'},
+    );
+    return CabinetWiring(
+      reserveMm: jsonNumber(map, 'reserveMm'),
+      hinge: jsonEnum(map, 'hinge', DoorHinge.values),
+      loopMm: jsonNumber(map, 'loopMm'),
+    );
+  }
+}
+
+final class CableDuct {
+  const CableDuct({
+    required this.id,
+    required this.name,
+    required this.materialComponentId,
+    required this.startMm,
+    required this.lengthMm,
+    this.axis = RailAxis.horizontal,
+    this.limitPercent = 50,
+  });
+  final String id, name, materialComponentId;
+  final Vec2 startMm;
+  final double lengthMm, limitPercent;
+  final RailAxis axis;
+  bool get vertical => axis == RailAxis.vertical;
+
+  CableDuct remap(String id, String stock) => CableDuct(
+    id: id,
+    name: name,
+    materialComponentId: stock,
+    startMm: startMm,
+    lengthMm: lengthMm,
+    axis: axis,
+    limitPercent: limitPercent,
+  );
+  Map<String, Object> toJson() => {
+    'id': id,
+    'name': name,
+    'materialComponentId': materialComponentId,
+    'startMm': startMm.toJson(),
+    'lengthMm': lengthMm,
+    'axis': axis.name,
+    'limitPercent': limitPercent,
+  };
+  factory CableDuct.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.cableDuct,
+      allowed: const {
+        'id',
+        'name',
+        'materialComponentId',
+        'startMm',
+        'lengthMm',
+        'axis',
+        'limitPercent',
+      },
+    );
+    return CableDuct(
+      id: jsonString(map, 'id', max: 128),
+      name: jsonString(map, 'name', max: 200),
+      materialComponentId: jsonString(map, 'materialComponentId', max: 128),
+      startMm: Vec2.fromJson(map['startMm']),
+      lengthMm: jsonNumber(map, 'lengthMm'),
+      axis: jsonEnum(map, 'axis', RailAxis.values),
+      limitPercent: jsonNumber(map, 'limitPercent', fallback: 50),
+    );
+  }
+}
+
+final class InstalledDuct {
+  const InstalledDuct(this.duct, this.article);
+  final CableDuct duct;
+  final Article article;
+  double get widthMm => article.dimensionsMm!.width!;
+  double get depthMm => article.dimensionsMm!.depth!;
+  double get areaMm2 => article.ductAreaMm2!;
+  RectUnits get bounds => RectUnits(
+    x: duct.startMm.x - (duct.vertical ? widthMm / 2 : 0),
+    y: duct.startMm.y - (duct.vertical ? 0 : widthMm / 2),
+    width: duct.vertical ? widthMm : duct.lengthMm,
+    height: duct.vertical ? duct.lengthMm : widthMm,
+  );
+}
