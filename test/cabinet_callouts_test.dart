@@ -608,6 +608,7 @@ Future<void> _checkPages(
   List<_Drawing> pages, {
   required ExportOptions options,
   bool blank = false,
+  String? damagedSvg,
 }) async {
   final pdf = await ProjectExportService().pdf(project, options: options);
   expect(pdf, isNotEmpty);
@@ -629,8 +630,13 @@ Future<void> _checkPages(
       }),
     )
     ..add(pdf)
-    ..add(utf8.encode(pages.first.svg));
+    ..add(utf8.encode(damagedSvg ?? pages.first.svg));
   await process.stdin.close();
+  if (damagedSvg != null) {
+    expect(await process.exitCode, isNot(0));
+    expect(await error, contains("'SVG 2', 'incomplete text', '-K0'"));
+    return;
+  }
   expect(await process.exitCode, 0, reason: await error);
   final data = jsonDecode(await text) as List;
   for (final (i, sheet) in project.pages.indexed) {
@@ -1053,6 +1059,39 @@ void main() {
       await _checkPages(project, drawings, options: options);
     }
   });
+
+  test(
+    'the pixel check rejects a concealed final digit on the second SVG page',
+    () async {
+      const options = ExportOptions(
+        minimumWidthMm: .5,
+        mode: PrintMode.monochrome,
+      );
+      final project = _twoViews(null);
+      final svg = ProjectExportService().svg(project, options: options);
+      final pages = [for (final sheet in project.pages) _Drawing(svg, sheet)];
+      final doc = XmlDocument.parse(svg);
+      final label = doc
+          .findAllElements('text')
+          .lastWhere((e) => e.innerText == '-K0');
+      final width = _number(label, 'textLength');
+      label.parentElement!.children.add(
+        XmlDocument.parse(
+          '<rect x="${width * .7}" y="-2" width="${width * .4}" height="18" fill="white"/>',
+        ).rootElement.copy(),
+      );
+      await _checkPages(
+        project,
+        pages,
+        options: options,
+        damagedSvg: doc.toXmlString(),
+      );
+    },
+    skip:
+        Platform.environment['ECAD_PDF_PYTHON'] == null
+            ? 'Set ECAD_PDF_PYTHON and install rsvg-convert for SVG and PDF pixel tests.'
+            : false,
+  );
 
   test('multiline designations keep the distinguishing second line', () async {
     final base = _printCase(

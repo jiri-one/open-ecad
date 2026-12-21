@@ -1088,7 +1088,10 @@ python3 -I scripts/check_publication.py
 
 The verification script runs static analysis and tests for the app, core and
 Linux launcher. For PDF converter tests, install the Python environment in
-`.venv-pdf` or set `ECAD_PDF_PYTHON` to its Python executable. On Linux, run
+`.venv-pdf` or set `ECAD_PDF_PYTHON` to its Python executable. To compare the
+rendered SVG and PDF labels, set `ECAD_PDF_PYTHON` and install `rsvg-convert`
+and Noto Sans (`librsvg2-bin` and `fonts-noto-core` on Debian and Ubuntu).
+On Linux, run
 `./scripts/run_canvas_benchmark.sh` separately to measure drawing performance
 under Xvfb with software rendering.
 

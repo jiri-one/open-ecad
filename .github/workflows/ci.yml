@@ -38,15 +38,16 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
-      - name: Run static checks and unit/widget tests
-        run: bash scripts/verify.sh
-      - name: Verify browser project storage
-        run: CHROME_EXECUTABLE="$(command -v google-chrome)" flutter test --no-pub --platform chrome test/browser_project_storage_test.dart
-      - name: Verify optional offline PDF converter
+      - name: Install PDF and SVG test dependencies
         run: |
+          sudo apt-get update
+          sudo apt-get install -y librsvg2-bin fonts-noto-core
           python3 -m venv .venv-pdf
           .venv-pdf/bin/python -m pip install -r scripts/import_pdf_requirements.txt
-          .venv-pdf/bin/python -I scripts/test_import_pdf.py
+      - name: Run static checks and unit/widget tests
+        run: ECAD_PDF_PYTHON="$PWD/.venv-pdf/bin/python" bash scripts/verify.sh
+      - name: Verify browser project storage
+        run: CHROME_EXECUTABLE="$(command -v google-chrome)" flutter test --no-pub --platform chrome test/browser_project_storage_test.dart
 
   windows:
     name: Build and check portable Windows x64 app

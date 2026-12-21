@@ -1076,8 +1076,11 @@ python3 -I scripts/check_publication.py
 
 Ověřovací skript spouští statickou analýzu a testy aplikace, jádra a linuxového
 spouštěče. Pro testy převodníku PDF nainstalujte prostředí Pythonu do
-`.venv-pdf` nebo v `ECAD_PDF_PYTHON` nastavte cestu k jeho Pythonu. Výkon
-kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
+`.venv-pdf` nebo v `ECAD_PDF_PYTHON` nastavte cestu k jeho Pythonu.
+Pro kontrolu vykreslených popisků SVG a PDF nastavte `ECAD_PDF_PYTHON`
+a nainstalujte `rsvg-convert` a písmo Noto Sans (balíčky `librsvg2-bin`
+a `fonts-noto-core` v Debianu a Ubuntu).
+Výkon kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
 Používá Xvfb a softwarové vykreslování.
 
 Kontrola před zveřejněním ověřuje cesty v indexu Gitu. Zkontrolujte i obsah

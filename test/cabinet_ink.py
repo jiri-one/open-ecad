@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -14,33 +15,43 @@ GRAY = fitz.csGRAY
 MATRIX = fitz.Matrix(ZOOM, ZOOM)
 
 
-def svg_pages(svg, pdf):
+def render_svg(svg):
     renderer = shutil.which("rsvg-convert")
-    if renderer:
-        dpi = str(72 * ZOOM)
-        png = subprocess.run(
-            [renderer, "--dpi-x", dpi, "--dpi-y", dpi, "--background-color", "white"],
-            input=svg, capture_output=True, check=True,
-        ).stdout
-        stack = fitz.Pixmap(GRAY, fitz.Pixmap(png))
-        top = 0
-        for page in pdf:
-            yield stack, top
-            top += page.rect.height
-        return
+    if not renderer:
+        sys.exit("Install rsvg-convert (librsvg) to check shared SVG clips.")
+    dpi = str(72 * ZOOM)
+    png = subprocess.run(
+        [renderer, "--dpi-x", dpi, "--dpi-y", dpi, "--background-color", "white"],
+        input=svg, capture_output=True, check=True,
+    ).stdout
+    return fitz.Pixmap(GRAY, fitz.Pixmap(png))
 
-    # MuPDF ignores y on nested SVGs, so render each page in its own viewport.
+
+def svg_text(svg):
     ns = "http://www.w3.org/2000/svg"
     ET.register_namespace("", ns)
-    for page in ET.fromstring(svg).findall(f"{{{ns}}}svg"):
-        page.set("y", "0")
-        for key in ("width", "height"):
-            page.set(key, page.get(key) + "mm")
-        with fitz.open(stream=ET.tostring(page), filetype="svg") as doc:
-            yield doc[0].get_pixmap(matrix=MATRIX, colorspace=GRAY), 0
+    root = ET.fromstring(svg)
+    keep = {f"{{{ns}}}{name}" for name in ("svg", "g", "text", "tspan")}
+    for element in root.iter():
+        element[:] = [child for child in element if child.tag in keep]
+        for attr in ("clip-path", "mask", "filter"):
+            element.attrib.pop(attr, None)
+    return ET.tostring(root, encoding="utf-8")
 
 
-def check_pixels(pix, top, page, regions, blank):
+def pdf_text(page):
+    # Preserve text objects and transforms but discard path painting and clipping.
+    operators = rb"(?<!\S)(BT\s.*?\sET|W\*?|[fFbB]\*?|S|s)(?!\S)"
+    for xref in page.get_contents():
+        content = page.parent.xref_stream(xref)
+        page.parent.update_stream(xref, re.sub(
+            operators, lambda m: m[0] if m[0].startswith(b"BT") else b"n", content,
+            flags=re.S,
+        ))
+    return page.get_pixmap(matrix=MATRIX, colorspace=GRAY)
+
+
+def check_pixels(pix, reference, top, page, regions, blank):
     pixels = pix.samples_mv
 
     def scaled(box):
@@ -64,19 +75,26 @@ def check_pixels(pix, top, page, regions, blank):
                     yield x, y
 
     if blank:
-        # MuPDF paints SVG outlines even outside a clipPath.
         assert not any(ink(regions["window"])), (page, "ink inside the empty view")
-        if page.startswith("PDF") or shutil.which("rsvg-convert"):
-            assert min(pixels) >= 245, (page, "unexpected printed content")
+        assert min(pixels) >= 245, (page, "unexpected printed content")
         return
 
+    assert reference.irect == pix.irect
+    expected = reference.samples_mv
     for name, box in regions["rows"]:
-        points = list(ink(box))
-        assert points, (page, "missing text", name, box)
-        xs, ys = zip(*points)
-        span = max(xs) - min(xs) + 1, max(ys) - min(ys) + 1
-        assert span[0] > .3 * (box[2] - box[0]) * ZOOM, (page, name, box, span)
-        assert span[1] > .3 * (box[3] - box[1]) * ZOOM, (page, name, box, span)
+        x0, y0, x1, y1 = scaled(box)
+        assert 0 <= x0 < x1 <= pix.width and 0 <= y0 < y1 <= pix.height, (page, name, box)
+        count = 0
+        for y in range(y0, y1):
+            start = y * pix.stride
+            for x in range(x0, x1):
+                shade = expected[start+x]
+                if shade < 170:
+                    count += 1
+                    assert pixels[start+x] <= shade + 12, (
+                        page, "incomplete text", name, box, x, y,
+                    )
+        assert count, (page, "missing reference text", name, box)
 
     for name, line in regions["strokes"]:
         x0, y0, x1, y1 = line
@@ -114,9 +132,16 @@ def vectors(page):
 
 source = sys.stdin.buffer
 header = json.loads(source.readline())
-with fitz.open(stream=source.read(header["length"]), filetype="pdf") as pdf:
-    pages = svg_pages(source.read(), pdf)
-    for i, (page, (svg, offset), regions) in enumerate(zip(pdf, pages, header["pages"], strict=True)):
-        check_pixels(svg, offset, f"SVG {i+1}", regions, header["blank"])
-        check_pixels(page.get_pixmap(matrix=MATRIX, colorspace=GRAY), 0, f"PDF {i+1}", regions, header["blank"])
+pdf_bytes = source.read(header["length"])
+svg_bytes = source.read()
+svg = render_svg(svg_bytes)
+expected = render_svg(svg_text(svg_bytes))
+with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
+        fitz.open(stream=pdf_bytes, filetype="pdf") as reference:
+    offset = 0
+    for i, (page, regions) in enumerate(zip(pdf, header["pages"], strict=True)):
+        check_pixels(svg, expected, offset, f"SVG {i+1}", regions, header["blank"])
+        check_pixels(page.get_pixmap(matrix=MATRIX, colorspace=GRAY), pdf_text(reference[i]),
+                     0, f"PDF {i+1}", regions, header["blank"])
+        offset += page.rect.height
     print(json.dumps([vectors(page) for page in pdf]))
