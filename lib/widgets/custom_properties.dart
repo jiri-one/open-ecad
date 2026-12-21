@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import '../services/schematic_annotations.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
 
@@ -366,8 +367,21 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           ..execute(changes, expectedRevision: project.revision);
         final next = trial.project;
         if (identical(next, project)) return;
-        Iterable<String> rows() sync* {
+        Iterable<String?> rows() sync* {
           final after = PropertyTable(ProjectResolver(next));
+          final readers = CaptionChanges(project, next, changes);
+          for (final (i, page) in project.pages.indexed) {
+            final edited = next.pages[i];
+            if (identical(page, edited) &&
+                readers.onUnchangedSheet(page).isEmpty) {
+              continue;
+            }
+            final layout = SchematicLayout(after.resolver, edited);
+            for (final warning in layout.captionWarnings) {
+              yield warning.render();
+            }
+            yield null;
+          }
           for (final change in changes.whereType<WriteProperty>()) {
             final a = table.read(change.propertyId, change.target),
                 b = after.read(change.propertyId, change.target);

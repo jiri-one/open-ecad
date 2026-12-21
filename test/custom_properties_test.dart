@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -8,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
@@ -15,6 +17,7 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
+import 'localization_test.dart' show pdfText;
 import 'wiring_fixtures.dart' show wiringScene;
 
 EcadProject _project(
@@ -63,6 +66,29 @@ EcadProject _project(
 
 SchematicLayout _layout(EcadProject project, int index) =>
     SchematicLayout(ProjectResolver(project), project.pages[index]);
+
+const _longCaption = 'Exhaust fan motor protection relay 24 VDC';
+
+EcadProject _edgeProject() {
+  final p = _project([
+    CaptionEntry('text', anchor: const Vec2(40, 0)),
+  ], value: 'K1');
+  final page = p.pages.first;
+  return p.copyWith(
+    pages: [
+      page.copyWith(
+        devices: [
+          page.devices.single.copyWith(
+            position: const Vec2(1000, 250),
+            rotation: 0,
+            mirrored: false,
+          ),
+        ],
+      ),
+      ...p.pages.skip(1),
+    ],
+  );
+}
 
 Future<void> _tap(WidgetTester tester, String label) async {
   final target = find.text(label).last;
@@ -499,20 +525,128 @@ void main() {
   });
 
   test(
-    'overlong values cannot disappear past the paper edge in SVG or PDF',
+    'an issued A3 sheet omits a field beyond the paper in SVG and PDF',
     () async {
       await ExportFonts.load();
-      final p = _project([CaptionEntry('text', wrap: 0)], value: 'X' * 4096);
+      final engine = ProjectEngine(_edgeProject());
+      const target = PropertyTarget(PropertyScope.component, 'component_relay');
+      final page = engine.project.pages.first;
+      final id = page.devices.single.id;
+      expect(_layout(engine.project, 0).printableLines(id).single.text, 'K1');
+      void edit(EcadCommand command) {
+        final before = engine.project;
+        engine.execute(
+          [command],
+          expectedRevision: before.revision,
+          validateCandidate:
+              (next) => checkSchematicPlacement(before, next, [command]),
+        );
+      }
+
+      edit(const WriteProperty('text', target, _longCaption));
+      edit(SetSheetLocked(page.id, true));
+      final issued = engine.project;
+      expect(issued.pages.first.locked, isTrue);
+      final layout = _layout(issued, 0);
+      expect(layout.printableLines(id), isEmpty);
+      expect(layout.references[id], isNotEmpty);
+      final warning = Msg.captionOutsidePaper(id, fullPageDesignation(page), 1);
+      expect(
+        layoutDocument(issued).firstPageFor(page.id).diagnostics,
+        contains(warning.render()),
+      );
+
       final export = ProjectExportService();
-      final failure = throwsA(
-        isA<EcadException>().having(
-          (e) => e.code,
-          'code',
-          'caption_outside_paper',
+      final warnings = <CoreText>[];
+      final svg = export.svg(issued, sheetId: page.id, onWarning: warnings.add);
+      expect(svg, isNot(contains('Exhaust')));
+      expect(svg, contains('data-device="dev_coil"'));
+      expect(warnings.single.render('cs'), warning.render('cs'));
+      warnings.clear();
+      final pdf = await export.pdf(issued, onWarning: warnings.add);
+      expect(pdf, isNotEmpty);
+      expect(warnings.single.render('en'), warning.render('en'));
+      if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
+        final text = await pdfText(pdf, python);
+        expect('Exhaust'.allMatches(text), hasLength(1));
+        expect(
+          await pdfText(await export.pdf(issued, sheetId: page.id), python),
+          isNot(contains('Exhaust')),
+        );
+      }
+      edit(
+        const WriteProperty(
+          'text',
+          target,
+          'Another very long equipment description',
         ),
       );
-      expect(() => export.svg(p, sheetId: p.pages.first.id), failure);
-      await expectLater(export.pdf(p, sheetId: p.pages.first.id), failure);
+      expect(export.svg(engine.project, sheetId: page.id), svg);
+      expect(
+        () => edit(const WriteProperty('text', target, 'K1')),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+        ),
+      );
+      expect(engine.undo(), isTrue);
+      expect(export.svg(engine.project, sheetId: page.id), svg);
+    },
+  );
+
+  test(
+    'one overflowing line omits the whole field but preserves its neighbours',
+    () {
+      final p = _project([
+        CaptionEntry('@designation', prefix: 'Keep '),
+        CaptionEntry('text', wrap: 0),
+        CaptionEntry('@description', prefix: 'Also '),
+      ], value: 'Short\n${'X' * 4090}');
+      final layout = _layout(p, 0);
+      final lines = layout.printableLines('dev_coil').map((l) => l.text).join();
+      expect(lines, contains('Keep '));
+      expect(lines, contains('Also '));
+      expect(lines, isNot(contains('Short')));
+      expect(layout.captionWarnings.single.parameters['field'], 2);
+    },
+  );
+
+  testWidgets(
+    'the import preview warns about the omitted field before confirmation',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1120, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final app = EditorController(
+        initialProject: _edgeProject(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await _tap(tester, l10n.customProperties);
+      await _tap(tester, l10n.propertyImport);
+      await tester.enterText(
+        find.byType(TextField).last,
+        jsonEncode([
+          {
+            'scope': 'component',
+            'objectId': 'component_relay',
+            'propertyId': 'text',
+            'value': _longCaption,
+          },
+        ]),
+      );
+      await _tap(tester, l10n.captionPreview);
+      final warning = Msg.captionOutsidePaper(
+        'dev_coil',
+        fullPageDesignation(app.sheet),
+        1,
+      );
+      expect(find.text(warning.render()), findsOneWidget);
+      expect(app.project.revision, 0);
+      await _tap(tester, l10n.cancel);
+      await _tap(tester, l10n.close);
+      await tester.pump(const Duration(milliseconds: 500));
     },
   );
 

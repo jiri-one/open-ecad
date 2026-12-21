@@ -227,6 +227,7 @@ class SchematicLayout {
       captionLines = placed.captionLines.map(
         (id, lines) => MapEntry(id, _lines(lines)),
       ),
+      captionWarnings = placed.captionWarnings,
       references = placed.references.map(
         (id, links) => MapEntry(id, links.map(DeviceCrossReference._).toList()),
       ),
@@ -256,6 +257,7 @@ class SchematicLayout {
   final Map<String, List<PortAnnotation>> ports;
   final Map<String, Rect> captions, captionAreas;
   final Map<String, List<SchematicTextLine>> captionLines, terminals;
+  final List<CoreText> captionWarnings;
   final _printCounts = <String, int>{};
   Iterable<SchematicTextLine> printableLines(String id) {
     final lines = captionLines[id] ?? const <SchematicTextLine>[];

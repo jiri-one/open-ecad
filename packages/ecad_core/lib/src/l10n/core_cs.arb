@@ -796,7 +796,7 @@
   "propertyTrue": "Ano",
   "propertyFalse": "Ne",
   "invalidCaptionScheme": "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
-  "captionOutsidePaper": "Popis výskytu {device} na listu {sheet} přesahuje okraj papíru. Před tiskem upravte zalomení, velikost nebo polohu.",
+  "captionOutsidePaper": "Pole č. {field} v popisu výskytu {device} na listu {sheet} přesahuje okraj papíru. Při tisku se celé vynechá. Upravte zalomení, velikost nebo polohu.",
   "listPropertiesHelp": "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
   "documentCharacters": "Text obsahuje znak, který nelze vytisknout.",
   "captionCharacters": "Popis na listu {sheet} u výskytu {device} obsahuje znak, který nelze vytisknout."

@@ -2134,7 +2134,7 @@
   "propertyTrue": "Yes",
   "propertyFalse": "No",
   "invalidCaptionScheme": "Check the caption fields, offsets, scale, layer and wrapping width.",
-  "captionOutsidePaper": "The caption for {device} on sheet {sheet} extends beyond the paper. Adjust its wrapping, size or position before printing.",
+  "captionOutsidePaper": "Caption field {field} for {device} on sheet {sheet} extends beyond the paper and will be omitted from the printout. Adjust wrapping, size or position.",
   "@captionOutsidePaper": {
     "placeholders": {
       "device": {
@@ -2142,6 +2142,9 @@
       },
       "sheet": {
         "type": "String"
+      },
+      "field": {
+        "type": "int"
       }
     }
   },

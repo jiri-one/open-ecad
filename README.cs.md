@@ -693,8 +693,9 @@ se zachová jako místní výjimka. Jejím zrušením převezmete cílové sché
 
 Pole na netisknutelné vrstvě neovlivní polohu tištěných popisů ani odkazů.
 Pokud má cílová vrstva jiné nastavení, vyberte odpovídající vrstvu nebo
-založte novou s původním nastavením. SVG a PDF před exportem ohlásí text
-přesahující papír. V takovém případě upravte zalomení, měřítko nebo polohu.
+založte novou s původním nastavením. Pokud některý řádek přesáhne okraj
+papíru, SVG a PDF vynechají celé pole. Upozornění uvede list, výskyt
+a číslo pole. Upravte zalomení, měřítko nebo polohu.
 
 ## Jednopólová a vícepólová schémata
 

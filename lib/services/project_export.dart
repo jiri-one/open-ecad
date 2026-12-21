@@ -42,6 +42,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) {
     final ids = options.resolve(project, sheetId);
     final document = layoutDocument(project)..requireExportable(sheetIds: ids);
@@ -51,6 +52,7 @@ class ProjectExportService {
       project,
       _pages(document, ids),
       _PrintResources(options),
+      onWarning,
     )) {}
     return output.toString();
   }
@@ -60,6 +62,7 @@ class ProjectExportService {
     EcadProject project,
     List<DocumentPage> pages,
     _PrintResources resources,
+    void Function(CoreText)? onWarning,
   ) sync* {
     final width = pages.map((p) => p.sizeMm.width).reduce(math.max);
     final height = pages.fold<double>(0, (h, p) => h + p.sizeMm.height);
@@ -76,6 +79,7 @@ class ProjectExportService {
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
       _PageRenderer(resources, page).write(buffer.write);
+      if (onWarning != null) page.captionWarnings.forEach(onWarning);
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
       yield null;
@@ -103,6 +107,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async {
     final ids = options.resolve(project, sheetId);
     final fonts = await ExportFonts.load();
@@ -160,6 +165,7 @@ class ProjectExportService {
         layers: layers,
         links: links,
       ).write(layers.vectors);
+      if (onWarning != null) page.captionWarnings.forEach(onWarning);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
         pageFormat: format,
@@ -214,6 +220,7 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async {
     final ids = options.resolve(project, sheetId);
     await ExportFonts.load();
@@ -226,7 +233,7 @@ class ProjectExportService {
     for (final page in pages) {
       await resources.prepare(page);
     }
-    for (final _ in _writeSvg(output, project, pages, resources)) {
+    for (final _ in _writeSvg(output, project, pages, resources, onWarning)) {
       // Keep UTF-8 conversion inside the page budget.
       bytes.add(utf8.encode(output.toString()));
       output.clear();
@@ -248,8 +255,14 @@ class ProjectExportService {
     EcadProject project, {
     String? sheetId,
     ExportOptions options = const ExportOptions(),
+    void Function(CoreText)? onWarning,
   }) async => _persistence.saveBytes(
-    await pdf(project, sheetId: sheetId, options: options),
+    await pdf(
+      project,
+      sheetId: sheetId,
+      options: options,
+      onWarning: onWarning,
+    ),
     fileName: _fileName(project, sheetId, options, 'pdf'),
     mimeType: 'application/pdf',
     extension: 'pdf',
@@ -381,21 +394,6 @@ class _PageRenderer {
       buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
     }
     for (final device in sheet.devices) {
-      if (printed.symbols[device.id]!.customCaption != null) {
-        final paper = sheet.paperSizeMm;
-        for (final line in layout.printableLines(device.id)) {
-          final r = line.bounds;
-          if (offset.x + r.left * scale < 0 ||
-              offset.y + r.top * scale < 0 ||
-              offset.x + r.right * scale > paper.width ||
-              offset.y + r.bottom * scale > paper.height) {
-            throw EcadException(
-              Msg.captionOutsidePaper(device.id, fullPageDesignation(sheet)),
-              code: 'caption_outside_paper',
-            );
-          }
-        }
-      }
       buffer.write(_deviceSvg(printed.symbols[device.id]!, layout));
     }
     for (final corner in sheet.corners) {

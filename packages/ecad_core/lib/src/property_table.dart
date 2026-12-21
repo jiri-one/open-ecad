@@ -6,6 +6,8 @@ import 'resolver.dart';
 import 'catalog.dart';
 import 'property_index.dart';
 
+typedef CaptionRow = ({int number, CaptionEntry entry, String text});
+
 final class PropertyReading {
   const PropertyReading(this.spec, this.value, this.source);
   final PropertySpec spec;
@@ -196,14 +198,14 @@ final class PropertyTable {
     };
   }
 
-  Iterable<({CaptionEntry entry, String text})> captions(
+  Iterable<CaptionRow> captions(
     Sheet sheet,
     Device device, {
     bool printing = false,
   }) sync* {
     final layout = book.layoutFor(device);
     if (layout == null) return;
-    for (final e in layout.entries) {
+    for (final (i, e) in layout.entries.indexed) {
       if (!e.visible) continue;
       final layer = sheet.drawingLayer(e.layerId);
       if (layer != null && (!layer.visible || printing && !layer.printable))
@@ -216,7 +218,7 @@ final class PropertyTable {
           Msg.captionCharacters(sheet.number, device.id),
           code: 'invalid_property',
         );
-      if (text.isNotEmpty) yield (entry: e, text: text);
+      if (text.isNotEmpty) yield (number: i + 1, entry: e, text: text);
     }
   }
 }
@@ -329,15 +331,16 @@ Iterable<DeviceOccurrence> affectedCaptions(
 }
 
 Future<List<String>?> collectPropertyPreview(
-  Iterable<String> rows, {
+  Iterable<String?> rows, {
   required bool Function() current,
 }) async {
   if (!current()) return null;
   final timer = Stopwatch()..start();
   final result = <String>[];
   for (final row in rows) {
-    result.add(row);
-    if (result.length % 512 == 0 || timer.elapsedMilliseconds >= 6) {
+    if (row != null) result.add(row);
+    if (row != null && result.length % 512 == 0 ||
+        timer.elapsedMilliseconds >= 6) {
       await Future<void>.delayed(Duration.zero);
       if (!current()) return null;
       timer.reset();

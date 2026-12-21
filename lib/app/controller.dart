@@ -2891,20 +2891,29 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> exportProject({
+  Future<List<CoreText>> exportProject({
     required bool pdf,
     required ExportOptions options,
   }) async {
-    if (_disposed || ioBusy) return;
+    if (_disposed || ioBusy) return const [];
     final generation = _documentGeneration;
+    final warnings = <CoreText>[];
     ioBusy = true;
     _setStatus(() => pdf ? l10n.preparingPdf : l10n.preparingSvg);
     notifyListeners();
     try {
       final path =
           pdf
-              ? await exporter.savePdf(project, options: options)
-              : await exporter.saveSvg(project, options: options);
+              ? await exporter.savePdf(
+                project,
+                options: options,
+                onWarning: warnings.add,
+              )
+              : await exporter.saveSvg(
+                project,
+                options: options,
+                onWarning: warnings.add,
+              );
       if (_isCurrentDocument(generation)) {
         _setStatus(
           () =>
@@ -2912,6 +2921,7 @@ class EditorController extends ChangeNotifier {
                   ? l10n.exportCancelled
                   : l10n.exportComplete(pdf ? 'PDF' : 'SVG'),
         );
+        if (path != null) return warnings;
       }
     } catch (error) {
       if (_isCurrentDocument(generation)) {
@@ -2921,6 +2931,7 @@ class EditorController extends ChangeNotifier {
       ioBusy = false;
       if (!_disposed) notifyListeners();
     }
+    return const [];
   }
 
   void showDiagnostics() {

@@ -305,29 +305,35 @@ final class PrintedSheet {
     return true;
   }
 
-  bool _samePositions(PrintedSheet other) {
+  bool _sameAnnotations(PrintedSheet other, [Set<String>? captionIds]) {
     if (sheet.devices.isEmpty && sheet.continuations.isEmpty) return true;
-    final a = geometry.contentRectMm, b = other.geometry.contentRectMm;
-    if (identical(a, b) || sameJson(a.toJson(), b.toJson())) return true;
-    return sameJson(
-      PrintedAnnotations(this).positions.toList(),
-      PrintedAnnotations(other).positions.toList(),
-    );
+    if (captionIds != null ||
+        sameJson(
+          geometry.contentRectMm.toJson(),
+          other.geometry.contentRectMm.toJson(),
+        )) {
+      if ((captionIds ?? symbols.keys).every(
+        (id) => sameJson(symbols[id]!._caption, other.symbols[id]!._caption),
+      ))
+        return true;
+    }
+    // Two different values can both be omitted beyond the paper edge.
+    final a = PrintedAnnotations(this), b = PrintedAnnotations(other);
+    return sameJson(a.captionLines, b.captionLines) &&
+        sameJson(a.positions.toList(), b.positions.toList());
   }
 
   // Local geometry is immutable and can contain millions of path segments.
   bool sameAs(PrintedSheet other, {Set<String>? captionIds}) {
     if (captionIds != null && identical(sheet, other.sheet)) {
-      return captionIds.every(
-        (id) => sameJson(symbols[id]!._caption, other.symbols[id]!._caption),
-      );
+      return _sameAnnotations(other, captionIds);
     }
     return (identical(sheet, other.sheet) ||
             sheet.sameContent(other.sheet, includeFrameAndReport: false)) &&
         sameFramesAs(other) &&
         (identical(_drawing, other._drawing) ||
             sameJson(_drawing._parts, other._drawing._parts) &&
-                _samePositions(other));
+                _sameAnnotations(other));
   }
 }
 
@@ -516,7 +522,7 @@ final class PrintedSymbol {
             .captionDetails(device)
             .expand((line) => wrapSchematicText(line, 42)),
   );
-  late final List<({CaptionEntry entry, String text})>? customCaption =
+  late final List<CaptionRow>? customCaption =
       _drawing.document.project.propertyBook.layoutFor(device) == null
           ? null
           : List.unmodifiable(
@@ -527,7 +533,7 @@ final class PrintedSymbol {
             ),
           );
 
-  Iterable<({CaptionEntry entry, String text})> get overlay sync* {
+  Iterable<CaptionRow> get overlay sync* {
     if (customCaption == null) return;
     final page = _drawing.sheet;
     for (final row in _drawing.document.properties.captions(page, device)) {
@@ -537,7 +543,7 @@ final class PrintedSymbol {
 
   late final List<Object?> _caption = [
     if (customCaption case final rows?)
-      for (final (:entry, :text) in rows)
+      for (final (:entry, :text, number: _) in rows)
         (text, entry.bold, entry.scale, entry.wrap, entry.anchor)
     else if (device.symbol is! TerminalSymbolSpec) ...[designation, details],
   ];
@@ -590,7 +596,6 @@ final class PrintedSymbol {
 
   Object _contact(ContactRow row) => (_target(row.target), contacts[row]);
   late final List<Object?> _parts = [
-    _caption,
     if (device.symbol is! TerminalSymbolSpec) ...[
       if (device.kind != null)
         for (final shape in graphics.whereType<SymbolText>())

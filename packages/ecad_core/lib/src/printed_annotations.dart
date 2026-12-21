@@ -11,6 +11,7 @@ import 'print_geometry.dart';
 import 'print_metrics.dart';
 import 'print_text.dart';
 import 'printed_sheet.dart';
+import 'property_table.dart' show CaptionRow;
 import 'resolver.dart';
 import 'terminal_symbol_geometry.dart';
 
@@ -70,6 +71,7 @@ final class PrintedAnnotations {
   final captions = <String, LayoutRect>{};
   final captionAreas = <String, LayoutRect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
+  final captionWarnings = <CoreText>[];
   final overlays = <String, List<SchematicTextLine>>{};
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
@@ -152,7 +154,7 @@ final class PrintedAnnotations {
     final measure = _CaptionMetrics.forKey(printed.measurementKey);
     Iterable<SchematicTextLine> measureField(
       Device d,
-      ({CaptionEntry entry, String text}) row,
+      CaptionRow row,
       double x,
       SchematicTextLine? previous,
     ) sync* {
@@ -176,7 +178,22 @@ final class PrintedAnnotations {
       }
     }
 
-    void placeCaption(Device d) {
+    late final edge = SheetTransform(sheet).paperBoundsUnits;
+    bool outside(SchematicTextLine line, Vec2 offset) {
+      final ink = PrintedRun(line.text, line.size, line.bold).ink;
+      if (ink.isEmpty) return false;
+      final r = ink.translate(
+        line.bounds.left + offset.x,
+        line.baseline + offset.y,
+      );
+      return r.left < edge.x ||
+          r.top < edge.y ||
+          r.right > edge.x + edge.width ||
+          r.bottom > edge.y + edge.height;
+    }
+
+    final omitted = <String, Set<int>>{};
+    void placeCaption(Device d, {bool pinned = false}) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
       final symbol = symbols[d.id]!;
@@ -184,12 +201,17 @@ final class PrintedAnnotations {
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
       final custom = symbol.customCaption;
+      final fields = <({int number, int start, int end})>[];
       var fixed = false;
       if (custom != null) {
         for (final row in custom) {
+          if (omitted[d.id]?.contains(row.number) == true) continue;
           if (row.entry.anchor != null) fixed = true;
+          final start = lines.length;
           lines.addAll(measureField(d, row, x, lines.lastOrNull));
+          fields.add((number: row.number, start: start, end: lines.length));
         }
+        if (pinned && !fixed) return;
       } else if (!terminal) {
         lines.add(
           measure.line(symbol.designation, x, d.position.y - 5, bold: true),
@@ -237,11 +259,21 @@ final class PrintedAnnotations {
                 area,
                 area.translate(left - area.right, 0),
                 keepInside: refs.isNotEmpty || custom != null,
+                reserve: false,
               )
               : d.transform.toWorld(anchor) - caption.center;
-      if (fixed || anchor != null) {
-        occupied.insert(area.shift(offset), area.shift(offset));
+      for (final (:number, :start, :end) in fields) {
+        if (!lines.getRange(start, end).any((line) => outside(line, offset)))
+          continue;
+        (omitted[d.id] ??= {}).add(number);
+        captionWarnings.add(
+          Msg.captionOutsidePaper(d.id, fullPageDesignation(sheet), number),
+        );
+        // A dropped field must not push subsequent rows or references off the page.
+        placeCaption(d, pinned: pinned);
+        return;
       }
+      occupied.insert(area.shift(offset), area.shift(offset));
       if (lines.isNotEmpty) {
         if (custom == null) captions[d.id] = caption.shift(offset);
         captionLines[d.id] = [
@@ -317,7 +349,7 @@ final class PrintedAnnotations {
       if (custom == null
           ? d.symbol is! TerminalSymbolSpec && d.labels.caption != null
           : custom.any((row) => row.entry.anchor != null)) {
-        placeCaption(d);
+        placeCaption(d, pinned: true);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
         for (final pin in _placePorts(
@@ -447,6 +479,7 @@ Vec2 _placeText(
   LayoutRect preferred,
   LayoutRect alternate, {
   bool keepInside = false,
+  bool reserve = true,
 }) {
   bool fits(LayoutRect r) =>
       r.left >= paper.left &&
@@ -498,7 +531,7 @@ Vec2 _placeText(
     final other = place(second, first);
     if (fits(other)) result = other;
   }
-  occupied.insert(result, result);
+  if (reserve) occupied.insert(result, result);
   return result.topLeft - preferred.topLeft;
 }
 

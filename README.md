@@ -703,9 +703,9 @@ the destination scheme.
 
 Screen-only fields leave printed labels and references in place. If a
 destination layer has different settings, choose a matching layer or
-create one with the original settings. SVG and PDF export report text
-that would extend past the paper edge. Adjust wrapping, scale or position
-to fit.
+create one with the original settings. If any line extends past the paper
+edge, SVG and PDF omit the whole field. A warning identifies the sheet,
+occurrence and field number. Adjust wrapping, scale or position to fit.
 
 ## Single-line and multi-line diagrams
 

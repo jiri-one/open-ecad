@@ -1482,8 +1482,12 @@ abstract final class Msg {
   static const propertyTrue = CoreText._('propertyTrue');
   static const propertyFalse = CoreText._('propertyFalse');
   static const invalidCaptionScheme = CoreText._('invalidCaptionScheme');
-  static CoreText captionOutsidePaper(String device, String sheet) =>
-      CoreText._('captionOutsidePaper', {'device': device, 'sheet': sheet});
+  static CoreText captionOutsidePaper(String device, String sheet, int field) =>
+      CoreText._('captionOutsidePaper', {
+        'device': device,
+        'sheet': sheet,
+        'field': field,
+      });
   static const listPropertiesHelp = CoreText._('listPropertiesHelp');
   static const documentCharacters = CoreText._('documentCharacters');
   static CoreText captionCharacters(String sheet, String device) =>
@@ -2510,7 +2514,7 @@ const _messages = {
     'invalidCaptionScheme':
         "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
     'captionOutsidePaper':
-        "Popis výskytu {device} na listu {sheet} přesahuje okraj papíru. Před tiskem upravte zalomení, velikost nebo polohu.",
+        "Pole č. {field} v popisu výskytu {device} na listu {sheet} přesahuje okraj papíru. Při tisku se celé vynechá. Upravte zalomení, velikost nebo polohu.",
     'listPropertiesHelp':
         "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
@@ -3539,7 +3543,7 @@ const _messages = {
     'invalidCaptionScheme':
         "Check the caption fields, offsets, scale, layer and wrapping width.",
     'captionOutsidePaper':
-        "The caption for {device} on sheet {sheet} extends beyond the paper. Adjust its wrapping, size or position before printing.",
+        "Caption field {field} for {device} on sheet {sheet} extends beyond the paper and will be omitted from the printout. Adjust wrapping, size or position.",
     'listPropertiesHelp':
         "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
     'documentCharacters':
