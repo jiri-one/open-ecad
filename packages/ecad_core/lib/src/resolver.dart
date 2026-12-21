@@ -520,7 +520,7 @@ class ProjectResolver {
             );
     if (main.device.isMainFunction) {
       final target = targets[main.device.functionId];
-      return [if (target != null) target];
+      if (target != null) return [target];
     }
     // A report identifies the component, so different wiring functions need a choice.
     return [

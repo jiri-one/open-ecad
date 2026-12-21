@@ -190,6 +190,36 @@ void main() {
     },
   );
 
+  for (final count in [1, 2]) {
+    test('a filtered main leaves $count available wiring targets', () {
+      final seed = contactProject(image: null);
+      final visible = seed.pages.last.devices.take(count).toList();
+      final project = seed.copyWith(
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+        referenceSettings: const ReferenceSettings(includeDrafts: false),
+        pages: [
+          seed.pages.first.copyWith(profileId: 'draft'),
+          seed.pages.last.copyWith(devices: visible),
+        ],
+      );
+      requireValidProject(project);
+      final resolver = ProjectResolver(project);
+      expect(resolver.mainOccurrence('relay')!.device.isMainFunction, isTrue);
+      expect(
+        resolver.navigationTargets('relay').map((o) => o.device.id),
+        unorderedEquals(visible.map((d) => d.id)),
+      );
+      expect(resolver.navigationTarget('relay')?.device, visible.singleOrNull);
+    });
+  }
+
   test(
     'both image forms agree with text, navigation and unplaced functions',
     () {
