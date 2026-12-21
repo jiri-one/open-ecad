@@ -135,6 +135,7 @@
   "missingSymbolsReadOnly": "V projektu chybějí značky. Úpravy jsou zablokované.",
   "projectOpened": "Projekt otevřen",
   "localProjectOpened": "Otevřen místně uložený projekt",
+  "interruptedRecovery": "Obnovena revize {revision}. Novější zápis se možná nedokončil. Zkontrolujte poslední úpravy.",
   "couldNotOpenAtStartup": "Otevření při startu selhalo{startupProjectPath}: {error}",
   "couldNotRecoverTheWorkingCopy": "Pracovní kopii se nepodařilo obnovit: {error}",
   "selectShiftAddsToTheSelection": "Výběr · Shift přidá do výběru",

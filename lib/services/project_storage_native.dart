@@ -11,6 +11,12 @@ import 'project_storage_web.dart' show PreferencesProjectStorage;
 
 ProjectStorage createProjectStorage() => FileProjectStorage();
 
+class WorkingCopyGuard {
+  void pending(String id, int revision) {}
+  void clear() {}
+  bool mayBeOutdated(String id, int revision) => false;
+}
+
 String? _readFile(String path) {
   final file = File(path);
   return file.existsSync() ? file.readAsStringSync() : null;

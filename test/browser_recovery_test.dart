@@ -1,0 +1,121 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+@TestOn('browser')
+library;
+
+import 'dart:async';
+
+import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/project_persistence.dart';
+import 'package:open_ecad/services/project_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:web/web.dart' as web;
+
+bool _wouldPrompt() {
+  final event = web.Event('beforeunload', web.EventInit(cancelable: true));
+  web.window.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
+class _DelayedPersistence extends ProjectPersistence {
+  final writing = Completer<void>();
+  final resume = Completer<void>();
+  bool fail = false;
+
+  @override
+  Future<String> saveWorkingCopy(
+    WorkingCopy copy, {
+    EncodedProject? encoded,
+  }) async {
+    if (copy.project.revision == 1 && !writing.isCompleted) {
+      writing.complete();
+      await resume.future;
+    }
+    if (fail) throw StateError('Storage unavailable');
+    return super.saveWorkingCopy(copy, encoded: encoded);
+  }
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'closing during a save prompts and recovery warns until the latest commit',
+    () async {
+      final storage = _DelayedPersistence();
+      final editor = EditorController(
+        initialProject: DemoProject.create(),
+        persistence: storage,
+      );
+      addTearDown(editor.dispose);
+      final id = editor.documentSessionId;
+      expect(await editor.flushWorkingCopy(), isTrue);
+      expect(_wouldPrompt(), isFalse);
+      expect(editor.execute([const RenameProject('First')], 'First'), isTrue);
+      expect(_wouldPrompt(), isTrue);
+      await storage.writing.future;
+      editor.undo();
+      expect(_wouldPrompt(), isTrue);
+      final other = EditorController(startEmpty: true);
+      addTearDown(other.dispose);
+      await other.initialize();
+      expect(await other.flushWorkingCopy(), isTrue);
+      expect(other.documentSessionId, id);
+      expect(other.project.revision, 0);
+      expect(other.status, l10n.interruptedRecovery(0));
+      expect(other.recoveryWarning, other.status);
+      expect(_wouldPrompt(), isTrue);
+      storage.resume.complete();
+      expect(await editor.flushWorkingCopy(), isTrue);
+      expect(_wouldPrompt(), isFalse);
+      expect(WorkingCopyGuard().mayBeOutdated(id, 0), isFalse);
+      expect(await other.restoreWorkingCopy(id), isTrue);
+      expect(await other.flushWorkingCopy(), isTrue);
+      expect(other.project.revision, 2);
+      expect(other.recoveryWarning, isNull);
+      final saved = await storage.loadAutosave(sessionId: id);
+      await storage.storage.remove(id, expectedToken: saved!.storageToken);
+    },
+  );
+
+  test(
+    'a failed save still prompts and a successful retry disarms it',
+    () async {
+      final storage = _DelayedPersistence()..fail = true;
+      final editor = EditorController(
+        initialProject: DemoProject.create(),
+        persistence: storage,
+      );
+      addTearDown(editor.dispose);
+      storage.resume.complete();
+      expect(editor.execute([const RenameProject('Retry')], 'Retry'), isTrue);
+      expect(await editor.flushWorkingCopy(), isFalse);
+      expect(_wouldPrompt(), isTrue);
+      storage.fail = false;
+      expect(await editor.retryAutosave(), isTrue);
+      expect(_wouldPrompt(), isFalse);
+      final id = editor.documentSessionId;
+      final saved = await storage.loadAutosave(sessionId: id);
+      await storage.storage.remove(id, expectedToken: saved!.storageToken);
+    },
+  );
+
+  test('writers only release their own document guard', () {
+    final first = WorkingCopyGuard(), second = WorkingCopyGuard();
+    addTearDown(first.clear);
+    addTearDown(second.clear);
+    final id = newId('session');
+    first.pending(id, 4);
+    second.pending(id, 3);
+    second.clear();
+    expect(_wouldPrompt(), isTrue);
+    expect(second.mayBeOutdated(id, 3), isTrue);
+    expect(second.mayBeOutdated(id, 4), isFalse);
+    expect(second.mayBeOutdated('${id}_other', 3), isFalse);
+    first.clear();
+    expect(_wouldPrompt(), isFalse);
+  });
+}

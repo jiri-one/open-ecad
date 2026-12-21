@@ -2322,7 +2322,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     ),
     child: Row(
       children: [
-        Icon(app.ioBusy ? Icons.hourglass_top : Icons.check, size: 12),
+        if (app.recoveryWarning case final warning?)
+          Tooltip(
+            message: warning,
+            child: Icon(
+              Icons.warning_amber_outlined,
+              size: 16,
+              color: Theme.of(context).colorScheme.error,
+            ),
+          )
+        else
+          Icon(app.ioBusy ? Icons.hourglass_top : Icons.check, size: 12),
         const SizedBox(width: 6),
         Expanded(
           child: Tooltip(

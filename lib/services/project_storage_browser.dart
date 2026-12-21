@@ -3,12 +3,65 @@ import 'dart:async';
 import 'dart:js_interop';
 import 'dart:typed_data';
 
+import 'package:ecad_core/ecad_core.dart' show newId;
 import 'package:web/web.dart' as web;
 
 import '../l10n/language.dart';
 import 'project_storage.dart';
 
 ProjectStorage createProjectStorage() => BrowserProjectStorage();
+
+class WorkingCopyGuard {
+  static String _prefix(String id) => 'open_ecad.pending.$id.';
+  late final _writer = newId('writer');
+  String? _key;
+  final _preventClose =
+      ((web.BeforeUnloadEvent event) {
+        event.preventDefault();
+        event.returnValue = 'true';
+      }).toJS;
+
+  void pending(String id, int revision) {
+    final key = '${_prefix(id)}$_writer';
+    if (_key != key) {
+      clear();
+      _key = key;
+      web.window.addEventListener('beforeunload', _preventClose);
+    }
+    // A forced close can interrupt IndexedDB even after beforeunload.
+    try {
+      web.window.localStorage.setItem(key, '$revision');
+    } catch (_) {
+      // The close prompt still works when storage is disabled or full.
+    }
+  }
+
+  void clear() {
+    final key = _key;
+    if (key == null) return;
+    _key = null;
+    web.window.removeEventListener('beforeunload', _preventClose);
+    try {
+      web.window.localStorage.removeItem(key);
+    } catch (_) {}
+  }
+
+  bool mayBeOutdated(String id, int revision) {
+    final prefix = _prefix(id);
+    try {
+      final storage = web.window.localStorage;
+      for (var i = 0; i < storage.length; i++) {
+        final key = storage.key(i);
+        if (key == null || !key.startsWith(prefix)) continue;
+        final pending = int.tryParse(storage.getItem(key) ?? '');
+        if (pending != null && pending > revision) return true;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+}
 
 class BrowserProjectStorage implements ProjectStorage {
   static const _database = 'open_ecad.recovery';

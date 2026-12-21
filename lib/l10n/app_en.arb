@@ -159,6 +159,14 @@
   "missingSymbolsReadOnly": "This project contains missing symbols. Editing is disabled.",
   "projectOpened": "Project opened",
   "localProjectOpened": "Local project opened",
+  "interruptedRecovery": "Restored revision {revision}. A later save may not have finished. Check your last changes.",
+  "@interruptedRecovery": {
+    "placeholders": {
+      "revision": {
+        "type": "int"
+      }
+    }
+  },
   "couldNotOpenAtStartup": "Could not open at startup{startupProjectPath}: {error}",
   "@couldNotOpenAtStartup": {
     "placeholders": {
