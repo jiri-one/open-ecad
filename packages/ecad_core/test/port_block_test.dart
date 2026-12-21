@@ -63,6 +63,82 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  for (final mode in OccurrenceMode.values) {
+    test('a locked $mode block protects only its displayed terminals', () {
+      final seed = _blocks();
+      final device = seed.pages.single.devices.first;
+      final block = device.symbol as PortBlockSpec;
+      final locked = Sheet(
+        id: 'locked',
+        name: 'Other view',
+        number: '2',
+        locked: true,
+        devices: [
+          device.copyWith(
+            id: 'copy',
+            mode: mode,
+            symbol: block.copyWith(ports: [block.ports.first]),
+            manualPorts: ManualPorts([]),
+            labels: const DeviceLabels.automatic(),
+          ),
+        ],
+      );
+      final original = seed.copyWith(pages: [...seed.pages, locked]);
+      final engine = ProjectEngine(original);
+      UpdateComponent change(String id, {String? name, String? signal}) {
+        final piece = engine.project.componentById(device.componentId)!;
+        final model = piece.electrical!;
+        return UpdateComponent(
+          piece.copyWith(
+            electrical: model.copyWith(
+              terminals: [
+                for (final t in model.terminals)
+                  t.id == id
+                      ? t.copyWith(designation: name, signal: signal)
+                      : t,
+              ],
+            ),
+          ),
+        );
+      }
+
+      for (final edit in [
+        change('A1_1', name: 'X'),
+        change('A1_1', signal: '24V'),
+      ]) {
+        expect(
+          () => engine.execute([
+            edit,
+            UpdateDevice(
+              'sheet',
+              device.copyWith(symbol: block.copyWith(width: 120)),
+            ),
+          ]),
+          _fails('locked_sheet'),
+        );
+        expect(engine.project, same(original));
+        expect(engine.undoHistory, isEmpty);
+      }
+      engine.execute([change('A1_2', name: 'Y')]);
+      expect(engine.project.sheetById('locked'), same(locked));
+      engine.execute([const SetSheetLocked('locked', false)]);
+      engine.execute([change('A1_1', name: 'X')]);
+      expect(
+        ProjectResolver(
+          engine.project,
+        ).ports(locked.devices.single).single.label,
+        'X',
+      );
+      expect(engine.undo(), isTrue);
+      expect(
+        ProjectResolver(
+          engine.project,
+        ).ports(locked.devices.single).single.label,
+        isNot('X'),
+      );
+    });
+  }
+
   test(
     'functions use definition order, exact terminals and all drawing modes',
     () {

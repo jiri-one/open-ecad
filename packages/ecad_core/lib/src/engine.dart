@@ -7,6 +7,7 @@ import 'catalog.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
@@ -107,10 +108,28 @@ class ProjectEngine {
         for (final layout in _project.mountingLayouts)
           if (!layouts.contains(layout)) layout.id,
       };
+      late final before = ProjectResolver(_project);
+      late final after = ProjectResolver(candidate);
+      bool portTextChanged(Device device) {
+        final id = device.componentId;
+        if (identical(before.components[id], after.components[id]))
+          return false;
+        for (final port in geometryFor(device).ports) {
+          final old = before.port(device, port.id);
+          final next = after.port(device, port.id);
+          if (old?.label != next?.label || old?.signal != next?.signal) {
+            return true;
+          }
+        }
+        return false;
+      }
+
       for (final page in _project.pages) {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
-            !changedLayouts.contains(page.mountingView?.layoutId))
+            !changedLayouts.contains(page.mountingView?.layoutId) &&
+            (identical(_project.components, candidate.components) ||
+                !page.devices.any(portTextChanged)))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
