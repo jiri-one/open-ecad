@@ -113,6 +113,38 @@ Iterable<EcadProject> _drawings() sync* {
 
 void main() {
   test(
+    'a preferred coil does not select a main function for the whole relay',
+    () {
+      final seed = contactProject(image: null);
+      final coil = seed.pages.first.devices.single.copyWith(
+        isMainFunction: false,
+      );
+      final engine = ProjectEngine(
+        seed.copyWith(
+          pages: [
+            seed.pages.first.copyWith(devices: [coil]),
+            seed.pages.last,
+          ],
+        ),
+      );
+      final before = ProjectResolver(engine.project).navigationTargets('relay');
+      expect(before, hasLength(6));
+      engine.execute([const SetPreferredOccurrence('control', 'dev_coil')]);
+      final resolver = ProjectResolver(engine.project);
+      expect(resolver.navigationTarget('relay'), isNull);
+      expect(
+        resolver.navigationTargets('relay').map((o) => o.device.id),
+        before.map((o) => o.device.id),
+      );
+      engine.execute([const SetMainFunction('control', 'dev_coil')]);
+      expect(
+        ProjectResolver(engine.project).navigationTarget('relay')!.device.id,
+        coil.id,
+      );
+    },
+  );
+
+  test(
     'a hidden main keeps its role and contacts link to its visible view',
     () {
       final p = contactProject(image: null);

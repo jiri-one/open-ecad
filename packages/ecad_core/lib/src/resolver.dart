@@ -518,7 +518,7 @@ class ProjectResolver {
               ),
               (o) => o.device.functionId,
             );
-    if (main.device.preferred) {
+    if (main.device.isMainFunction) {
       final target = targets[main.device.functionId];
       return [if (target != null) target];
     }

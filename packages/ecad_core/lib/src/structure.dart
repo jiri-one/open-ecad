@@ -638,7 +638,7 @@ String _letters(int index) {
   return value;
 }
 
-String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
+String numberForTemplate(EcadProject project, Sheet page, {SectionTree? tree}) {
   if (page.sectionId.isEmpty) return page.number;
   tree ??= SectionTree(project.sections, project.pageSeparator);
   final prefix = tree.prefix(page.sectionId);

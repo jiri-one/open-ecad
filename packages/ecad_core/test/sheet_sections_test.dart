@@ -230,7 +230,7 @@ void main() {
       expect(nextPageNumber(project, project.pages.last), '1.4');
     },
   );
-  test('locked sheets keep their printed label until unlocked', () {
+  test('unlock preserves the issued number until explicit numbering', () {
     final page = engine.project.pages[1];
     engine.execute([SetSheetLocked(page.id, true)]);
     apply(organizer().setSeparator('-'));
@@ -238,7 +238,13 @@ void main() {
     engine.execute([
       EcadCommand.fromJson(SetSheetLocked(page.id, false).toJson()),
     ]);
-    expect(numbers(engine.project), ['1', '1-3', '1-2', '1.1-1']);
+    expect(numbers(engine.project), ['1', '1.1', '1-2', '1.1-1']);
+    final loaded = EcadProject.fromJson(engine.project.toJson());
+    requireValidProject(loaded);
+    expect(loaded.pages[1].locked, isFalse);
+    apply(organizer().renumber(subpages: false));
+    expect(engine.project.pages[1].number, '1-1');
+    expect(engine.undo(), isTrue);
     expect(engine.undo(), isTrue);
     expect(engine.project.pages[1].locked, isTrue);
     expect(engine.project.pages[1].number, '1.1');
@@ -304,7 +310,7 @@ void main() {
     expect(numbers(engine.project), ['30.a', '20', '30', '30.1', '40']);
   });
 
-  test('project templates unlock changed section labels like the editor', () {
+  test('new templates allocate numbers independently of unlocking', () {
     engine = ProjectEngine(
       book().copyWith(
         pages: [
@@ -327,7 +333,7 @@ void main() {
     final template = ProjectTemplates.capture(original, 'Book');
     engine.execute([SetSheetLocked('first', false)]);
     engine.execute([SetSheetLocked('second', false)]);
-    expect(numbers(template), numbers(engine.project));
+    expect(numbers(engine.project), numbers(original));
     expect(numbers(template), ['3.4', '3.5', '3.6', '3.3']);
     expect(template.pages.any((page) => page.locked), isFalse);
     expect(numbers(original), ['3.4', '1.1', '1.2', '3.3']);

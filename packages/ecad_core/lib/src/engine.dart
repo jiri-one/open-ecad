@@ -70,6 +70,27 @@ EcadProject? _preparedAddition(
       : null;
 }
 
+void _checkAssignedNumbers(EcadProject before, EcadProject after) {
+  if (after.sections.isEmpty) return;
+  final old = {for (final page in before.pages) page.id: page};
+  final tree = SectionTree(after.sections, after.pageSeparator);
+  for (final page in after.pages) {
+    if (page.sectionId.isEmpty || page.locked) continue;
+    final previous = old[page.id];
+    if (previous?.number == page.number &&
+        previous?.sectionId == page.sectionId)
+      continue;
+    final prefix = tree.prefix(page.sectionId);
+    if (!page.number.startsWith(prefix) ||
+        page.number.length == prefix.length) {
+      throw const EcadException(
+        Msg.invalidSectionNumber,
+        code: 'invalid_section_number',
+      );
+    }
+  }
+}
+
 void _protectLockedSheets(
   EcadProject before,
   EcadProject after, {
@@ -210,6 +231,7 @@ class ProjectEngine {
     _checkRevisionLimit(1);
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
+    if (!local) _checkAssignedNumbers(_project, candidate);
     _protectLockedSheets(
       _project,
       candidate,
@@ -694,12 +716,7 @@ class _Draft {
         );
         _edited.remove(_pageIndex[command.sheet.id]);
       case SetSheetLocked():
-        final draft = _sheet(command.sheetId);
-        draft.locked = command.locked;
-        final page = draft._sheet;
-        if (!command.locked && page.locked) {
-          draft.number = numberOnUnlock(_project, page);
-        }
+        _sheet(command.sheetId).locked = command.locked;
       case DeleteSheet():
         _sheet(command.sheetId);
         _flushSheets();
@@ -1199,12 +1216,10 @@ class _SheetDraft {
       _graphics ??= _Items(_sheet.graphics, (graphic) => graphic.id);
 
   bool? locked;
-  String? number;
 
   Sheet build() => _sheet.copyWith(
     locked: locked,
     profileId: profileId,
-    number: number,
     name: name,
     type: type,
     frame: frame,

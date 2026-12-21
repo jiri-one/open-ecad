@@ -281,17 +281,8 @@ class _Validation {
       }
       final tree = SectionTree(project.sections, project.pageSeparator);
       for (final sheet in project.pages) {
-        if (sheet.sectionId.isEmpty) continue;
-        final prefix = tree.prefix(sheet.sectionId);
-        if (!sheet.locked &&
-            (!sheet.number.startsWith(prefix) ||
-                sheet.number.length == prefix.length)) {
-          add(
-            'invalid_section_number',
-            Msg.invalidSectionNumber,
-            sheetId: sheet.id,
-          );
-        }
+        // An issued number survives unlocking until the next numbering operation.
+        tree.fullNumber(sheet.sectionId);
       }
     } on EcadException catch (error) {
       add(error.code, error.text);
