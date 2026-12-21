@@ -28,7 +28,10 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
   DeviceKind kind,
   Vec2 position,
 ) {
-  final prefix = SymbolCatalog.definitionFor(kind).prefix;
+  final prefix = project.designationProfile.prefix(
+    kind.function,
+    SymbolCatalog.definitionFor(kind).prefix,
+  );
   final designation = nextLocalDesignation(project, sheet.structure, prefix);
   final seed = createBuiltinComponent(
     componentId: newId('component'),

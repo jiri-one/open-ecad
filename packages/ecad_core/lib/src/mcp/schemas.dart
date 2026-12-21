@@ -461,6 +461,7 @@ class Tool {
     this.description, {
     Map<String, InputField> required = const {},
     Map<String, InputField> optional = const {},
+    this.live = false,
     this.result = const {},
     this.error = const {},
     this.item,
@@ -469,7 +470,8 @@ class Tool {
          required: required,
          optional: {
            ...optional,
-           if (!required.containsKey('baseRevision')) 'baseRevision': _revision,
+           if (!live && !required.containsKey('baseRevision'))
+             'baseRevision': _revision,
            if (item != null) ...{'offset': _offset, 'limit': _limit},
          },
          alternatives: alternatives,
@@ -478,6 +480,7 @@ class Tool {
   final String name;
   final String description;
   final InputObject input;
+  final bool live;
   final Json result;
   final Json error;
   final Json? item;
@@ -485,26 +488,35 @@ class Tool {
   Json toJson() => {
     'name': name,
     'description': description,
-    'annotations': {'readOnlyHint': true, 'openWorldHint': false},
-    'inputSchema': input.schema,
-    'outputSchema': {
-      'type': 'object',
-      'oneOf': [
-        _object(
-          {
-            ..._identity,
-            ...result,
-            if (item != null) ...{
-              'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
-              'offset': _integer,
-              'limit': _integer,
-            },
-          },
-          {if (item != null) 'nextOffset': _integer},
-        ),
-        _object({..._identity, ...error, 'code': _string, 'message': _string}),
-      ],
+    'annotations': {
+      'readOnlyHint': name != 'propose_actions',
+      'openWorldHint': false,
     },
+    'inputSchema': input.schema,
+    if (!live)
+      'outputSchema': {
+        'type': 'object',
+        'oneOf': [
+          _object(
+            {
+              ..._identity,
+              ...result,
+              if (item != null) ...{
+                'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
+                'offset': _integer,
+                'limit': _integer,
+              },
+            },
+            {if (item != null) 'nextOffset': _integer},
+          ),
+          _object({
+            ..._identity,
+            ...error,
+            'code': _string,
+            'message': _string,
+          }),
+        ],
+      },
   };
 }
 
@@ -1023,13 +1035,15 @@ final tools = {
     ),
     Tool(
       'preview_device_numbering',
-      'Preview changed designations in drawing order. Limit by the main occurrence sheet or selected component IDs. Number each structure and letter prefix separately.',
+      'Preview changed designations in drawing order by structure and letters. Select componentIds explicitly for reference-only mains. Protected and locked components are excluded. convertProfile applies saved class overrides. aboveMaximum defaults to the project preference.',
       optional: {
         'sheetId': _lookupId,
         'componentIds': _distinctIds(
           ProjectLimits.maxComponents,
           Msg.invalidNumberingSelection,
         ),
+        'convertProfile': _flag,
+        'aboveMaximum': _flag,
         'start': _numberingValue,
         'step': _numberingValue,
       },
@@ -1096,6 +1110,51 @@ final tools = {
       error: {
         'valid': {'const': false},
       },
+    ),
+  ])
+    tool.name: tool,
+};
+
+final _requestFields = {
+  'documentId': _lookupId,
+  'sessionId': _lookupId,
+  'requestId': _lookupId,
+};
+
+final liveTools = {
+  for (final tool in [
+    Tool(
+      'editor_status',
+      'Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).',
+      live: true,
+    ),
+    Tool(
+      'propose_actions',
+      'Submit one batch for user review in the editor. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
+      live: true,
+      required: {
+        ..._requestFields,
+        'issuedAt': _revision,
+        'baseRevision': _revision,
+        'sheetId': _lookupId,
+        'selectedDeviceIds': _selected,
+        'actions': InputField({
+          ..._actions.schema,
+          'items': {
+            'oneOf': [
+              for (final entry in AssistantActions.schemas.entries)
+                if (!AssistantActions.standalone.contains(entry.key))
+                  entry.value,
+            ],
+          },
+        }, _actions.decode),
+      },
+    ),
+    Tool(
+      'proposal_status',
+      'Check the outcome of an earlier proposal in this document and session.',
+      live: true,
+      required: _requestFields,
     ),
   ])
     tool.name: tool,

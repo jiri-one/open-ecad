@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'action_preview.dart';
+import 'action_worker.dart';
 import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'autoconnect.dart';
@@ -28,7 +29,10 @@ import 'wire_numbering.dart';
 import 'wire_properties.dart';
 
 class ProjectReadTools {
-  ProjectReadTools(this.project, {this.maxPageBytes});
+  ProjectReadTools(this.project, {this.maxPageBytes, String? sessionId})
+    : _sessionId = sessionId ?? newId('session');
+
+  final String _sessionId;
 
   static const maxRequestBytes = 64 * 1024;
   static const _maxResultBytes = 256 * 1024;
@@ -36,7 +40,7 @@ class ProjectReadTools {
   final EcadProject project;
   late final Json identity = Map.unmodifiable({
     'documentId': project.id,
-    'sessionId': newId('session'),
+    'sessionId': _sessionId,
     'revision': project.revision,
   });
 
@@ -787,10 +791,12 @@ class ProjectReadTools {
         final preview = numbering.preview(
           sheetId: sheetId,
           componentIds: args['componentIds'] as Set<String>?,
+          convertProfile: args['convertProfile'] == true,
+          aboveMaximum: args['aboveMaximum'] as bool?,
           start: args['start'] as int,
           step: args['step'] as int,
         );
-        rows = numbering.candidates
+        rows = numbering.selectable
             .where((row) => preview.changes.containsKey(row.device.componentId))
             .map(
               (row) => {
@@ -867,6 +873,23 @@ class ProjectReadTools {
     requireRevision(project, args['baseRevision'] as int?);
     return args;
   }
+
+  Future<Json> previewInWorker(
+    Object? arguments, {
+    bool includeGraphics = true,
+  }) => runActionWorker(
+    project,
+    (arguments, _sessionId, maxPageBytes),
+    _preview,
+    includeGraphics: includeGraphics,
+  );
+
+  static Json _preview(EcadProject project, (Object?, String, int?) input) =>
+      ProjectReadTools(
+        project,
+        sessionId: input.$2,
+        maxPageBytes: input.$3,
+      ).previewSteps(input.$1).last!;
 
   Iterable<Json?> previewSteps(Object? arguments) sync* {
     final args = _arguments(tools['preview_actions']!, arguments);

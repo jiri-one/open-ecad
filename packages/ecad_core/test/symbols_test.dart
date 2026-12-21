@@ -538,6 +538,12 @@ void main() {
       '-K2',
     );
     expect(
+      SymbolCatalog.nextDesignation([
+        seed.component.copyWith(designation: '-k001'),
+      ], DeviceKind.coil),
+      '-K2',
+    );
+    expect(
       () => createBuiltinComponent(
         componentId: 'c',
         deviceId: 'd',

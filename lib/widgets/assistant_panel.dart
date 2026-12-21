@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import '../app/controller.dart';
 import '../app/theme.dart';
 import 'components.dart';
+import 'mcp_dialog.dart';
 
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
@@ -34,7 +35,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
   void send() {
     final text = input.text.trim();
     if (text.isEmpty || widget.controller.busy) return;
-    input.clear();
+    if (widget.controller.mcpProposal == null) input.clear();
     widget.controller.sendPrompt(text);
   }
 
@@ -78,6 +79,14 @@ class _AssistantPanelState extends State<AssistantPanel> {
                       ),
                     ),
                     EcadIconButton(
+                      icon: Icons.link,
+                      selected: app.mcp != null,
+                      label: l10n.mcpTitle,
+                      onPressed: () => showMcpConnection(context, app),
+                      size: 26,
+                      iconSize: 16,
+                    ),
+                    EcadIconButton(
                       icon: Icons.tune,
                       label: l10n.aiConnectionSettings,
                       onPressed: widget.onSettings,
@@ -87,6 +96,20 @@ class _AssistantPanelState extends State<AssistantPanel> {
                   ],
                 ),
               ),
+              if (app.mcp?.client != null && app.mcp?.session == null)
+                TextButton(
+                  onPressed: () => showMcpConnection(context, app),
+                  child: Text(l10n.mcpTitle),
+                ),
+              if (app.mcpProposal case final pending?)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => showMcpReview(context, app, pending),
+                    icon: const Icon(Icons.preview_outlined, size: 16),
+                    label: Text(l10n.mcpReview),
+                  ),
+                ),
               Expanded(
                 child: ListView(
                   controller: scroll,

@@ -7,6 +7,7 @@ import 'autoconnect.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
+import 'function_placement.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'link_index.dart';
@@ -101,6 +102,16 @@ List<Diagnostic> validateProject(EcadProject project) {
 final _projectDiagnostics = Expando<List<Diagnostic>>();
 final _validated = Expando<List<Diagnostic>>();
 final _validEdits = Expando<bool>();
+
+EcadProject historyRevision(EcadProject source, int revision) {
+  final copy = EcadProject.sheetRevision(source, revision);
+  if (revision >= 0 &&
+      revision <= ProjectLimits.maxRevision &&
+      (_validEdits[source] == true || _validated[source] != null)) {
+    _validEdits[copy] = true;
+  }
+  return copy;
+}
 
 Iterable<void> prepareProjectValidation(EcadProject project) sync* {
   if (_projectDiagnostics[project] != null) return;
@@ -413,7 +424,7 @@ class _Validation {
           !validReferenceSegment(strip.reference.localDesignation)) {
         add('invalid_structure', Msg.terminalStripReferenceIsInvalid);
       }
-      if (!designations.add(referenceKey(strip.reference.full))) {
+      if (!designations.add(designationKey(strip.reference.full))) {
         add(
           'duplicate_designation',
           Msg.terminalStripDesignationIsRepeated(strip.reference.full),
@@ -452,7 +463,7 @@ class _Validation {
             in component.electrical?.functions ?? const <ComponentFunction>[]) {
           if (f.level == 1) continue;
           final key = resolver.fullDesignation(component, functionId: f.id);
-          if (!designations.add(referenceKey(key))) {
+          if (!designations.add(designationKey(key))) {
             add(
               'duplicate_designation',
               Msg.componentDesignationIsRepeated(key),
@@ -461,7 +472,7 @@ class _Validation {
           }
         }
       }
-      final designation = referenceKey(resolver.fullDesignation(component));
+      final designation = designationKey(resolver.fullDesignation(component));
       if (component.cable case final cable?) {
         _validateCable(component, cable);
         final key =
@@ -597,6 +608,7 @@ class _Validation {
         }
       }
     }
+    validateBlockWiring(project.pages);
     for (final report in project.pages.where((s) => s.report != null)) {
       for (final sheet in project.pages) {
         if (sheet.id != report.id && isReportContinuation(report, sheet))
@@ -699,6 +711,14 @@ class _Validation {
   }
 
   void validateComponent(Component c) {
+    if (c.designationClass != null &&
+        !DesignationProfile.classes.contains(c.designationClass)) {
+      add(
+        'invalid_designation_profile',
+        Msg.invalidDesignationProfile,
+        componentId: c.id,
+      );
+    }
     id(c.id);
     final q = c.quantity.baseUnits;
     if (q != null && (q <= 0 || q > Quantity.maxBaseUnits))
@@ -887,6 +907,7 @@ class _Validation {
         names[key] = terminal.id;
       }
     }
+    final users = <String, List<String>>{};
     for (final function in electrical.functions) {
       id(function.id);
       if (function.terminalLevel != null &&
@@ -930,6 +951,77 @@ class _Validation {
           invalidTerminal(Msg.duplicateFunctionTerminal(terminalId));
         } else if (!terminals.contains(terminalId)) {
           invalidTerminal(Msg.unknownFunctionTerminal(terminalId));
+        } else {
+          (users[terminalId] ??= []).add(function.id);
+        }
+      }
+    }
+    for (final entry in users.entries) {
+      if (entry.value.length < 2) continue;
+      final ids = entry.value..sort();
+      for (final second in ids.skip(1)) {
+        add(
+          'shared_function_terminal',
+          Msg.sharedFunctionTerminal(ids.first, second, entry.key),
+          warning: true,
+          componentId: c.id,
+          functionId: second,
+          orderKey: '${c.id}\u0000${entry.key}\u0000$second',
+        );
+      }
+    }
+  }
+
+  void validateBlockWiring(Iterable<Sheet> sheets) {
+    if (diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) return;
+    final partial = <String>{};
+    final components = <String>{};
+    for (final s in sheets) {
+      if (!project.analyses(s)) continue;
+      for (final d in s.devices) {
+        if (d.mode != OccurrenceMode.wiring || d.symbol is! PortBlockSpec)
+          continue;
+        final function = resolver.components[d.componentId]?.electrical
+            ?.functionById(d.functionId);
+        if (function != null && isBlockCutout(d, function)) {
+          partial.add(d.id);
+          components.add(d.componentId);
+        }
+      }
+    }
+    if (partial.isEmpty) return;
+    final wired = <(String, String), String>{};
+    for (final sheet in sheets) {
+      if (!project.analyses(sheet) ||
+          !sheet.devices.any((d) => components.contains(d.componentId)))
+        continue;
+      final used = {
+        for (final w in resolver.wires(sheet)) ...[w.from, w.to],
+      };
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring ||
+            !components.contains(device.componentId))
+          continue;
+        final terminals = {
+          for (final p in resolver.ports(device))
+            if (used.contains(p.ref)) p.node.terminalId!,
+        };
+        for (final id in terminals) {
+          final previous = wired.putIfAbsent((
+            device.componentId,
+            id,
+          ), () => device.id);
+          if (previous != device.id &&
+              (partial.contains(previous) || partial.contains(device.id))) {
+            add(
+              'cutout_terminal_connected',
+              Msg.cutoutTerminalConnected(id, previous),
+              sheetId: sheet.id,
+              componentId: device.componentId,
+              functionId: device.functionId,
+              deviceId: device.id,
+            );
+          }
         }
       }
     }
@@ -1697,6 +1789,7 @@ void requireValidEdit(EcadProject project, SchematicDelta? delta) {
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
     delta.changed.forEach(validation.validateSheet);
+    validation.validateBlockWiring(delta.relatedSheets());
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&

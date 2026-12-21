@@ -16,6 +16,8 @@ export 'src/schematic_selection.dart'
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
+export 'src/component_edits.dart' show ComponentRemoval;
+export 'src/function_placement.dart';
 export 'src/contact_image.dart';
 export 'src/junctions.dart' show JunctionPlacement;
 export 'src/continuations.dart';
@@ -30,7 +32,7 @@ export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/link_index.dart';
 export 'src/link_report.dart';
-export 'src/engine.dart';
+export 'src/engine.dart' hide prepareSheetAddition;
 export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
@@ -46,12 +48,13 @@ export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
-export 'src/symbol_replacement.dart' show symbolReplacements;
+export 'src/symbol_replacement.dart'
+    show symbolReplacements, SymbolReplacementPreview;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
 export 'src/structure_report.dart';
-export 'src/validation.dart' hide requireValidEdit;
+export 'src/validation.dart' hide historyRevision, requireValidEdit;
 
 export 'src/bom.dart';
 export 'src/resolver.dart' hide boundTerminals;

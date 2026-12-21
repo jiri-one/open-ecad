@@ -587,6 +587,60 @@ void main() {
   );
 
   test(
+    'a terminal pasted from another project reuses a padded strip alias',
+    () {
+      final terminal = createTerminalComponent(
+        componentId: 'c',
+        deviceId: 'd',
+        stripId: 'old',
+        number: '2',
+        position: const Vec2(200, 100),
+      );
+      final source = EcadProject(
+        id: 'source',
+        name: 'Source',
+        components: [terminal.component],
+        terminalStrips: [
+          TerminalStrip(
+            id: 'old',
+            reference: ComponentReference(localDesignation: 'x01'),
+          ),
+        ],
+        pages: [
+          Sheet(
+            id: 's',
+            name: 'Source',
+            number: '1',
+            devices: [terminal.device],
+          ),
+        ],
+      );
+      final target = EcadProject(
+        id: 'target',
+        name: 'Target',
+        terminalStrips: [
+          TerminalStrip(
+            id: 'existing',
+            reference: ComponentReference(localDesignation: 'X1'),
+          ),
+        ],
+        pages: [Sheet(id: 's', name: 'Target', number: '1')],
+      );
+      final paste = prepare(capture(source, {'d'}), target, session: 'another');
+      final engine = ProjectEngine(target)
+        ..execute(paste.commandsAt(const Vec2(300, 200)), expectedRevision: 0);
+      expect(engine.project.terminalStrips.single.id, 'existing');
+      expect(engine.project.components.single.terminal!.stripId, 'existing');
+      expect(
+        ProjectResolver(
+          engine.project,
+        ).fullDesignation(engine.project.components.single),
+        '-X1:2',
+      );
+    },
+  );
+
+  test(
     'terminal numbering avoids full legacy collision and keeps connection points',
     () {
       final target = StructureContext(functionPath: ['A']);

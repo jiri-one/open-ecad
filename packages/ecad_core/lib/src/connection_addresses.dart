@@ -45,6 +45,7 @@ final class ConnectionAddresses {
   final _links = <String, _Address>{};
   final _endpoints = <WireEndpoint, _Address>{};
   final _issued = <String, _Address>{};
+  final _portOwners = <String, List<_Address>>{};
 
   Iterable<PhysicalPoint> sides(String id) => _sides[id]!.values;
   PhysicalPoint? unassigned(String id) => _unknown[id];
@@ -56,64 +57,74 @@ final class ConnectionAddresses {
   int leads(String id) => _leads[id] ?? 0;
 
   Iterable<(Sheet, WireEndpoint)> occurrences(String text) sync* {
-    final address = _issued[referenceKey(text)];
-    if (address != null) yield* address.refs;
+    for (final address in _owners(text)) {
+      yield* address.refs;
+    }
   }
 
-  static String _portKey(String label) =>
-      label.trim().toUpperCase().replaceFirst(RegExp(r'^-+'), '');
+  static final _dashes = RegExp(r'^-+');
+  static String _labelKey(String label) =>
+      referenceKey(label).replaceFirst(_dashes, '');
+  static String _portKey(String address) =>
+      designationKey(address).replaceFirst(_dashes, '');
+
+  List<_Address> _owners(String text) {
+    final printed = _issued[referenceKey(text)];
+    if (printed != null) return [printed];
+    final aliases = _portOwners[_portKey(text)];
+    if (aliases == null) return const [];
+    if (aliases.length == 1) return aliases;
+    final key = designationKey(text);
+    final exact = aliases.where((a) => designationKey(a.text) == key).toList();
+    return exact.isEmpty ? aliases : exact;
+  }
 
   Set<WireEndpoint> _matching(String text, String? sheetId, bool forNet) {
     final project = _resolver.project;
-    final target = _portKey(text);
-    final matches = <WireEndpoint>{};
-    final exact = _issued[referenceKey(text)];
-    final names =
-        exact != null
-            ? [exact]
-            : _issued.values.where((item) => _portKey(item.text) == target);
-    var reserved = false;
-    for (final name in names) {
-      reserved = true;
-      for (final (sheet, ref) in name.refs) {
-        if (sheetId != null && sheet.id != sheetId ||
-            forNet && !project.analyses(sheet))
-          continue;
-        matches.add(ref);
-      }
+    final owners = _owners(text);
+    // An unplaced or excluded owner still reserves its full printed address.
+    if (owners.isNotEmpty) {
+      return {
+        for (final owner in owners)
+          for (final (sheet, ref) in owner.refs)
+            if ((sheetId == null || sheet.id == sheetId) &&
+                (!forNet || project.analyses(sheet)))
+              ref,
+      };
     }
-    // A printed address belongs to its owner even if the owner is unplaced.
-    if (!reserved) {
-      for (final sheet
-          in sheetId == null
-              ? project.pages
-              : [_resolver.requireSheet(sheetId)]) {
-        if (forNet && !project.analyses(sheet)) continue;
-        for (final device in sheet.devices) {
-          if (device.mode != OccurrenceMode.wiring) continue;
-          final c = _resolver.components[device.componentId]!;
-          final names = {
-            _resolver.fullDesignation(c, functionId: device.functionId),
-            _resolver.relativeDesignation(
-              c,
-              sheet.structure,
-              functionId: device.functionId,
-            ),
-          };
-          for (final p in _resolver.ports(device)) {
-            if (names.any(
-              (name) =>
-                  _portKey('$name:${p.label}') == target ||
-                  _portKey('$name:${p.ref.portId}') == target,
-            )) {
-              matches.add(p.ref);
-            }
+    final target = _portKey(text);
+    final markerLabel = _labelKey(text);
+    final matches = <WireEndpoint>{};
+    for (final sheet
+        in sheetId == null
+            ? project.pages
+            : [_resolver.requireSheet(sheetId)]) {
+      if (forNet && !project.analyses(sheet)) continue;
+      for (final device in sheet.devices) {
+        if (device.mode != OccurrenceMode.wiring) continue;
+        final c = _resolver.components[device.componentId]!;
+        final names = {
+          _resolver.fullDesignation(c, functionId: device.functionId),
+          _resolver.relativeDesignation(
+            c,
+            sheet.structure,
+            functionId: device.functionId,
+          ),
+        };
+        for (final p in _resolver.ports(device)) {
+          if (names.any(
+            (name) =>
+                _portKey('$name:${p.label}') == target ||
+                _portKey('$name:${p.ref.portId}') == target,
+          )) {
+            matches.add(p.ref);
           }
         }
-        for (final marker in sheet.continuations) {
-          if (_portKey(_resolver.links[marker.linkId]!.label) == target) {
-            matches.add(ContinuationRef(markerId: marker.id));
-          }
+      }
+      for (final marker in sheet.continuations) {
+        if (_labelKey(_resolver.links[marker.linkId]!.label) == markerLabel ||
+            _labelKey(_links[marker.linkId]!.text) == markerLabel) {
+          matches.add(ContinuationRef(markerId: marker.id));
         }
       }
     }
@@ -141,7 +152,7 @@ final class ConnectionAddresses {
     final language = project.documentLanguage;
     final unknown = Msg.reportUnassignedSide.render(language);
     final pin = Msg.reportPin.render(language);
-    final requests = <_Address>[];
+    final other = <_Address>[];
     for (final c in project.components) {
       final model = c.electrical;
       if (model == null) continue;
@@ -162,7 +173,7 @@ final class ConnectionAddresses {
               ? Msg.projectCaption.render(language)
               : link.scope;
       final a = _Address('link:${link.id}', scopedName(link.label, scope));
-      requests.add(a);
+      other.add(a);
       _links[link.id] = a;
       yield null;
     }
@@ -220,7 +231,7 @@ final class ConnectionAddresses {
             );
             a.refs.add((sheet, ref));
             _endpoints[ref] = a;
-            requests.add(a);
+            other.add(a);
           }
           yield null;
         }
@@ -255,6 +266,7 @@ final class ConnectionAddresses {
       yield null;
     }
 
+    final ports = <_Address>[];
     for (final c in project.components) {
       final model = c.electrical;
       if (model == null) continue;
@@ -271,11 +283,19 @@ final class ConnectionAddresses {
               functionId: functions[id],
             );
         final sides = _sides[id] ??= {};
-        if (sides.isEmpty) {
-          for (final name
-              in c.terminal?.connectionPoints.values ?? const <String>[]) {
-            requests.add(_Address('unplaced:$id:$name', '$base:$name'));
+        if (c.terminal case final assignment?) {
+          for (final entry in assignment.connectionPoints.entries) {
+            if (!sides.containsKey(entry.key)) {
+              ports.add(
+                _Address(
+                  'unplaced:${id.length}:$id:${entry.key}',
+                  '$base:${entry.value}',
+                ),
+              );
+            }
           }
+        }
+        if (sides.isEmpty) {
           sides[''] = PhysicalPoint._(
             id,
             '',
@@ -292,7 +312,7 @@ final class ConnectionAddresses {
             key == null ? 'block:$id' : 'contact:${id.length}:$id:$key',
             key == null ? '$raw [$unknown]' : raw,
           );
-          requests.add(side._assigned);
+          ports.add(side._assigned);
         }
         if (sides[''] case final point?) {
           _terminals[id] = point._assigned;
@@ -305,13 +325,17 @@ final class ConnectionAddresses {
                 c.terminal == null ? pin : Msg.reportTerminal.render(language),
           );
           _terminals[id] = a;
-          requests.add(a);
+          ports.add(a);
         }
         yield null;
       }
     }
 
-    yield* _allocate(requests);
+    yield* _allocate(other.followedBy(ports));
+    for (final address in ports) {
+      (_portOwners[_portKey(address.text)] ??= []).add(address);
+      yield null;
+    }
     for (final entry in _sides.entries) {
       final base = _devices[entry.key]!;
       for (final side in [
@@ -342,7 +366,7 @@ final class ConnectionAddresses {
     }
   }
 
-  Iterable<void> _allocate(List<_Address> requests) sync* {
+  Iterable<void> _allocate(Iterable<_Address> requests) sync* {
     final collisions = <_Address>[];
     int compare(_Address a, _Address b) {
       if ((a.qualifier == null) != (b.qualifier == null))

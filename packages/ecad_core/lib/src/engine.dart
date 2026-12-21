@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'commands.dart';
+import 'component_edits.dart';
 import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'corner_wiring.dart';
@@ -32,12 +33,55 @@ void requireRevision(EcadProject project, int? expectedRevision) {
   }
 }
 
+final _additions =
+    Expando<({EcadProject source, ReorderSheets? order, EcadProject result})>();
+
+Iterable<void> prepareSheetAddition(
+  EcadProject project,
+  AddSheet add,
+  ReorderSheets? order,
+) sync* {
+  yield* validateProjectStructure(project);
+  if (project.revision == ProjectLimits.maxRevision) return;
+  final draft = _Draft(project, batch: order != null);
+  SchematicIndex index() => SchematicIndex(project);
+  draft.apply(add, index);
+  if (order != null) draft.apply(order, index);
+  final result = draft.build(project.revision + 1, local: false);
+  try {
+    yield* validateProjectStructure(result);
+    yield* prepareProjectFileSize(result);
+  } on EcadException {
+    // Let execute check locked sheets before reporting a candidate error.
+    if (!project.pages.any((page) => page.locked)) rethrow;
+    return;
+  }
+  _additions[add] = (source: project, order: order, result: result);
+}
+
+EcadProject? _preparedAddition(
+  EcadProject project,
+  List<EcadCommand> commands,
+) {
+  if (commands.first is! AddSheet || commands.length > 2) return null;
+  final prepared = _additions[commands.first];
+  if (prepared == null || !identical(prepared.source, project)) return null;
+  return identical(prepared.order, commands.elementAtOrNull(1))
+      ? prepared.result
+      : null;
+}
+
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.renderLabel, this.local);
+  // Keep the shared records without retaining per-project caches for every undo step.
+  _HistoryEntry(EcadProject source, this.renderLabel, this.local)
+    : project = historyRevision(source, source.revision);
   final bool local;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
+
+  // A closure in execute can also capture the validated candidate.
+  static String Function() fixedLabel(String label) => () => label;
 }
 
 /// An all-or-nothing, UI-independent document editor.
@@ -108,13 +152,29 @@ class ProjectEngine {
         code: 'invalid_command',
       );
     }
-    final local = commands.every(isSchematicEdit);
+    if (commands case [final ComponentOperation operation]) {
+      if (operation.projectId != _project.id) {
+        throw const EcadException(
+          Msg.componentEditInvalid,
+          code: 'invalid_command',
+        );
+      }
+      requireRevision(_project, operation.baseRevision);
+      commands = expandComponentOperation(_project, operation);
+    }
+    final local = switch (commands) {
+      [UpdateSheet(:final sheet)] =>
+        _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
+      _ => commands.every(isSchematicEdit),
+    };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
     }
     final candidate =
-        draft.renumbered ?? draft.build(_project.revision + 1, local: local);
+        draft.renumbered ??
+        _preparedAddition(_project, commands) ??
+        draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -249,7 +309,13 @@ class ProjectEngine {
       delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label, local));
+    _undo.add(
+      _HistoryEntry(
+        _project,
+        renderLabel ?? _HistoryEntry.fixedLabel(label),
+        local,
+      ),
+    );
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
@@ -292,10 +358,7 @@ class ProjectEngine {
     _checkRevisionLimit(count);
     final revision = _project.revision + count;
     final boundary = source.length - count;
-    final candidate = EcadProject.sheetRevision(
-      source[boundary].project,
-      revision,
-    );
+    final candidate = historyRevision(source[boundary].project, revision);
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
@@ -355,6 +418,7 @@ class _Draft {
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
   String? _continuationFormat;
+  DesignationProfile? _designationProfile;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -388,6 +452,7 @@ class _Draft {
       defaultFrame: _defaultFrame,
       documentLanguage: _documentLanguage,
       continuationFormat: _continuationFormat,
+      designationProfile: _designationProfile,
       documentFields: _documentFields,
       description: _description,
       articles: _changedArticles?.toList(),
@@ -551,6 +616,8 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case SetDesignationProfile():
+        _designationProfile = command.profile;
       case RenumberDevices():
         // Other edits could take a number reserved in the preview.
         if (batch || command.projectId != _project.id) {
@@ -563,6 +630,11 @@ class _Draft {
         renumbered = DeviceNumberingPreview.resolve(_project, command);
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
+      case ComponentOperation():
+        throw const EcadException(
+          Msg.componentEditInvalid,
+          code: 'invalid_command',
+        );
       case DeleteComponent():
         _bridges.removeWhere((b) => b.touches(command.componentId));
         _pairs.removeWhere((p) => p.other(command.componentId) != null);

@@ -469,16 +469,22 @@ final class _WiringTableBuilder {
 
   Iterable<ReportRow?> _materials() sync* {
     final materials = <Component>[];
+    final labels = <String, String>{};
     for (final c in project.components) {
-      if (c.kind == ComponentKind.material) materials.add(c);
+      if (c.kind == ComponentKind.material) {
+        materials.add(c);
+        labels[c.id] = resolver.fullDesignation(c);
+      }
       yield null;
     }
-    yield* _sortRows(materials, (a, b) => _compareComponents(resolver, a, b));
+    yield* _sortRows(materials, (a, b) => _compareComponents(labels, a, b));
 
     String? target(CableEnd? end) {
       if (end == null) return null;
       final c = resolver.components[end.componentId];
-      return c == null ? end.externalTarget : resolver.fullDesignation(c);
+      return c == null
+          ? end.externalTarget
+          : labels[c.id] ??= resolver.fullDesignation(c);
     }
 
     String unit(QuantityUnit unit) =>
@@ -489,10 +495,7 @@ final class _WiringTableBuilder {
         'material:${c.id}',
         [c.id],
         [
-          [
-            resolver.fullDesignation(c),
-            c.description,
-          ].where((s) => s.isNotEmpty).join(' · '),
+          [labels[c.id]!, c.description].where((s) => s.isNotEmpty).join(' · '),
           _article(resolver.articles[c.articleId]),
           _text(
             c.usage == ComponentUsage.installed ? Msg.installed : Msg.spare,

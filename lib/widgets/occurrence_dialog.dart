@@ -12,6 +12,7 @@ Future<void> showOccurrenceDialog(
   Component? component,
   Device? replace,
   String? sheetId,
+  String? functionId,
 }) {
   final targetSheetId =
       replace == null
@@ -22,8 +23,14 @@ Future<void> showOccurrenceDialog(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) =>
-        _OccurrenceDialog(app, component, replace, targetSheetId, generation),
+    (generation) => _OccurrenceDialog(
+      app,
+      component,
+      replace,
+      targetSheetId,
+      generation,
+      functionId,
+    ),
   );
 }
 
@@ -34,11 +41,13 @@ class _OccurrenceDialog extends StatefulWidget {
     this.replace,
     this.sheetId,
     this.generation,
+    this.functionId,
   );
   final EditorController app;
   final Component? component;
   final Device? replace;
   final String sheetId;
+  final String? functionId;
   final int generation;
   @override
   State<_OccurrenceDialog> createState() => _OccurrenceDialogState();
@@ -47,15 +56,27 @@ class _OccurrenceDialog extends StatefulWidget {
 class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   late String? componentId =
       widget.component?.id ?? widget.replace?.componentId;
-  late String? functionId = widget.replace?.functionId;
+  late String? functionId = widget.replace?.functionId ?? widget.functionId;
   DeviceKind? kind;
   late OccurrenceMode mode = widget.replace?.mode ?? OccurrenceMode.wiring;
   String? error;
   final bindings = <String, String>{};
+  Set<String>? blockTerminals;
+  late final EcadProject initialProject;
   @override
   void initState() {
     super.initState();
-    if (widget.replace == null) _selectTerminal();
+    initialProject = widget.app.project;
+    if (widget.replace == null) {
+      final selected = widget.component?.electrical?.functionById(
+        functionId ?? '',
+      );
+      if (selected == null) {
+        _selectTerminal();
+      } else {
+        kind = widget.component!.terminal == null ? selected.symbolKind : null;
+      }
+    }
   }
 
   void _selectTerminal() {
@@ -68,7 +89,15 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   }
 
   OccurrenceMode _defaultMode(FunctionUse? use) =>
-      (use?.wiringOccurrences ?? 0) > 0
+      use != null &&
+              widget.app.resolver
+                  .occurrencesOf(use.componentId)
+                  .any(
+                    (o) =>
+                        o.device.functionId == use.function.id &&
+                        o.device.mode == OccurrenceMode.wiring &&
+                        widget.app.project.analyses(o.sheet),
+                  )
           ? OccurrenceMode.reference
           : OccurrenceMode.wiring;
 
@@ -183,10 +212,23 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
             sheetId: widget.sheetId,
           );
         } else {
+          if (!identical(initialProject, app.project)) {
+            setState(
+              () => error = l10n.functionsOrOccurrencesChangedReopenTheEditor,
+            );
+            return;
+          }
           success = app.addOccurrence(
             component,
             functionId: functionId,
             kind: kind,
+            blockTerminals: blockTerminals,
+            bindings:
+                function != null &&
+                        kind != null &&
+                        needsExplicitBinding(function, kind!)
+                    ? bindings
+                    : null,
             mode: mode,
             sheetId: widget.sheetId,
           );
@@ -224,6 +266,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                 componentId = v;
                 functionId = null;
                 kind = null;
+                blockTerminals = null;
                 bindings.clear();
                 if (widget.replace == null) {
                   mode = OccurrenceMode.wiring;
@@ -258,7 +301,12 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               (v) => setState(() {
                 functionId = optionalText(v!);
                 bindings.clear();
+                blockTerminals = null;
                 if (widget.replace == null) {
+                  final f = component?.electrical?.functionById(
+                    functionId ?? '',
+                  );
+                  kind = component?.terminal == null ? f?.symbolKind : null;
                   mode = _defaultMode(
                     uses.where((u) => u.function.id == functionId).firstOrNull,
                   );
@@ -270,7 +318,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
         if (widget.replace == null && component?.terminal == null)
           DropdownButtonFormField<String>(
             itemHeight: null,
-            key: ValueKey('symbol-$componentId'),
+            key: ValueKey('symbol-$componentId-$functionId'),
             initialValue: kind?.name ?? '',
             isExpanded: true,
             decoration: InputDecoration(labelText: l10n.occurrence),
@@ -284,10 +332,58 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                   DropdownMenuItem(value: d.kind.name, child: Text(d.label)),
             ],
             onChanged:
-                (v) => setState(
-                  () => kind = v!.isEmpty ? null : DeviceKind.values.byName(v),
-                ),
+                (v) => setState(() {
+                  kind = v!.isEmpty ? null : DeviceKind.values.byName(v);
+                  bindings.clear();
+                  blockTerminals = null;
+                }),
           ),
+        if (widget.replace == null &&
+            component?.terminal == null &&
+            function != null) ...[
+          if (kind == null && function.terminalIds.isNotEmpty) ...[
+            Text(l10n.blockTerminalSelection),
+            for (final id in function.terminalIds)
+              CheckboxListTile(
+                key: ValueKey('include-$id'),
+                dense: true,
+                title: Text(
+                  component!.electrical!.terminalById(id)!.designation,
+                ),
+                value: blockTerminals?.contains(id) ?? true,
+                onChanged:
+                    (value) => setState(() {
+                      final ids =
+                          blockTerminals ??= function.terminalIds.toSet();
+                      if (value == true) {
+                        ids.add(id);
+                      } else {
+                        ids.remove(id);
+                      }
+                    }),
+              ),
+          ],
+          if (kind != null && needsExplicitBinding(function, kind!)) ...[
+            Text(Msg.explicitPortMapping.render()),
+            for (final port in definitionFor(kind!).ports)
+              DropdownButtonFormField<String>(
+                key: ValueKey((function.id, kind, port.id)),
+                decoration: InputDecoration(
+                  labelText: l10n.portTerminal(port.id),
+                ),
+                items: [
+                  for (final id in function.terminalIds)
+                    DropdownMenuItem(
+                      value: id,
+                      child: Text(
+                        component!.electrical!.terminalById(id)!.designation,
+                      ),
+                    ),
+                ],
+                onChanged: (value) => bindings[port.id] = value!,
+              ),
+          ],
+        ],
         if (widget.replace case final device?) ...[
           Text(l10n.assignmentChangesTheElectricalIdentityOfConnected),
           for (final p in geometryFor(device).ports)
@@ -398,6 +494,7 @@ class _PortsDialogState extends State<_PortsDialog> {
   late final component = widget.app.componentFor(widget.device);
   late final electrical = component.electrical!;
   late final function = electrical.functionById(widget.device.functionId)!;
+  late final cutout = isBlockCutout(widget.device, function);
   late final functionName = TextEditingController(text: function.name);
   late final nodeSignal = TextEditingController(
     text:
@@ -608,7 +705,8 @@ class _PortsDialogState extends State<_PortsDialog> {
           ],
         ),
       Text(l10n.renamingPreservesTerminalIdentityAndTheConnected),
-      for (final row in rows)
+      if (cutout) Text(l10n.blockCutoutHint),
+      for (final (index, row) in rows.indexed)
         Card(
           key: ValueKey(row.portId),
           child: Padding(
@@ -627,21 +725,55 @@ class _PortsDialogState extends State<_PortsDialog> {
                       labelText: l10n.terminalIdentity,
                     ),
                     items: [
-                      DropdownMenuItem(
-                        value: '',
-                        child: Text(l10n.newTerminal),
-                      ),
-                      for (final t in electrical.terminals)
+                      if (!cutout)
                         DropdownMenuItem(
-                          value: t.id,
-                          child: Text(t.designation),
+                          value: '',
+                          child: Text(l10n.newTerminal),
                         ),
+                      for (final t in electrical.terminals)
+                        if (!cutout || function.terminalIds.contains(t.id))
+                          DropdownMenuItem(
+                            value: t.id,
+                            child: Text(t.designation),
+                          ),
                     ],
                     onChanged:
                         (id) => setState(() {
                           row.terminalId = id!.isEmpty ? _newTerminal() : id;
                           row.terminal = _terminalDraft(row.terminalId);
                         }),
+                  ),
+                if (widget.device.symbol is PortBlockSpec && rows.length > 1)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      IconButton(
+                        tooltip: l10n.movePortEarlier,
+                        icon: const Icon(Icons.arrow_upward),
+                        onPressed:
+                            index == 0
+                                ? null
+                                : () => setState(
+                                  () => rows.insert(
+                                    index - 1,
+                                    rows.removeAt(index),
+                                  ),
+                                ),
+                      ),
+                      IconButton(
+                        tooltip: l10n.movePortLater,
+                        icon: const Icon(Icons.arrow_downward),
+                        onPressed:
+                            index + 1 == rows.length
+                                ? null
+                                : () => setState(
+                                  () => rows.insert(
+                                    index + 1,
+                                    rows.removeAt(index),
+                                  ),
+                                ),
+                      ),
+                    ],
                   ),
                 Row(
                   children: [
@@ -689,7 +821,7 @@ class _PortsDialogState extends State<_PortsDialog> {
             ),
           ),
         ),
-      if (widget.device.symbol is PortBlockSpec)
+      if (widget.device.symbol is PortBlockSpec && !cutout)
         OutlinedButton.icon(
           onPressed: () => setState(_addPort),
           icon: const Icon(Icons.add),

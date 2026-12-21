@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
 import 'engine.dart';
@@ -228,7 +229,9 @@ final class SingleLineIndex {
     return left.length == right.length && left.containsAll(right);
   }
 
-  SingleLinePreview preview(String sheetId) =>
+  SingleLinePreview preview(String sheetId) => previewSteps(sheetId).last!;
+
+  Iterable<SingleLinePreview?> previewSteps(String sheetId) =>
       _projectSheet(this, _resolver.requireSheet(sheetId));
 }
 

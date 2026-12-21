@@ -17,8 +17,8 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 APP_ID = 'org.openecad.open_ecad'
 INPUTS = (
-    '.metadata', 'pubspec.yaml', 'pubspec.lock', 'lib', 'linux', 'assets',
-    'packages/ecad_core/pubspec.yaml', 'packages/ecad_core/lib',
+    '.metadata', 'pubspec.yaml', 'pubspec.lock', 'l10n.yaml', 'lib', 'linux',
+    'assets', 'packages/ecad_core/pubspec.yaml', 'packages/ecad_core/lib',
     'native/import/src', 'native/import/Cargo.toml', 'native/import/Cargo.lock',
     'native/import/rust-toolchain.toml', 'native/import/LICENSE.txt',
     'LICENSE', 'THIRD_PARTY_NOTICES.md',

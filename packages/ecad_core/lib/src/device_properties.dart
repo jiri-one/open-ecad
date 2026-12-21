@@ -263,7 +263,7 @@ final class PropertySearch {
       for (final (sheet, ref) in resolver.addresses.occurrences(text)) {
         if (ref is! TerminalRef) continue;
         final name = resolver.addresses.endpoint(ref)!;
-        if ((caseSensitive ? name : foldForSearch(name)) != needle) continue;
+        if (caseSensitive && name != text) continue;
         final device = sheet.deviceById(ref.deviceId)!;
         final property = DevicePropertyValue._(
           resolver.components[device.componentId]!,

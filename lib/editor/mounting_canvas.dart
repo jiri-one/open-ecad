@@ -19,6 +19,7 @@ import '../services/mounting_annotations.dart';
 import '../app/controller.dart';
 import '../app/navigation_press.dart';
 import '../widgets/inventory.dart';
+import '../widgets/component_operations.dart';
 import '../widgets/sheet_settings.dart';
 import '../widgets/occurrence_dialog.dart';
 import '../widgets/diagnostic_text.dart';
@@ -60,7 +61,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   bool _navigationConsumed = false, _navigationMoved = false;
   ({
     String placementId,
-    DeviceOccurrence target,
+    String componentId,
     Offset position,
     int pointer,
     NavigationPress guard,
@@ -89,7 +90,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     return false;
   }
 
-  ({String placementId, DeviceOccurrence target})? _linkAt(Offset global) {
+  ({String placementId, String componentId})? _linkAt(Offset global) {
     final app = widget.app;
     if (app.showingProposal ||
         app.mode != CanvasMode.select ||
@@ -129,10 +130,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
         (a) => a.placementId == placement.id && a.bounds.contains(point),
       );
       if (!body && !label) continue;
-      final target = _resolver!.schematicOccurrence(component.id);
-      return target == null
-          ? null
-          : (placementId: placement.id, target: target);
+      return _resolver!.canNavigateToComponent(component.id)
+          ? (placementId: placement.id, componentId: component.id)
+          : null;
     }
     return null;
   }
@@ -272,7 +272,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
             ? null
             : (
               placementId: link.placementId,
-              target: link.target,
+              componentId: link.componentId,
               position: event.position,
               pointer: event.pointer,
               guard: NavigationPress(
@@ -319,7 +319,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
         !_navigationMoved &&
         (event.position - pressed.position).distance < 3 &&
         _linkAt(event.position)?.placementId == pressed.placementId) {
-      app.navigateToDevice(pressed.target.sheet.id, pressed.target.device.id);
+      navigateToComponent(context, app, pressed.componentId);
     }
   }
 

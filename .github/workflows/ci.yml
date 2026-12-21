@@ -67,6 +67,13 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           channel: stable
           cache: true
+      - name: Test MCP named pipes with the compiled CLI
+        working-directory: packages/ecad_core
+        run: |
+          dart pub get
+          if ($LASTEXITCODE -ne 0) { throw 'Core dependency resolution failed.' }
+          dart test --reporter expanded test/mcp_live_test.dart
+          if ($LASTEXITCODE -ne 0) { throw 'MCP connection tests failed.' }
       - name: Test and build the EDZ converter
         working-directory: native/import
         run: |
@@ -75,7 +82,7 @@ jobs:
           cargo build --locked --release --target-dir target
       - name: Build native application and package complete portable ZIP
         run: ./scripts/build_windows_portable.ps1 -OutputDirectory dist -IncludeImporter
-      - name: Launch application extracted from portable ZIP
+      - name: Check portable ZIP contents and launch the MCP CLI and editor
         run: ./scripts/check_windows_portable.ps1 -ArchiveDirectory dist -RequireImporter
       - name: Upload portable ZIP and SHA-256
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7

@@ -67,6 +67,18 @@ class SchematicSelection {
     final resolver = ProjectResolver(project);
     final ids = devices.map((d) => d.componentId).toSet();
     final selected = devices.map((d) => d.id).toSet();
+    final occurrences = <String, List<DeviceOccurrence>>{};
+    if (ids.isNotEmpty) {
+      for (final page in project.pages) {
+        for (final device in page.devices) {
+          if (!ids.contains(device.componentId)) continue;
+          (occurrences[device.componentId] ??= []).add((
+            sheet: page,
+            device: device,
+          ));
+        }
+      }
+    }
     final full = {
       ...requiredComponents,
       // Every wired level belongs to the physical terminal even when the main symbol is elsewhere.
@@ -74,8 +86,14 @@ class SchematicSelection {
         if (d.mode == OccurrenceMode.wiring &&
             resolver.components[d.componentId]?.terminal != null)
           d.componentId,
-      for (final id in ids)
-        if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
+      for (final MapEntry(key: id, value: views) in occurrences.entries)
+        if (selected.contains(
+          ProjectResolver.chooseMainOccurrence(
+            resolver.components[id],
+            views,
+          ).device.id,
+        ))
+          id,
     };
     final pending = full.toList();
     // A previously visited symbol may need its whole supply chain as a cable end.
@@ -514,12 +532,12 @@ class SchematicSelection {
         if (sameDocument && sourceIds.contains(strip.id)) {
           targetStrips[strip.id] = strip;
         } else {
-          byName[referenceKey(strip.reference.localDesignation)] = strip;
+          byName[designationKey(strip.reference.localDesignation)] = strip;
         }
       }
       for (final source in data.terminalStrips) {
         if (targetStrips.containsKey(source.id)) continue;
-        final name = referenceKey(source.reference.localDesignation);
+        final name = designationKey(source.reference.localDesignation);
         var strip = byName.remove(name);
         if (strip == null) {
           strip = TerminalStrip(
@@ -582,6 +600,7 @@ class SchematicSelection {
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
+        designationProtected: false,
         designation: null,
         reference:
             terminal == null &&

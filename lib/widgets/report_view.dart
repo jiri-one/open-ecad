@@ -1,4 +1,5 @@
 import '../l10n/language.dart';
+import 'component_operations.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/gestures.dart';
@@ -41,10 +42,10 @@ class _ReportViewState extends State<ReportView> {
   final _surfaceKey = GlobalKey();
   final _activePointers = <int>{};
   final _middleDoubleClick = MiddleButtonDoubleClick();
-  List<ReportNavigationLink> _links = const [];
-  ReportNavigationLink? _hoveredLink;
+  List<ReportComponentLink> _links = const [];
+  ReportComponentLink? _hoveredLink;
   ({
-    ReportNavigationLink link,
+    ReportComponentLink link,
     Offset position,
     int pointer,
     int pageIndex,
@@ -71,7 +72,7 @@ class _ReportViewState extends State<ReportView> {
     return false;
   }
 
-  ReportNavigationLink? _linkAt(Offset global) {
+  ReportComponentLink? _linkAt(Offset global) {
     if (!_canNavigate) return null;
     final surface = _surfaceKey.currentContext?.findRenderObject();
     if (surface is! RenderBox || !surface.hasSize) return null;
@@ -133,13 +134,10 @@ class _ReportViewState extends State<ReportView> {
         !HardwareKeyboard.instance.isControlPressed ||
         (event.position - pressed.position).distance >= 3 ||
         index != pressed.pageIndex ||
-        _linkAt(event.position)?.target != pressed.link.target) {
+        _linkAt(event.position) != pressed.link) {
       return;
     }
-    widget.app.navigateToDevice(
-      pressed.link.target.sheet.id,
-      pressed.link.target.device.id,
-    );
+    navigateToComponent(context, widget.app, pressed.link.componentId);
   }
 
   @override
@@ -255,7 +253,12 @@ class _ReportViewState extends State<ReportView> {
     }
     final page = layout.pages[index];
     final documentPage = documentPages[index];
-    _links = layoutReportNavigationLinks(app.resolver, layout, page);
+    _links =
+        reportComponentLinks(layout, page)
+            .where(
+              (link) => app.resolver.canNavigateToComponent(link.componentId),
+            )
+            .toList();
     if (!_canNavigate) _clearHover();
     return Column(
       children: [
@@ -332,7 +335,7 @@ class _ReportViewState extends State<ReportView> {
                   final link =
                       _activePointers.isEmpty ? _linkAt(event.position) : null;
                   if (_hoveredLink?.bounds != link?.bounds ||
-                      _hoveredLink?.target != link?.target) {
+                      _hoveredLink?.componentId != link?.componentId) {
                     setState(() => _hoveredLink = link);
                   }
                 },

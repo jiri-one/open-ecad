@@ -967,7 +967,6 @@ abstract final class Msg {
   static CoreText fileErrorAt(String path) =>
       CoreText._('fileErrorAt', {'path': path});
   static const genericBlock = CoreText._('genericBlock');
-  static const functionNameConflict = CoreText._('functionNameConflict');
   static const invalidUsage = CoreText._('invalidUsage');
   static CoreText portNotOnSheet(String text) =>
       CoreText._('portNotOnSheet', {'text': text});
@@ -1349,6 +1348,43 @@ abstract final class Msg {
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
+  static const mcpUnavailable = CoreText._('mcpUnavailable');
+  static const mcpConfirm = CoreText._('mcpConfirm');
+  static const mcpWrongSession = CoreText._('mcpWrongSession');
+  static const mcpBusy = CoreText._('mcpBusy');
+  static const mcpExpired = CoreText._('mcpExpired');
+  static const mcpDuplicate = CoreText._('mcpDuplicate');
+  static const mcpMissing = CoreText._('mcpMissing');
+  static const mcpLimit = CoreText._('mcpLimit');
+  static const mcpEditOnly = CoreText._('mcpEditOnly');
+  static const schemaDesignationProfile = CoreText._(
+    'schemaDesignationProfile',
+  );
+  static const invalidDesignationProfile = CoreText._(
+    'invalidDesignationProfile',
+  );
+  static CoreText sharedFunctionTerminal(
+    String first,
+    String second,
+    String terminalId,
+  ) => CoreText._('sharedFunctionTerminal', {
+    'first': first,
+    'second': second,
+    'terminalId': terminalId,
+  });
+  static CoreText cutoutTerminalConnected(String terminalId, String deviceId) =>
+      CoreText._('cutoutTerminalConnected', {
+        'terminalId': terminalId,
+        'deviceId': deviceId,
+      });
+  static const invalidBlockSelection = CoreText._('invalidBlockSelection');
+  static const explicitPortMapping = CoreText._('explicitPortMapping');
+  static const componentEditInvalid = CoreText._('componentEditInvalid');
+  static const componentRemovalBlocked = CoreText._('componentRemovalBlocked');
+  static const functionTransferInvalid = CoreText._('functionTransferInvalid');
+  static const functionTransferConnected = CoreText._(
+    'functionTransferConnected',
+  );
 }
 
 const _messages = {
@@ -1546,7 +1582,7 @@ const _messages = {
     'mountingLayout': "Výstavba",
     'billOfMaterials': "Kusovník",
     'materialSummary': "Materiálový přehled",
-    'seznamKomponent': "Component list",
+    'seznamKomponent': "Seznam komponent",
     'unknownValue': "Neznámá hodnota „{value}“ pro {field}.",
     'quantityIsOutsideTheSupportedRange':
         "Množství je mimo podporovaný rozsah.",
@@ -1955,7 +1991,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -1983,8 +2019,6 @@ const _messages = {
     'calendarDate': "{day}. {month}. {year}",
     'fileErrorAt': "Operace se souborem selhala ({path}).",
     'genericBlock': "Obecný blok",
-    'functionNameConflict':
-        "Zadejte vlastní název funkce, nebo použijte název značky.",
     'invalidUsage':
         "Neplatný příkaz nebo parametry. Nápovědu zobrazíte volbou --help.",
     'portNotOnSheet': "Vývod „{text}“ na listu neexistuje.",
@@ -2312,6 +2346,35 @@ const _messages = {
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
+    'mcpUnavailable':
+        "Editor je odpojený nebo vypršela platnost párovacího kódu.",
+    'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
+    'mcpWrongSession': "Požadavek patří jinému dokumentu nebo jiné relaci.",
+    'mcpBusy': "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
+    'mcpExpired':
+        "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
+    'mcpDuplicate': "Toto ID požadavku již patří jinému návrhu.",
+    'mcpMissing': "V této relaci není návrh s tímto ID.",
+    'mcpLimit':
+        "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
+    'mcpEditOnly': "Návrh musí obsahovat pouze akce úprav.",
+    'schemaDesignationProfile': "profil označování",
+    'invalidDesignationProfile':
+        "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
+    'sharedFunctionTerminal':
+        "Funkce {first} a {second} sdílejí svorku {terminalId}.",
+    'cutoutTerminalConnected':
+        "Svorka {terminalId} už je zapojená na výskytu {deviceId}. Zapojte ji jen na jednom místě.",
+    'invalidBlockSelection': "Vyberte alespoň jednu ze svorek této funkce.",
+    'explicitPortMapping': "Přiřaďte každému vývodu jinou svorku této funkce.",
+    'componentEditInvalid':
+        "Vyberte platný kus a potvrďte tuto operaci samostatně.",
+    'componentRemovalBlocked':
+        "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
+    'functionTransferInvalid':
+        "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
+    'functionTransferConnected':
+        "Před přenosem funkce odpojte zdrojové i cílové svorky.",
   },
   'en': {
     'reportUnassignedSide': "side undetermined",
@@ -2511,7 +2574,7 @@ const _messages = {
     'mountingLayout': "Mounting layout",
     'billOfMaterials': "Bill of materials",
     'materialSummary': "Material summary",
-    'seznamKomponent': "Seznam komponent",
+    'seznamKomponent': "Component list",
     'unknownValue': "Unknown {field} \"{value}\".",
     'quantityIsOutsideTheSupportedRange':
         "Quantity is outside the supported range.",
@@ -2920,7 +2983,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -2948,8 +3011,6 @@ const _messages = {
     'calendarDate': "{day}/{month}/{year}",
     'fileErrorAt': "File operation failed ({path}).",
     'genericBlock': "Generic block",
-    'functionNameConflict':
-        "Choose either a custom function name or the symbol name.",
     'invalidUsage': "Invalid command or arguments. Use --help for usage.",
     'portNotOnSheet': "Port “{text}” does not exist on the sheet.",
     'ambiguousPort':
@@ -3273,6 +3334,38 @@ const _messages = {
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
+    'mcpUnavailable':
+        "The editor is disconnected or the pairing code has expired.",
+    'mcpConfirm': "Confirm the connection in the editor first.",
+    'mcpWrongSession':
+        "This request belongs to a different document or session.",
+    'mcpBusy':
+        "The editor is busy or another proposal is pending. Try again later.",
+    'mcpExpired':
+        "The proposal has expired. Use a new request ID and the current time.",
+    'mcpDuplicate': "This request ID already belongs to a different proposal.",
+    'mcpMissing': "This session has no proposal with that ID.",
+    'mcpLimit': "Too many requests. Wait a minute or start a new session.",
+    'mcpEditOnly': "A proposal must contain editing actions only.",
+    'schemaDesignationProfile': "designation profile",
+    'invalidDesignationProfile':
+        "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
+    'sharedFunctionTerminal':
+        "Functions {first} and {second} share terminal {terminalId}.",
+    'cutoutTerminalConnected':
+        "Terminal {terminalId} is already wired at occurrence {deviceId}. Connect it in only one place.",
+    'invalidBlockSelection':
+        "Choose a non-empty subset of the function’s terminals.",
+    'explicitPortMapping':
+        "Map each port to a distinct terminal of this function.",
+    'componentEditInvalid':
+        "Choose a valid component and confirm this operation separately.",
+    'componentRemovalBlocked':
+        "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
+    'functionTransferInvalid':
+        "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
+    'functionTransferConnected':
+        "Disconnect the source and destination terminals before transferring the function.",
   },
 };
 const _symbols = {

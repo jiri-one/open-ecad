@@ -554,6 +554,74 @@ void main() {
     }
   }
 
+  test('padded component queries retain pin text and assigned suffixes', () {
+    final base = addressScene(AddressCase.suffix, 'en');
+    final p = base.copyWith(
+      components: [base.components.single.copyWith(designation: '-XP001')],
+    );
+    requireValidProject(p);
+    _everyOrder(p);
+    final resolver = ProjectResolver(p);
+    const first = TerminalRef(deviceId: 'first', portId: 'in');
+    const second = TerminalRef(deviceId: 'second', portId: 'in');
+    const alias = 'xp1:1.1';
+    expect(resolver.endpointByDesignation(null, alias), first);
+    expect(
+      resolver.endpointByDesignation(
+        null,
+        '-XP01:1.1 [Connector pin] [2]',
+        forNet: true,
+      ),
+      second,
+    );
+    final matches = PropertySearch(alias).preview(resolver, 'en').matches;
+    expect(matches.map((m) => m.property.endpoint), contains(first));
+    expect(resolver.addresses.occurrences('xp1:01.1'), isEmpty);
+  });
+
+  test('an unplaced literal name still wins over a dashless port alias', () {
+    final base = addressScene(AddressCase.scope, 'en');
+    final p = base.copyWith(
+      components: [
+        base.components.first.copyWith(designation: '-XA01'),
+        base.components.last.copyWith(designation: 'XA1'),
+      ],
+      pages: [base.pages.first],
+    );
+    requireValidProject(p);
+    final resolver = ProjectResolver(p);
+    expect(
+      resolver.endpointByDesignation(null, '-xa001:1', forNet: true).ownerId,
+      'symbol_a',
+    );
+    expect(
+      () => resolver.endpointByDesignation(null, 'xa001:1', forNet: true),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'invalid_port'),
+      ),
+    );
+  });
+
+  test('padded continuation labels stay literal', () {
+    final base = addressScene(AddressCase.scope, 'en');
+    final p = base.copyWith(
+      continuationLinks: const [
+        ContinuationLink(id: 'high', label: 'L01'),
+        ContinuationLink(id: 'low', label: 'L1'),
+      ],
+    );
+    requireValidProject(p);
+    final resolver = ProjectResolver(p);
+    expect(resolver.endpointByDesignation(null, 'L01').ownerId, 'marker_first');
+    expect(resolver.endpointByDesignation(null, 'L1').ownerId, 'marker_second');
+    expect(
+      () => resolver.endpointByDesignation(null, 'L001'),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'invalid_port'),
+      ),
+    );
+  });
+
   test(
     'a connector pin and a side with the same designation remain distinct',
     () {

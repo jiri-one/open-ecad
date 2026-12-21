@@ -207,7 +207,7 @@ void main() {
     },
   );
 
-  for (final root in ['placed', 'unplaced', 'reference', 'absent']) {
+  for (final root in ['placed', 'unplaced', 'reference', 'draft', 'absent']) {
     test('net lookup respects the owner of the root terminal ($root)', () {
       final branch = StructureContext(locationPath: ['A', 'R1']);
       final local = createTerminalComponent(
@@ -229,6 +229,14 @@ void main() {
       final original = EcadProject(
         id: 'net',
         name: 'Terminals',
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
         components: [local.component, if (root != 'absent') global.component],
         terminalStrips: [
           TerminalStrip(id: 'localStrip', reference: _ref(branch, 'X1')),
@@ -250,8 +258,10 @@ void main() {
             id: 'rootSheet',
             name: 'Root',
             number: '1',
+            profileId: root == 'draft' ? 'draft' : '',
             devices: [
-              if (root == 'placed' || root == 'reference') global.device,
+              if (root == 'placed' || root == 'reference' || root == 'draft')
+                global.device,
             ],
           ),
         ],
@@ -280,16 +290,33 @@ void main() {
         ]);
         if (root == 'absent') {
           expect(items('get_net', '-X1:1:1'), ['local', 'local']);
+          expect(items('get_net', 'x001:1:top'), ['local', 'local']);
           continue;
         }
         expect(items('list_components', '-X1:1'), ['global']);
+        expect(items('list_components', '-x001:1'), ['global']);
+        expect(items('list_components', '-X01:01'), isEmpty);
+        expect(items('get_net', '${context.prefix}-x01:1:1'), [
+          'local',
+          'local',
+        ]);
+        if (root == 'draft') {
+          expect(
+            ProjectResolver(
+              project,
+            ).endpointByDesignation('rootSheet', 'x01:1:1'),
+            const TerminalRef(deviceId: 'globalSymbol', portId: 'top'),
+          );
+        }
         if (root == 'placed') {
           expect(items('get_net', '-X1:1:1'), ['global', 'global']);
           expect(items('get_net', ' -x1:1:1 '), ['global', 'global']);
           expect(items('get_net', 'X1:1:1'), ['global', 'global']);
+          expect(items('get_net', 'x01:1:1'), ['global', 'global']);
         } else {
           expect(() => items('get_net', '-X1:1:1'), _fails('invalid_port'));
           expect(() => items('get_net', 'X1:1:1'), _fails('invalid_port'));
+          expect(() => items('get_net', 'x001:1:1'), _fails('invalid_port'));
         }
         expect(
           () => items('get_net', '-X1:1:1', sheet: 'localSheet'),

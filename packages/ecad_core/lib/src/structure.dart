@@ -102,7 +102,7 @@ class ComponentReference {
   final StructureContext context;
   final String localDesignation;
   String get full => '${context.prefix}-$localDesignation';
-  String get key => jsonEncode([context.key, referenceKey(localDesignation)]);
+  String get key => jsonEncode([context.key, designationKey(localDesignation)]);
   String relativeTo(StructureContext context) =>
       this.context == context ? '-$localDesignation' : full;
   Map<String, Object?> toJson() => {
@@ -209,6 +209,19 @@ class TerminalAssignment {
 }
 
 String referenceKey(String value) => value.trim().toLowerCase();
+
+// Only the device counter is numeric. Structure paths and terminal labels are literal.
+final _paddedCounter = RegExp(r'(^|-)([a-z]*)0+([0-9]+)(?=:|$)');
+String designationKey(String value) {
+  final key = referenceKey(value);
+  final separator = key.indexOf(':');
+  return key.replaceFirstMapped(
+    _paddedCounter,
+    (m) =>
+        separator >= 0 && m.start > separator ? m[0]! : '${m[1]}${m[2]}${m[3]}',
+  );
+}
+
 bool validReferenceSegment(String value) =>
     value.isNotEmpty &&
     value == value.trim() &&
@@ -226,6 +239,83 @@ String pageDesignationKey(Sheet sheet) => jsonEncode([
   referenceKey(sheet.number),
 ]);
 
+final class DesignationProfile {
+  const DesignationProfile.defaults()
+    : draftEdition = '',
+      overrides = const {},
+      aboveMaximum = false;
+
+  DesignationProfile({
+    this.draftEdition = '',
+    Map<SymbolFunction, String> overrides = const {},
+    this.aboveMaximum = false,
+  }) : overrides = Map.unmodifiable(overrides) {
+    if (draftEdition.length > 80 ||
+        draftEdition.contains('\u0000') ||
+        overrides.entries.any(
+          (e) => !classes.contains(e.key) || !_letters.hasMatch(e.value),
+        )) {
+      throw _invalid;
+    }
+  }
+
+  static const version = 1;
+  static final _letters = RegExp(r'^[A-Za-z]{1,16}$');
+  static final classes = List<SymbolFunction>.unmodifiable(
+    SymbolFunction.values.where(
+      (f) =>
+          f != SymbolFunction.terminal &&
+          f != SymbolFunction.continuation &&
+          f != SymbolFunction.potential,
+    ),
+  );
+  static const _invalid = EcadException(
+    Msg.invalidDesignationProfile,
+    code: 'invalid_designation_profile',
+  );
+
+  final String draftEdition;
+  final Map<SymbolFunction, String> overrides;
+  final bool aboveMaximum;
+
+  String prefix(SymbolFunction? deviceClass, String fallback) =>
+      overrides[deviceClass] ?? fallback;
+
+  Map<String, Object?> toJson() => {
+    'version': version,
+    'draftEdition': draftEdition,
+    'overrides': {
+      for (final entry in overrides.entries) entry.key.name: entry.value,
+    },
+    'aboveMaximum': aboveMaximum,
+  };
+  factory DesignationProfile.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaDesignationProfile,
+      allowed: const {'version', 'draftEdition', 'overrides', 'aboveMaximum'},
+    );
+    if (jsonInteger(map, 'version') != version) throw _invalid;
+    final overrides = jsonObject(
+      map['overrides'],
+      Msg.schemaDesignationProfile,
+      allowed: classes.map((f) => f.name).toSet(),
+    );
+    return DesignationProfile(
+      draftEdition: jsonString(map, 'draftEdition', max: 80),
+      overrides: {
+        for (final name in overrides.keys)
+          SymbolFunction.values.byName(name): jsonString(
+            overrides,
+            name,
+            max: 16,
+          ),
+      },
+      aboveMaximum: jsonBool(map, 'aboveMaximum'),
+    );
+  }
+}
+
 String nextLocalDesignation(
   EcadProject project,
   StructureContext context,
@@ -242,7 +332,18 @@ class LocalDesignationSequence {
     this.start = 1,
     this.step = 1,
     bool cables = false,
-  }) : _reservations =
+    bool? aboveMaximum,
+  }) : _aboveMaximum =
+           !cables && (aboveMaximum ?? project.designationProfile.aboveMaximum),
+       _allNames =
+           excluding.isEmpty
+               ? null
+               : _occupiedFullDesignations(
+                 project,
+                 excluding: const {},
+                 cables: cables,
+               ),
+       _reservations =
            _occupiedFullDesignations(
              project,
              excluding: excluding,
@@ -260,7 +361,10 @@ class LocalDesignationSequence {
   final Iterator<String> _reservations;
   final _occupied = <String>{};
   final _incoming = <String>{};
-  final _next = <String, int>{};
+  final bool _aboveMaximum;
+  final Iterable<String>? _allNames;
+  final _next = <String, BigInt>{};
+  static final _numbered = RegExp(r'^(.*-[a-z]+)([0-9]+)$');
   bool _ready = false;
 
   Iterable<void> prepare() sync* {
@@ -268,12 +372,26 @@ class LocalDesignationSequence {
       _occupied.add(_reservations.current);
       yield null;
     }
+    if (_aboveMaximum && !_ready) {
+      // Released names still count towards the maximum that the user saw.
+      final first = BigInt.from(start), stride = BigInt.from(step);
+      for (final name in _allNames ?? _occupied) {
+        yield null;
+        final match = _numbered.firstMatch(name);
+        if (match == null) continue;
+        final key = match[1]!, value = BigInt.parse(match[2]!);
+        if (value >= (_next[key] ?? first)) {
+          _next[key] =
+              first + ((value - first) ~/ stride + BigInt.one) * stride;
+        }
+      }
+    }
     _ready = true;
   }
 
   void reserveIncoming(ComponentReference reference, {String? terminalNumber}) {
     _incoming.add(
-      referenceKey(
+      designationKey(
         terminalNumber == null
             ? reference.full
             : '${reference.full}:$terminalNumber',
@@ -318,7 +436,7 @@ class LocalDesignationSequence {
         if (level > 1) '@$level',
     ];
     bool claim(String local, {bool incoming = false}) {
-      final key = referenceKey('$scope$local');
+      final key = designationKey('$scope$local');
       bool taken(String name) =>
           _occupied.contains(name) || !incoming && _incoming.contains(name);
       if (taken(key) || suffixes.any((s) => taken('$key$s'))) return false;
@@ -338,10 +456,10 @@ class LocalDesignationSequence {
       return candidate.toString();
     }
     final series = referenceKey('$scope$prefix');
-    var number = _next[series] ?? start;
+    var number = _next[series] ?? BigInt.from(start);
     while (true) {
       final local = '$prefix$number';
-      number += step;
+      number += BigInt.from(step);
       if (claim(local)) {
         _next[series] = number;
         return local;
@@ -359,14 +477,14 @@ Iterable<String> _occupiedFullDesignations(
   if (!cables) {
     for (final strip in project.terminalStrips) {
       strips[strip.id] = strip;
-      yield referenceKey(strip.reference.full);
+      yield designationKey(strip.reference.full);
     }
   }
   for (final component in project.components) {
     final isCable = component.cable != null;
     if (isCable != cables || excluding.contains(component.id)) continue;
     if (component.terminal case final terminal?) {
-      final base = referenceKey(
+      final base = designationKey(
         '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
       );
       yield base;
@@ -375,7 +493,7 @@ Iterable<String> _occupiedFullDesignations(
         if (f.level > 1) yield '$base@${f.level}';
       }
     } else if (component.designation case final designation?) {
-      final key = referenceKey(designation);
+      final key = designationKey(designation);
       yield key;
       // A bare literal such as K1 also reserves the root reference -K1.
       if (component.reference == null && validReferenceSegment(key)) {
