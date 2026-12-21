@@ -239,6 +239,34 @@
       }
     }
   },
+  "lineConflict": "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
+  "@lineConflict": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
+      },
+      "newFirst": {
+        "type": "Object"
+      },
+      "newSecond": {
+        "type": "Object"
+      }
+    }
+  },
+  "lineRetained": "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
+  "@lineRetained": {
+    "placeholders": {
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
+      }
+    }
+  },
   "lineConnectorChanged": "Changed line · {first} – {second} → {newFirst} – {newSecond}",
   "@lineConnectorChanged": {
     "placeholders": {

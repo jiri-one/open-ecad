@@ -56,6 +56,8 @@
   "lineDeletedSymbol": "Odstraněná značka ({id})",
   "lineConnectorAdded": "Přidaná spojnice · {first} – {second}",
   "lineConnectorRemoved": "Odebraná spojnice · {first} – {second}",
+  "lineConflict": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
+  "lineRetained": "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
   "lineConnectorChanged": "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
   "linePathChanged": "Změněná trasa spojnice · {first} – {second}",
   "lineNeedsSymbol": "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",

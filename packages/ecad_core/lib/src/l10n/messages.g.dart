@@ -103,6 +103,19 @@ abstract final class Msg {
       CoreText._('lineConnectorAdded', {'first': first, 'second': second});
   static CoreText lineConnectorRemoved(Object first, Object second) =>
       CoreText._('lineConnectorRemoved', {'first': first, 'second': second});
+  static CoreText lineConflict(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConflict', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText lineRetained(Object first, Object second) =>
+      CoreText._('lineRetained', {'first': first, 'second': second});
   static CoreText lineConnectorChanged(
     Object first,
     Object second,
@@ -1450,6 +1463,10 @@ const _messages = {
     'lineDeletedSymbol': "Odstraněná značka ({id})",
     'lineConnectorAdded': "Přidaná spojnice · {first} – {second}",
     'lineConnectorRemoved': "Odebraná spojnice · {first} – {second}",
+    'lineConflict':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
+    'lineRetained':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
     'lineConnectorChanged':
         "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
     'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
@@ -2410,6 +2427,10 @@ const _messages = {
     'lineDeletedSymbol': "Deleted symbol ({id})",
     'lineConnectorAdded': "Added line · {first} – {second}",
     'lineConnectorRemoved': "Removed line · {first} – {second}",
+    'lineConflict':
+        "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
+    'lineRetained':
+        "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
     'lineConnectorChanged':
         "Changed line · {first} – {second} → {newFirst} – {newSecond}",
     'linePathChanged': "Changed route · {first} – {second}",

@@ -270,7 +270,7 @@ Iterable<LineComparison?> _compareSheet(
     final target =
         after?.from ??
         (devices.containsKey(before!.from.deviceId) ? before.from : before.to);
-    changes.add(
+    (code == 'connector_conflict' ? issues : changes).add(
       LineViewIssue._(
         code,
         text,
@@ -311,9 +311,56 @@ Iterable<LineComparison?> _compareSheet(
   bool protected(TerminalRef end) =>
       uncertain.contains(end.deviceId) || held.contains(end);
 
+  // Every retained line also ties up its far end, even after the source moves it to another net.
+  final blocked = <TerminalRef, DrawingElement>{};
+  if (uncertain.isNotEmpty || held.isNotEmpty) {
+    final incident = <TerminalRef, List<DrawingElement>>{};
+    final queue = <TerminalRef>[];
+    for (final g in sheet.graphics) {
+      yield null;
+      if (g.lineEnds case final e?) {
+        for (final end in [e.from, e.to]) {
+          if (!incident.containsKey(end) && protected(end)) queue.add(end);
+          (incident[end] ??= []).add(g);
+        }
+      }
+    }
+    while (queue.isNotEmpty) {
+      final end = queue.removeLast();
+      for (final g in incident[end]!) {
+        yield null;
+        final e = g.lineEnds!;
+        final other = end == e.from ? e.to : e.from;
+        if (protected(other)) continue;
+        held.add(other);
+        blocked[other] = g;
+        queue.add(other);
+      }
+    }
+  }
+  final reported = <String>{};
   for (final ends in _connections(ordered, resolver, circuit, warn)) {
     yield null;
-    if (ends == null || protected(ends.from) || protected(ends.to)) continue;
+    if (ends == null) continue;
+    if (protected(ends.from) || protected(ends.to)) {
+      final conflict = blocked[ends.from] ?? blocked[ends.to];
+      if (conflict != null) {
+        final old = conflict.lineEnds!;
+        reported.add(conflict.id);
+        connector(
+          'connector_conflict',
+          Msg.lineConflict(
+            pin(old.from),
+            pin(old.to),
+            pin(ends.from),
+            pin(ends.to),
+          ),
+          conflict,
+          ends,
+        );
+      }
+      continue;
+    }
     if (!placed.contains(ends.from.deviceId) ||
         !placed.contains(ends.to.deviceId)) {
       connector(
@@ -325,6 +372,17 @@ Iterable<LineComparison?> _compareSheet(
       continue;
     }
     pairs.add(ends);
+  }
+  for (final g in blocked.values) {
+    yield null;
+    if (reported.contains(g.id)) continue;
+    final old = g.lineEnds!;
+    connector(
+      'connector_conflict',
+      Msg.lineRetained(pin(old.from), pin(old.to)),
+      g,
+      null,
+    );
   }
   final remaining = <String, DrawingElement>{};
   final exact = <(TerminalRef, TerminalRef), DrawingElement>{};
