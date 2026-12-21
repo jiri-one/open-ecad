@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
 
+import 'package:crypto/crypto.dart';
 import 'package:ffi/ffi.dart';
 
 import 'src/model.dart';
@@ -19,6 +21,9 @@ const _unavailable = EcadException(
 );
 const _expired = EcadException(Msg.fileLockTimeout, code: 'file_lock_timeout');
 
+const _extendedPrefix = '\\\\?\\';
+const _networkPrefix = '\\\\?\\UNC\\';
+
 File projectFile(String path) =>
     Platform.isWindows
         ? File(windowsProjectPath(File(path).absolute.path))
@@ -27,22 +32,38 @@ File projectFile(String path) =>
 String projectDisplayPath(File file) {
   final path = file.path;
   if (!Platform.isWindows) return path;
-  const unc = '\\\\?\\UNC\\';
-  if (path.startsWith(unc)) return '\\\\' + path.substring(unc.length);
-  return path.startsWith('\\\\?\\') ? path.substring(4) : path;
+  if (path.startsWith(_networkPrefix)) {
+    return '\\\\' + path.substring(_networkPrefix.length);
+  }
+  return path.startsWith(_extendedPrefix)
+      ? path.substring(_extendedPrefix.length)
+      : path;
 }
 
 String windowsProjectPath(String absolute) {
-  const prefix = '\\\\?\\';
   final path = absolute.replaceAll('/', '\\');
-  if (path.startsWith(prefix)) return path;
-  final normal = Uri.file(
-    path,
-    windows: true,
-  ).normalizePath().toFilePath(windows: true);
-  return normal.startsWith('\\\\')
-      ? '${prefix}UNC${normal.substring(1)}'
-      : '$prefix$normal';
+  final extended =
+      path.startsWith(_extendedPrefix)
+          ? path
+          : path.startsWith('\\\\')
+          ? _networkPrefix + path.substring(2)
+          : _extendedPrefix + path;
+  final network = extended.toUpperCase().startsWith(_networkPrefix);
+  final root = network ? _networkPrefix : _extendedPrefix;
+  final depth = network ? 2 : 1;
+  final segments = <String>[];
+  for (final part in extended.substring(root.length).split('\\')) {
+    if (part.isEmpty || part == '.') continue;
+    if (part == '..') {
+      if (segments.length > depth) segments.removeLast();
+    } else {
+      segments.add(part);
+    }
+  }
+  final normal = root + segments.join('\\');
+  return segments.length == depth || path.endsWith('\\')
+      ? normal + '\\'
+      : normal;
 }
 
 Future<File> projectTarget(String path) async {
@@ -63,10 +84,84 @@ Future<File> projectTarget(String path) async {
   return projectFile('$parent$separator$name');
 }
 
+String _nameDigest(String name) => sha256.convert(utf8.encode(name)).toString();
+
+String projectLockName(String name, {required bool windows}) {
+  final marker = '~$name.lock';
+  if ((windows ? marker.length : utf8.encode(marker).length) <= 255) {
+    return marker;
+  }
+  final key = windows || Platform.isMacOS ? name.toLowerCase() : name;
+  return '~open-ecad-${_nameDigest(key)}.lock';
+}
+
 String _projectLockPath(File target) {
   final path = projectFile(target.path).absolute.path;
   final at = path.lastIndexOf(Platform.pathSeparator) + 1;
-  return '${path.substring(0, at)}~${path.substring(at)}.lock';
+  final name = projectLockName(path.substring(at), windows: Platform.isWindows);
+  return path.substring(0, at) + name;
+}
+
+Future<T> withStagedProjectFile<T>(
+  File target, {
+  required Future<T> Function(File temporary) prepare,
+  required Future<void> Function(File temporary) commit,
+}) async {
+  final name = target.path.split(Platform.pathSeparator).last;
+  final prefix = '.open-ecad-${_nameDigest(name)}-';
+  final directory = await target.parent.createTemp(prefix);
+  try {
+    final temporary = projectFile(
+      '${directory.path}${Platform.pathSeparator}project.tmp',
+    );
+    final result = await prepare(temporary);
+    await withProjectFileLock(target, () async {
+      await _discardAbandoned(directory, prefix);
+      await commit(temporary);
+    });
+    return result;
+  } finally {
+    try {
+      await directory.delete(recursive: true);
+    } on FileSystemException {
+      // Cleanup cannot undo a committed save.
+    }
+  }
+}
+
+Future<void> _discardAbandoned(Directory active, String prefix) async {
+  final cutoff = DateTime.now().subtract(const Duration(hours: 1));
+  final current = active.path.split(Platform.pathSeparator).last;
+  try {
+    await for (final entry in active.parent.list(followLinks: false)) {
+      if (entry is! Directory) continue;
+      final name = entry.path.split(Platform.pathSeparator).last;
+      if (name == current ||
+          name.length != current.length ||
+          !name.startsWith(prefix)) {
+        continue;
+      }
+      try {
+        final contents = await entry.list(followLinks: false).take(2).toList();
+        if (contents.isEmpty) {
+          if (!(await entry.stat()).modified.isBefore(cutoff)) continue;
+        } else {
+          final file = contents.singleOrNull;
+          if (file is! File ||
+              !file.path.endsWith('${Platform.pathSeparator}project.tmp') ||
+              !(await file.lastModified()).isBefore(cutoff)) {
+            continue;
+          }
+          await file.delete();
+        }
+        await entry.delete();
+      } on FileSystemException {
+        // Another writer may already have removed its staging directory.
+      }
+    }
+  } on FileSystemException {
+    // Saving can be permitted even without permission to list the directory.
+  }
 }
 
 Future<void> withProjectFileLock(

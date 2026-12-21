@@ -376,33 +376,26 @@ Future<void> _writeJson(Object? data, {_Output? output}) async {
   }
   final destination = output.file;
   final original = await destination.stat();
-  final staging = await destination.parent.createTemp('.open-ecad-');
-  try {
-    final temporary = projectFile(
-      '${staging.path}${Platform.pathSeparator}project.tmp',
-    );
-    await temporary.writeAsBytes(encoded, flush: true);
-    if (!Platform.isWindows && original.type == FileSystemEntityType.file) {
-      final changed = await Process.run('/bin/chmod', [
-        (original.mode & 0xfff).toRadixString(8),
-        temporary.path,
-      ]);
-      if (changed.exitCode != 0) {
-        throw FileSystemException(
-          Msg.cannotPreserveFilePermissions.render(),
-          output.path,
-        );
+  await withStagedProjectFile(
+    destination,
+    prepare: (temporary) async {
+      await temporary.writeAsBytes(encoded, flush: true);
+      if (!Platform.isWindows && original.type == FileSystemEntityType.file) {
+        final changed = await Process.run('/bin/chmod', [
+          (original.mode & 0xfff).toRadixString(8),
+          temporary.path,
+        ]);
+        if (changed.exitCode != 0) {
+          throw FileSystemException(
+            Msg.cannotPreserveFilePermissions.render(),
+            output.path,
+          );
+        }
       }
-    }
-    await withProjectFileLock(destination, () async {
+    },
+    commit: (temporary) async {
       await _requireUnchanged(output);
       temporary.renameSync(destination.path);
-    });
-  } finally {
-    try {
-      await staging.delete(recursive: true);
-    } on FileSystemException {
-      // Cleanup cannot undo a committed save.
-    }
-  }
+    },
+  );
 }

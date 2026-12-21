@@ -106,36 +106,35 @@ class PlatformProjectFiles implements ProjectFiles {
       throw ProjectFileConflict(known.path);
     }
     checkCurrent();
-    final directory = await file.parent.createTemp('.open-ecad-');
-    try {
-      final temporary = projectFile(
-        '${directory.path}${Platform.pathSeparator}project.tmp',
-      );
-      await temporary.writeAsBytes(bytes, flush: true);
-      if (!Platform.isWindows) {
-        final original = await file.stat();
-        if (original.type == FileSystemEntityType.file) {
-          // Rename replaces the inode, so the staging file needs its mode first.
-          final mode = (original.mode & 0xfff).toRadixString(8);
-          final changed = await Process.run('/bin/chmod', [
-            mode,
-            temporary.path,
-          ]);
-          if (changed.exitCode != 0) {
-            throw FileSystemException(
-              l10n.cannotPreserveFilePermissions(changed.stderr),
-              path,
-            );
+    final writtenVersion = await withStagedProjectFile(
+      file,
+      prepare: (temporary) async {
+        await temporary.writeAsBytes(bytes, flush: true);
+        if (!Platform.isWindows) {
+          final original = await file.stat();
+          if (original.type == FileSystemEntityType.file) {
+            // Rename replaces the inode, so the staging file needs its mode first.
+            final mode = (original.mode & 0xfff).toRadixString(8);
+            final changed = await Process.run('/bin/chmod', [
+              mode,
+              temporary.path,
+            ]);
+            if (changed.exitCode != 0) {
+              throw FileSystemException(
+                l10n.cannotPreserveFilePermissions(changed.stderr),
+                path,
+              );
+            }
           }
         }
-      }
-      final stat = await temporary.stat();
-      final writtenVersion = await computeLocalized(_tokenData, (
-        size: stat.size,
-        modified: stat.modified.microsecondsSinceEpoch,
-        bytes: bytes,
-      ));
-      await withProjectFileLock(file, () async {
+        final stat = await temporary.stat();
+        return computeLocalized(_tokenData, (
+          size: stat.size,
+          modified: stat.modified.microsecondsSinceEpoch,
+          bytes: bytes,
+        ));
+      },
+      commit: (temporary) async {
         if (!samePath((await projectTarget(selected)).path) ||
             await _version(file) != expected) {
           throw ProjectFileConflict(path);
@@ -144,21 +143,15 @@ class PlatformProjectFiles implements ProjectFiles {
         checkDestination();
         // Keep document replacement and the OS commit in the same event-loop turn.
         temporary.renameSync(path);
-      });
-      return SavedProjectFile(
-        origin: DocumentFileHandle(
-          path: projectDisplayPath(file),
-          version: writtenVersion,
-        ),
-        name: file.path.split(Platform.pathSeparator).last,
-      );
-    } finally {
-      try {
-        await directory.delete(recursive: true);
-      } on FileSystemException {
-        // Cleanup must not turn a committed save into an apparent failure.
-      }
-    }
+      },
+    );
+    return SavedProjectFile(
+      origin: DocumentFileHandle(
+        path: projectDisplayPath(file),
+        version: writtenVersion,
+      ),
+      name: file.path.split(Platform.pathSeparator).last,
+    );
   }
 }
 

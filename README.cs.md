@@ -921,6 +921,10 @@ Vaše úpravy se uloží do samostatného místního projektu.
 
 Desktopový editor a příkazová řádka používají při ukládání krátkodobý
 zámek vedle projektu, například `~motor.oecad.lock`. Po uložení se smaže.
+U dlouhých názvů souborů se do názvu zámku použije otisk celého názvu.
+Pokud se ukládání násilně přeruší, další uložení téhož projektu odstraní
+opuštěné pracovní soubory starší než hodinu.
+
 Při chybě `file_lock_timeout` vypršel pětisekundový limit. Zkuste uložení
 znovu. Pokud zámek nelze získat (`file_lock_unavailable`), původní soubor
 zůstane beze změny. Ve stavovém řádku můžete zvolit **Vytvořit kopii projektu…**.

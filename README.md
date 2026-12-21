@@ -930,6 +930,10 @@ local project.
 
 While saving, the desktop editor and CLI share a temporary lock beside
 the project, such as `~motor.oecad.lock`. The lock is removed after the save.
+For long filenames, the lock uses a hash of the full filename. If a save
+is interrupted, a later save to the same file removes abandoned temporary
+files older than one hour.
+
 Retry after `file_lock_timeout` if the lock was busy for five seconds.
 If the lock is unavailable (`file_lock_unavailable`), the original file
 stays unchanged. Choose **Create project copy…** in the status bar.

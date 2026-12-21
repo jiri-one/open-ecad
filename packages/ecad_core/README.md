@@ -195,6 +195,12 @@ seconds of contention the CLI exits with `file_lock_timeout`. If locking is
 unavailable it exits with `file_lock_unavailable`. Both failures leave the
 destination unchanged. Programs that ignore the lock can still interfere.
 
+If the lock name would exceed 255 UTF-8 bytes on Unix or 255 UTF-16 code
+units on Windows, both writers use `~open-ecad-<digest>.lock`. Each staged
+file lives in a separate directory identified by the target filename's
+SHA-256 digest. Under the lock, a later save discards abandoned output
+for that target once it is more than one hour old.
+
 `commands.json` accepts an array or a transaction envelope:
 
 ```json

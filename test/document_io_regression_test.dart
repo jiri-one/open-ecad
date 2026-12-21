@@ -130,6 +130,65 @@ void main() {
       return sdk == null ? exe : '$sdk/bin/cache/dart-sdk/bin/$exe';
     }
 
+    test('a 255-unit project name survives an editor save', () async {
+      final name = longestProjectName();
+      expect(Platform.isWindows ? name.length : utf8.encode(name).length, 255);
+      final path = '${directory.path}${Platform.pathSeparator}$name';
+      final target = projectFile(path);
+      await target.writeAsBytes(await file.readAsBytes());
+      await session.open(path: path);
+      session.engine.execute([const RenameProject('Saved')]);
+      expect(await session.save(), DocumentIoResult.saved);
+      expect(jsonDecode(await target.readAsString())['name'], 'Saved');
+      expect(directory.listSync(), hasLength(2));
+    });
+
+    test(
+      'the editor reclaims only old output for its target after a CLI crash',
+      () async {
+        final name = longestProjectName();
+        final target = projectFile('${directory.path}/$name');
+        file = await file.rename(target.path);
+        await session.open(path: file.path);
+        final process = await pauseAtRename(directory, file, dartExecutable());
+        addTearDown(process.kill);
+        final lock = projectLockName(name, windows: Platform.isWindows);
+        final marker = File('${directory.path}/$lock');
+        expect(await marker.exists(), isTrue);
+        final abandoned = directory.listSync().whereType<Directory>().single;
+        final staged = abandoned.listSync().single as File;
+        expect(jsonDecode(await staged.readAsString())['name'], 'Paused');
+        expect(process.kill(ProcessSignal.sigkill), isTrue);
+        await process.exitCode;
+        expect(diskName(), 'original');
+
+        session.engine.execute([const RenameProject('New')]);
+        expect(await session.save(), DocumentIoResult.saved);
+        expect(await marker.exists(), isFalse);
+        expect(await staged.exists(), isTrue);
+        await staged.setLastModified(
+          DateTime.now().subtract(const Duration(minutes: 61)),
+        );
+        final other = File('${directory.path}/other.oecad');
+        final writer = PlatformProjectFiles(
+          selectSave: (_, _) async => other.path,
+        );
+        await writer.save(
+          await file.readAsBytes(),
+          suggestedName: 'other.oecad',
+          canCommit: () => true,
+        );
+        expect(await staged.exists(), isTrue);
+
+        session.engine.execute([const RenameProject('Next')]);
+        expect(await session.save(), DocumentIoResult.saved);
+        expect(diskName(), 'Next');
+        expect(await abandoned.exists(), isFalse);
+        expect(jsonDecode(await other.readAsString())['name'], 'New');
+      },
+      timeout: const Timeout(Duration(minutes: 1)),
+    );
+
     test(
       'a CLI paused at rename holds off an editor with a different environment',
       () async {

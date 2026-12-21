@@ -4,6 +4,11 @@ import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
 
+String longestProjectName() {
+  final pair = Platform.isWindows ? '\u{1D7D8}' : 'λ';
+  return '${pair * 124}z.oecad';
+}
+
 Future<Process> pauseAtRename(
   Directory folder,
   File target,
@@ -15,7 +20,7 @@ Future<Process> pauseAtRename(
           : Directory.current;
   final commands = File('${folder.path}/paused.json');
   await commands.writeAsString(jsonEncode([const RenameProject('Paused')]));
-  final relative = target.uri.pathSegments.last;
+  final relative = target.path.split(Platform.pathSeparator).last;
   final output = Platform.isWindows ? './$relative' : './alias.oecad';
   if (!Platform.isWindows) {
     Link('${folder.path}/alias.oecad').createSync(relative);

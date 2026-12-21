@@ -342,6 +342,21 @@ void main() {
     },
   );
 
+  test('CLI creates and replaces a project at the filename limit', () async {
+    final name = longestProjectName();
+    expect(Platform.isWindows ? name.length : utf8.encode(name).length, 255);
+    final path = '${directory.path}${Platform.pathSeparator}$name';
+    final sample = await run(['sample', path]);
+    expect(sample.exitCode, 0, reason: sample.stderr.toString());
+    final commands = File('${directory.path}/commands.json');
+    await commands.writeAsString(jsonEncode([const RenameProject('Saved')]));
+    final result = await run(['apply', path, commands.path, path]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    final output = File(Platform.isWindows ? windowsProjectPath(path) : path);
+    expect(jsonDecode(await output.readAsString())['name'], 'Saved');
+    expect(directory.listSync(), hasLength(3));
+  });
+
   test(
     'CLI times out a busy project in either language without a late write',
     () async {
