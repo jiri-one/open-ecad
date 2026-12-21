@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'single_line_fixture.dart' show feederViews;
 import 'wire_insertion_test.dart' show failsWith;
 
 Sheet _report(
@@ -215,6 +216,55 @@ void main() {
       expect(rows.where((r) => r.kind == ReportRowKind.item), hasLength(3));
       final count = '${Msg.purchaseUnpriced.render(language)} · 3';
       expect(rows.skip(4).map((r) => r.cells.last), [count, count]);
+    }
+  });
+
+  test('pole lengths stay in their own column across wire numbering', () {
+    final seed = feederViews(multi: false);
+    final sheet = _report(
+      'W',
+      ReportTemplate(
+        columns: const [
+          ReportColumn(ReportField.diagramLength),
+          ReportColumn(ReportField.wireNumber),
+          ReportColumn(ReportField.to),
+        ],
+        filterBy: ReportField.diagramLength,
+        filter: '?*',
+      ),
+      kind: BomReportKind.wiring,
+    );
+    final before = seed.copyWith(pages: [...seed.pages, sheet]);
+    final engine = ProjectEngine(before);
+    engine.execute([
+      WireNumbering(before).preview(prefix: 'K').command,
+    ], expectedRevision: before.revision);
+    for (final p in [before, engine.project]) {
+      final page = p.sheetById(sheet.id)!;
+      final table = buildWiringTable(p, BomReportKind.wiring);
+      final data = buildReport(p, page);
+      expect(data.rows, hasLength(6));
+      expect(
+        data.rows.map((r) => r.sourceKey),
+        table.rows.map((r) => r.sourceKey),
+      );
+      expect(data.rows.map((r) => r.cells), [
+        for (final row in table.rows)
+          [
+            row.cells.last,
+            p.wireNumbers == null ? '' : row.cells[8],
+            row.cells[1],
+          ],
+      ]);
+      expect(data.header['totalDiagramLengthMm'], table.totalDiagramLengthMm);
+      expect(
+        data.header['diagramNote'],
+        Msg.reportProjectSummary(table.diagramNote!).render('en'),
+      );
+      expect(buildReport(p, page, forCsv: true), same(data));
+      final printed = PrintedDocument(p).sheet(page);
+      expect(printed.reportError, isNull);
+      expect(printed.report, same(data));
     }
   });
 

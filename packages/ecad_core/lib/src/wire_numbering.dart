@@ -36,6 +36,9 @@ final class WireNumberTarget {
   });
   final String firstWireId;
   bool get locked => sheets.any((s) => s.locked);
+
+  WireNumberTarget withPath(PhysicalConnection changed) =>
+      WireNumberTarget._(sheet, changed, position, address);
 }
 
 typedef WireNumberAssignment =

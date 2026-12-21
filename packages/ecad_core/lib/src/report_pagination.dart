@@ -60,6 +60,7 @@ class ReportPrint {
         !identical(sheet, source.sheet) ||
         !sameJson(content.toJson(), source.content.toJson()) ||
         !identical(data.columns, source.data.columns) ||
+        data.diagramNote != source.data.diagramNote ||
         data.rows.length != source.data.rows.length)
       return;
     var change = -1;
@@ -93,7 +94,10 @@ class ReportPrint {
   String _summary() {
     final kind = data.spec.kind;
     if (kind == BomReportKind.wiring)
-      return Msg.wiringReportHint.render(_project.documentLanguage);
+      return [
+        Msg.wiringReportHint.render(_project.documentLanguage),
+        if (data.diagramNote case final note?) note,
+      ].join(' ');
     if (kind == BomReportKind.terminals)
       return Msg.terminalsReportHint.render(_project.documentLanguage);
     if (kind == BomReportKind.connectionPoints)

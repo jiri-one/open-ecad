@@ -238,7 +238,7 @@ void main() {
     engine.execute([const SetDocumentLanguage('cs')]);
     expect(engine.project.name, 'Nový projekt');
     expect(engine.project.pages.map((p) => p.name), [
-      'První schéma',
+      'První vícepólové schéma',
       'Kusovník',
       'Bill of materials',
     ]);
@@ -246,17 +246,17 @@ void main() {
       engine.project,
       sheetId: engine.project.pages.first.id,
     );
-    expect(svg, contains('První schéma'));
-    expect(svg, isNot(contains('First schematic')));
+    expect(svg, contains('První vícepólové schéma'));
+    expect(svg, isNot(contains('First multi-line diagram')));
     engine.undo();
-    expect(engine.project.pages.first.name, 'First schematic');
+    expect(engine.project.pages.first.name, 'First multi-line diagram');
     engine.execute([
       const RenameProject('New project'),
-      RenameSheet(engine.project.pages.first.id, 'First schematic'),
+      RenameSheet(engine.project.pages.first.id, 'First multi-line diagram'),
       const SetDocumentLanguage('cs'),
     ]);
     expect(engine.project.name, 'New project');
-    expect(engine.project.pages.first.name, 'First schematic');
+    expect(engine.project.pages.first.name, 'First multi-line diagram');
   });
 
   test(

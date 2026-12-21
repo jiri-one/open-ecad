@@ -728,6 +728,8 @@ class ReportData implements ReportTable {
     this._source, {
     required this.sheetId,
     required this.spec,
+    this.diagramNote,
+    this.totalDiagramLengthMm,
     List<String>? columns,
     required List<ReportRow> rows,
   }) : columns = List.unmodifiable(
@@ -741,18 +743,24 @@ class ReportData implements ReportTable {
   ReportData._forSheet(ReportData data, Sheet sheet, this.sourceRevision)
     : sheetId = sheet.id,
       spec = sheet.report!,
+      diagramNote = data.diagramNote,
+      totalDiagramLengthMm = data.totalDiagramLengthMm,
       _source = data._source,
       columns = data.columns,
       rows = data.rows;
   ReportData._reuse(this._source, ReportData old, this.rows)
     : sheetId = old.sheetId,
       spec = old.spec,
+      diagramNote = old.diagramNote,
+      totalDiagramLengthMm = old.totalDiagramLengthMm,
       sourceRevision = _source.sourceRevision,
       columns = old.columns;
   final BomProjection _source;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
+  final String? diagramNote;
+  final double? totalDiagramLengthMm;
   final List<String> columns;
   final List<ReportRow> rows;
   List<Diagnostic> get diagnostics => _source.diagnostics;
@@ -770,6 +778,9 @@ class ReportData implements ReportTable {
     'fields': [for (final c in layout) c.field.name],
     'availableFields': [for (final f in spec.availableFields.keys) f.name],
     'sheetId': sheetId,
+    if (diagramNote != null) 'diagramNote': diagramNote!,
+    if (totalDiagramLengthMm != null)
+      'totalDiagramLengthMm': totalDiagramLengthMm!,
     if (spec.template case final t?) 'template': t.toJson(),
   };
 
@@ -867,6 +878,8 @@ Iterable<ReportData?> _prepareTable(
           sheetId: sheet.id,
           spec: spec,
           columns: table.columns,
+          diagramNote: table.diagramNote,
+          totalDiagramLengthMm: table.totalDiagramLengthMm,
           rows: table.rows,
         );
       }

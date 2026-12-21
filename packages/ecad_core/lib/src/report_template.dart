@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'line_wiring.dart';
 import 'model.dart';
 
 enum ReportField {
@@ -40,6 +41,7 @@ enum ReportField {
   origin(Msg.reportOrigin),
   wireNumber(Msg.reportWireNumber),
   wireNumberKind(Msg.reportWireNumberKind),
+  diagramLength(Msg.reportDiagramLength),
   position(Msg.reportPosition),
   tier(Msg.reportTier),
   contacts(Msg.reportContacts),
@@ -238,10 +240,12 @@ final class ReportTemplate {
 extension ReportColumns on BomTableSpec {
   Iterable<ReportField> defaultFields(EcadProject project) =>
       availableFields.keys.where(
-        (field) =>
-            project.wireNumbers != null ||
-            field != ReportField.wireNumber &&
-                field != ReportField.wireNumberKind,
+        (field) => switch (field) {
+          ReportField.wireNumber ||
+          ReportField.wireNumberKind => project.wireNumbers != null,
+          ReportField.diagramLength => LineWiring(project).hasGroups,
+          _ => true,
+        },
       );
 
   List<ReportColumn> visibleColumns(EcadProject project) =>
@@ -306,6 +310,7 @@ extension ReportColumns on BomTableSpec {
       ReportField.origin: 11,
       ReportField.wireNumber: 12,
       ReportField.wireNumberKind: 12,
+      ReportField.diagramLength: 12,
     },
     BomReportKind.terminals => const {
       ReportField.designation: 17,

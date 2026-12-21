@@ -29,7 +29,7 @@ installed separately.
 
 - Open several projects and sheets in tabs. Organise devices by function,
   location and product, as in `=function+location-product`.
-- Draw multi-line and single-line schematics. The library groups symbols into
+- Draw multi-line and single-line diagrams. The library groups symbols into
   14 categories. It includes relay coils and contacts, sensors, circuit breakers,
   residual current devices, motor starters, transformers, terminals, PLC inputs
   and outputs, and electronic components.
@@ -223,8 +223,9 @@ read the current state and submit a fresh proposal with a new ID.
 To serve one saved project over stdio, run `.\open_ecad_cli.exe mcp project.oecad`
 from the portable Windows folder. From source, run `dart pub get` once in
 `packages/ecad_core` and replace both absolute paths in this client configuration.
-Tool descriptions and schemas are in English. Error messages follow the CLI
-language setting (environment or `--lang cs|en`). Error codes stay the same.
+Tool descriptions and error messages follow the CLI language setting
+(environment or `--lang cs|en`). Tool names, input and output schemas and
+error codes stay the same in both languages.
 
 ```json
 {
@@ -248,7 +249,7 @@ For a structurally valid project, use these additional tools.
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For all other occurrences, including drafts and hidden targets, call `list_cross_references` with the symbol’s `deviceId`. |
 | Which references appear on the drawing? | Call `list_reference_rows` with `deviceId`. Text targets come first, followed by contact rows (`mirror` or `cross`). Each linked row gives the exact `sheetId`, `deviceId` and `reference` in the document language. Unused contacts have no destination. |
 | Which holes, dimensions and bars are on a surface? | Pass its `layoutId` to `list_drilling`, `list_mounting_dimensions` or `list_busbars`. |
-| How much does an enclosure weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
+| How much does the switchgear assembly weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
 | How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
 | Which areas must stay clear? | Pass the surface’s `layoutId` to `list_mounting_zones` for the positions and dimensions of its restricted areas in mm. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
@@ -932,12 +933,27 @@ occurrence and field number. Adjust wrapping, scale or position to fit.
 
 ## Single-line and multi-line diagrams
 
+On a **Single-line diagram** sheet, one line represents several conductors.
+On a **Multi-line diagram** sheet, each conductor has its own line. A three-pole
+circuit breaker still has three poles in either representation.
+
 Open a schematic and choose **Devices → Compare schematics**. The list pairs
 power functions by component and function ID across sheets included in
 electrical analysis. Select a sheet to jump to the symbol. A discrepancy
-points to the physical terminals involved. A line between two groups of
-stacked ports represents one conductor per pole in the comparison. The
-groups must have the same size and the order of the ports matters.
+points to the physical terminals involved.
+
+On a single-line sheet, draw a wire between two groups of ports that share
+a point on each block. The networks and the wiring report pair the poles
+in block order. Each pair gets its own conductor. Unequal groups trigger a
+warning and the connection is omitted. Separate ports still work individually.
+For grouped wiring the report also shows each route's length on the drawing
+in millimetres. A blank cell means the route could not be verified. Use
+measured installation lengths when ordering wire.
+
+If a multi-line diagram also wires the same groups of terminals, select
+the project's wiring priority in **Compare schematics**. Until you choose,
+the conflicting conductors are excluded from analysis and reports. The
+setting leaves unrelated connections and both original drawings intact.
 
 Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
 to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
@@ -962,6 +978,10 @@ read-only MCP tools are `list_single_line`, `preview_line_view` and
 `list_line_differences`. Pass the overview's `sheetId` to the last tool.
 Simulate a refresh with `preview_actions`, the same `sheetId`, the current
 `baseRevision` and the single action `{"op":"refresh_line_view"}`.
+Check `hasWiringOverlap` and `wiringPriority` with `list_single_line`. Use
+`{"op":"set_wiring_priority","priority":"singleLine"}` in a preview to
+select the single-line diagram, `multiLine` to select the multi-line diagram
+or `unset` to clear the priority.
 
 ## Continuation links
 

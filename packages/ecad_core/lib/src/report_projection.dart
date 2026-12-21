@@ -151,17 +151,20 @@ Iterable<ReportData?> _projectRows(
   ReportData raw,
   ReportTemplate template,
 ) sync* {
-  final language = raw._source._project.documentLanguage;
+  final project = raw._source._project;
+  final language = project.documentLanguage;
   final columns = raw.layout;
-  final fields = raw.spec.availableFields.keys.toList();
-  final indices = [for (final c in columns) fields.indexOf(c.field)];
-  // The wiring table omits its last two cells until numbers are assigned.
-  String cell(ReportRow row, int i) => row.cells.elementAtOrNull(i) ?? '';
-  int? index(ReportField? field) =>
-      field == null ? null : fields.indexOf(field);
-  final filter = index(template.filterBy);
-  final sort = index(template.sortBy);
-  final group = index(template.groupBy);
+  final indices = {
+    for (final (i, field) in raw.spec.defaultFields(project).indexed) field: i,
+  };
+  String cell(ReportRow row, ReportField field) {
+    final i = indices[field];
+    return i == null ? '' : row.cells[i];
+  }
+
+  final filter = template.filterBy;
+  final sort = template.sortBy;
+  final group = template.groupBy;
   final patterns =
       template.filter
           .toLowerCase()
@@ -191,8 +194,7 @@ Iterable<ReportData?> _projectRows(
       groups[i] = amount?.display(language, group: true) ?? cell(r, group);
     }
   }
-  int compare(int a, int b, int column, String x, String y) {
-    final field = fields[column];
+  int compare(int a, int b, ReportField field, String x, String y) {
     final left =
         raw.rows[a]._amounts.where((v) => v.field == field).firstOrNull;
     final right =
@@ -206,6 +208,7 @@ Iterable<ReportData?> _projectRows(
       if (order != 0) return order;
     }
     if (field == ReportField.crossSection ||
+        field == ReportField.diagramLength ||
         field == ReportField.pack ||
         field == ReportField.unitPrice) {
       final first = double.tryParse(x.replaceAll(',', '.'));
@@ -266,7 +269,7 @@ Iterable<ReportData?> _projectRows(
               .where((c) => c.field == template.groupBy)
               .firstOrNull
               ?.title(language) ??
-          fields[group].labelText.render(language);
+          group.labelText.render(language);
       rows.add(
         ReportRow._(
           kind: ReportRowKind.group,
@@ -292,7 +295,7 @@ Iterable<ReportData?> _projectRows(
           : ReportRow._(
             sourceKey: row.sourceKey,
             componentIds: row.componentIds,
-            cells: [for (final c in indices) cell(row, c)],
+            cells: [for (final c in columns) cell(row, c.field)],
           ),
     );
   }
@@ -322,6 +325,11 @@ Iterable<ReportData?> _projectRows(
     raw._source,
     spec: raw.spec,
     sheetId: raw.sheetId,
+    diagramNote:
+        filter != null && raw.diagramNote != null
+            ? Msg.reportProjectSummary(raw.diagramNote!).render(language)
+            : raw.diagramNote,
+    totalDiagramLengthMm: raw.totalDiagramLengthMm,
     columns: [for (final c in columns) c.title(language)],
     rows: rows,
   );

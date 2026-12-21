@@ -111,6 +111,8 @@ class _Index<T> {
 }
 
 class _Obstacles {
+  _Obstacles(this.sheet);
+  final Sheet sheet;
   final bodies = _Index<String>();
   late final regions = _BodyRegions(bodies);
   final pins = _Index<WireEndpoint>();
@@ -141,7 +143,10 @@ class _Obstacles {
       return (clip(a) + clip(b)) / 2;
     }
     for (final (box, pin) in pins.near(span)) {
-      if (pin == from || pin == to) continue;
+      final point = sheet.wiringPoint(pin);
+      if (from != null && point == sheet.wiringPoint(from) ||
+          to != null && point == sheet.wiringPoint(to))
+        continue;
       return Vec2(math.max(box.left, span.left), math.max(box.top, span.top));
     }
     return null;

@@ -61,6 +61,7 @@ CZECH_ASCII = re.compile(
     r'\b(?:zmena|polohy|poloha|zmenit|ulozit|zrusit|nastaveni|otevrit|pridat|odebrat|zavrit|'
     r'pouzit|zobrazit|vybrat|odstranit|smazat|kopirovat|vlozit|chyba|soubor|projekt|projektu|'
     r'vlastnosti|vodic|vrstva|vykaz|predchozi|dalsi|nazev|sirka|vyska|polozku|neznamy|strana)\b', re.I)
+OBSOLETE_CS = re.compile(r'razíte?k|rozvaděč|(?:jedno|více)čarov\w*\s+schém\w*', re.I)
 PLURAL = re.compile(r'\{(\w+)\s*,\s*plural\s*,')
 BRANCH = re.compile(r'\s*(\w+|=\d+)\s*\{')
 DECIMAL = re.compile(r'(?<!\.toInt\(\))\.toString\(\s*\)|\.toStringAs(?:Fixed|Precision)\((?!\s*0\s*\))')
@@ -121,8 +122,6 @@ def technical(path, value, prefix, suffix, raw, visible):
         if raw and re.search(r'(?:RegExp\(|DeviceKind\.\w+:)\s*$', prefix):
             return not ACCENT.search(re.sub(r'\[(?:ií|zž|rř|cč)\]', '', value))
         return value == 'do vodice' and prefix.endswith('normalized.contains(')
-    if path == CORE + 'mcp/schemas.dart':
-        return re.search(r"Tool\(\s*'[a-z_]+',\s*$", prefix)
     if path == CORE + 'drawing_frames.dart':
         return ((value == 'Generic' and prefix.rstrip().endswith('id: builtinId,\n    name:'))
                 or (prefix.rstrip().endswith('text:') and
@@ -188,12 +187,16 @@ def plural_branches(value, start):
 
 
 def check_translation(name, key, en, cs, parameters):
+    if match := OBSOLETE_CS.search(cs):
+        raise ValueError(f'Obsolete Czech term: {match[0]}')
     if en.strip() == cs.strip() and SHARED[name].get(key) != en:
         raise ValueError('Untranslated text')
     czech = re.sub(r'\{\w+\}|\bOpen ECAD\b', '', cs)
     if name == 'core' and key == 'cliUsage':
         czech = re.sub(r'\b[Aa]pply\b', '', czech)
         czech = czech.replace('ecad_core:open_ecad report ', '')
+    if name == 'core' and key == 'previewWireNumberingHelp':
+        czech = czech.replace('„sheet“', '')
     if ENGLISH.search(czech):
         raise ValueError('English text in Czech message')
     if ACCENT.search(en) or CZECH_ASCII.search(re.sub(r'\{\w+\}', '', en)):
@@ -317,6 +320,13 @@ def literals(path, source):
 
 
 class LocalizationTest(unittest.TestCase):
+    def test_czech_documentation_terms(self):
+        documents = runpy.run_path(str(ROOT / 'scripts/check_publication.py'))['DOCUMENTS']
+        for path in sorted(documents):
+            with self.subTest(path=path):
+                text = (ROOT / path).read_text(encoding='utf-8')
+                self.assertEqual(OBSOLETE_CS.findall(text), [])
+
     def test_catalogue_consistency(self):
         generator = runpy.run_path(str(ROOT / 'scripts/generate_messages.py'))
         for name in ('app', 'core', 'symbols'):
@@ -330,6 +340,10 @@ class LocalizationTest(unittest.TestCase):
 
     def test_bad_catalogue_values(self):
         for en, cs in (
+            ('Title block fields', 'Pole razítka'),
+            ('Cabinet layout', 'Výstavba ROZVADĚČE'),
+            ('Single-line diagram', 'Jednočarové schéma'),
+            ('Multi-line diagram', 'Vícečarové schéma'),
             ('Save', 'Save'),
             ('Save project', 'Uložit project'),
             ('Show settings', 'Zobrazit settings'),

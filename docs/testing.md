@@ -54,7 +54,9 @@ chování a škálování ověřte na cílovém počítači následujícím prů
    a z jednotlivé svorky na její výskyt ve schématu. Chybějící nebo nejednoznačný
    cíl nesmí dostat aktivní odkaz. Běžný klik vybírá, přetažení přesouvá.
    Vytvořit formulář s prázdnou tabulkou, změnit typ listu ve **Vlastnostech**
-   a vrátit změnu. V hledání listů zkusit „1P“ a „formular“ bez diakritiky.
+   a vrátit změnu. V hledání listů zkusit „formular“ bez diakritiky a „1P“
+   pro jednopólové schéma. V knihovně značek filtr **1P** vybírá přístroje
+   s jedním pólem.
 5. Zadat `Přidej motorový vývod`. Zkontrolovat vedení všech tří fází a PE
    v náhledu, přepnout na původní schéma,
    použít návrh a vrátit ho jediným undo. Esc zavře náhled, návrh ale zůstane

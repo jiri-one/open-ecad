@@ -7,6 +7,7 @@ import 'catalog.dart';
 import 'commands.dart';
 import 'engine.dart';
 import 'graphics.dart';
+import 'line_wiring.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'sheet_routing.dart';
@@ -127,6 +128,7 @@ final class SingleLineIndex {
   late final List<LineView> rows;
   late final List<LineViewIssue> differences;
   late final List<LineConductor> conductors;
+  bool get hasWiringOverlap => LineWiring(project).hasOverlap;
 
   Iterable<void> _build() sync* {
     final pages = project.pages.where(project.analyses).toList();
@@ -202,6 +204,7 @@ final class SingleLineIndex {
     yield* compare(_single, _multi, true);
     yield* compare(_multi, _single, false);
     differences = List.unmodifiable(issues);
+    yield* LineWiring.prepare(project);
   }
 
   LineView _view(
@@ -317,13 +320,7 @@ class _Circuit {
         owners[d.id] = sheet.id;
         final compare = selected.contains(_key(d));
         for (final p in resolver.ports(d)) {
-          final point =
-              sheet.type == SheetType.singleLine
-                  ? TerminalRef(
-                    deviceId: d.id,
-                    portId: d.pinLabelId(p.ref.portId),
-                  )
-                  : p.ref;
+          final point = sheet.wiringPoint(p.ref);
           endpoints[p.ref] = point;
           (points[point] ??= []).add(p);
           if (compare) pins[p.node] = p;

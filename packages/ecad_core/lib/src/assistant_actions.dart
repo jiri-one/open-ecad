@@ -215,6 +215,25 @@ abstract final class AssistantActions {
     _operation('detach_block', required: {'instanceId': _text(128)}),
     _operation('save_block', required: {'instanceId': _text(128)}),
     _operation('motor_branch', optional: {'rating': _rating}),
+    _operation(
+      'set_wiring_priority',
+      required: {
+        'priority': InputField(
+          {
+            'enum': [for (final p in WiringPriority.values) p.name],
+          },
+          (key, value) {
+            for (final p in WiringPriority.values) {
+              if (p.name == value) return p;
+            }
+            throw EcadException(
+              Msg.invalidValueFor(key),
+              code: 'invalid_schema',
+            );
+          },
+        ),
+      },
+    ),
     for (final op in ['set_property', 'reset_property'])
       _operation(
         op,

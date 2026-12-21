@@ -274,14 +274,15 @@ Před kopírováním se ověří jednoznačné přiřazení k existujícím díl
 Při chybě `mounting_cable_conflict` zpráva určí kabel a dotčený konec.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
-volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
-rámeček výslovně vypíná. Obvod, razítko a souřadnicové zóny lze přepínat
-samostatně. Poloha čar a textových polí je v milimetrech papíru. Údaje razítka
-se doplňují z povolených vazeb na projekt, list a fyzickou stránku; revize
-výkresu je editovatelný údaj nezávislý na revizi transakcí.
+volbu a údaje pro popisové pole. List dědí nastavení, vybírá vlastní šablonu
+nebo rámeček výslovně vypíná. Obvod, popisové pole a souřadnicové zóny lze
+přepínat samostatně. Poloha čar a položek popisového pole je v milimetrech
+papíru. Text položek se doplňuje z povolených vazeb na projekt, list
+a fyzickou stránku. Revize výkresu je editovatelný údaj nezávislý na revizi
+transakcí.
 
 Rozvržení nejprve vyhradí pracovní oblast a rozstránkuje reporty, potom doplní
-čísla a celkový počet fyzických stránek. Jádro pro zóny, výkazy a razítko
+čísla a celkový počet fyzických stránek. Jádro pro zóny, výkazy a popisové pole
 vypočítá polohy glyfů a meze jejich obrysů podle metrik přibalených písem.
 Při zalomení, zmenšení a zkrácení textu počítá i s přesahem obrysu přes
 okraj znaku. Plátno, SVG a PDF přebírají hotové řádky včetně poloh shluků
@@ -296,11 +297,11 @@ procházejí stejnými atomickými příkazy a historií jako ostatní změny pr
 
 Před zápisem porovná `ProjectEngine` pro každý dotčený zamčený list
 `PrintedDocument.sheet` nad původním a budoucím snímkem. Kontroluje kresbu,
-`bindFrame` včetně přepsaných polí, popisky, symboly, obrazy kontaktů,
+`bindFrame` včetně přepsaných položek, popisky, symboly, obrazy kontaktů,
 pokračování, texty a cíle odkazů, montáž a řádky výkazů. Historie porovná
 každou dvojici sousedních snímků, mezi nimiž zůstal list zamčený. Odemčení
-a nové zamčení tak mohou oddělovat různá vydání. Při zamykání se ověří
-rozvinutá pole na všech fyzických stranách. Samostatné odemčení zachová
+a nové zamčení tak mohou oddělovat různá vydání. Při zamykání se ověří položky
+po dosazení údajů na všech fyzických stranách. Samostatné odemčení zachová
 číslo listu i při změně oddělovače sekcí.
 
 Plátno, SVG a PDF přebírají z `PrintedSheet` vybrané popisky, skupiny svorek,
@@ -324,15 +325,15 @@ jaké používá editor při výběru kresby. Plátno a export převezmou hotov�
 Prázdný vydaný formulář tím nebrání změně odstupu.
 
 `SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
-výskytů, montáží a účinných polí razítka po místním přepsání.
+výskytů, montáží a výsledných položek popisového pole po místním přepsání.
 `SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.
-Změna společných polí sdílí původní kresby a stránkování. Listy se stejnou
-geometrií rámu a měřítkem sdílejí i dosazený text a sazbu polí bez místního
+Při změně společných údajů se použijí původní kresby a stránkování. Listy se stejnou
+geometrií rámečku a měřítkem sdílejí i dosazený text a sazbu položek bez místního
 přepsání a bez vazeb na konkrétní list nebo stranu. Při přidání prázdného
 listu na konec se zachovají začátky předchozích listů a aktualizuje se celkový
-počet stran. Znovu se svážou pole s počtem listů, počtem stran a odkazem na
+počet stran. Znovu se svážou položky s počtem listů, počtem stran a odkazem na
 následující list. O zámku rozhodují výsledné řádky, takže změna mezer uvnitř
-zalomeného pole může projít. U neznámé závislosti se porovnají všechny
+zalomené položky může projít. U neznámé závislosti se porovnají všechny
 zamčené listy.
 
 `ReportPrint` zalamuje text i dělí řádky v jádru. `page.count` vychází
@@ -347,7 +348,7 @@ Pro chybějící znaky se počítá šířka jednoho čtverčíku.
 
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní
-oblasti a fontů; posun značky ani textového pole razítka ho znovu nepočítá.
+oblasti a fontů. Posun značky ani položky popisového pole stránkování nezmění.
 Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku.
 Náhled úprav rámečku používá data sestav z původního snímku a znovu počítá
 jejich stránkování při změně pracovní oblasti.
@@ -634,7 +635,7 @@ CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 {
   "expectedRevision": 0,
   "label": "Přejmenování projektu",
-  "commands": [{"type": "renameProject", "name": "Rozvaděč dílny"}]
+  "commands": [{"type": "renameProject", "name": "Rozváděč dílny"}]
 }
 ```
 
@@ -859,7 +860,7 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   rezervace po uvolnění poslední vazby. Vyjmutí ukládá vazby v `pendingMove`
   do dokončení přesunu nebo uvolnění příkazem `EndWireMove`. Schránka
   nese pouze příznak číslované předlohy a vlastní kresbu bez čísel.
-- Automatická poloha čísla se hledá v ploše výkresu mimo razítko i překážky.
+- Automatická poloha čísla se hledá v ploše výkresu mimo popisové pole i překážky.
   Ruční posun se měří od středu nejdelšího úseku místní trasy. Hodnota
   `null` v příkazu `moveWireNumber` obnoví automatické umístění.
   Kontrola čitelnosti i export vynechávají netisknutelnou grafiku.

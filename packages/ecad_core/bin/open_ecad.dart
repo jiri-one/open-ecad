@@ -231,6 +231,8 @@ Future<int> _run(List<String> arguments) async {
       };
       await _writeJson({
         'revision': project.revision,
+        'wiringPriority': project.wiringPriority.name,
+        'hasWiringOverlap': views.hasWiringOverlap,
         'views': views.rows,
         'differences': comparison?.differences ?? views.differences,
         if (comparison != null) ...{

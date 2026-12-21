@@ -115,6 +115,7 @@ void main() {
             key: switch (key) {
               'kind' => 'coil',
               'template' => <String, Object>{},
+              'priority' => 'multiLine',
               'x' || 'y' => 100,
               _ => 'K1',
             },

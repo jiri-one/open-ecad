@@ -419,6 +419,14 @@ void main() {
     final project = p.copyWith(pages: [p.pages.first, automatic]);
     requireValidProject(project);
     expect(ProjectResolver(project).wires(automatic), hasLength(6));
+    expect(WiringReports(project).connections, isEmpty);
+    final preferred = project.copyWith(
+      wiringPriority: WiringPriority.multiLine,
+    );
+    expect(
+      WiringReports(preferred).connections.where((r) => r.automatic),
+      hasLength(3),
+    );
     expect(SingleLineIndex(project).differences, isEmpty);
     final multi = project.copyWith(pages: [automatic]);
     expect(SingleLineIndex(multi).preview('m').sheet.graphics, hasLength(2));

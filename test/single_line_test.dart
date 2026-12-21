@@ -16,7 +16,7 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/single_line_fixture.dart';
-import 'mirror_test.dart' show mountEditor;
+import 'mirror_test.dart' show mountEditor, screenPoint;
 
 Future<void> _tap(WidgetTester tester, Finder finder) async {
   await tester.tap(finder);
@@ -35,6 +35,90 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('one click per grouped point draws a single three-pole line', (
+    tester,
+  ) async {
+    final p = feederViews(multi: false);
+    final sheet = p.pages.single;
+    final app = await mountEditor(
+      tester,
+      p.copyWith(pages: [sheet.copyWith(wires: [])]),
+    );
+    app.setMode(CanvasMode.wire);
+    await tester.pumpAndSettle();
+    final wire = sheet.wires.first;
+    for (final ref in [wire.from, wire.to]) {
+      final point = SheetRouting(app.sheet).ports[ref]!.point;
+      await tester.tapAt(screenPoint(tester, app, point));
+      await tester.pumpAndSettle();
+    }
+    expect(app.sheet.wires, hasLength(1), reason: app.status);
+    expect(WiringReports(app.project).connections, hasLength(3));
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.sheet.wires, isEmpty);
+  });
+
+  testWidgets('choosing the physical diagram is one undoable change', (
+    tester,
+  ) async {
+    final p = feederViews();
+    final app = await _open(tester, p);
+    expect(find.text(Msg.wiringPriorityRequired.render()), findsOneWidget);
+    expect(WiringReports(app.project).connections, isEmpty);
+    await _tap(tester, find.byKey(const ValueKey('wiring-priority')));
+    await _tap(tester, find.text(SheetType.singleLine.label).last);
+    expect(
+      app.project.wiringPriority,
+      WiringPriority.singleLine,
+      reason: app.status,
+    );
+    expect(WiringReports(app.project).connections, hasLength(6));
+    expect(app.undoHistory.single.label, l10n.linePriorityChanged);
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.wiringPriority, WiringPriority.unset);
+  });
+
+  for (final lang in ['cs', 'en']) {
+    test(
+      'each pole and its diagram length reach all wiring outputs in $lang',
+      () async {
+        final p = feederViews(multi: false);
+        final page = Sheet(
+          id: 'table',
+          name: 'Report',
+          number: '2',
+          type: SheetType.billOfMaterials,
+          report: const BomTableSpec(kind: BomReportKind.wiring),
+        );
+        final project = p.copyWith(
+          documentLanguage: lang,
+          pages: [...p.pages, page],
+        );
+        final table = buildWiringTable(project, BomReportKind.wiring);
+        expect(table.rows, hasLength(6));
+        final printed = PrintedDocument(project).sheet(page).reportPages;
+        expect(
+          printed.expand((pg) => pg.rowFragments).map((r) => r.sourceKey),
+          table.rows.map((r) => r.sourceKey),
+        );
+        final export = ProjectExportService();
+        final svg = export.svg(project, sheetId: page.id);
+        final csv = export.csv(project, sheetId: page.id);
+        expect(csv.split('\r\n'), hasLength(8));
+        for (final row in table.rows) {
+          expect(row.cells.last, isNotEmpty);
+          for (final cell in [row.cells.first, row.cells[1], row.cells.last]) {
+            expect(svg, contains('>$cell</text>'));
+            expect(csv, contains(cell));
+          }
+        }
+        expect(await export.pdf(project), isNotEmpty);
+      },
+    );
+  }
 
   test('a refresh survives saving the same model in the editor', () async {
     final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
