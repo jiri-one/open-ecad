@@ -140,10 +140,24 @@ class _InventoryPanelState extends State<InventoryPanel> {
               ),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
-                child: OutlinedButton.icon(
-                  onPressed: () => showDeviceNumbering(context, app),
-                  icon: const Icon(Icons.format_list_numbered, size: 16),
-                  label: Text(l10n.renumberDevices),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => showDeviceNumbering(context, app),
+                        icon: const Icon(Icons.format_list_numbered, size: 16),
+                        label: Text(l10n.renumberDevices),
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: l10n.designationProfile,
+                      icon: const Icon(Icons.settings_outlined),
+                      onPressed:
+                          app.readOnly || app.showingProposal
+                              ? null
+                              : () => showDesignationProfile(context, app),
+                    ),
+                  ],
                 ),
               ),
               Padding(
@@ -1198,6 +1212,9 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       widget.component?.procurement.source ?? ProcurementSource.purchase;
   late String? included = widget.component?.procurement.includedInComponentId;
   late String? articleId = widget.initialArticleId;
+  late SymbolFunction? designationClass = widget.component?.designationClass;
+  late bool designationProtected =
+      widget.component?.designationProtected ?? false;
   String? error;
   String value(_Field key) => fields[key]!.text.trim();
   @override
@@ -1225,6 +1242,12 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       if (widget.wasExisting && current == null) {
         throw FormatException(l10n.originalComponentNoLongerExists);
       }
+      if (current != null &&
+          (current.designationClass != widget.component?.designationClass ||
+              current.designationProtected !=
+                  widget.component?.designationProtected)) {
+        throw FormatException(l10n.numberingOutdated);
+      }
       if (widget.wasExisting &&
           current?.articleId != widget.component?.articleId) {
         throw const EcadException(Msg.articleAssignmentChanged);
@@ -1243,6 +1266,10 @@ class _ComponentDialogState extends State<_ComponentDialog> {
       final component = Component(
         id: widget.component?.id ?? newId('component'),
         kind: kind,
+        designationClass:
+            kind == ComponentKind.physical ? designationClass : null,
+        designationProtected:
+            kind == ComponentKind.physical && designationProtected,
         designation:
             structured || stripId != null
                 ? widget.isCable
@@ -1465,6 +1492,37 @@ class _ComponentDialogState extends State<_ComponentDialog> {
               key: const ValueKey('full-designation-preview'),
             ),
       ),
+      if (kind == ComponentKind.physical && stripId == null) ...[
+        CheckboxListTile(
+          key: const ValueKey('designation-protected'),
+          value: designationProtected,
+          title: Text(l10n.designationProtected),
+          onChanged: (v) => setState(() => designationProtected = v!),
+        ),
+        DropdownButtonFormField<String>(
+          key: const ValueKey('designation-class'),
+          isExpanded: true,
+          initialValue: designationClass?.name ?? '',
+          decoration: InputDecoration(labelText: l10n.designationClass),
+          items: [
+            DropdownMenuItem(
+              value: '',
+              child: Text(l10n.designationClassUnset),
+            ),
+            for (final item in DesignationProfile.classes)
+              DropdownMenuItem(
+                value: item.name,
+                child: Text(item.text.render()),
+              ),
+          ],
+          onChanged:
+              (v) =>
+                  designationClass =
+                      v == null || v.isEmpty
+                          ? null
+                          : SymbolFunction.values.byName(v),
+        ),
+      ],
       formField(l10n.descriptionLabel, fields[_Field.descriptionLabel]!),
       DropdownButtonFormField<String>(
         itemHeight: null,

@@ -88,6 +88,170 @@ Matcher _fails(String code) =>
 
 void main() {
   test(
+    'profile, protection and class survive a save and explicit conversion is reversible',
+    () {
+      final book = _book([
+        _piece('a', 'K9', 100, 100),
+        _piece('held', 'Q1', 200, 100),
+        _piece('unknown', 'B8', 300, 100),
+      ]);
+      final p = book.copyWith(
+        components: [
+          book.components.first,
+          book.components[1].copyWith(designationProtected: true),
+          book.components.last.copyWith(designationClass: null),
+        ],
+      );
+      final engine = ProjectEngine(p);
+      final profile = DesignationProfile(
+        draftEdition: 'Draft',
+        overrides: {SymbolFunction.coil: 'Q'},
+      );
+      final command = SetDesignationProfile(profile);
+      engine.execute([EcadCommand.fromJson(command.toJson())]);
+      expect(engine.project.components.map((c) => c.designation), [
+        '-K9',
+        '-Q1',
+        '-B8',
+      ]);
+      final restored = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project.toJson())),
+      );
+      expect(restored.sameContent(engine.project), isTrue);
+      expect(restored.designationProfile.toJson(), profile.toJson());
+      expect(restored.components.first.designationClass, SymbolFunction.coil);
+      expect(restored.components[1].designationProtected, isTrue);
+      final numbering = DeviceNumbering(restored);
+      expect(_names(numbering.preview()), {'a': '-K1', 'unknown': '-B1'});
+      expect(
+        () => numbering.preview(componentIds: ['held']),
+        _fails('invalid_numbering_selection'),
+      );
+      final change = numbering.preview(convertProfile: true);
+      expect(_names(change), {'a': '-Q2', 'unknown': '-B1'});
+      final converted = ProjectEngine(restored)
+        ..execute([EcadCommand.fromJson(change.command.toJson())]);
+      expect(converted.project.components.first.designation, '-Q2');
+      expect(converted.project.components[1].designation, '-Q1');
+      converted.undo();
+      expect(converted.project.sameContent(restored), isTrue);
+      expect(
+        () => converted.execute([change.command]),
+        _fails('stale_revision'),
+      );
+      converted.redo();
+      expect(
+        () => converted.execute([change.command]),
+        _fails('stale_revision'),
+      );
+      engine.undo();
+      expect(engine.project.sameContent(p), isTrue);
+      engine.redo();
+      expect(engine.project.sameContent(restored), isTrue);
+    },
+  );
+  test(
+    'above maximum respects the original series, scope, step and arbitrary sized counters',
+    () {
+      final scope = StructureContext(locationPath: ['R1']);
+      final p = _book([
+        _piece('a', 'K8', 100, 100),
+        _piece('b', 'k5', 220, 100),
+        _piece('c', 'K3', 340, 100, context: scope),
+      ]).copyWith(designationProfile: DesignationProfile(aboveMaximum: true));
+      expect(nextLocalDesignation(p, _root, 'K'), 'K9');
+      expect(nextLocalDesignation(p, scope, 'K'), 'K4');
+      expect(nextLocalDesignation(p, scope, 'F'), 'F1');
+      expect(_names(DeviceNumbering(p).preview(start: 1, step: 3)), {
+        'a': '-K10',
+        'b': '-k13',
+        'c': '+R1-K4',
+      });
+      expect(_names(DeviceNumbering(p).preview(aboveMaximum: false)), {
+        'a': '-K1',
+        'b': '-k2',
+        'c': '+R1-K1',
+      });
+      final big = p.copyWith(
+        components: [
+          ...p.components,
+          const Component(id: 'large', designation: 'F9999999999999999999999'),
+        ],
+      );
+      expect(nextLocalDesignation(big, _root, 'F'), 'F10000000000000000000000');
+      final preview = DeviceNumbering(p).preview();
+      final engine = ProjectEngine(p)
+        ..execute([EcadCommand.fromJson(preview.command.toJson())]);
+      expect(engine.project.componentById('a')!.designation, '-K9');
+    },
+  );
+  test(
+    'a reference main requires an explicit ID and cannot select a class from its symbol',
+    () {
+      final book = _book([
+        _piece('ref', 'K8', 100, 100, mode: OccurrenceMode.reference),
+      ]);
+      final p = book.copyWith(
+        designationProfile: DesignationProfile(
+          overrides: {SymbolFunction.coil: 'Y', SymbolFunction.relay: 'R'},
+        ),
+        components: [
+          book.components.single.copyWith(
+            designationClass: SymbolFunction.relay,
+          ),
+        ],
+      );
+      final numbering = DeviceNumbering(p);
+      expect(numbering.preview(convertProfile: true).changes, isEmpty);
+      expect(numbering.selectable.single.device.mode, OccurrenceMode.reference);
+      final change = numbering.preview(
+        componentIds: ['ref'],
+        convertProfile: true,
+      );
+      expect(_names(change), {'ref': '-R1'});
+      final result = ProjectReadTools(p).call('preview_device_numbering', {
+        'componentIds': ['ref'],
+        'convertProfile': true,
+        'aboveMaximum': false,
+      });
+      expect((result['items'] as List).single['after'], '-R1');
+      expect(
+        () => ProjectReadTools(
+          p,
+        ).call('preview_device_numbering', {'convertProfile': 1}),
+        _fails('invalid_schema'),
+      );
+      expect(p.components.single.designation, '-K8');
+    },
+  );
+  test(
+    'invalid profiles and non-letter exceptions fail at the input boundary',
+    () {
+      final json = const DesignationProfile.defaults().toJson();
+      for (final value in ['A-', '1', 'x2', '', 'A' * 17]) {
+        expect(
+          () => DesignationProfile(overrides: {SymbolFunction.relay: value}),
+          _fails('invalid_designation_profile'),
+        );
+      }
+      expect(
+        () => DesignationProfile.fromJson({...json, 'version': 2}),
+        _fails('invalid_designation_profile'),
+      );
+      expect(
+        () => DesignationProfile.fromJson({
+          ...json,
+          'overrides': {'unknown': 'A'},
+        }),
+        _fails('invalid_schema'),
+      );
+      expect(
+        () => DesignationProfile.fromJson({...json, 'approved': true}),
+        _fails('invalid_schema'),
+      );
+    },
+  );
+  test(
     'sheet order, frame columns and independent case-insensitive series',
     () {
       final book = _book(

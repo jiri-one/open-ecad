@@ -157,9 +157,24 @@ sealed class EcadCommand {
       case 'addComponent':
         fields({'component'});
         return AddComponent(Component.fromJson(map['component']));
+      case 'setDesignationProfile':
+        fields({'profile'});
+        return SetDesignationProfile(
+          DesignationProfile.fromJson(map['profile']),
+        );
       case 'renumberDevices':
-        fields({'projectId', 'baseRevision', 'assignments', 'start', 'step'});
+        fields({
+          'projectId',
+          'baseRevision',
+          'assignments',
+          'start',
+          'step',
+          'convertProfile',
+          'aboveMaximum',
+        });
         return RenumberDevices(
+          convertProfile: jsonBool(map, 'convertProfile', fallback: false),
+          aboveMaximum: jsonBool(map, 'aboveMaximum', fallback: false),
           projectId: jsonString(map, 'projectId', max: 128),
           baseRevision: jsonInteger(map, 'baseRevision'),
           assignments: jsonList(
@@ -1340,11 +1355,23 @@ final class ArrangeTerminals extends EcadCommand {
 typedef DeviceNumberAssignment =
     ({String componentId, String before, String localDesignation});
 
+final class SetDesignationProfile extends EcadCommand {
+  const SetDesignationProfile(this.profile);
+  final DesignationProfile profile;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'setDesignationProfile',
+    'profile': profile.toJson(),
+  };
+}
+
 final class RenumberDevices extends EcadCommand {
   RenumberDevices({
     required this.projectId,
     required this.baseRevision,
     required Iterable<DeviceNumberAssignment> assignments,
+    this.convertProfile = false,
+    this.aboveMaximum = false,
     required this.start,
     required this.step,
   }) : assignments = List.unmodifiable(assignments);
@@ -1352,12 +1379,15 @@ final class RenumberDevices extends EcadCommand {
   final String projectId;
   final int baseRevision, start, step;
   final List<DeviceNumberAssignment> assignments;
+  final bool convertProfile, aboveMaximum;
   Iterable<String> get componentIds =>
       assignments.map((row) => row.componentId);
 
   @override
   Map<String, Object?> toJson() => {
     'type': 'renumberDevices',
+    'convertProfile': convertProfile,
+    'aboveMaximum': aboveMaximum,
     'projectId': projectId,
     'baseRevision': baseRevision,
     'assignments': [

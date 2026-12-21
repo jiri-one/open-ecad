@@ -386,7 +386,10 @@ class _CommandBuilder {
                   nextLocalDesignation(
                     _snapshot,
                     sheet.structure,
-                    SymbolCatalog.definitionFor(kind).prefix,
+                    _project.designationProfile.prefix(
+                      kind.function,
+                      SymbolCatalog.definitionFor(kind).prefix,
+                    ),
                   ),
               position: position,
               description: [

@@ -684,10 +684,12 @@ class ProjectReadTools {
         final preview = numbering.preview(
           sheetId: sheetId,
           componentIds: args['componentIds'] as Set<String>?,
+          convertProfile: args['convertProfile'] == true,
+          aboveMaximum: args['aboveMaximum'] as bool?,
           start: args['start'] as int,
           step: args['step'] as int,
         );
-        rows = numbering.candidates
+        rows = numbering.selectable
             .where((row) => preview.changes.containsKey(row.device.componentId))
             .map(
               (row) => {

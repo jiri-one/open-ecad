@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "schemaDesignationProfile": "designation profile",
+  "invalidDesignationProfile": "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
   "sharedFunctionTerminal": "Functions {first} and {second} share terminal {terminalId}.",
   "@sharedFunctionTerminal": {
     "placeholders": {

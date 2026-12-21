@@ -1920,7 +1920,10 @@ class EditorController extends ChangeNotifier {
                 localDesignation: nextLocalDesignation(
                   project,
                   sheet.structure,
-                  prefix,
+                  project.designationProfile.prefix(
+                    source.designationClass,
+                    prefix,
+                  ),
                 ),
               )
               : null,

@@ -710,6 +710,14 @@ class _Validation {
   }
 
   void validateComponent(Component c) {
+    if (c.designationClass != null &&
+        !DesignationProfile.classes.contains(c.designationClass)) {
+      add(
+        'invalid_designation_profile',
+        Msg.invalidDesignationProfile,
+        componentId: c.id,
+      );
+    }
     id(c.id);
     final q = c.quantity.baseUnits;
     if (q != null && (q <= 0 || q > Quantity.maxBaseUnits))

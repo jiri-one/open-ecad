@@ -7,6 +7,104 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../l10n/language.dart';
 import 'frame_settings_draft.dart';
+import 'inventory.dart' show editorDialog;
+
+Future<void> showDesignationProfile(
+  BuildContext context,
+  EditorController app,
+) {
+  final guard = FrameEditGuard(app);
+  final profile = guard.project.designationProfile;
+  final overrides = {...profile.overrides};
+  var edition = profile.draftEdition, above = profile.aboveMaximum;
+  final defaults = <SymbolFunction, Set<String>>{};
+  for (final definition in SymbolCatalog.definitions) {
+    (defaults[definition.function] ??= {}).add(definition.prefix);
+  }
+  String? failure;
+  return showDialog<void>(
+    context: context,
+    builder:
+        (context) => StatefulBuilder(
+          builder:
+              (context, change) => editorDialog(
+                context,
+                title: l10n.designationProfile,
+                error: failure,
+                save: () {
+                  if (!guard.current) {
+                    change(() => failure = FrameEditGuard.staleMessage);
+                    return;
+                  }
+                  try {
+                    final next = DesignationProfile(
+                      draftEdition: edition.trim(),
+                      overrides: overrides,
+                      aboveMaximum: above,
+                    );
+                    if (app.executeEdit(
+                      [SetDesignationProfile(next)],
+                      () => l10n.designationProfileSaved,
+                      expectedRevision: guard.project.revision,
+                    )) {
+                      Navigator.pop(context);
+                    } else {
+                      change(() => failure = app.status);
+                    }
+                  } on EcadException catch (e) {
+                    change(() => failure = e.message);
+                  }
+                },
+                children: [
+                  Text(
+                    l10n.designationProfileDraft(DesignationProfile.version),
+                  ),
+                  TextFormField(
+                    initialValue: edition,
+                    maxLength: 80,
+                    decoration: InputDecoration(
+                      labelText: l10n.designationEdition,
+                    ),
+                    onChanged: (v) => edition = v,
+                  ),
+                  CheckboxListTile(
+                    title: Text(l10n.designationAboveMaximum),
+                    value: above,
+                    onChanged: (v) => change(() => above = v!),
+                  ),
+                  Text(l10n.designationDefaultLetters),
+                  SizedBox(
+                    height: 270,
+                    child: ListView.builder(
+                      itemCount: DesignationProfile.classes.length,
+                      itemBuilder: (context, index) {
+                        final item = DesignationProfile.classes[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: TextFormField(
+                            key: ValueKey('prefix-${item.name}'),
+                            initialValue: overrides[item] ?? '',
+                            decoration: InputDecoration(
+                              labelText: item.text.render(),
+                              hintText: defaults[item]?.join(', '),
+                            ),
+                            onChanged: (v) {
+                              if (v.trim().isEmpty) {
+                                overrides.remove(item);
+                              } else {
+                                overrides[item] = v.trim();
+                              }
+                            },
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+        ),
+  );
+}
 
 Future<void> showDeviceNumbering(BuildContext context, EditorController app) {
   final guard = FrameEditGuard(app, sheetId: app.activeSheetId);
@@ -26,11 +124,16 @@ class _NumberingDialog extends StatefulWidget {
 class _NumberingDialogState extends State<_NumberingDialog> {
   late final numbering = DeviceNumbering(widget.guard.project);
   late final here =
-      numbering.candidates
+      numbering.selectable
           .where((row) => row.sheet.id == widget.guard.sheetId)
           .toList();
   bool currentSheet = false;
-  final skipped = <String>{};
+  late final skipped = <String>{
+    for (final row in numbering.selectable)
+      if (row.device.mode == OccurrenceMode.reference) row.device.componentId,
+  };
+  bool convertProfile = false;
+  late bool aboveMaximum = numbering.project.designationProfile.aboveMaximum;
   String start = '1', step = '1';
   String? failure;
   List<NumberingCandidate> rows = const [];
@@ -60,15 +163,14 @@ class _NumberingDialogState extends State<_NumberingDialog> {
 
   Iterable<void> _calculate() sync* {
     yield* numbering.prepare();
-    rows = currentSheet ? here : numbering.candidates;
+    rows = currentSheet ? here : numbering.selectable;
     for (final result in numbering.previewSteps(
       sheetId: currentSheet ? widget.guard.sheetId : null,
-      componentIds:
-          skipped.isEmpty
-              ? null
-              : rows
-                  .map((row) => row.device.componentId)
-                  .where((id) => !skipped.contains(id)),
+      componentIds: rows
+          .map((row) => row.device.componentId)
+          .where((id) => !skipped.contains(id)),
+      convertProfile: convertProfile,
+      aboveMaximum: aboveMaximum,
       start: int.tryParse(start.trim(), radix: 10) ?? 0,
       step: int.tryParse(step.trim(), radix: 10) ?? 0,
     )) {
@@ -129,6 +231,22 @@ class _NumberingDialogState extends State<_NumberingDialog> {
     return Column(
       children: [
         Text(l10n.deviceNumberingHint),
+        if (numbering.project.designationProfile.overrides.isNotEmpty)
+          CheckboxListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.convertDesignationProfile),
+            value: convertProfile,
+            onChanged:
+                applying ? null : (v) => _change(() => convertProfile = v!),
+          ),
+        CheckboxListTile(
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          title: Text(l10n.designationAboveMaximum),
+          value: aboveMaximum,
+          onChanged: applying ? null : (v) => _change(() => aboveMaximum = v!),
+        ),
         CheckboxListTile(
           dense: true,
           contentPadding: EdgeInsets.zero,
@@ -176,7 +294,12 @@ class _NumberingDialogState extends State<_NumberingDialog> {
       contentPadding: EdgeInsets.zero,
       title: Text(next == null ? before : '$before → ${next.full}'),
       subtitle: Text(
-        row.address == null ? sheet : '$sheet · ${row.address!.label}',
+        [
+          sheet,
+          if (row.address != null) row.address!.label,
+          if (row.device.mode == OccurrenceMode.reference)
+            l10n.numberingReferenceMain,
+        ].join(' · '),
       ),
       value: !skipped.contains(id),
       onChanged:

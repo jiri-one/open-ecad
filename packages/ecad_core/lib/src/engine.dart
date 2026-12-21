@@ -418,6 +418,7 @@ class _Draft {
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
   String? _documentLanguage;
   String? _continuationFormat;
+  DesignationProfile? _designationProfile;
   FrameChoice? _defaultFrame;
   Map<String, String>? _documentFields;
   final List<Sheet> _pages;
@@ -451,6 +452,7 @@ class _Draft {
       defaultFrame: _defaultFrame,
       documentLanguage: _documentLanguage,
       continuationFormat: _continuationFormat,
+      designationProfile: _designationProfile,
       documentFields: _documentFields,
       description: _description,
       articles: _changedArticles?.toList(),
@@ -614,6 +616,8 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case SetDesignationProfile():
+        _designationProfile = command.profile;
       case RenumberDevices():
         // Other edits could take a number reserved in the preview.
         if (batch || command.projectId != _project.id) {

@@ -1,5 +1,23 @@
 {
   "@@locale": "en",
+  "designationProfile": "Designation profile",
+  "designationProfileDraft": "Version {version} · The standard edition and class list are drafts awaiting approval. Saving the profile keeps existing designations.",
+  "@designationProfileDraft": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "designationEdition": "Proposed standard edition (optional)",
+  "designationDefaultLetters": "Leave a class blank to keep the current letters. Exceptions apply to new components. Converting existing designations requires a separate preview.",
+  "designationClass": "Component class for designation",
+  "designationClassUnset": "Keep current letters",
+  "designationProtected": "Protect designation from renumbering",
+  "designationAboveMaximum": "Always start above the highest number in each series",
+  "convertDesignationProfile": "Convert letters using the saved class exceptions",
+  "designationProfileSaved": "Designation profile saved",
+  "numberingReferenceMain": "Main occurrence is a reference. Select explicitly to include.",
   "unplacedFunctions": "Unplaced functions",
   "withoutWiringImage": "Without a wiring occurrence",
   "onlyReferences": "Reference only",

@@ -1,5 +1,7 @@
 {
   "@@locale": "cs",
+  "schemaDesignationProfile": "profil označování",
+  "invalidDesignationProfile": "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
   "sharedFunctionTerminal": "Funkce {first} a {second} sdílejí svorku {terminalId}.",
   "cutoutTerminalConnected": "Svorka {terminalId} už je zapojená na výskytu {deviceId}. Zapojte ji jen na jednom místě.",
   "invalidBlockSelection": "Vyberte alespoň jednu ze svorek této funkce.",

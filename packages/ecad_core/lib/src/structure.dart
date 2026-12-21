@@ -226,6 +226,83 @@ String pageDesignationKey(Sheet sheet) => jsonEncode([
   referenceKey(sheet.number),
 ]);
 
+final class DesignationProfile {
+  const DesignationProfile.defaults()
+    : draftEdition = '',
+      overrides = const {},
+      aboveMaximum = false;
+
+  DesignationProfile({
+    this.draftEdition = '',
+    Map<SymbolFunction, String> overrides = const {},
+    this.aboveMaximum = false,
+  }) : overrides = Map.unmodifiable(overrides) {
+    if (draftEdition.length > 80 ||
+        draftEdition.contains('\u0000') ||
+        overrides.entries.any(
+          (e) => !classes.contains(e.key) || !_letters.hasMatch(e.value),
+        )) {
+      throw _invalid;
+    }
+  }
+
+  static const version = 1;
+  static final _letters = RegExp(r'^[A-Za-z]{1,16}$');
+  static final classes = List<SymbolFunction>.unmodifiable(
+    SymbolFunction.values.where(
+      (f) =>
+          f != SymbolFunction.terminal &&
+          f != SymbolFunction.continuation &&
+          f != SymbolFunction.potential,
+    ),
+  );
+  static const _invalid = EcadException(
+    Msg.invalidDesignationProfile,
+    code: 'invalid_designation_profile',
+  );
+
+  final String draftEdition;
+  final Map<SymbolFunction, String> overrides;
+  final bool aboveMaximum;
+
+  String prefix(SymbolFunction? deviceClass, String fallback) =>
+      overrides[deviceClass] ?? fallback;
+
+  Map<String, Object?> toJson() => {
+    'version': version,
+    'draftEdition': draftEdition,
+    'overrides': {
+      for (final entry in overrides.entries) entry.key.name: entry.value,
+    },
+    'aboveMaximum': aboveMaximum,
+  };
+  factory DesignationProfile.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.schemaDesignationProfile,
+      allowed: const {'version', 'draftEdition', 'overrides', 'aboveMaximum'},
+    );
+    if (jsonInteger(map, 'version') != version) throw _invalid;
+    final overrides = jsonObject(
+      map['overrides'],
+      Msg.schemaDesignationProfile,
+      allowed: classes.map((f) => f.name).toSet(),
+    );
+    return DesignationProfile(
+      draftEdition: jsonString(map, 'draftEdition', max: 80),
+      overrides: {
+        for (final name in overrides.keys)
+          SymbolFunction.values.byName(name): jsonString(
+            overrides,
+            name,
+            max: 16,
+          ),
+      },
+      aboveMaximum: jsonBool(map, 'aboveMaximum'),
+    );
+  }
+}
+
 String nextLocalDesignation(
   EcadProject project,
   StructureContext context,
@@ -242,7 +319,18 @@ class LocalDesignationSequence {
     this.start = 1,
     this.step = 1,
     bool cables = false,
-  }) : _reservations =
+    bool? aboveMaximum,
+  }) : _aboveMaximum =
+           !cables && (aboveMaximum ?? project.designationProfile.aboveMaximum),
+       _allNames =
+           excluding.isEmpty
+               ? null
+               : _occupiedFullDesignations(
+                 project,
+                 excluding: const {},
+                 cables: cables,
+               ),
+       _reservations =
            _occupiedFullDesignations(
              project,
              excluding: excluding,
@@ -260,13 +348,30 @@ class LocalDesignationSequence {
   final Iterator<String> _reservations;
   final _occupied = <String>{};
   final _incoming = <String>{};
-  final _next = <String, int>{};
+  final bool _aboveMaximum;
+  final Iterable<String>? _allNames;
+  final _next = <String, BigInt>{};
+  static final _numbered = RegExp(r'^(.*-[a-z]+)([0-9]+)$');
   bool _ready = false;
 
   Iterable<void> prepare() sync* {
     while (_reservations.moveNext()) {
       _occupied.add(_reservations.current);
       yield null;
+    }
+    if (_aboveMaximum && !_ready) {
+      // Released names still count towards the maximum that the user saw.
+      final first = BigInt.from(start), stride = BigInt.from(step);
+      for (final name in _allNames ?? _occupied) {
+        yield null;
+        final match = _numbered.firstMatch(name);
+        if (match == null) continue;
+        final key = match[1]!, value = BigInt.parse(match[2]!);
+        if (value >= (_next[key] ?? first)) {
+          _next[key] =
+              first + ((value - first) ~/ stride + BigInt.one) * stride;
+        }
+      }
     }
     _ready = true;
   }
@@ -338,10 +443,10 @@ class LocalDesignationSequence {
       return candidate.toString();
     }
     final series = referenceKey('$scope$prefix');
-    var number = _next[series] ?? start;
+    var number = _next[series] ?? BigInt.from(start);
     while (true) {
       final local = '$prefix$number';
-      number += step;
+      number += BigInt.from(step);
       if (claim(local)) {
         _next[series] = number;
         return local;

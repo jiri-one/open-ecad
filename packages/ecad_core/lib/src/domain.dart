@@ -756,6 +756,8 @@ class Component {
     required this.id,
     this.kind = ComponentKind.physical,
     String? designation,
+    this.designationClass,
+    this.designationProtected = false,
     this.reference,
     this.terminal,
     this.cable,
@@ -773,6 +775,8 @@ class Component {
   final String id;
   final ComponentKind kind;
   final String? _legacyDesignation;
+  final SymbolFunction? designationClass;
+  final bool designationProtected;
   String? get legacyDesignation => _legacyDesignation;
   String? get designation => reference?.full ?? _legacyDesignation;
   final ComponentReference? reference;
@@ -792,6 +796,8 @@ class Component {
     String? id,
     ComponentKind? kind,
     Object? designation = unchanged,
+    Object? designationClass = unchanged,
+    bool? designationProtected,
     Object? reference = unchanged,
     Object? terminal = unchanged,
     Object? cable = unchanged,
@@ -808,6 +814,11 @@ class Component {
   }) => Component(
     id: id ?? this.id,
     kind: kind ?? this.kind,
+    designationClass:
+        identical(designationClass, unchanged)
+            ? this.designationClass
+            : designationClass as SymbolFunction?,
+    designationProtected: designationProtected ?? this.designationProtected,
     designation:
         identical(designation, unchanged)
             ? _legacyDesignation
@@ -846,6 +857,8 @@ class Component {
     'id': id,
     'kind': kind.name,
     if (_legacyDesignation != null) 'designation': _legacyDesignation,
+    if (designationClass != null) 'designationClass': designationClass!.name,
+    if (designationProtected) 'designationProtected': true,
     if (reference != null) 'reference': reference!.toJson(),
     if (terminal != null) 'terminal': terminal!.toJson(),
     if (cable != null) 'cable': cable!.toJson(),
@@ -869,6 +882,8 @@ class Component {
         'id',
         'kind',
         'designation',
+        'designationClass',
+        'designationProtected',
         'reference',
         'terminal',
         'cable',
@@ -887,6 +902,15 @@ class Component {
     return Component(
       id: jsonString(map, 'id', max: 128),
       kind: jsonEnum(map, 'kind', ComponentKind.values),
+      designationClass:
+          map.containsKey('designationClass')
+              ? jsonEnum(map, 'designationClass', DesignationProfile.classes)
+              : null,
+      designationProtected: jsonBool(
+        map,
+        'designationProtected',
+        fallback: false,
+      ),
       reference:
           map['reference'] == null
               ? null

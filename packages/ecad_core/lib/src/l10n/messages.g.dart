@@ -3,6 +3,12 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static const schemaDesignationProfile = CoreText._(
+    'schemaDesignationProfile',
+  );
+  static const invalidDesignationProfile = CoreText._(
+    'invalidDesignationProfile',
+  );
   static CoreText sharedFunctionTerminal(
     String first,
     String second,
@@ -1324,6 +1330,9 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'schemaDesignationProfile': "profil označování",
+    'invalidDesignationProfile':
+        "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
     'sharedFunctionTerminal':
         "Funkce {first} a {second} sdílejí svorku {terminalId}.",
     'cutoutTerminalConnected':
@@ -2248,6 +2257,9 @@ const _messages = {
     'pc': "ks",
   },
   'en': {
+    'schemaDesignationProfile': "designation profile",
+    'invalidDesignationProfile':
+        "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
     'sharedFunctionTerminal':
         "Functions {first} and {second} share terminal {terminalId}.",
     'cutoutTerminalConnected':

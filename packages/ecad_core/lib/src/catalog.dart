@@ -458,6 +458,10 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
     component: Component(
       id: componentId,
       designation: designation,
+      designationClass:
+          DesignationProfile.classes.contains(kind.function)
+              ? kind.function
+              : null,
       articleId: articleId,
       description: description,
       electrical: ElectricalModel(terminals: terminals, functions: [function]),

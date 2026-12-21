@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/device_numbering.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
@@ -67,6 +68,89 @@ Future<EditorController> _open(
 }
 
 void main() {
+  testWidgets(
+    'saving a draft profile leaves drawings alone until the preview is accepted',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final app = await _open(tester, 'en');
+      await _tap(tester, l10n.cancel);
+      final old = app.project;
+      final context = tester.element(find.byType(InventoryPanel));
+      showDesignationProfile(context, app);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.designationProfileDraft(1)), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('prefix-coil')), 'ZZ');
+      await _tap(tester, l10n.designationAboveMaximum);
+      await _tap(tester, l10n.save);
+      expect(
+        app.project.designationProfile.overrides[SymbolFunction.coil],
+        'ZZ',
+      );
+      expect(app.project.designationProfile.aboveMaximum, isTrue);
+      expect(
+        app.project.components.map((c) => c.designation),
+        old.components.map((c) => c.designation),
+      );
+      final newItem = nextSchematicDevice(
+        app.project,
+        app.sheet,
+        DeviceKind.coil,
+        const Vec2(100, 300),
+      );
+      expect(newItem.component.designation, '-ZZ1');
+      final saved = app.project;
+      await _tap(tester, l10n.renumberDevices);
+      expect(find.text('-K8 → -K9'), findsOneWidget);
+      await _tap(tester, l10n.convertDesignationProfile);
+      expect(find.textContaining('→ -ZZ'), findsWidgets);
+      expect(app.project, same(saved));
+      await _tap(tester, l10n.applyChanges);
+      expect(
+        app.project.componentById('other')!.designation,
+        startsWith('-ZZ'),
+      );
+      app.undo();
+      expect(app.project.sameContent(saved), isTrue);
+      app.undo();
+      expect(app.project.sameContent(old), isTrue);
+      await tester.pumpAndSettle();
+    },
+  );
+  testWidgets(
+    'protection must be set and released explicitly on the component',
+    (tester) async {
+      final app = await _open(tester, 'cs');
+      await _tap(tester, l10n.cancel);
+      final context = tester.element(find.byType(InventoryPanel));
+      for (final value in [true, false]) {
+        editComponent(
+          context,
+          app,
+          component: app.project.componentById('other'),
+        );
+        await tester.pumpAndSettle();
+        final check = find.byKey(const ValueKey('designation-protected'));
+        await tester.ensureVisible(check);
+        await tester.pumpAndSettle();
+        await tester.tap(check);
+        await tester.pumpAndSettle();
+        await _tap(tester, l10n.save);
+        final current = app.project.componentById('other')!;
+        expect(current.designationProtected, value);
+        expect(current.designationClass, SymbolFunction.coil);
+        expect(current.designation, '-K1');
+        expect(
+          DeviceNumbering(
+            app.project,
+          ).preview().command.componentIds.contains('other'),
+          !value,
+        );
+      }
+    },
+  );
   testWidgets(
     'copying a maximum length prefix reports the problem without an edit',
     (tester) async {
