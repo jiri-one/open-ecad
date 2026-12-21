@@ -350,6 +350,7 @@ class _Draft {
   late final _pairs = _project.electricalLinks.pairs.toList();
   late final _strips = _Items(_project.terminalStrips, (v) => v.id);
   late final _layouts = _Items(_project.mountingLayouts, (v) => v.id);
+  late final _symbols = _project.customSymbols.toList();
   late final _profiles = _Items(_project.sheetProfiles, (v) => v.id);
   late final _sheetTemplates = _Items(_project.sheetTemplates, (v) => v.id);
   late final _frameTemplates = _Items(_project.frameTemplates, (v) => v.id);
@@ -382,6 +383,7 @@ class _Draft {
       name: _name,
       sections: _sections,
       pageSeparator: _pageSeparator,
+      customSymbols: _symbols,
       sheetProfiles: _profiles.toList(),
       sheetTemplates: _sheetTemplates.toList(),
       frameTemplates: _frameTemplates.toList(),
@@ -414,6 +416,36 @@ class _Draft {
 
   void apply(EcadCommand command, SchematicIndex Function() index) {
     switch (command) {
+      case InstallSymbol(:final symbol, :final conflict):
+        final i = _symbols.indexWhere(
+          (s) =>
+              s.key == symbol.key ||
+              s.name.toLowerCase() == symbol.name.toLowerCase(),
+        );
+        if (i < 0) {
+          _symbols.add(symbol);
+        } else if (!symbol.same(_symbols[i])) {
+          switch (conflict) {
+            case null:
+              throw EcadException(
+                Msg.symbolNameTaken(symbol.name),
+                code: 'symbol_conflict',
+              );
+            case LibraryConflict.keep:
+              break;
+            case LibraryConflict.replace:
+              _symbols[i] = symbol.copyWith(key: _symbols[i].key);
+          }
+        }
+      case RemoveSymbol(:final key) || MoveSymbol(:final key):
+        final i = _symbols.indexWhere((s) => s.key == key);
+        if (i < 0)
+          throw EcadException(Msg.missingId(key), code: 'missing_symbol');
+        final entry = _symbols.removeAt(i);
+        if (command case MoveSymbol(:final index)) {
+          if (index < 0 || index > _symbols.length) throw invalidPackage;
+          _symbols.insert(index, entry);
+        }
       case DefineSheetProfile():
         final profile = command.profile;
         if (_profiles.contains(profile.id)) {

@@ -26,8 +26,9 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
   EcadProject project,
   Sheet sheet,
   DeviceKind kind,
-  Vec2 position,
-) {
+  Vec2 position, {
+  CustomSymbol? snapshot,
+}) {
   final prefix = SymbolCatalog.definitionFor(kind).prefix;
   final designation = nextLocalDesignation(project, sheet.structure, prefix);
   final seed = createBuiltinComponent(
@@ -35,6 +36,7 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
     deviceId: newId('device'),
     kind: kind,
     designation: designation,
+    snapshot: snapshot,
     position: position,
   );
   return (

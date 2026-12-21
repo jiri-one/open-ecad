@@ -146,6 +146,7 @@ class _Validation {
     });
   }
 
+  late final _symbolKeys = project.customSymbols.map((s) => s.key).toSet();
   void add(
     String code,
     CoreText text, {
@@ -233,6 +234,7 @@ class _Validation {
   Iterable<void> structure() sync* {
     id(project.id);
     try {
+      checkLibrary(project.customSymbols);
       yield* validateFrameSteps(project);
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);
@@ -1023,7 +1025,20 @@ class _Validation {
         );
         return;
       case BuiltinSymbolSpec(:final kind, bindings: final map):
-        final definition = definitionFor(kind);
+        final definition = d.symbolDrawing;
+        if (d.snapshot case final snapshot?) {
+          if (snapshot.kind != kind)
+            issue('invalid_symbol', Msg.invalidCustomSymbol);
+          if (!_symbolKeys.contains(snapshot.key))
+            add(
+              'missing_project_symbol',
+              Msg.symbolSnapshotOnly(snapshot.key),
+              warning: true,
+              sheetId: sheet.id,
+              deviceId: d.id,
+              position: d.position,
+            );
+        }
         if (definition.isLogical)
           issue('logical_symbol', Msg.useAContinuationMarkerForLogicalSymbols);
         final expected = definition.ports.map((p) => p.id).toSet();

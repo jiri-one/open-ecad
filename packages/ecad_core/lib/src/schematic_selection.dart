@@ -422,7 +422,13 @@ class SchematicSelection {
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
-    final commands = <EcadCommand>[];
+    final imported = <String>{};
+    final commands = <EcadCommand>[
+      for (final d in sheet.devices)
+        if (d.snapshot case final s?
+            when imported.add(s.key) && project.symbolConflict(s) == null)
+          InstallSymbol(s, conflict: LibraryConflict.keep),
+    ];
     final articles = <Article>[];
     final articleIds = <String, String>{};
     String articleKey(Article a) =>
@@ -693,8 +699,7 @@ class SchematicSelection {
             componentId: componentIds[d.componentId],
             functionId: functions[d.functionId],
             symbol: switch (d.symbol) {
-              BuiltinSymbolSpec s => BuiltinSymbolSpec(
-                kind: s.kind,
+              BuiltinSymbolSpec s => s.copyWith(
                 bindings: s.bindings.map((k, v) => MapEntry(k, terminals[v]!)),
               ),
               TerminalSymbolSpec s => s.copyWith(

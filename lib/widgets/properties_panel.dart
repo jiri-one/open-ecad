@@ -339,6 +339,7 @@ class PropertiesPanel extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: SymbolPreview(
                 kind: device.kind ?? DeviceKind.terminal,
+                snapshot: device.snapshot,
                 palette: c.canvasPalette,
                 size: 28,
               ),
@@ -355,7 +356,7 @@ class PropertiesPanel extends StatelessWidget {
               subtitle: Text(
                 device.kind == null
                     ? l10n.genericBlock
-                    : SymbolCatalog.definitionFor(device.kind!).label,
+                    : device.symbolDrawing.label,
                 style: const TextStyle(fontSize: 12),
               ),
               onTap: () => controller.select({device.id}),
@@ -747,10 +748,9 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text(function.name),
-        if (device.symbol case BuiltinSymbolSpec(
-          :final kind,
-        ) when definitionFor(kind).label != function.name)
-          Text(l10n.drawnWithSymbol(definitionFor(kind).label)),
+        if (device.symbol is BuiltinSymbolSpec &&
+            device.symbolDrawing.label != function.name)
+          Text(l10n.drawnWithSymbol(device.symbolDrawing.label)),
         Text(
           app.resolver.isMainFunction(device)
               ? l10n.mainFunction

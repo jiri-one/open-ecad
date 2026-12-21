@@ -1,4 +1,5 @@
 import 'model_fixtures.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -176,6 +177,33 @@ Future<(EditorController, Finder)> _openLibrary(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('create a project copy, preview and place it in one step', (
+    tester,
+  ) async {
+    final (app, search) = await _openLibrary(tester);
+    final project = app.project;
+    await tester.tap(find.text('Vlastní značky'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kopírovat značku IEC'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, 'Zkušební vzor');
+    await tester.tap(find.text('Zkontrolovat změny'));
+    await tester.pumpAndSettle();
+    expect(app.project, same(project));
+    await tester.tap(
+      find.widgetWithText(FilledButton, translations('cs').apply),
+    );
+    await tester.pumpAndSettle();
+    expect(app.project.customSymbols.single.name, 'Zkušební vzor');
+    await tester.enterText(search, 'Zkušební vzor');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Zkušební vzor').last);
+    await tester.pumpAndSettle();
+    expect(app.placingDevice!.snapshot!.name, 'Zkušební vzor');
+    app.undo();
+    expect(app.project.customSymbols, isEmpty);
+  });
 
   testWidgets('canvas and vector export use every IEC primitive', (
     tester,

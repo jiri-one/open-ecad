@@ -186,6 +186,7 @@ class EditorController extends ChangeNotifier {
   EcadAppearance appearance = EcadAppearance.paper;
   CanvasMode mode = CanvasMode.select;
   DeviceKind? placingKind;
+  CustomSymbol? placingSymbol;
   double _placementRotation = 0;
   bool _placementMirrored = false;
   String? placingContinuationLinkId;
@@ -465,7 +466,7 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void setMode(CanvasMode value, {DeviceKind? kind}) {
+  void setMode(CanvasMode value, {DeviceKind? kind, CustomSymbol? snapshot}) {
     cancelClipboardPreview();
     if (value == CanvasMode.place &&
         kind != null &&
@@ -480,6 +481,7 @@ class EditorController extends ChangeNotifier {
     showingProposal = false;
     mode = value;
     placingKind = kind;
+    placingSymbol = snapshot;
     _placementRotation = 0;
     _placementMirrored = false;
     if (value != CanvasMode.continuation) {
@@ -501,7 +503,7 @@ class EditorController extends ChangeNotifier {
         CanvasMode.continuation => l10n.continuationClickAPositionInTheDrawing,
         CanvasMode.pan => l10n.panDragTheDrawing,
         CanvasMode.place => l10n.clickInTheDrawing(
-          SymbolCatalog.definitionFor(kind!).label,
+          snapshot?.name ?? SymbolCatalog.definitionFor(kind!).label,
         ),
         _ => value.drawingHint,
       },
@@ -574,6 +576,7 @@ class EditorController extends ChangeNotifier {
     selectedIds = {};
     mode = CanvasMode.select;
     placingKind = null;
+    placingSymbol = null;
     placingContinuationLinkId = null;
     placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
@@ -991,12 +994,14 @@ class EditorController extends ChangeNotifier {
 
   _PlacementSeed _seedFor(DeviceKind kind) {
     final placing = mode == CanvasMode.place && placingKind == kind;
+    final snapshot = placing ? placingSymbol : null;
     final rotation = placing ? _placementRotation : 0.0;
     final mirrored = placing && _placementMirrored;
     final key = (
       project,
       sheet,
       kind,
+      snapshot,
       rotation,
       mirrored,
       terminalSides,
@@ -1011,7 +1016,13 @@ class EditorController extends ChangeNotifier {
         definition.isTerminal ? existing ?? _newStrip(_terminalStripId) : null;
     final seed =
         strip == null
-            ? nextSchematicDevice(project, sheet, kind, position)
+            ? nextSchematicDevice(
+              project,
+              sheet,
+              kind,
+              position,
+              snapshot: snapshot,
+            )
             : createTerminalComponent(
               kind: kind,
               componentId: newId('component'),
@@ -1020,6 +1031,7 @@ class EditorController extends ChangeNotifier {
               number: nextTerminalNumber(project, strip),
               position: position,
               sides: terminalSides,
+              snapshot: snapshot,
             );
     final result = (
       device: seed.device.copyWith(rotation: rotation, mirrored: mirrored),
@@ -1036,7 +1048,8 @@ class EditorController extends ChangeNotifier {
     bool exact = false,
   }) {
     final seed = _seedFor(kind);
-    final definition = definitionFor(kind);
+    final snapshot = seed.device.snapshot;
+    final definition = snapshot?.definition ?? definitionFor(kind);
     final strip = seed.strip;
     final raw = seed.device.copyWith(position: position);
     final point =
@@ -1049,6 +1062,9 @@ class EditorController extends ChangeNotifier {
     final device = raw.copyWith(position: point);
     final target = WireInsertion(sheet).at(device);
     final commands = [
+      if (snapshot != null &&
+          !snapshot.same(project.customSymbol(snapshot.key)))
+        InstallSymbol(snapshot),
       if (strip != null && insertionStrip == null) AddTerminalStrip(strip),
       AddComponent(seed.component),
       if (target == null)
@@ -2604,6 +2620,7 @@ class EditorController extends ChangeNotifier {
     showGrid = project.pages.first.sourcePage == null;
     mode = CanvasMode.select;
     placingKind = null;
+    placingSymbol = null;
     proposal = null;
     placingContinuationLinkId = null;
     placingContinuationPairGroup = null;

@@ -1298,6 +1298,14 @@ abstract final class Msg {
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
+  static const invalidCustomSymbol = CoreText._('invalidCustomSymbol');
+  static CoreText symbolNameTaken(String name) =>
+      CoreText._('symbolNameTaken', {'name': name});
+  static CoreText symbolSnapshotOnly(String key) =>
+      CoreText._('symbolSnapshotOnly', {'key': key});
+  static CoreText mapSymbolPin(String pin, String id) =>
+      CoreText._('mapSymbolPin', {'pin': pin, 'id': id});
+  static const invalidPackage = CoreText._('invalidPackage');
 }
 
 const _messages = {
@@ -2210,6 +2218,15 @@ const _messages = {
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
+    'invalidCustomSymbol':
+        "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
+    'symbolNameTaken':
+        "Jiná definice používá název {name}. Ponechte ji, nahraďte ji nebo zvolte nový název a klíč.",
+    'symbolSnapshotOnly':
+        "Značka {key} v knihovně projektu chybí. Výskyt dál používá uloženou kresbu.",
+    'mapSymbolPin':
+        "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
+    'invalidPackage': "Soubor knihovny je neplatný nebo příliš velký.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3120,6 +3137,15 @@ const _messages = {
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
+    'invalidCustomSymbol':
+        "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
+    'symbolNameTaken':
+        "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
+    'symbolSnapshotOnly':
+        "The symbol {key} is missing from the project library. The saved drawing is still in use.",
+    'mapSymbolPin':
+        "Map connected pin {pin} on {id} to a free compatible pin first.",
+    'invalidPackage': "The library file is invalid or too large.",
   },
 };
 const _symbols = {

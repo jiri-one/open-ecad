@@ -109,7 +109,13 @@ final _symbol = _object(
     'ports': _integer,
     'occurrences': _integer,
   },
-  {'poles': _integer, 'overcurrentPoles': _integer, 'switchedNeutral': _bool},
+  {
+    'revision': _integer,
+    'scale': _integer,
+    'poles': _integer,
+    'overcurrentPoles': _integer,
+    'switchedNeutral': _bool,
+  },
 );
 
 final _bridgeEnd = _object({

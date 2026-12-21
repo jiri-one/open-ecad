@@ -12,6 +12,7 @@ import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
 import 'sheet_filter_dialog.dart';
 import 'symbol_search.dart';
+import 'custom_symbols.dart';
 import 'terminal_editor.dart';
 import '../app/theme.dart';
 import '../app/typography.dart';
@@ -246,12 +247,24 @@ class _ProjectPanelState extends State<ProjectPanel> {
 
   Widget _buildLibrary(EditorController app, EcadColors c) {
     final usage = SymbolCatalog.usage(app.project);
-    final groups = <SymbolCategory, List<DeviceKind>>{};
-    for (final d in searchSymbols(SymbolCatalog.definitions, search)) {
+    final groups = <SymbolCategory, List<SymbolDefinition>>{};
+    final custom = <String, int>{};
+    if (app.project.customSymbols.isNotEmpty) {
+      for (final page in app.project.pages) {
+        for (final device in page.devices) {
+          if (device.snapshot case final s?) {
+            custom.update(s.key, (v) => v + 1, ifAbsent: () => 1);
+          }
+        }
+      }
+    }
+    int? count(SymbolDefinition d) =>
+        d.snapshot == null ? usage[d.kind] : custom[d.key];
+    for (final d in searchSymbols(app.project.symbols, search)) {
       if (_category != null && d.category != _category) continue;
       if (_poleFilter != null && d.poles != _poleFilter) continue;
-      if (_usedOnly && !usage.containsKey(d.kind)) continue;
-      (groups[d.category] ??= []).add(d.kind);
+      if (_usedOnly && count(d) == null) continue;
+      (groups[d.category] ??= []).add(d);
     }
     final sections = <Object>[
       for (final group in groups.entries) ...[group.key.label, ...group.value],
@@ -352,6 +365,11 @@ class _ProjectPanelState extends State<ProjectPanel> {
             },
           ),
         ),
+        TextButton.icon(
+          onPressed: () => showCustomSymbols(context, app),
+          icon: const Icon(Icons.library_books_outlined, size: 16),
+          label: Text(l10n.projectSymbols),
+        ),
         Expanded(
           child:
               sections.isEmpty
@@ -377,8 +395,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
                     itemBuilder: (context, index) {
                       if (index == sections.length) return _libraryHelp(c);
                       final row = sections[index];
-                      return row is DeviceKind
-                          ? _libraryTile(app, c, row, usage[row])
+                      return row is SymbolDefinition
+                          ? _libraryTile(app, c, row, count(row))
                           : SectionCaption(row as String);
                     },
                   ),
@@ -390,11 +408,14 @@ class _ProjectPanelState extends State<ProjectPanel> {
   Widget _libraryTile(
     EditorController app,
     EcadColors c,
-    DeviceKind kind,
+    SymbolDefinition definition,
     int? count,
   ) {
-    final definition = SymbolCatalog.definitionFor(kind);
-    final active = app.mode == CanvasMode.place && app.placingKind == kind;
+    final kind = definition.kind;
+    final active =
+        app.mode == CanvasMode.place &&
+        app.placingKind == kind &&
+        app.placingSymbol?.key == definition.snapshot?.key;
     return Tooltip(
       message: l10n.insertWithDetails(definition.label),
       child: Semantics(
@@ -404,7 +425,11 @@ class _ProjectPanelState extends State<ProjectPanel> {
           onTap:
               kind == DeviceKind.terminal
                   ? () => chooseTerminalTool(context, app)
-                  : () => app.setMode(CanvasMode.place, kind: kind),
+                  : () => app.setMode(
+                    CanvasMode.place,
+                    kind: kind,
+                    snapshot: definition.snapshot,
+                  ),
           borderRadius: BorderRadius.circular(4),
           child: Container(
             constraints: const BoxConstraints(minHeight: 51),
@@ -423,6 +448,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   width: 34,
                   child: SymbolPreview(
                     kind: kind,
+                    snapshot: definition.snapshot,
                     palette: c.canvasPalette,
                     size: 30,
                   ),

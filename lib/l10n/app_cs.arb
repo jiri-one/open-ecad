@@ -1693,5 +1693,47 @@
   "ollamaConnectionFailed": "K serveru Ollama se nepodařilo připojit. Zkontrolujte adresu serveru a připojení.",
   "ollamaResponseLimit": "Odpověď modelu překročila limit 64 KiB.",
   "ollamaInvalidText": "Model vrátil neplatný text návrhu.",
-  "drawingUnitCount": "{size, plural, one{1 jednotka výkresu} few{{size} jednotky výkresu} many{{size} jednotky výkresu} other{{size} jednotek výkresu}}"
+  "drawingUnitCount": "{size, plural, one{1 jednotka výkresu} few{{size} jednotky výkresu} many{{size} jednotky výkresu} other{{size} jednotek výkresu}}",
+  "projectSymbols": "Vlastní značky",
+  "newProjectSymbol": "Kopírovat značku IEC",
+  "editProjectSymbol": "Upravit definici",
+  "symbolScale": "Měřítko definice",
+  "symbolRevision": "Revize {rev}",
+  "@symbolRevision": {
+    "placeholders": {
+      "rev": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolPinKey": "Klíč vývodu",
+  "symbolPinLabel": "Označení vývodu",
+  "symbolPinRoute": "Připojit {pin} na",
+  "@symbolPinRoute": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolUpdateTitle": "Porovnat změny značky",
+  "symbolUpdateHint": "Změní se pouze zaškrtnuté výskyty. Zrušením výběru ponecháte na listu uloženou revizi.",
+  "symbolDeletedHint": "Odebrat definici? Výskyty si ponechají uloženou kresbu a ohlásí chybějící klíč.",
+  "symbolUseLibrary": "Převzít z knihovny",
+  "symbolKeepLocal": "Ponechat místní",
+  "symbolFork": "Uložit jako novou značku",
+  "symbolPlace": "Vložit značku",
+  "symbolManageHint": "Vyberte definici pro úpravu vývodů nebo aktualizaci vložených kopií.",
+  "symbolLibraryFile": "Knihovna značek IEC",
+  "libraryLoad": "Načíst ze souboru",
+  "librarySave": "Uložit do souboru",
+  "libraryRemove": "Odebrat definici",
+  "libraryEarlier": "Posunout nahoru",
+  "libraryLater": "Posunout dolů",
+  "libraryChanges": "Zkontrolovat změny",
+  "libraryNewName": "Nový název",
+  "libraryFailed": "Soubor knihovny se nepodařilo načíst nebo zapsat.",
+  "libraryLocal": "V projektu",
+  "libraryIncoming": "Nová verze",
+  "copyIecUses": "Zahrnout do náhledu i všechny výskyty původní značky IEC"
 }

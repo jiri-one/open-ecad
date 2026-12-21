@@ -23,7 +23,14 @@ Iterable<SymbolDefinition> searchSymbols(
   final exact = <SymbolDefinition>[], others = <SymbolDefinition>[];
   for (final d in source) {
     final entry = _searchIndex[d.kind]!;
-    if (entry.names.contains(text)) {
+    if (d.snapshot != null) {
+      final name = foldForSearch(d.label), key = foldForSearch(d.key);
+      if (name == text || key == text) {
+        exact.add(d);
+      } else if (terms.every('$name $key ${entry.text}'.contains)) {
+        others.add(d);
+      }
+    } else if (entry.names.contains(text)) {
       exact.add(d);
     } else if (terms.every(entry.text.contains)) {
       others.add(d);

@@ -142,6 +142,11 @@ abstract final class AssistantActions {
       required: {'from': _endpoint, 'to': _endpoint},
       optional: {'via': _via},
     ),
+    _operation(
+      'insert_project_symbol',
+      required: {'key': _text(128), 'x': _coordinate, 'y': _coordinate},
+    ),
+    _operation('replace_selected_symbol', required: {'key': _text(128)}),
     _operation('motor_branch', optional: {'rating': _rating}),
     _operation('rename_selected', required: {'designation': _designation}),
     _operation('duplicate_selected', optional: {'count': _count}),

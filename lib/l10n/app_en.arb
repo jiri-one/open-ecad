@@ -3483,5 +3483,47 @@
         "format": "decimalPattern"
       }
     }
-  }
+  },
+  "projectSymbols": "Project symbols",
+  "newProjectSymbol": "Copy an IEC symbol",
+  "editProjectSymbol": "Edit definition",
+  "symbolScale": "Definition scale",
+  "symbolRevision": "Revision {rev}",
+  "@symbolRevision": {
+    "placeholders": {
+      "rev": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolPinKey": "Pin key",
+  "symbolPinLabel": "Pin label",
+  "symbolPinRoute": "Connect {pin} to",
+  "@symbolPinRoute": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolUpdateTitle": "Review symbol changes",
+  "symbolUpdateHint": "Only checked occurrences will change. Untick a sheet’s occurrences to keep their saved revision.",
+  "symbolDeletedHint": "Remove this definition? Existing occurrences will keep their saved drawing and report the missing key.",
+  "symbolUseLibrary": "Use library version",
+  "symbolKeepLocal": "Keep local version",
+  "symbolFork": "Save as new symbol",
+  "symbolPlace": "Place symbol",
+  "symbolManageHint": "Choose a definition to edit its pins or update placed copies.",
+  "symbolLibraryFile": "IEC symbol library",
+  "libraryLoad": "Import from file",
+  "librarySave": "Export to file",
+  "libraryRemove": "Remove definition",
+  "libraryEarlier": "Move up",
+  "libraryLater": "Move down",
+  "libraryChanges": "Review changes",
+  "libraryNewName": "New name",
+  "libraryFailed": "Could not read or write this library file.",
+  "libraryLocal": "In the project",
+  "libraryIncoming": "New version",
+  "copyIecUses": "Also review all occurrences of the IEC symbol"
 }

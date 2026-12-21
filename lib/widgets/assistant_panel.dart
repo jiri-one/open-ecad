@@ -426,9 +426,7 @@ class _AssistantPanelState extends State<AssistantPanel> {
     ProjectResolver resolver,
   ) => switch (command) {
     AddDevice(:final device) => l10n.insertOccurrence(
-      device.kind == null
-          ? l10n.genericBlock
-          : SymbolCatalog.definitionFor(device.kind!).label,
+      device.kind == null ? l10n.genericBlock : device.symbolDrawing.label,
     ),
     UpdateDevice() => l10n.editOccurrence,
     UpdateDevices() => l10n.editDevices,

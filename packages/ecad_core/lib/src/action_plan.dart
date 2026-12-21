@@ -79,6 +79,35 @@ class ActionPlan {
             description: fields['description'] as String? ?? '',
             position: position,
           );
+        case 'insert_project_symbol':
+        case 'replace_selected_symbol':
+          final key = fields['key'] as String;
+          final snapshot = project.customSymbol(key);
+          final kind = snapshot?.kind ?? SymbolCatalog.byKey(key)?.kind;
+          if (kind == null)
+            throw EcadException(
+              Msg.missingCatalogSymbol(key),
+              code: 'missing_symbol',
+            );
+          if (op == 'insert_project_symbol') {
+            builder.insert(
+              kind,
+              snapshot: snapshot,
+              position: Vec2(
+                fields['x'] as double,
+                fields['y'] as double,
+              ).snapped(10),
+            );
+          } else {
+            builder.commands.add(
+              ReplaceSymbols(
+                sheetId,
+                selectedDeviceIds,
+                kind,
+                snapshot: snapshot,
+              ),
+            );
+          }
         case 'motor_branch':
           builder.motorBranch(fields['rating'] as String? ?? '');
         case 'rename_selected':
@@ -284,6 +313,7 @@ class _CommandBuilder {
 
   void insert(
     DeviceKind kind, {
+    CustomSymbol? snapshot,
     String? designation,
     String rating = '',
     String description = '',
@@ -307,6 +337,7 @@ class _CommandBuilder {
     final device = _device(
       kind,
       Vec2.zero,
+      snapshot: snapshot,
       designation: designation,
       rating: rating,
       description: description,
@@ -351,6 +382,7 @@ class _CommandBuilder {
   Device _device(
     DeviceKind kind,
     Vec2 position, {
+    CustomSymbol? snapshot,
     String? designation,
     String rating = '',
     String description = '',
@@ -381,6 +413,7 @@ class _CommandBuilder {
               componentId: newId('component'),
               deviceId: newId('device'),
               kind: kind,
+              snapshot: snapshot,
               designation:
                   designation ??
                   nextLocalDesignation(
@@ -396,6 +429,7 @@ class _CommandBuilder {
             )
             : createTerminalComponent(
               kind: kind,
+              snapshot: snapshot,
               componentId: newId('component'),
               deviceId: newId('device'),
               stripId: strip.id,

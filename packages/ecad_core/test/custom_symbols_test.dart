@@ -1,0 +1,200 @@
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3, see THIRD_PARTY_NOTICES.md.
+import 'dart:convert';
+import 'package:ecad_core/ecad_core.dart';
+import 'package:test/test.dart';
+
+CustomSymbol coil({String key = 'local', String name = 'Local'}) =>
+    CustomSymbol(
+      key: key,
+      name: name,
+      revision: 1,
+      drawing: definitionFor(DeviceKind.coil),
+    );
+EcadProject _source() {
+  final devices = [
+    for (var i = 0; i < 4; i++)
+      createBuiltinComponent(
+        componentId: 'c$i',
+        deviceId: 'd$i',
+        kind: DeviceKind.coil,
+        designation: '-K${i + 1}',
+        position: Vec2(200, 150 + (i % 2) * 300.0),
+      ),
+  ];
+  return EcadProject(
+    id: 'p',
+    name: 'P',
+    components: [for (final d in devices) d.component],
+    pages: [
+      for (var j = 0; j < 2; j++)
+        Sheet(
+          id: 's$j',
+          name: 'S$j',
+          number: '${j + 1}',
+          devices: [devices[j * 2].device, devices[j * 2 + 1].device],
+        ),
+    ],
+  );
+}
+
+Matcher code(String value) =>
+    throwsA(isA<EcadException>().having((e) => e.code, 'code', value));
+
+void main() {
+  test(
+    'IEC drawings, functions, pin grid, text size and manual order survive a library file',
+    () {
+      final all = [
+        for (final d in SymbolCatalog.definitions)
+          if (!d.isLogical && d.kind != DeviceKind.terminal)
+            CustomSymbol(
+              key: 'copy-${d.key}',
+              name: d.key,
+              revision: 4,
+              drawing: d,
+              scale: 2,
+            ),
+      ];
+      final decoded = CustomSymbol.decode(CustomSymbol.encode(all));
+      for (final (i, s) in decoded.indexed) {
+        expect(s.same(all[i]), isTrue, reason: s.key);
+        expect(s.definition.function, s.kind.function);
+        expect(
+          s.definition.ports.map((p) => p.position),
+          s.drawing.ports.map((p) => p.position * 2),
+        );
+        expect(
+          s.definition.graphics.whereType<SymbolText>().map((t) => t.size),
+          s.drawing.graphics.whereType<SymbolText>().map((t) => t.size),
+        );
+      }
+      expect(() => coil().copyWith(scale: 0), code('invalid_symbol'));
+      expect(
+        () => CustomSymbol.decode(CustomSymbol.encode([coil(), coil()])),
+        code('symbol_conflict'),
+      );
+    },
+  );
+  test(
+    'install, move, keep and replace never implicitly change pinned drawings',
+    () {
+      final engine = ProjectEngine(_source());
+      final a = coil(), b = coil(key: 'other', name: 'Other');
+      engine.execute([
+        ...symbolUpdate(engine.project, a, copyFrom: DeviceKind.coil),
+        InstallSymbol(b),
+      ], expectedRevision: 0);
+      expect(engine.project.symbolUses(key: 'local').length, 4);
+      engine.execute([const MoveSymbol('other', 0)], expectedRevision: 1);
+      expect(engine.project.customSymbols.first.key, 'other');
+      final before = engine.project;
+      final changed = a.copyWith(scale: 2);
+      expect(
+        () => engine.execute([
+          const RemoveSymbol('other'),
+          InstallSymbol(changed),
+        ]),
+        code('symbol_conflict'),
+      );
+      expect(engine.project, same(before));
+      engine.execute([InstallSymbol(changed, conflict: LibraryConflict.keep)]);
+      expect(engine.project, same(before));
+      engine.execute([
+        InstallSymbol(changed, conflict: LibraryConflict.replace),
+      ]);
+      expect(engine.project.customSymbol('local')!.scale, 2);
+      expect(
+        engine.project
+            .symbolUses(key: 'local')
+            .every((u) => u.snapshot!.scale == 1),
+        isTrue,
+      );
+      final plan = symbolUpdate(
+        engine.project,
+        changed,
+        selected: {'d0', 'd2'},
+      );
+      expect(
+        () => engine.execute(plan, expectedRevision: 2),
+        code('stale_revision'),
+      );
+      engine.execute(
+        plan
+            .map((c) => EcadCommand.fromJson(jsonDecode(jsonEncode(c))))
+            .toList(),
+        expectedRevision: 3,
+      );
+      final reopened = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      expect(reopened.sameContent(engine.project), isTrue);
+      for (final s in reopened.pages) {
+        expect(s.devices.map((d) => d.snapshot!.scale), [2, 1]);
+        expect(AutoConnect.wires(s), hasLength(1));
+        expect(worldPortPosition(s.devices.first, 'a2').y, 170);
+      }
+      engine.undo();
+      expect(
+        engine.project
+            .symbolUses(key: 'local')
+            .every((u) => u.snapshot!.scale == 1),
+        isTrue,
+      );
+      engine.redo();
+      expect(engine.project.sameContent(reopened), isTrue);
+      engine.execute([const RemoveSymbol('local')]);
+      expect(
+        validateProject(engine.project).where(
+          (d) =>
+              d.code == 'missing_project_symbol' &&
+              d.severity == DiagnosticSeverity.warning,
+        ),
+        hasLength(4),
+      );
+      expect(engine.project.pages.first.devices.first.snapshot!.scale, 2);
+    },
+  );
+  test(
+    'connected pin rename needs an explicit map, also for automatic connections',
+    () {
+      final engine = ProjectEngine(_source());
+      final a = coil();
+      engine.execute(
+        symbolUpdate(engine.project, a, copyFrom: DeviceKind.coil),
+      );
+      final before = engine.project;
+      final raw = a.toJson();
+      ((raw['ports'] as List).last as Map)['id'] = 'return';
+      final next = CustomSymbol.fromJson(raw);
+      List<EcadCommand> plan(Map<String, String> ports) => symbolUpdate(
+        before,
+        next,
+        conflict: LibraryConflict.replace,
+        ports: ports,
+      );
+      expect(() => engine.execute(plan({})), code('connected_pin'));
+      expect(engine.project, same(before));
+      engine.execute(plan({'a2': 'return'}));
+      for (final s in engine.project.pages) {
+        expect(
+          terminalIdFor(s.devices.first, 'return'),
+          terminalIdFor(before.sheetById(s.id)!.devices.first, 'a2'),
+        );
+        expect(AutoConnect.wires(s), hasLength(1));
+      }
+    },
+  );
+  test('locked sheet rolls back all pages and definition', () {
+    final engine = ProjectEngine(_source())
+      ..execute([const SetSheetLocked('s1', true)]);
+    final before = engine.project;
+    expect(
+      () => engine.execute(
+        symbolUpdate(before, coil(), copyFrom: DeviceKind.coil),
+      ),
+      code('locked_sheet'),
+    );
+    expect(engine.project, same(before));
+  });
+}

@@ -651,5 +651,34 @@
   "invalidCableEnd": "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
   "invalidCableTarget": "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
   "invalidCableGland": "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
-  "pc": "ks"
+  "pc": "ks",
+  "invalidCustomSymbol": "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
+  "symbolNameTaken": "Jiná definice používá název {name}. Ponechte ji, nahraďte ji nebo zvolte nový název a klíč.",
+  "@symbolNameTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolSnapshotOnly": "Značka {key} v knihovně projektu chybí. Výskyt dál používá uloženou kresbu.",
+  "@symbolSnapshotOnly": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSymbolPin": "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
+  "@mapSymbolPin": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPackage": "Soubor knihovny je neplatný nebo příliš velký."
 }

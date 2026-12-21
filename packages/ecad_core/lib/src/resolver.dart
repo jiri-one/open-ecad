@@ -171,7 +171,7 @@ class ProjectResolver {
 
   String? embeddedAddress(Device device) {
     if (device.kind == null) return null;
-    final definition = definitionFor(device.kind!);
+    final definition = device.symbolDrawing;
     if (definition.category != SymbolCategory.plc ||
         definition.ports.length != 1) {
       return null;
@@ -181,7 +181,7 @@ class ProjectResolver {
   }
 
   List<SymbolPrimitive> builtinGraphics(Device device) {
-    final definition = definitionFor(device.kind!);
+    final definition = device.symbolDrawing;
     final address = embeddedAddress(device);
     if (address == null || address == definition.ports.single.label)
       return definition.graphics;

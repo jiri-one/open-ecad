@@ -701,7 +701,17 @@ class ProjectReadTools {
             );
       case 'list_symbols':
       case 'list_symbol_replacements':
-        final usage = SymbolCatalog.usage(_resolver.project);
+        final project = _resolver.project;
+        final usage = SymbolCatalog.usage(project);
+        final custom = <String, int>{};
+        for (final page in project.pages) {
+          for (final device in page.devices) {
+            if (device.snapshot case final s?)
+              custom.update(s.key, (v) => v + 1, ifAbsent: () => 1);
+          }
+        }
+        int count(SymbolDefinition d) =>
+            (d.snapshot == null ? usage[d.kind] : custom[d.key]) ?? 0;
         final ids = args['deviceIds'] as Set<String>?;
         final key = args['key'] as String?;
         final Iterable<SymbolDefinition> symbols;
@@ -715,23 +725,27 @@ class ProjectReadTools {
               code: 'missing_device',
             );
           }
-          symbols = symbolReplacements(sheet, ids);
+          symbols = symbolReplacements(sheet, ids, project: project);
         } else if (key != null) {
-          symbols = [if (SymbolCatalog.byKey(key) case final d?) d];
+          symbols = project.symbols.where((d) => d.key == key);
         } else {
-          symbols = SymbolCatalog.definitions;
+          symbols = project.symbols;
         }
         rows = symbols
-            .where((d) => args['usedOnly'] != true || usage.containsKey(d.kind))
+            .where((d) => args['usedOnly'] != true || count(d) > 0)
             .map(
               (d) => {
-                'key': d.kind.key,
+                'key': d.key,
+                if (d.snapshot case final s?) ...{
+                  'revision': s.revision,
+                  'scale': s.scale,
+                },
                 'kind': d.kind.name,
                 'label': d.label,
                 'category': d.category.name,
                 'function': d.function.name,
                 'ports': d.ports.length,
-                'occurrences': usage[d.kind] ?? 0,
+                'occurrences': count(d),
                 if (d.poles case final n?) ...{
                   'poles': n,
                   'overcurrentPoles': d.overcurrentPoles,

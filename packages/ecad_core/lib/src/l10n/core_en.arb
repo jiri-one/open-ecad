@@ -1778,5 +1778,34 @@
       }
     }
   },
-  "pc": "pc"
+  "pc": "pc",
+  "invalidCustomSymbol": "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
+  "symbolNameTaken": "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
+  "@symbolNameTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolSnapshotOnly": "The symbol {key} is missing from the project library. The saved drawing is still in use.",
+  "@symbolSnapshotOnly": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSymbolPin": "Map connected pin {pin} on {id} to a free compatible pin first.",
+  "@mapSymbolPin": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPackage": "The library file is invalid or too large."
 }

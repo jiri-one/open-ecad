@@ -9,6 +9,8 @@ export 'l10n/messages.dart';
 import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
+import 'custom_symbol.dart';
+export 'custom_symbol.dart';
 import 'structure.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
@@ -1130,6 +1132,7 @@ class EcadProject {
     Map<String, String> documentFields = const {},
     required List<Sheet> pages,
     List<SheetProfile> sheetProfiles = const [],
+    List<CustomSymbol> customSymbols = const [],
     List<SheetTemplate> sheetTemplates = const [],
     List<SheetSection> sections = const [],
     this.pageSeparator = '.',
@@ -1157,6 +1160,7 @@ class EcadProject {
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
        sheetProfiles = List.unmodifiable(sheetProfiles),
+       customSymbols = List.unmodifiable(customSymbols),
        sheetTemplates = List.unmodifiable(sheetTemplates),
        sections = List.unmodifiable(sections),
        pages = List.unmodifiable(
@@ -1211,6 +1215,7 @@ class EcadProject {
        sections = source.sections,
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
+       customSymbols = source.customSymbols,
        sheetTemplates = source.sheetTemplates,
        articles = source.articles,
        components = source.components,
@@ -1254,6 +1259,7 @@ class EcadProject {
       page.type.electrical && (profileOf(page)?.analysed ?? true);
   String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
 
+  final List<CustomSymbol> customSymbols;
   final List<SheetTemplate> sheetTemplates;
   final List<SheetSection> sections;
   final String pageSeparator;
@@ -1291,6 +1297,7 @@ class EcadProject {
     Map<String, String>? documentFields,
     List<Sheet>? pages,
     List<SheetProfile>? sheetProfiles,
+    List<CustomSymbol>? customSymbols,
     List<SheetTemplate>? sheetTemplates,
     List<SheetSection>? sections,
     String? pageSeparator,
@@ -1313,6 +1320,7 @@ class EcadProject {
     documentFields: documentFields ?? this.documentFields,
     pages: pages ?? this.pages,
     sheetProfiles: sheetProfiles ?? this.sheetProfiles,
+    customSymbols: customSymbols ?? this.customSymbols,
     sheetTemplates: sheetTemplates ?? this.sheetTemplates,
     sections: sections ?? this.sections,
     pageSeparator: pageSeparator ?? this.pageSeparator,
@@ -1337,6 +1345,7 @@ class EcadProject {
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
+        _sameItems(customSymbols, other.customSymbols, (v) => v.toJson()) &&
         _sameItems(sheetTemplates, other.sheetTemplates, (t) => t.toJson()) &&
         _sameItems(frameTemplates, other.frameTemplates, (t) => t.toJson()) &&
         _sameItems(articles, other.articles, (a) => a.toJson()) &&
@@ -1394,6 +1403,8 @@ class EcadProject {
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
     if (sheetProfiles.isNotEmpty)
       'sheetProfiles': items(sheetProfiles, (s) => s.toJson()),
+    if (customSymbols.isNotEmpty)
+      'customSymbols': items(customSymbols, (v) => v.toJson()),
     if (sheetTemplates.isNotEmpty)
       'sheetTemplates': items(
         sheetTemplates,
@@ -1423,6 +1434,7 @@ class EcadProject {
         'documentFields',
         'pages',
         'sheetProfiles',
+        'customSymbols',
         'sheetTemplates',
         'sections',
         'pageSeparator',
@@ -1663,6 +1675,13 @@ class EcadProject {
             optional: true,
             max: ProjectLimits.maxPages,
           ).map(SheetProfile.fromJson).toList(),
+      customSymbols:
+          jsonList(
+            map,
+            'customSymbols',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(CustomSymbol.fromJson).toList(),
       sheetTemplates:
           jsonList(
             map,

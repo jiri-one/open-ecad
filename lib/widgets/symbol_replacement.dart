@@ -24,7 +24,11 @@ class ReplaceSymbolButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final ids = devices.map((d) => d.id).toList();
-    final choices = symbolReplacements(controller.sheet, ids);
+    final choices = symbolReplacements(
+      controller.sheet,
+      ids,
+      project: controller.project,
+    );
     if (choices.isEmpty) return const SizedBox.shrink();
     return OutlinedButton(
       onPressed: () {
@@ -46,7 +50,7 @@ Future<void> _chooseReplacement(
   final sheetId = app.activeSheetId;
   final selection = app.selectedIds.toSet();
   var query = '';
-  DeviceKind? target;
+  SymbolDefinition? target;
   LocalizedText? error;
   return showDocumentEditorDialog(
     context,
@@ -63,7 +67,14 @@ Future<void> _chooseReplacement(
             return;
           }
           final ok = app.executeEdit(
-            [ReplaceSymbols(sheetId, ids, target!)],
+            [
+              ReplaceSymbols(
+                sheetId,
+                ids,
+                target!.kind,
+                snapshot: target!.snapshot,
+              ),
+            ],
             () => l10n.symbolReplaced,
             expectedRevision: project.revision,
           );
@@ -107,9 +118,13 @@ Future<void> _chooseReplacement(
                             itemBuilder: (context, index) {
                               final d = matches[index];
                               return ListTile(
-                                key: ValueKey(d.kind),
+                                key:
+                                    d.snapshot == null
+                                        ? ValueKey(d.kind)
+                                        : ValueKey(d.key),
                                 leading: SymbolPreview(
                                   kind: d.kind,
+                                  snapshot: d.snapshot,
                                   palette: EcadColors.of(context).canvasPalette,
                                   size: 36,
                                 ),
@@ -117,14 +132,14 @@ Future<void> _chooseReplacement(
                                 subtitle: Text(
                                   '${d.function.text.render()} · ${l10n.connectionPointCount(d.ports.length)}',
                                 ),
-                                selected: target == d.kind,
+                                selected: target == d,
                                 trailing:
-                                    target == d.kind
+                                    target == d
                                         ? const Icon(Icons.check)
                                         : null,
                                 onTap:
                                     () => setState(() {
-                                      target = d.kind;
+                                      target = d;
                                       error = null;
                                     }),
                               );

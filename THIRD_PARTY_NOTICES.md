@@ -76,6 +76,7 @@ of the row.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| Dart `test/custom_symbols_test.dart` | `crates/openecraft-model/src/model/symlib/tests.rs`, `crates/openecraft-analysis/tests/it/design_crate/ops.rs` | Project library order, IEC copies and pin continuity |
 | `lib/src/electrical_links.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `new`, `touches`, `other`, `copied`, `remapped` | Identify both ends by component and terminal, remap only complete selected edges |
 | `lib/src/engine.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `bridge` | Explicitly bypass an internal member of a linear chain |
 | `lib/src/link_index.dart` | `crates/openecraft-design/src/strips.rs` · `chains_of`, `jumper_numbers` | Order paths by strip position and keep isolated levels separate |

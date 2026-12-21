@@ -550,7 +550,8 @@ class AssistantService {
           if (!AssistantActions.standalone.contains(op))
             () => switch (op) {
               'connect' => l10n.connectTerminals,
-              'insert_device' => l10n.insertDevice,
+              'insert_device' || 'insert_project_symbol' => l10n.insertDevice,
+              'replace_selected_symbol' => l10n.symbolReplaced,
               'insert_into_wire' => l10n.insertIntoWireLabel,
               'motor_branch' => l10n.motorBranch,
               'rename_selected' => l10n.renameDevice,

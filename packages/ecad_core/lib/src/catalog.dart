@@ -83,12 +83,16 @@ class SymbolDefinition extends SymbolGeometry {
     required super.ports,
     required List<SymbolPrimitive> graphics,
     this.poles,
+    this.snapshot,
     this.defaultLabel = '',
   }) : graphics = List.unmodifiable(graphics);
 
   static const strokeWidth = .9;
+  final CustomSymbol? snapshot;
+  String get key => snapshot?.key ?? kind.key;
   final DeviceKind kind;
-  String labelFor(String language) => symbolLabel(kind.name, language);
+  String labelFor(String language) =>
+      snapshot?.name ?? symbolLabel(kind.name, language);
   String get label => labelFor(Languages.current);
   final String prefix;
   final SymbolCategory category;
@@ -181,7 +185,8 @@ abstract final class SymbolCatalog {
         counts.update(kind, (n) => n + 1, ifAbsent: () => 1);
     for (final page in project.pages) {
       for (final device in page.devices) {
-        if (device.kind case final kind?) add(kind);
+        if (device.kind case final kind? when device.snapshot == null)
+          add(kind);
       }
       for (final marker in page.continuations) {
         // Potential presets share a glyph and differ only by their net label.
@@ -299,8 +304,8 @@ SymbolGeometry geometryFor(Device device) {
             ),
         ],
       );
-    case BuiltinSymbolSpec(:final kind):
-      return definitionFor(kind);
+    case BuiltinSymbolSpec():
+      return device.symbolDrawing;
     case PortBlockSpec(:final width, :final height, :final ports):
       return _blockGeometry[symbol] ??= SymbolGeometry(
         width: width,
@@ -386,12 +391,13 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   required Vec2 position,
   String number = '1',
   DeviceKind kind = DeviceKind.terminal,
+  CustomSymbol? snapshot,
   Set<PortSide> sides = const {PortSide.top, PortSide.bottom},
   String? articleId,
   String description = '',
   OccurrenceMode mode = OccurrenceMode.wiring,
 }) {
-  final definition = definitionFor(kind);
+  final definition = snapshot?.definition ?? definitionFor(kind);
   if (!definition.isTerminal) throw ArgumentError.value(kind, 'kind');
   final terminal = ComponentTerminal(
     id: newId('terminal'),
@@ -421,6 +427,7 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
               ? TerminalSymbolSpec(terminalId: terminal.id, sides: sides)
               : BuiltinSymbolSpec(
                 kind: kind,
+                snapshot: snapshot,
                 bindings: {for (final p in definition.ports) p.id: terminal.id},
               ),
     ),
@@ -432,12 +439,13 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
   required String deviceId,
   required DeviceKind kind,
   required String designation,
+  CustomSymbol? snapshot,
   required Vec2 position,
   String? articleId,
   String description = '',
   OccurrenceMode mode = OccurrenceMode.wiring,
 }) {
-  final definition = definitionFor(kind);
+  final definition = snapshot?.definition ?? definitionFor(kind);
   if (definition.isLogical)
     throw const EcadException(
       Msg.useAContinuationMarkerForALogical,
@@ -470,6 +478,7 @@ String? terminalIdFor(Device device, String portId) => switch (device.symbol) {
       mode: mode,
       symbol: BuiltinSymbolSpec(
         kind: kind,
+        snapshot: snapshot,
         bindings: {
           for (var i = 0; i < definition.ports.length; i++)
             definition.ports[i].id:

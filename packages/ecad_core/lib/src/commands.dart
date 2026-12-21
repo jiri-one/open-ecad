@@ -314,8 +314,26 @@ sealed class EcadCommand {
       case 'updateDevice':
         fields({'sheetId', 'device'});
         return UpdateDevice(sheetId(), Device.fromJson(map['device']));
+      case 'installSymbol':
+        fields({'symbol', 'conflict'});
+        return InstallSymbol(
+          CustomSymbol.fromJson(map['symbol']),
+          conflict:
+              map['conflict'] == null
+                  ? null
+                  : jsonEnum(map, 'conflict', LibraryConflict.values),
+        );
+      case 'removeSymbol':
+        fields({'key'});
+        return RemoveSymbol(jsonString(map, 'key', max: 128));
+      case 'moveSymbol':
+        fields({'key', 'index'});
+        return MoveSymbol(
+          jsonString(map, 'key', max: 128),
+          jsonInteger(map, 'index', max: ProjectLimits.maxDevices),
+        );
       case 'replaceSymbols':
-        fields({'sheetId', 'ids', 'kind', 'wirePrefix'});
+        fields({'sheetId', 'ids', 'kind', 'wirePrefix', 'snapshot', 'ports'});
         return ReplaceSymbols(
           sheetId(),
           jsonList(
@@ -325,6 +343,14 @@ sealed class EcadCommand {
           ).map((id) => jsonString({'id': id}, 'id', max: 128)),
           jsonEnum(map, 'kind', DeviceKind.values),
           wirePrefix: jsonString(map, 'wirePrefix', max: 100),
+          snapshot:
+              map['snapshot'] == null
+                  ? null
+                  : CustomSymbol.fromJson(map['snapshot']),
+          ports:
+              map.containsKey('ports')
+                  ? jsonStringMap(map['ports'], 256)
+                  : const {},
         );
       case 'mirrorDevices':
         fields({'sheetId', 'ids'});
@@ -759,13 +785,49 @@ class MoveDevices extends EcadCommand {
   };
 }
 
+enum LibraryConflict { keep, replace }
+
+final class InstallSymbol extends EcadCommand {
+  const InstallSymbol(this.symbol, {this.conflict});
+  final CustomSymbol symbol;
+  final LibraryConflict? conflict;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'installSymbol',
+    'symbol': symbol.toJson(),
+    if (conflict != null) 'conflict': conflict!.name,
+  };
+}
+
+final class RemoveSymbol extends EcadCommand {
+  const RemoveSymbol(this.key);
+  final String key;
+  @override
+  Map<String, Object?> toJson() => {'type': 'removeSymbol', 'key': key};
+}
+
+final class MoveSymbol extends EcadCommand {
+  const MoveSymbol(this.key, this.index);
+  final String key;
+  final int index;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'moveSymbol',
+    'key': key,
+    'index': index,
+  };
+}
+
 class ReplaceSymbols extends EcadCommand {
   ReplaceSymbols(
     this.sheetId,
     Iterable<String> ids,
     this.kind, {
+    this.snapshot,
+    Map<String, String> ports = const {},
     String? wirePrefix,
-  }) : ids = List.unmodifiable(ids),
+  }) : ports = Map.unmodifiable(ports),
+       ids = List.unmodifiable(ids),
        wirePrefix = wirePrefix ?? newId('wire') {
     if (this.ids.isEmpty ||
         this.ids.toSet().length != this.ids.length ||
@@ -786,6 +848,8 @@ class ReplaceSymbols extends EcadCommand {
   final String sheetId;
   final List<String> ids;
   final DeviceKind kind;
+  final CustomSymbol? snapshot;
+  final Map<String, String> ports;
   final String wirePrefix;
 
   @override
@@ -794,6 +858,8 @@ class ReplaceSymbols extends EcadCommand {
     'sheetId': sheetId,
     'ids': ids,
     'kind': kind.name,
+    if (snapshot != null) 'snapshot': snapshot!.toJson(),
+    if (ports.isNotEmpty) 'ports': ports,
     'wirePrefix': wirePrefix,
   };
 }

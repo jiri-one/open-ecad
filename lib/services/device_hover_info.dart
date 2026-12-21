@@ -47,7 +47,7 @@ DeviceHoverInfo? resolveDeviceHoverInfo({
     component: component,
     functionId: device.functionId,
     symbol: switch (device.symbol) {
-      BuiltinSymbolSpec(:final kind) => SymbolCatalog.definitionFor(kind).label,
+      BuiltinSymbolSpec() => device.symbolDrawing.label,
       TerminalSymbolSpec() => l10n.terminal,
       PortBlockSpec() => l10n.blockWithTerminals,
     },

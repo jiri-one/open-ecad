@@ -45,7 +45,7 @@ export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';
 export 'src/pin_snap.dart';
-export 'src/symbol_replacement.dart' show symbolReplacements;
+export 'src/symbol_replacement.dart' show symbolReplacements, symbolUpdate;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';

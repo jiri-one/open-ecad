@@ -5,11 +5,6 @@ import 'commands.dart';
 import 'model.dart';
 import 'routing.dart';
 
-String? _reservedPoint(PortDefinition port) => switch (port.label) {
-  'N' || "N'" || 'PE' || 'PEN' => port.label,
-  _ => null,
-};
-
 bool _compatible(SymbolDefinition old, SymbolDefinition next) =>
     !old.isLogical &&
     !next.isLogical &&
@@ -17,33 +12,119 @@ bool _compatible(SymbolDefinition old, SymbolDefinition next) =>
     next.kind != DeviceKind.terminal &&
     old.ports.length == next.ports.length &&
     old.ports.indexed.every(
-      (entry) =>
-          _reservedPoint(entry.$2) == _reservedPoint(next.ports[entry.$1]),
+      (entry) => reservedPin(entry.$2) == reservedPin(next.ports[entry.$1]),
     ) &&
     old.isTerminal == next.isTerminal &&
     old.isFeedthrough == next.isFeedthrough;
 
-List<SymbolDefinition> symbolReplacements(Sheet sheet, Iterable<String> ids) {
+List<SymbolDefinition> symbolReplacements(
+  Sheet sheet,
+  Iterable<String> ids, {
+  EcadProject? project,
+}) {
   final selected = ids.toSet();
   if (selected.isEmpty) return const [];
-  final kinds = <DeviceKind>{};
+  final sources = <SymbolDefinition>{};
   for (final d in sheet.devices) {
     if (!selected.remove(d.id)) continue;
-    if (d.symbol case BuiltinSymbolSpec(resolvedKind: final kind?)) {
-      kinds.add(kind);
-    } else {
-      return const [];
-    }
+    if (d.symbol is! BuiltinSymbolSpec || d.kind == null) return const [];
+    sources.add(d.symbolDrawing);
   }
   if (selected.isNotEmpty) return const [];
-  final sources = kinds.map(definitionFor).toList();
   return List.unmodifiable(
-    SymbolCatalog.definitions.where(
+    (project?.symbols ?? SymbolCatalog.definitions).where(
       (candidate) =>
-          candidate.kind != kinds.singleOrNull &&
+          sources.any(
+            (s) =>
+                s.key != candidate.key ||
+                s.snapshot != null && !s.snapshot!.same(candidate.snapshot),
+          ) &&
           sources.every((s) => _compatible(s, candidate)),
     ),
   );
+}
+
+List<EcadCommand> symbolUpdate(
+  EcadProject project,
+  CustomSymbol next, {
+  LibraryConflict? conflict,
+  Set<String>? selected,
+  DeviceKind? copyFrom,
+  Map<String, String> ports = const {},
+}) {
+  final local = project.symbolConflict(next);
+  if (local != null && !next.same(local)) {
+    if (conflict == null)
+      throw EcadException(
+        Msg.symbolNameTaken(next.name),
+        code: 'symbol_conflict',
+      );
+    if (conflict == LibraryConflict.keep) return const [];
+    next = next.copyWith(key: local.key);
+  }
+  final grouped = <String, List<String>>{};
+  final missing = selected?.toSet();
+  for (final use in project.symbolUses(key: next.key, builtin: copyFrom)) {
+    if (missing != null && !missing.remove(use.device.id)) continue;
+    if (!next.same(use.snapshot))
+      (grouped[use.page.id] ??= []).add(use.device.id);
+  }
+  if (missing != null && missing.isNotEmpty)
+    throw EcadException(Msg.missingId(missing.first), code: 'missing_device');
+  return [
+    if (!next.same(local)) InstallSymbol(next, conflict: conflict),
+    for (final e in grouped.entries)
+      ReplaceSymbols(e.key, e.value, next.kind, snapshot: next, ports: ports),
+  ];
+}
+
+const _incompatible = EcadException(
+  Msg.incompatibleReplacement,
+  code: 'incompatible_symbol',
+);
+
+Map<String, String> _revisionPins(
+  Device d,
+  SymbolDefinition target,
+  Map<String, String> requested,
+  Set<WireEndpoint> wired,
+) {
+  final old = d.symbolDrawing;
+  if (old.isFeedthrough != target.isFeedthrough ||
+      old.isTerminal != target.isTerminal)
+    throw _incompatible;
+  final available = {for (final p in target.ports) p.id: p};
+  final map = <String, String>{};
+  bool connected(PortDefinition p) =>
+      wired.contains(TerminalRef(deviceId: d.id, portId: p.id));
+  void assign(PortDefinition p, String id) {
+    final next = available.remove(id);
+    if (next == null || reservedPin(p) != reservedPin(next))
+      throw _incompatible;
+    map[p.id] = id;
+  }
+
+  for (final p in old.ports) {
+    if (requested[p.id] case final id?) assign(p, id);
+  }
+  for (final p in old.ports) {
+    if (map.containsKey(p.id)) continue;
+    if (available.containsKey(p.id)) {
+      assign(p, p.id);
+    } else if (connected(p)) {
+      throw EcadException(Msg.mapSymbolPin(p.id, d.id), code: 'connected_pin');
+    }
+  }
+  for (final p in old.ports) {
+    if (map.containsKey(p.id)) continue;
+    final next =
+        available.values
+            .where((q) => reservedPin(p) == reservedPin(q))
+            .firstOrNull;
+    if (next != null) assign(p, next.id);
+  }
+  if (available.isNotEmpty) throw _incompatible;
+  return map;
 }
 
 WireEndpoint remapPort(
@@ -63,23 +144,29 @@ Sheet replaceSymbols(
   Map<String, Wire> explicitWires,
 ) {
   final ids = command.ids.toSet();
-  final target = definitionFor(command.kind);
+  final target = command.snapshot?.definition ?? definitionFor(command.kind);
+  if (target.kind != command.kind) throw _incompatible;
+  late final wired = {
+    for (final wire in AutoConnect.wires(sheet)) ...[wire.from, wire.to],
+  };
   final changes = <String, Map<String, String>>{};
   Device replace(Device d) {
     if (!ids.contains(d.id)) return d;
     final symbol = d.symbol;
-    if (symbol is! BuiltinSymbolSpec ||
-        !_compatible(definitionFor(symbol.kind), target)) {
-      throw const EcadException(
-        Msg.incompatibleReplacement,
-        code: 'incompatible_symbol',
-      );
-    }
-    if (d.kind == command.kind) return d;
-    final ports = definitionFor(symbol.kind).ports;
-    final map = <String, String>{
-      for (final (i, p) in ports.indexed) p.id: target.ports[i].id,
-    };
+    if (symbol is! BuiltinSymbolSpec) throw _incompatible;
+    final updating =
+        command.snapshot != null && d.snapshot?.key == command.snapshot!.key;
+    if (d.kind == command.kind &&
+        (command.snapshot?.same(d.snapshot) ?? d.snapshot == null))
+      return d;
+    if (!updating && !_compatible(d.symbolDrawing, target)) throw _incompatible;
+    final ports = d.symbolDrawing.ports;
+    final map =
+        updating
+            ? _revisionPins(d, target, command.ports, wired)
+            : <String, String>{
+              for (final (i, p) in ports.indexed) p.id: target.ports[i].id,
+            };
     changes[d.id] = map;
     if (history[d.id] case final previous?) {
       history[d.id] = {
@@ -89,9 +176,12 @@ Sheet replaceSymbols(
       history[d.id] = map;
     }
     return d.copyWith(
-      manualPorts: ManualPorts(d.manualPorts.ids.map((id) => map[id] ?? id)),
+      manualPorts: ManualPorts(
+        d.manualPorts.ids.map((id) => map[id]).whereType<String>(),
+      ),
       symbol: BuiltinSymbolSpec(
         kind: command.kind,
+        snapshot: command.snapshot,
         bindings: {
           for (final e in map.entries)
             if (symbol.bindings[e.key] case final binding?) e.value: binding,
@@ -99,7 +189,8 @@ Sheet replaceSymbols(
       ),
       labels: d.labels.copyWith(
         pins: {
-          for (final e in d.labels.pins.entries) map[e.key] ?? e.key: e.value,
+          for (final e in d.labels.pins.entries)
+            if (map.containsKey(e.key)) map[e.key]!: e.value,
         },
       ),
     );
