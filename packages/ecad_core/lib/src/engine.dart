@@ -30,11 +30,16 @@ void requireRevision(EcadProject project, int? expectedRevision) {
 }
 
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.renderLabel, this.local);
+  // Keep the shared records without retaining per-project caches for every undo step.
+  _HistoryEntry(EcadProject source, this.renderLabel, this.local)
+    : project = historyRevision(source, source.revision);
   final bool local;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
+
+  // A closure in execute can also capture the validated candidate.
+  static String Function() fixedLabel(String label) => () => label;
 }
 
 /// An all-or-nothing, UI-independent document editor.
@@ -225,7 +230,13 @@ class ProjectEngine {
       delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label, local));
+    _undo.add(
+      _HistoryEntry(
+        _project,
+        renderLabel ?? _HistoryEntry.fixedLabel(label),
+        local,
+      ),
+    );
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
@@ -268,10 +279,7 @@ class ProjectEngine {
     _checkRevisionLimit(count);
     final revision = _project.revision + count;
     final boundary = source.length - count;
-    final candidate = EcadProject.sheetRevision(
-      source[boundary].project,
-      revision,
-    );
+    final candidate = historyRevision(source[boundary].project, revision);
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];

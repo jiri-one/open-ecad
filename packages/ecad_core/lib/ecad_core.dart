@@ -46,7 +46,7 @@ export 'src/symbol_replacement.dart' show symbolReplacements;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
-export 'src/validation.dart' hide requireValidEdit;
+export 'src/validation.dart' hide historyRevision, requireValidEdit;
 
 export 'src/bom.dart';
 export 'src/resolver.dart' hide boundTerminals;
