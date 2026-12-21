@@ -78,7 +78,13 @@ a sčítá miliardtiny po měnách bez zaokrouhlení. Řádky bez ceny počítá
 Zobrazení cen vyžaduje `showPrices` na výkazu `purchase`. V CSV označují
 souhrnné řádky hodnoty `subtotal`, `total` a `unpriced`. Samotný otazník
 označuje cenu nebo počet dílů bez známé části. Schránka a šablony listů
-ceny artiklů vynechávají.
+i projektů ceny artiklů vynechávají. Projektová šablona při vytvoření
+i při použití vypne také zobrazení cen včetně vložených šablon listů.
+
+Výkazy jednoho neměnného projektu sdílejí výpočet kusovníku. Stejný druh
+výkazu se stejnou viditelností cen sdílí také řádky, zvlášť pro zobrazení
+a pro CSV. Nadpis a poznámka zůstávají u konkrétního listu. Před uložením
+vlastností listu se ověří rozvržení v navrženém rámu.
 
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť

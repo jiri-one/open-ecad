@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -81,6 +82,9 @@ EcadProject _project(String language) => EcadProject(
   ],
 );
 
+Iterable<String> _svgLabels(String svg) =>
+    RegExp(r'<text [^>]+>(.*?)</text>').allMatches(svg).map((m) => m[1]!);
+
 Future<void> _tap(WidgetTester tester, Finder target) async {
   await tester.ensureVisible(target);
   await tester.pumpAndSettle();
@@ -92,6 +96,78 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   // The browser test runner lacks the font manifest needed for PDF export.
   if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  for (final (margin, fits) in [(96.0, true), (111.0, false)]) {
+    testWidgets(
+      'priced purchase checks the A4 frame with $margin mm margins before saving',
+      (tester) async {
+        final p = _project('cs');
+        final frame = FrameTemplate(
+          id: 'narrow',
+          name: 'Frame',
+          titleBlock: FrameTitleBlock(widthMm: 30, heightMm: 15),
+          marginsMm: FrameMargins(left: margin, right: margin),
+          contentPaddingMm: 0,
+        );
+        final source = p.copyWith(
+          defaultFrame: const FrameChoice.none(),
+          frameTemplates: [frame],
+          pages: [
+            p.pages[1].copyWith(
+              frame: const FrameChoice.template(
+                'narrow',
+                titleBlock: false,
+                zones: false,
+              ),
+            ),
+          ],
+        );
+        layoutDocument(source).requireExportable();
+        final app = EditorController(
+          initialProject: source,
+          autosaveEnabled: false,
+        );
+        addTearDown(app.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: Builder(
+                builder:
+                    (context) => TextButton(
+                      onPressed: () => editSheetSettings(context, app),
+                      child: const Text('Sheet'),
+                    ),
+              ),
+            ),
+          ),
+        );
+        await _tap(tester, find.text('Sheet'));
+        await _tap(tester, find.text(l10n.showPurchasePrices));
+        await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
+        if (!fits) {
+          expect(app.project, same(source));
+          expect(app.undoHistory, isEmpty);
+          expect(find.text(l10n.theUsableFrameAreaIsTooSmall), findsOneWidget);
+          await _tap(tester, find.text(l10n.cancel));
+          return;
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(app.sheet.report!.showPrices, isTrue);
+        layoutDocument(app.project).requireExportable();
+        final exporter = ProjectExportService();
+        expect(
+          exporter.csv(app.project, sheetId: app.sheet.id),
+          contains('0.3125'),
+        );
+        final labels = _svgLabels(exporter.svg(app.project)).join();
+        expect('CZK0,3125'.allMatches(labels), hasLength(2));
+        if (!kIsWeb) {
+          final bytes = await tester.runAsync(() => exporter.pdf(app.project));
+          expect(bytes, isNotEmpty);
+        }
+      },
+    );
+  }
 
   for (final language in ['cs', 'en']) {
     test(
@@ -126,10 +202,7 @@ void main() {
             expect(texts.where((t) => t == 'EUR'), hasLength(2));
             expect(texts.where((t) => t == amount), hasLength(2));
           } else {
-            final svgLabels = RegExp(
-              r'<text [^>]+>(.*?)</text>',
-            ).allMatches(svg).map((m) => m[1]).join(' ');
-            for (final text in [csv, svgLabels, texts.join(' ')]) {
+            for (final text in [csv, _svgLabels(svg).join(), texts.join(' ')]) {
               expect(text, isNot(contains('CZK')));
               expect(text, isNot(contains('EUR')));
               expect(text, isNot(contains('0.3125')));

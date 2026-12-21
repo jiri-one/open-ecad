@@ -413,6 +413,7 @@ podle měn** zahrnete ceny do nákupního listu a jeho exportů. Výkaz počít�
 cenu z objednávaného množství pro každou měnu zvlášť. Při neúplném množství
 ukáže cenu za pokrytí známé potřeby a označí mezisoučet jako neúplný.
 Soubor projektu obsahuje zadané ceny i při vypnutém zobrazení.
+Šablony projektů i listů ceny vynechávají a jejich zobrazení vypínají.
 
 ## Odkazy u přístrojů
 

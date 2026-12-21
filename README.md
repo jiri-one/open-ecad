@@ -416,6 +416,7 @@ totals**. Totals use the quantity to order and keep currencies separate.
 With incomplete quantities the report shows the cost of covering known
 demand and marks the subtotal as incomplete. The project file stores entered
 prices even when the report hides them.
+Project and sheet templates omit prices and start with price display off.
 
 ## Device references
 

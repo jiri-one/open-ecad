@@ -462,6 +462,90 @@ void main() {
     },
   );
 
+  test(
+    'project prototypes and instances omit prices including embedded sheets',
+    () {
+      final p = _project(
+        [_item('pin', pack: 4, price: '53.75')],
+        [_use('used', 'pin', 1)],
+      );
+      final embedded = SheetTemplate(
+        p.copyWith(id: 'nested', pages: [p.pages.first]),
+      );
+      final source = p.copyWith(sheetTemplates: [embedded]);
+      final saved = ProjectTemplates.capture(source, 'Prototype');
+      final reopened = EcadProject.fromJson(jsonDecode(jsonEncode(saved)));
+      for (final result in [
+        saved,
+        reopened,
+        ProjectTemplates.instantiate(reopened, 'New'),
+        ProjectTemplates.instantiate(source, 'From supplied prototype'),
+      ]) {
+        expect(jsonEncode(result), isNot(contains('unitPrice')));
+        expect(jsonEncode(result), isNot(contains('showPrices')));
+        expect(result.articles.single.packSize!.baseUnits, 4);
+        expect(result.pages.first.report!.kind, BomReportKind.purchase);
+        expect(
+          buildReport(result, result.pages.first).rows.single.cells,
+          hasLength(9),
+        );
+        expect(
+          result.sheetTemplates.single.content.articles.single.unitPrice,
+          isNull,
+        );
+      }
+      expect(source.articles.single.unitPrice!.amount, '53.75');
+      expect(source.pages.first.report!.showPrices, isTrue);
+      expect(embedded.sheet.report!.showPrices, isTrue);
+    },
+  );
+
+  test(
+    'only an immutable project snapshot shares projections and report rows',
+    () {
+      final p = _project([_item('pin', price: '2')], [_use('used', 'pin', 2)]);
+      final original = p.pages.first;
+      final project = p.copyWith(
+        pages: [
+          ...p.pages,
+          original.copyWith(
+            id: 'second',
+            number: 'S2',
+            report: original.report!.copyWith(
+              title: 'Other',
+              note: 'Local note',
+            ),
+          ),
+          original.copyWith(
+            id: 'hidden',
+            number: 'S3',
+            report: original.report!.copyWith(showPrices: false),
+          ),
+        ],
+      );
+      final bom = buildBom(project);
+      expect(buildBom(project), same(bom));
+      final first = buildReport(project, original);
+      final other = project.sheetById('second')!;
+      final second = buildReport(project, other);
+      expect(second.rows, same(first.rows));
+      expect(second.spec.title, 'Other');
+      expect(second.spec.note, 'Local note');
+      expect(second.sheetId, other.id);
+      expect(second.rows.first.cells.last, '4.00');
+      final csv = buildReport(project, original, forCsv: true);
+      expect(csv.rows, isNot(same(first.rows)));
+      expect(buildReport(project, other, forCsv: true).rows, same(csv.rows));
+      final hidden = buildReport(project, project.pages.last);
+      expect(hidden.rows.single.cells, hasLength(9));
+      final edited = project.copyWith(articles: [_item('pin', price: '3')]);
+      expect(edited.revision, project.revision);
+      expect(buildBom(edited), isNot(same(bom)));
+      expect(buildReport(edited, other).rows.first.cells.last, '6.00');
+      expect(buildReport(project, other).rows.first.cells.last, '4.00');
+    },
+  );
+
   test('a price or visibility change alone survives history and JSON', () {
     final original = _project([_item('pin')], [_use('pin1', 'pin', 1)]);
     final engine = ProjectEngine(original);

@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../services/mounting_annotations.dart';
+import '../services/report_layout.dart';
 import 'inventory.dart';
 import 'structure_fields.dart';
 import 'frame_settings.dart';
@@ -84,6 +85,16 @@ Future<void> editSheetSettings(
             )
             : null,
   );
+  EcadProject proposedProject() {
+    final project = frames.project;
+    return project.copyWith(
+      pages: [
+        for (final page in project.pages)
+          page.id == sheet.id ? proposedSheet(page) : page,
+      ],
+    );
+  }
+
   String? error;
   await showDialog<void>(
     context: context,
@@ -149,12 +160,7 @@ Future<void> editSheetSettings(
                         return;
                       }
                       final staged = FrameSettingsDraft(
-                        frames.project.copyWith(
-                          pages: [
-                            for (final page in frames.project.pages)
-                              page.id == sheet.id ? proposedSheet(page) : page,
-                          ],
-                        ),
+                        proposedProject(),
                         sheetId: sheet.id,
                       );
                       final edited = await editFrameSettings(
@@ -225,6 +231,15 @@ Future<void> editSheetSettings(
                       app.project.sheetById(sheet.id) == null) {
                     refresh(() => error = FrameEditGuard.staleMessage);
                     return;
+                  }
+                  if (sheet.report != null) {
+                    try {
+                      final draft = proposedProject();
+                      layoutReport(draft, draft.sheetById(sheet.id)!);
+                    } on Exception catch (e) {
+                      refresh(() => error = errorText(e));
+                      return;
+                    }
                   }
                   if (app.executeEdit(
                     [

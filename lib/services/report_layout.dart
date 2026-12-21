@@ -323,6 +323,7 @@ class _ReportBuilder {
   late final width = content.width;
   late final bottom = content.bottom - 4;
   late final List<double> columns;
+  late final double cellInset;
   late double bodyTop;
   var y = 0.0;
   _Page get page => pages.last;
@@ -370,7 +371,7 @@ class _ReportBuilder {
   void header() {
     final headerLines = [
       for (var i = 0; i < columns.length; i++)
-        metrics.wrap(data.columns[i], columns[i] - padding * 2, size, true),
+        metrics.wrap(data.columns[i], columns[i] - cellInset * 2, size, true),
     ];
     final height =
         headerLines.map((l) => l.length).reduce(math.max) * lineHeight +
@@ -401,7 +402,7 @@ class _ReportBuilder {
       for (var l = 0; l < values[c].length; l++) {
         text(
           values[c][l],
-          x + padding,
+          x + cellInset,
           top + padding + l * lineHeight,
           bold: bold,
         );
@@ -440,13 +441,16 @@ class _ReportBuilder {
       ],
     };
     final sum = weights.reduce((a, b) => a + b);
-    columns = weights.map((w) => width * w / sum).toList();
-    if (width <= 0 || columns.any((w) => w <= padding * 2)) {
+    // Narrow frames still need room for one glyph and both cell margins.
+    const minCell = padding * 2 + size;
+    final minimum =
+        weights.reduce(math.min) * width / sum < minCell ? minCell : 0.0;
+    final remaining = width - minimum * weights.length;
+    if (content.height < 35 || width < 70 || remaining < 0) {
       throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
     }
-    if (content.height < 35 || width < 70) {
-      throw LocalizedFormatException(() => l10n.theUsableFrameAreaIsTooSmall);
-    }
+    cellInset = minimum == 0 ? padding : padding / 3;
+    columns = weights.map((w) => minimum + remaining * w / sum).toList();
     newPage(table: false);
     paragraph(
       data.spec.title.isEmpty ? sheet.name : data.spec.title,
@@ -463,7 +467,7 @@ class _ReportBuilder {
       final row = data.rows[index];
       final lines = [
         for (var c = 0; c < columns.length; c++)
-          metrics.wrap(row.cells[c], columns[c] - padding * 2, size, false),
+          metrics.wrap(row.cells[c], columns[c] - cellInset * 2, size, false),
       ];
       final count = lines.map((l) => l.length).reduce(math.max);
       final height = count * lineHeight + padding * 2;

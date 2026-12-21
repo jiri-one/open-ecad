@@ -221,7 +221,12 @@ bool _visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
       boundsMm.y + boundsMm.height > topLeft.y + toleranceMm;
 }
 
-BomProjection buildBom(EcadProject project) {
+final _projections = Expando<BomProjection>();
+
+BomProjection buildBom(EcadProject project) =>
+    _projections[project] ??= _buildBom(project);
+
+BomProjection _buildBom(EcadProject project) {
   final diagnostics = validateProject(project);
   final errors = diagnostics.where(
     (d) => d.severity == DiagnosticSeverity.error,
@@ -381,6 +386,13 @@ class ReportData {
   }) : columns = List.unmodifiable(columns),
        rows = List.unmodifiable(rows),
        diagnostics = List.unmodifiable(diagnostics);
+  ReportData._forSheet(ReportData data, Sheet sheet)
+    : sheetId = sheet.id,
+      spec = sheet.report!,
+      sourceRevision = data.sourceRevision,
+      columns = data.columns,
+      rows = data.rows,
+      diagnostics = data.diagnostics;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
@@ -389,7 +401,8 @@ class ReportData {
   final List<Diagnostic> diagnostics;
 }
 
-final _reportData = Expando<Map<String, ReportData>>();
+// Titles and notes affect pagination only.
+final _reportData = Expando<Map<(BomReportKind, bool, bool), ReportData>>();
 
 ReportData buildReport(
   EcadProject project,
@@ -404,11 +417,12 @@ ReportData buildReport(
       Msg.reportSheetMustBelongToThisProject,
       code: 'invalid_report',
     );
-  if (forCsv) return _buildReport(project, sheet, forCsv: true);
-  return (_reportData[project] ??= {}).putIfAbsent(
-    sheet.id,
-    () => _buildReport(project, sheet),
+  final key = (spec.kind, spec.showPrices, forCsv);
+  final data = (_reportData[project] ??= {}).putIfAbsent(
+    key,
+    () => _buildReport(project, sheet, forCsv: forCsv),
   );
+  return data.sheetId == sheet.id ? data : ReportData._forSheet(data, sheet);
 }
 
 ReportData _buildReport(
