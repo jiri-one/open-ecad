@@ -176,7 +176,11 @@ EcadProject _labelledBlock() {
   );
 }
 
-Future<void> _openPorts(WidgetTester tester, EditorController app) async {
+Future<void> _openEditor(
+  WidgetTester tester,
+  EditorController app, {
+  bool addOccurrence = false,
+}) async {
   tester.view.physicalSize = const Size(1500, 1500);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.resetPhysicalSize);
@@ -188,7 +192,14 @@ Future<void> _openPorts(WidgetTester tester, EditorController app) async {
           builder:
               (context) => TextButton(
                 onPressed:
-                    () => editPorts(context, app, app.sheet.devices.first),
+                    () =>
+                        addOccurrence
+                            ? showOccurrenceDialog(
+                              context,
+                              app,
+                              component: app.project.components.single,
+                            )
+                            : editPorts(context, app, app.sheet.devices.first),
                 child: const Text('Open'),
               ),
         ),
@@ -208,12 +219,58 @@ Future<void> _save(WidgetTester tester) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  testWidgets('choose an existing function by usage and place its block once', (
+    tester,
+  ) async {
+    final project = _sharedTerminalProject();
+    final piece = project.components.single;
+    final model = piece.electrical!;
+    final extra = model.functions.single.copyWith(id: 'free');
+    final app = _controller(
+      project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(functions: [...model.functions, extra]),
+          ),
+        ],
+      ),
+    );
+    await _openEditor(tester, app, addOccurrence: true);
+    final function = find.byWidgetPredicate(
+      (w) =>
+          w is DropdownButtonFormField<String> &&
+          w.decoration.labelText == 'Elektrická funkce',
+    );
+    await tester.tap(function);
+    await tester.pumpAndSettle();
+    expect(find.text('Zapojovací zobrazení 1 · Odkazy 0 · OLD'), findsWidgets);
+    await tester.tap(find.text('Bez výskytu · OLD').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Použít'));
+    await tester.pumpAndSettle();
+    expect(app.sheet.devices, hasLength(2), reason: app.status);
+    final added = app.sheet.devices.last;
+    expect(added.componentId, piece.id);
+    expect(added.functionId, extra.id);
+    expect(added.mode, OccurrenceMode.wiring);
+    expect((added.symbol as PortBlockSpec).ports.single.terminalId, 'terminal');
+    expect(app.project.components.single.electrical!.functions, hasLength(2));
+    expect(app.resolver.functionsOf(piece.id).last.wiringOccurrences, 1);
+    expect(app.sheet.wires.single.to, project.pages.single.wires.single.to);
+    app.undo();
+    expect(app.canUndo, isFalse);
+    expect(app.sheet.devices.single.id, 'device');
+    expect(app.resolver.functionsOf(piece.id).last.wiringOccurrences, 0);
+    app.redo();
+    expect(app.sheet.devices.last.id, added.id);
+  });
+
   testWidgets('adding a port keeps the other pins and their wire in place', (
     tester,
   ) async {
     final original = _labelledBlock();
     final app = _controller(original);
-    await _openPorts(tester, app);
+    await _openEditor(tester, app);
     await tester.enterText(_field('Vývod').first, 'X9');
     await tester.tap(find.text('Přidat vývod / port'));
     await tester.pumpAndSettle();
@@ -255,7 +312,7 @@ void main() {
   ) async {
     final project = _labelledBlock();
     final app = _controller(project);
-    await _openPorts(tester, app);
+    await _openEditor(tester, app);
     await tester.tap(findTooltip('Odstranit port').last);
     await tester.pumpAndSettle();
     await _save(tester);
@@ -284,7 +341,7 @@ void main() {
     tester,
   ) async {
     final app = _controller(_labelledBlock());
-    await _openPorts(tester, app);
+    await _openEditor(tester, app);
     await tester.enterText(_field('Šířka bloku'), '180');
     final device = app.sheet.devices.single;
     final symbol = device.symbol as PortBlockSpec;
@@ -457,7 +514,7 @@ void main() {
       (tester) async {
         final app = _controller(_sharedTerminalProject());
         final originalWire = app.sheet.wires.single;
-        await _openPorts(tester, app);
+        await _openEditor(tester, app);
         await tester.enterText(_field('Vývod').at(alias), 'NEW');
         await tester.enterText(_field('Signál').at(alias), '24V');
         for (var index = 0; index < 2; index++) {
@@ -547,7 +604,7 @@ void main() {
           ],
         ),
       );
-      await _openPorts(tester, app);
+      await _openEditor(tester, app);
       await tester.enterText(_field('Vývod').first, 'NEW');
       await tester.enterText(_field('Signál').first, '24V');
       final binding =
@@ -607,7 +664,7 @@ void main() {
           ],
         ),
       );
-      await _openPorts(tester, app);
+      await _openEditor(tester, app);
       final fields = _field('Vývod');
       expect(fields, findsNWidgets(2));
       final unchanged = tester.widget<TextField>(fields.last).controller!.text;

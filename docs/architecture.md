@@ -404,13 +404,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   nejmenší ID a každé další má vlastní položku se stejným klíčem.
   Překročení limitu dvojic překrývajících se komponent vrací `limit_exceeded`.
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
-  kusovníku (`list_articles`, `list_bom_items`, `list_components`), výskyty
-  kusu (`list_occurrences`, `list_cross_references`, `list_mounting`) a
-  zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
+  a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
+  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
   V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+  `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
+  a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
+  vybere funkce s oběma počty nulovými ještě před stránkováním.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

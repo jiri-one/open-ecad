@@ -276,6 +276,7 @@ void main() {
       ('list_components', {'designation': '-K1'}),
       ('list_articles', {'assigned': true}),
       ('list_bom_items', {'represented': false}),
+      ('list_functions', component),
       ('list_occurrences', component),
       ('list_cross_references', {'deviceId': 'dev_coil'}),
       ('list_mounting', component),

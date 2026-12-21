@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, drawing and export test scenarios are
+references, main occurrence selection, terminal numbering, port blocks,
+function queries, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -71,6 +72,9 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/block_format.rs` · `the_functions_and_connection_points_of_a_device` | List function and terminal identities in definition order |
+| `test/port_block_test.dart`, Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-core/src/unplaced/tests.rs` · `part_functions_not_used_yet`, `generic_functions_are_placed_as_black_boxes_not_as_earth_electrodes` | Count wiring and reference views separately and place an existing function as a port block |
+| `test/mcp_test.dart`, Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-api/src/builtin/wiring/tests.rs` · `unplaced_functions_are_listed_and_placed` | Filter functions without occurrences by component and reuse the selected function on placement |
 | `lib/src/domain.dart`, `test/port_block_test.dart` | `crates/openecraft-design/src/device_boxes.rs` · `increment`, `next_designation`, `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `designations_count_on` | Suggest the next terminal designation using the highest numeric suffix on the component |
 | Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-api/src/builtin/device_boxes/tests.rs` · `boxes_with_connection_points_are_drawn_by_commands`, `the_device_box_commands_make_typed_steps_that_undo` | Add or remove a port in one undoable edit and keep settings of retained ports |
 | Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `boxes_and_points_survive_saving_and_export` | Persist terminal data and export the new designation to SVG |

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,6 +27,7 @@ const _reads = <String, Json>{
   'list_components': {},
   'list_bom_items': {},
   'list_articles': {},
+  'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_mounting': _component,
@@ -1184,6 +1186,59 @@ void main() {
   );
 
   test(
+    'functions with and without occurrences can be read separately',
+    () async {
+      final piece = project.components.first;
+      final model = piece.electrical!;
+      final extra = model.functions.first.copyWith(
+        id: 'free',
+        terminalIds: ['terminal_a2'],
+      );
+      final updated = project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(functions: [...model.functions, extra]),
+          ),
+          ...project.components.skip(1),
+        ],
+      );
+      await file.writeAsString(jsonEncode(updated));
+      final client = await start();
+      final rows = await client.pages('list_functions', _component);
+      expect(rows.map((r) => r['functionId']), [
+        'function_coil',
+        'function_contact',
+        'free',
+      ]);
+      expect(rows.first['wiringOccurrences'], 1);
+      expect(rows.first['referenceOccurrences'], 1);
+      expect(rows.last, {
+        ..._component,
+        'name': extra.name,
+        'terminalIds': ['terminal_a2'],
+        'functionId': 'free',
+        'wiringOccurrences': 0,
+        'referenceOccurrences': 0,
+      });
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': false,
+        }),
+        [rows.last],
+      );
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': true,
+        }),
+        rows.take(2),
+      );
+      await client.close();
+    },
+  );
+
+  test(
     'unknown identifiers fail while incompatible existing IDs give an empty page',
     () async {
       final client = await start();
@@ -1192,6 +1247,7 @@ void main() {
         ('list_components', {'stripId': 'missing'}, 'missing_strip'),
         ('list_components', {'articleId': 'missing'}, 'missing_article'),
         ('list_components', {'rowKey': 'missing'}, 'missing_bom_row'),
+        ('list_functions', {'componentId': 'missing'}, 'missing_component'),
         (
           'list_occurrences',
           {..._component, 'exceptDeviceId': 'missing'},
@@ -1264,6 +1320,7 @@ void main() {
       }
       for (final (tool, args) in <(String, Json)>[
         ('list_components', {..._component, 'articleId': 'article_material'}),
+        ('list_functions', {'componentId': 'material_run'}),
         ('list_occurrences', {'componentId': 'material_run'}),
         (
           'list_wiring_ports',

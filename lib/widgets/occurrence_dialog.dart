@@ -61,25 +61,62 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   void _selectTerminal() {
     final component = widget.app.project.componentById(componentId ?? '');
     if (component?.terminal == null) return;
-    functionId = component!.electrical!.functions.first.id;
+    final use = widget.app.resolver.functionsOf(component!.id).first;
+    functionId = use.function.id;
     kind = null;
-    mode =
-        widget.app.project.pages.any(
-              (s) => s.devices.any(
-                (d) =>
-                    d.componentId == componentId &&
-                    d.functionId == functionId &&
-                    d.mode == OccurrenceMode.wiring,
-              ),
-            )
-            ? OccurrenceMode.reference
-            : OccurrenceMode.wiring;
+    mode = _defaultMode(use);
+  }
+
+  OccurrenceMode _defaultMode(FunctionUse? use) =>
+      (use?.wiringOccurrences ?? 0) > 0
+          ? OccurrenceMode.reference
+          : OccurrenceMode.wiring;
+
+  Widget _functionLabel(FunctionUse use, ElectricalModel model) {
+    final f = use.function;
+    final counts =
+        use.wiringOccurrences + use.referenceOccurrences == 0
+            ? l10n.noOccurrences
+            : l10n.functionOccurrences(
+              use.wiringOccurrences,
+              use.referenceOccurrences,
+            );
+    final details = [
+      counts,
+      if (f.terminalIds.isNotEmpty)
+        f.terminalIds
+            .map((id) => model.terminalById(id)!.designation)
+            .join(', '),
+    ].join(' · ');
+    return Tooltip(
+      message: '${f.name} · ${f.id}\n$details',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.terminals(f.name, f.terminalIds.length),
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            details,
+            style: Theme.of(context).textTheme.bodySmall,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final component = app.project.componentById(componentId ?? '');
+    final resolver = app.resolver;
+    final component = resolver.components[componentId];
+    final uses =
+        component == null
+            ? const <FunctionUse>[]
+            : resolver.functionsOf(component.id);
     final function = component?.electrical?.functionById(functionId ?? '');
     return editorDialog(
       context,
@@ -175,7 +212,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               DropdownMenuItem(
                 value: c.id,
                 child: Text(
-                  '${app.resolver.fullDesignation(c)} · ${c.description}',
+                  '${resolver.fullDesignation(c)} · ${c.description}',
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -194,6 +231,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
         ),
         DropdownButtonFormField<String>(
           itemHeight: null,
+          isDense: false,
           key: ValueKey('$componentId-$functionId'),
           initialValue: functionId ?? '',
           isExpanded: true,
@@ -208,11 +246,10 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                       : l10n.selectFunction,
                 ),
               ),
-            for (final f
-                in component?.electrical?.functions ?? <ComponentFunction>[])
+            for (final use in uses)
               DropdownMenuItem(
-                value: f.id,
-                child: Text(l10n.terminals(f.name, f.terminalIds.length)),
+                value: use.function.id,
+                child: _functionLabel(use, component!.electrical!),
               ),
           ],
           onChanged:
@@ -220,17 +257,9 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                 functionId = optionalText(v!);
                 bindings.clear();
                 if (widget.replace == null) {
-                  mode =
-                      app.project.pages.any(
-                            (s) => s.devices.any(
-                              (d) =>
-                                  d.componentId == componentId &&
-                                  d.functionId == functionId &&
-                                  d.mode == OccurrenceMode.wiring,
-                            ),
-                          )
-                          ? OccurrenceMode.reference
-                          : OccurrenceMode.wiring;
+                  mode = _defaultMode(
+                    uses.where((u) => u.function.id == functionId).firstOrNull,
+                  );
                 }
               }),
         ),

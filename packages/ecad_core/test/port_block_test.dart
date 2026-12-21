@@ -64,6 +64,106 @@ Matcher _fails(String code) =>
 
 void main() {
   test(
+    'functions use definition order, exact terminals and all drawing modes',
+    () {
+      final demo = DemoProject.create();
+      final piece = demo.components.first;
+      final model = piece.electrical!;
+      final coil = model.functions.first;
+      final free = coil.copyWith(
+        id: 'free',
+        terminalIds: coil.terminalIds.reversed.toList(),
+      );
+      final project = demo.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(
+              functions: [coil, free, model.functions.last],
+            ),
+          ),
+          ...demo.components.skip(1),
+        ],
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+        pages: [
+          demo.pages.first.copyWith(profileId: 'draft'),
+          ...demo.pages.skip(1),
+        ],
+      );
+      final reads = ProjectQueries(_reopen(project));
+      final all = reads.functions(piece.id).items;
+      expect(
+        all.map(
+          (u) => (u.function.id, u.wiringOccurrences, u.referenceOccurrences),
+        ),
+        [('function_coil', 1, 1), ('free', 0, 0), ('function_contact', 1, 0)],
+      );
+      expect(all[1].function.name, all.first.function.name);
+      expect(all[1].function.terminalIds, ['terminal_a2', 'terminal_a1']);
+      expect(reads.functions(piece.id, represented: false).items, [all[1]]);
+      final page = reads.functions(
+        piece.id,
+        represented: true,
+        window: const QueryWindow(limit: 1),
+      );
+      expect(page.items, [all.first]);
+      expect(page.nextOffset, 1);
+      final next = reads.functions(
+        piece.id,
+        represented: true,
+        window: const QueryWindow(offset: 1, limit: 1),
+      );
+      expect(next.items, [all.last]);
+      expect(next.nextOffset, isNull);
+      expect(reads.functions('missing').items, isEmpty);
+      expect(reads.functions('material_run').items, isEmpty);
+    },
+  );
+
+  test(
+    'a reference counts until the last view is removed, including undo and redo',
+    () {
+      final engine = ProjectEngine(DemoProject.create());
+      final reads = ProjectQueries(engine.project);
+      const component = 'component_relay';
+      List<FunctionUse> free() =>
+          reads
+              .updated(engine.project)
+              .functions(component, represented: false)
+              .items;
+      expect(free(), isEmpty);
+      engine.execute([
+        DeleteDevices('sheet_control', {'dev_coil'}),
+      ]);
+      final remaining =
+          reads
+              .updated(engine.project)
+              .functions(component, represented: true)
+              .items
+              .first;
+      expect(remaining.function.id, 'function_coil');
+      expect(remaining.wiringOccurrences, 0);
+      expect(remaining.referenceOccurrences, 1);
+      expect(free(), isEmpty);
+      engine.execute([
+        DeleteDevices('sheet_contact', {'dev_reference'}),
+      ]);
+      expect(free().single.function.id, 'function_coil');
+      expect(engine.undo(), isTrue);
+      expect(free(), isEmpty);
+      expect(engine.redo(), isTrue);
+      expect(free().single.function.id, 'function_coil');
+      expect(reads.functions(component, represented: false).items, isEmpty);
+    },
+  );
+
+  test(
     'new terminals continue the highest numeric suffix within the size limit',
     () {
       final next = ElectricalModel.nextTerminalDesignation;
