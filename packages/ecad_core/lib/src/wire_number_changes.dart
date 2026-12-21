@@ -431,7 +431,7 @@ final class _WireChanges {
     );
   }
 
-  WireNumberBook run({Iterable<String> occupied = const []}) {
+  WireNumberBook run({_DrawingNumbers? occupied}) {
     final book = before.project.wireNumbers ?? WireNumberBook.empty();
     if (cut != null && !identical(cut!._source, before.project) ||
         paste != null &&
@@ -439,8 +439,9 @@ final class _WireChanges {
                 !book.pendingMoves.contains(paste!._move)))
       throw invalidWireBinding;
     final moves = [
-      for (final move in book.pendingMoves)
-        if (!identical(move, paste?._move)) move,
+      if (occupied == null)
+        for (final move in book.pendingMoves)
+          if (!identical(move, paste?._move)) move,
       if (cut != null) cut!._move,
     ];
     final retained = <WireNumberTarget, WireNumberBinding>{};
@@ -508,7 +509,9 @@ final class _WireChanges {
       retained[t] = _bind(selected, t);
     }
     final pending = {
-      for (final value in book.pendingReservations) wireNumberKey(value): value,
+      if (occupied == null)
+        for (final value in book.pendingReservations)
+          wireNumberKey(value): value,
     };
     final nextById = {for (final e in retained.entries) e.value.id: e.key};
     final reviewed = {
@@ -575,12 +578,11 @@ final class _WireChanges {
             !before._assigned.containsKey(old) &&
             _sameEnds(old, t))
           continue;
-        if (next == book.nextId) pool.held.addAll(occupied);
         result.add(
           WireNumberBinding(
             id: next++,
             wireId: t.firstWireId,
-            number: pool.allocate(t),
+            number: pool.allocate(t, occupied: occupied),
             fixed: false,
             from: t.path.from,
             to: t.path.to,
@@ -627,19 +629,14 @@ EcadProject? _followSheet(
 ) {
   final book = old.project.wireNumbers;
   final drawing = old._drawing;
-  // Paired routes, shared fixed numbers and potentials can depend on remote edits.
   if (book == null ||
       !old._validated ||
       drawing == null ||
       old.project.pages.length == 1 ||
       previous.id != sheet.id ||
       previous.structure != sheet.structure ||
-      book.series.scope == WireNumberScope.potentialKind ||
-      book.pendingMoves.isNotEmpty ||
-      book.pendingReservations.isNotEmpty ||
       previous.continuations.any((m) => m.pairGroup != null) ||
-      sheet.continuations.any((m) => m.pairGroup != null) ||
-      drawing.hasFixed) {
+      sheet.continuations.any((m) => m.pairGroup != null)) {
     return null;
   }
 
@@ -656,19 +653,15 @@ EcadProject? _followSheet(
   for (final _ in before._prepare([previous])) {}
   for (final _ in after._prepare([sheet])) {}
 
-  Iterable<String> occupied() sync* {
-    for (final page in next.project.pages) {
-      if (page.id == sheet.id) continue;
-      for (final item in drawing.sheets[page.id] ?? const <_LabelEntry>[]) {
-        yield item.key;
-      }
-    }
-  }
+  if (drawing.touchesShared(before, previous) ||
+      drawing.touchesShared(after, sheet) ||
+      after._byWire!.keys.any(drawing.pendingWires.contains))
+    return null;
 
   final changes = _WireChanges(before, after, splits, null, null, null);
   final WireNumberBook updated;
   try {
-    updated = changes.run(occupied: occupied());
+    updated = changes.run(occupied: drawing);
   } on WireNumberReview {
     // The decision also needs reservations held outside the edited group.
     return null;
@@ -681,8 +674,12 @@ EcadProject? _followSheet(
   }
   final checked = after._withBook(updated);
   final bindings = book.bindings.toList();
-  final labels = _DrawingNumbers();
-  labels.byKey.addAll(drawing.byKey);
+  final labels =
+      _DrawingNumbers()
+        ..sharedNodes.addAll(drawing.sharedNodes)
+        ..held.addAll(drawing.held)
+        ..pendingWires.addAll(drawing.pendingWires)
+        ..byKey.addAll(drawing.byKey);
   for (final item in drawing.sheets[sheet.id] ?? const <_LabelEntry>[]) {
     labels.byKey.remove(item.key);
   }
@@ -704,7 +701,14 @@ EcadProject? _followSheet(
   final result = EcadProject.sheetRevision(
     next.project,
     next.project.revision,
-    wireNumbers: updated.copyWith(bindings: bindings),
+    wireNumbers: WireNumberBook(
+      series: book.series,
+      nextId: updated.nextId,
+      visible: book.visible,
+      bindings: bindings,
+      pendingMoves: book.pendingMoves,
+      pendingReservations: book.pendingReservations,
+    ),
   );
   WireNumbering(result)._ledger
     .._drawing = labels

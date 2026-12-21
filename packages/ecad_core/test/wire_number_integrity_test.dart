@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'address_scene.dart';
+import 'junction_scene.dart' as junction;
 import 'numbered_scene.dart';
 import 'support.dart';
 
@@ -692,6 +693,89 @@ void main() {
         expect(next.bindingFor('wire_coil')!.toJson(), old.toJson());
         expect(next.labelsForSheet(p.pages.first.id).isNotEmpty, visible);
       }
+    },
+  );
+
+  test(
+    'a local addition skips remote shared reservations and numbers in transit',
+    () {
+      final shared = terminalProject(const {
+        'a': Vec2(200, 100),
+        'b': Vec2(200, 300),
+        'c': Vec2(200, 500),
+      });
+      final rail = junction.scene(crossing: false);
+      final project = shared.copyWith(
+        components: [...shared.components, ...rail.components],
+        continuationLinks: const [
+          ContinuationLink(id: 'from', label: 'From'),
+          ContinuationLink(id: 'to', label: 'To'),
+        ],
+        pages: [
+          ...shared.pages,
+          rail.pages.single.copyWith(number: '2'),
+          Sheet(id: 'new', name: 'New', number: '3'),
+        ],
+      );
+      final engine = ProjectEngine(project)..execute([
+        WireNumbering(project)
+            .preview(
+              fixed: [
+                for (final t in WireNumbering(shared).targets)
+                  (wireId: t.firstWireId, number: '1'),
+              ],
+            )
+            .command,
+      ]);
+      final transfer =
+          WireNumberTransfer.capture(engine.project, {'west', 'east'}, 'cut')!;
+      engine.execute([
+        DeleteDevices('diagram', {'west', 'east'}),
+      ], cutNumbers: transfer);
+      final edit = [
+        DeleteDevices('sheet', {'c'}),
+      ];
+      final review = _review(engine, edit);
+      engine.execute(edit, wireApproval: review.approve([0]));
+      final previous = engine.project;
+      final add = [
+        for (final first in [true, false])
+          AddContinuationMarker(
+            'new',
+            ContinuationMarker(
+              id: first ? 'ma' : 'mb',
+              linkId: first ? 'from' : 'to',
+              position: Vec2(first ? 100 : 400, 200),
+              direction: first ? PortSide.right : PortSide.left,
+            ),
+          ),
+        AddWire(
+          'new',
+          Wire(
+            id: 'added',
+            from: const ContinuationRef(markerId: 'ma'),
+            to: const ContinuationRef(markerId: 'mb'),
+          ),
+        ),
+      ];
+      engine.execute(add);
+      final full = ProjectEngine(previous)
+        ..execute([UpdateSheet(previous.pages.last), ...add]);
+      final book = engine.project.wireNumbers!;
+      expect(book.toJson(), full.project.wireNumbers!.toJson());
+      expect(book.pendingReservations, ['1']);
+      expect(book.pendingBindings.single.number, '2');
+      expect(
+        WireNumbering(engine.project).occurrences('3').single.wireId,
+        'added',
+      );
+      requireValidProject(
+        EcadProject.fromJson(jsonDecode(jsonEncode(engine.project))),
+      );
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(previous), isTrue);
+      expect(engine.redo(), isTrue);
+      expect(engine.project.wireNumbers!.toJson(), book.toJson());
     },
   );
 

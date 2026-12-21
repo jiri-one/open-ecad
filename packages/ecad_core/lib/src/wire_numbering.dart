@@ -66,7 +66,14 @@ String _localAnchor(WireRunPart part) {
   return PhysicalConnections(part.sheet).ofWire(id)!.steps.first.wire.id;
 }
 
-typedef _LabelEntry = ({int slot, String sheetId, String anchor, String key});
+typedef _LabelEntry =
+    ({
+      int slot,
+      String sheetId,
+      String primarySheetId,
+      String anchor,
+      String key,
+    });
 
 final class WireNumberHit {
   const WireNumberHit._(this.sheet, this.path, this.binding, this.series);
@@ -91,15 +98,32 @@ final class _DrawingNumbers {
   final byKey = <String, List<_LabelEntry>>{};
   final wires = <String, _LabelEntry>{};
   final sheets = <String, List<_LabelEntry>>{};
-  bool hasFixed = false;
+  final sharedNodes = <ElectricalNode>{};
+  final pendingWires = <String>{};
+  final held = <String>{};
+
+  bool occupied(String key) => byKey.containsKey(key) || held.contains(key);
+
+  bool touchesShared(WireNumbering index, Sheet sheet) {
+    if (sharedNodes.isEmpty) return false;
+    final resolver = ProjectResolver(index.project);
+    for (final t in index.targets) {
+      for (final step in t.path.steps) {
+        if (sharedNodes.contains(resolver.nodeFor(sheet, step.from)) ||
+            sharedNodes.contains(resolver.nodeFor(sheet, step.to)))
+          return true;
+      }
+    }
+    return false;
+  }
 
   String add(WireNumberTarget target, int slot, WireNumberBinding binding) {
     final key = wireNumberKey(binding.number);
-    hasFixed |= binding.fixed;
     for (final part in target.parts) {
       final item = (
         slot: slot,
         sheetId: part.sheet.id,
+        primarySheetId: target.sheet.id,
         anchor: _localAnchor(part),
         key: key,
       );
@@ -155,18 +179,18 @@ final class WireNumbering {
   List<WireNumberTarget>? _targets;
   Map<String, WireNumberTarget>? _byWire;
 
-  String _group(WireNumberScope scope, WireNumberTarget t) {
+  String _group(WireNumberScope scope, Sheet sheet, WireEndpoint source) {
     switch (scope) {
       case WireNumberScope.project:
         return project.id;
       case WireNumberScope.sheet:
-        return t.sheet.id;
+        return sheet.id;
       case WireNumberScope.structure:
-        return t.sheet.structure.isEmpty
+        return sheet.structure.isEmpty
             ? 'S0'
-            : printedIdentifier(t.sheet.structure.prefix);
+            : printedIdentifier(sheet.structure.prefix);
       case WireNumberScope.potentialKind:
-        final p = _potentials.forNet(_net(t));
+        final p = _potentials.at(source);
         if (p == null) return 'U';
         if (p.conflict != null) return 'X';
         return p.source.protective ? 'PE' : 'P';
@@ -407,7 +431,8 @@ final class WireNumbering {
       final binding = book.bindings[item.slot];
       final group = _ledger._group(
         book.series.scope,
-        _ledger.targetFor(item.anchor)!,
+        project.sheetById(item.primarySheetId)!,
+        path.steps.first.from,
       );
       if (series != null && series != group) continue;
       yield WireNumberHit._(sheet, path, binding, group);
@@ -708,6 +733,16 @@ final class WireNumbering {
             book.pendingBindings.where((b) => b.fixed).length >
         maxInputs)
       throw invalidWireBinding;
+    drawing.pendingWires.addAll(steps);
+    drawing.held.addAll(pool.held);
+    if (pool.sharedNets.isNotEmpty) {
+      for (final node in _graph.wiredNodes) {
+        if (pool.sharedNets.contains(_graph.netId(node))) {
+          drawing.sharedNodes.add(node);
+        }
+        yield null;
+      }
+    }
     _drawing = drawing;
     _validated = true;
   }

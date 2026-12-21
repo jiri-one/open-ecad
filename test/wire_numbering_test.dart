@@ -310,39 +310,57 @@ void main() {
             expect(engine.project.sameContent(next), isTrue);
           }
         }
+      }
+      final fixed = ProjectEngine(p)..execute([
+        WireNumbering(
+          p,
+        ).preview(fixed: [(wireId: 'w299_46', number: 'FIX29')]).command,
+      ]);
+      for (final (kind, engine, expected) in [
+        ('plain', plain, null),
+        ('numbered', numbered, '7201'),
+        ('remote fixed', fixed, '7200'),
+      ]) {
         final remote = WireNumbering(engine.project).bindingFor('w299_46');
-        final watch = Stopwatch()..start();
-        final event = Completer<int>();
-        Timer.run(() => event.complete(watch.elapsedMicroseconds));
-        engine.execute([
-          for (final n in [48, 49])
-            AddContinuationMarker(
+        if (engine == fixed) expect(remote!.number, 'FIX29');
+        const samples = bool.fromEnvironment('ECAD_REPORT_TIMINGS') ? 14 : 2;
+        for (var trial = 0; trial < samples; trial++) {
+          final watch = Stopwatch()..start();
+          final event = Completer<int>();
+          Timer.run(() => event.complete(watch.elapsedMicroseconds));
+          engine.execute([
+            for (final n in [48, 49])
+              AddContinuationMarker(
+                's0',
+                ContinuationMarker(
+                  id: 'm0_$n',
+                  linkId: 'l$n',
+                  position: Vec2(n.isEven ? 100 : 490, 780),
+                  direction: n.isEven ? PortSide.right : PortSide.left,
+                ),
+              ),
+            AddWire(
               's0',
-              ContinuationMarker(
-                id: 'm0_$n',
-                linkId: 'l$n',
-                position: Vec2(n.isEven ? 100 : 490, 780),
-                direction: n.isEven ? PortSide.right : PortSide.left,
+              Wire(
+                id: 'added',
+                from: const ContinuationRef(markerId: 'm0_48'),
+                to: const ContinuationRef(markerId: 'm0_49'),
               ),
             ),
-          AddWire(
-            's0',
-            Wire(
-              id: 'added',
-              from: const ContinuationRef(markerId: 'm0_48'),
-              to: const ContinuationRef(markerId: 'm0_49'),
-            ),
-          ),
-        ]);
-        if (withNumbers) {
-          final index = WireNumbering(engine.project);
-          expect(index.labelsForSheet('s0'), hasLength(25));
-          expect(index.bindingFor('added')!.number, '7201');
-          expect(remote, isNotNull);
-          expect(index.bindingFor('w299_46'), same(remote));
+          ]);
+          if (expected != null) {
+            final index = WireNumbering(engine.project);
+            expect(index.labelsForSheet('s0'), hasLength(25));
+            expect(index.bindingFor('added')!.number, expected);
+            expect(index.occurrences(expected).single.wireId, 'added');
+            expect(remote, isNotNull);
+            expect(index.bindingFor('w299_46'), same(remote));
+          }
+          (reads['$kind add'] ??= []).add(watch.elapsedMicroseconds);
+          (durations['$kind add'] ??= []).add(await event.future);
+          expect(engine.undo(), isTrue);
+          expect(WireNumbering(engine.project).bindingFor('added'), isNull);
         }
-        reads['$kind add'] = [watch.elapsedMicroseconds];
-        durations['$kind add'] = [await event.future];
       }
       if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
         debugPrint(

@@ -122,6 +122,7 @@ final class _NumberPool {
   final used =
       <String, ({String number, WireNumberTarget target, bool fixed})>{};
   final counters = <String, int>{};
+  final sharedNets = <String>{};
 
   Never _inUse(String number) =>
       throw EcadException(
@@ -157,7 +158,10 @@ final class _NumberPool {
         code: 'wire_number_in_use',
       );
     }
-    if (!checkOnly) used[key] = (number: number, target: t, fixed: fixed);
+    if (!checkOnly) {
+      if (previous != null) sharedNets.add(owner._net(t));
+      used[key] = (number: number, target: t, fixed: fixed);
+    }
   }
 
   int _rangeIndex(int n) {
@@ -193,7 +197,11 @@ final class _NumberPool {
     final k = fields.indexOf(WireNumberField.counter);
     String part(WireNumberField f) => switch (f) {
       WireNumberField.sheet => printedIdentifier(t.sheet.number),
-      WireNumberField.group => owner._group(series.scope, t),
+      WireNumberField.group => owner._group(
+        series.scope,
+        t.sheet,
+        t.path.steps.first.from,
+      ),
       WireNumberField.column =>
         t.address?.column.toString() ??
             (throw const EcadException(
@@ -227,11 +235,11 @@ final class _NumberPool {
     return index < series.ranges.length && series.ranges[index].first <= n;
   }
 
-  String allocate(WireNumberTarget t) {
+  String allocate(WireNumberTarget t, {_DrawingNumbers? occupied}) {
     final group =
         series.scope == WireNumberScope.structure
             ? t.sheet.structure.key
-            : owner._group(series.scope, t);
+            : owner._group(series.scope, t.sheet, t.path.steps.first.from);
     final affixes = _affixes(t);
     while (true) {
       final n = _availableCounter(counters[group] ?? series.start);
@@ -241,7 +249,10 @@ final class _NumberPool {
           affixes.$1.isEmpty && affixes.$2.isEmpty
               ? n.toString()
               : _checkedKey(number);
-      if (reserved.contains(key) || held.contains(key) || used.containsKey(key))
+      if (reserved.contains(key) ||
+          held.contains(key) ||
+          used.containsKey(key) ||
+          occupied?.occupied(key) == true)
         continue;
       used[key] = (number: number, target: t, fixed: false);
       return number;
