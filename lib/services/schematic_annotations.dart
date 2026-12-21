@@ -702,16 +702,11 @@ List<String> exportCaptionLines(
   Article? article,
   String language,
 ) {
-  final function = component.electrical?.functionById(device.functionId);
   final subtitle = [
     if (device.mode == OccurrenceMode.reference)
       translations(language).reference,
-    if (article?.specification.isNotEmpty ?? false)
-      article!.specification
-    else if (function != null)
-      function.nameFor(language)
-    else if (device.kind != null)
-      definitionFor(device.kind!).labelFor(language),
+    if (deviceSubtitle(device, component, article, language) case final text?)
+      text,
   ].join(' · ');
   return [
     ...wrapSchematicText(subtitle, 42),
@@ -883,28 +878,13 @@ List<PortAnnotation> _placePorts(
   bool manualOnly = false,
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) {
-  if (device.symbol is TerminalSymbolSpec) return const [];
   final result = <PortAnnotation>[];
-  final groups = <Vec2, List<ResolvedPort>>{};
-  for (final port in resolver.ports(device)) {
-    (groups[port.geometry.point] ??= []).add(port);
-  }
-  final defaults = {
-    if (device.symbol case PortBlockSpec(:final ports))
-      for (final p in ports) p.id: p.labelSide,
-  };
-  for (final group in groups.values) {
-    final port = group.first;
-    final id = port.ref.portId;
-    final options = device.labels.pins[id] ?? const PinLabel();
-    if (options.hidden || manualOnly && options.anchor == null) continue;
+  for (final (:port, text: label, :options) in resolver.pinLabels(device)) {
+    if (manualOnly && options.anchor == null) continue;
     if (pinned[port.ref] case final fixed?) {
       result.add(fixed);
       continue;
     }
-    final label = group
-        .map((p) => [p.label, p.signal].where((s) => s.isNotEmpty).join(' · '))
-        .join('/');
     final painter = reportTextPainter(label, 9)..layout(maxWidth: 180);
     final metrics = painter.computeLineMetrics();
     final lines = [
@@ -941,9 +921,7 @@ List<PortAnnotation> _placePorts(
         n.x == 0
             ? rect.translate(-width - 8, 0)
             : rect.translate(0, height + 6);
-    final side =
-        options.side ??
-        group.map((p) => defaults[p.ref.portId]).nonNulls.firstOrNull;
+    final side = options.side;
     final anchor = options.anchor;
     late final Rect bounds;
     if (anchor != null) {

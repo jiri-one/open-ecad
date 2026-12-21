@@ -545,12 +545,17 @@ abstract final class Msg {
   static const onlyInstalledPhysicalComponentsMayHaveElectrical = CoreText._(
     'onlyInstalledPhysicalComponentsMayHaveElectrical',
   );
-  static const terminalRequiresABoundedDesignationAndSignal = CoreText._(
-    'terminalRequiresABoundedDesignationAndSignal',
-  );
-  static const terminalDesignationsMustBeUniqueWithinA = CoreText._(
-    'terminalDesignationsMustBeUniqueWithinA',
-  );
+  static CoreText invalidTerminalData(String terminalId) =>
+      CoreText._('invalidTerminalData', {'terminalId': terminalId});
+  static CoreText duplicateTerminalDesignation(
+    String designation,
+    String firstTerminalId,
+    String terminalId,
+  ) => CoreText._('duplicateTerminalDesignation', {
+    'designation': designation,
+    'firstTerminalId': firstTerminalId,
+    'terminalId': terminalId,
+  });
   static const functionRequiresABoundedName = CoreText._(
     'functionRequiresABoundedName',
   );
@@ -604,9 +609,21 @@ abstract final class Msg {
   static const blockPortIdsMustBeDistinctValid = CoreText._(
     'blockPortIdsMustBeDistinctValid',
   );
-  static const blockPortsRequireDistinctPositionsStrictlyInside = CoreText._(
-    'blockPortsRequireDistinctPositionsStrictlyInside',
-  );
+  static CoreText invalidBlockPortId(String portId) =>
+      CoreText._('invalidBlockPortId', {'portId': portId});
+  static CoreText overlappingTerminalPorts(
+    String firstPortId,
+    String portId,
+    String terminalId,
+  ) => CoreText._('overlappingTerminalPorts', {
+    'firstPortId': firstPortId,
+    'portId': portId,
+    'terminalId': terminalId,
+  });
+  static CoreText missingManualPort(String portId) =>
+      CoreText._('missingManualPort', {'portId': portId});
+  static CoreText invalidBlockPortPosition(String portId) =>
+      CoreText._('invalidBlockPortPosition', {'portId': portId});
   static const schemaLabels = CoreText._('schemaLabels');
   static const invalidLabelAnchor = CoreText._('invalidLabelAnchor');
   static CoreText invalidFunctionPortBinding(
@@ -1452,10 +1469,10 @@ const _messages = {
         "Montážní rozměry patří fyzickým komponentám a musí být kladné v mm.",
     'onlyInstalledPhysicalComponentsMayHaveElectrical':
         "Elektrické funkce mohou mít jen fyzické komponenty určené k instalaci.",
-    'terminalRequiresABoundedDesignationAndSignal':
-        "Vyplňte označení vývodu a dodržte délku označení a signálu.",
-    'terminalDesignationsMustBeUniqueWithinA':
-        "Označení vývodů musí být v rámci komponenty jedinečná.",
+    'invalidTerminalData':
+        "Vyplňte označení vývodu {terminalId} a zkontrolujte délku označení a signálu.",
+    'duplicateTerminalDesignation':
+        "Označení „{designation}“ už má vývod {firstTerminalId}. Pro vývod {terminalId} zvolte jiné označení.",
     'functionRequiresABoundedName': "Vyplňte název funkce v povolené délce.",
     'functionTerminalLimit': "Funkce může odkazovat nejvýše na {limit} vývodů.",
     'unknownFunctionTerminal': "Vývod {terminalId} nepatří této komponentě.",
@@ -1485,8 +1502,13 @@ const _messages = {
     'blockDimensionsMustBePositive': "Rozměry bloku musí být kladné.",
     'blockPortIdsMustBeDistinctValid':
         "ID portů bloku musí být různá platná místní ID.",
-    'blockPortsRequireDistinctPositionsStrictlyInside':
-        "Vývody téže svorky musí mít různé polohy uvnitř hrany.",
+    'invalidBlockPortId':
+        "ID portu „{portId}“ je neplatné nebo se v bloku opakuje.",
+    'overlappingTerminalPorts':
+        "Porty {firstPortId} a {portId} vývodu {terminalId} musí mít různé polohy.",
+    'missingManualPort': "Ruční zapojení odkazuje na chybějící port {portId}.",
+    'invalidBlockPortPosition':
+        "Pro port {portId} zadejte polohu větší než 0 a menší než 1.",
     'schemaLabels': "popisy značky",
     'invalidLabelAnchor': "Zkontrolujte polohu popisu a vybraný vývod.",
     'invalidFunctionPortBinding':
@@ -2218,10 +2240,10 @@ const _messages = {
         "Mounting dimensions belong to physical components and must be positive mm.",
     'onlyInstalledPhysicalComponentsMayHaveElectrical':
         "Only installed physical components may have electrical functions.",
-    'terminalRequiresABoundedDesignationAndSignal':
-        "Terminal requires a bounded designation and signal.",
-    'terminalDesignationsMustBeUniqueWithinA':
-        "Terminal designations must be unique within a component.",
+    'invalidTerminalData':
+        "Enter a designation for terminal {terminalId} and check the lengths of its designation and signal.",
+    'duplicateTerminalDesignation':
+        "Designation “{designation}” is already used by terminal {firstTerminalId}. Choose another designation for {terminalId}.",
     'functionRequiresABoundedName': "Function requires a bounded name.",
     'functionTerminalLimit':
         "A function can reference at most {limit} terminals.",
@@ -2253,8 +2275,12 @@ const _messages = {
     'blockDimensionsMustBePositive': "Block dimensions must be positive.",
     'blockPortIdsMustBeDistinctValid':
         "Block port IDs must be distinct valid local identifiers.",
-    'blockPortsRequireDistinctPositionsStrictlyInside':
-        "Ports of the same terminal need distinct positions inside an edge.",
+    'invalidBlockPortId': "Block port ID “{portId}” is invalid or repeated.",
+    'overlappingTerminalPorts':
+        "Ports {firstPortId} and {portId} of terminal {terminalId} must be at different positions.",
+    'missingManualPort': "Manual wiring refers to missing port {portId}.",
+    'invalidBlockPortPosition':
+        "Choose a position strictly between 0 and 1 for port {portId}.",
     'schemaLabels': "symbol labels",
     'invalidLabelAnchor': "Check the label position and the selected pin.",
     'invalidFunctionPortBinding':

@@ -61,25 +61,62 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
   void _selectTerminal() {
     final component = widget.app.project.componentById(componentId ?? '');
     if (component?.terminal == null) return;
-    functionId = component!.electrical!.functions.first.id;
+    final use = widget.app.resolver.functionsOf(component!.id).first;
+    functionId = use.function.id;
     kind = null;
-    mode =
-        widget.app.project.pages.any(
-              (s) => s.devices.any(
-                (d) =>
-                    d.componentId == componentId &&
-                    d.functionId == functionId &&
-                    d.mode == OccurrenceMode.wiring,
-              ),
-            )
-            ? OccurrenceMode.reference
-            : OccurrenceMode.wiring;
+    mode = _defaultMode(use);
+  }
+
+  OccurrenceMode _defaultMode(FunctionUse? use) =>
+      (use?.wiringOccurrences ?? 0) > 0
+          ? OccurrenceMode.reference
+          : OccurrenceMode.wiring;
+
+  Widget _functionLabel(FunctionUse use, ElectricalModel model) {
+    final f = use.function;
+    final counts =
+        use.wiringOccurrences + use.referenceOccurrences == 0
+            ? l10n.noOccurrences
+            : l10n.functionOccurrences(
+              use.wiringOccurrences,
+              use.referenceOccurrences,
+            );
+    final details = [
+      counts,
+      if (f.terminalIds.isNotEmpty)
+        f.terminalIds
+            .map((id) => model.terminalById(id)!.designation)
+            .join(', '),
+    ].join(' · ');
+    return Tooltip(
+      message: '${f.name} · ${f.id}\n$details',
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.terminals(f.name, f.terminalIds.length),
+            overflow: TextOverflow.ellipsis,
+          ),
+          Text(
+            details,
+            style: Theme.of(context).textTheme.bodySmall,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final app = widget.app;
-    final component = app.project.componentById(componentId ?? '');
+    final resolver = app.resolver;
+    final component = resolver.components[componentId];
+    final uses =
+        component == null
+            ? const <FunctionUse>[]
+            : resolver.functionsOf(component.id);
     final function = component?.electrical?.functionById(functionId ?? '');
     return editorDialog(
       context,
@@ -175,7 +212,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               DropdownMenuItem(
                 value: c.id,
                 child: Text(
-                  '${app.resolver.fullDesignation(c)} · ${c.description}',
+                  '${resolver.fullDesignation(c)} · ${c.description}',
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
@@ -194,6 +231,7 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
         ),
         DropdownButtonFormField<String>(
           itemHeight: null,
+          isDense: false,
           key: ValueKey('$componentId-$functionId'),
           initialValue: functionId ?? '',
           isExpanded: true,
@@ -208,11 +246,10 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                       : l10n.selectFunction,
                 ),
               ),
-            for (final f
-                in component?.electrical?.functions ?? <ComponentFunction>[])
+            for (final use in uses)
               DropdownMenuItem(
-                value: f.id,
-                child: Text(l10n.terminals(f.name, f.terminalIds.length)),
+                value: use.function.id,
+                child: _functionLabel(use, component!.electrical!),
               ),
           ],
           onChanged:
@@ -220,17 +257,9 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
                 functionId = optionalText(v!);
                 bindings.clear();
                 if (widget.replace == null) {
-                  mode =
-                      app.project.pages.any(
-                            (s) => s.devices.any(
-                              (d) =>
-                                  d.componentId == componentId &&
-                                  d.functionId == functionId &&
-                                  d.mode == OccurrenceMode.wiring,
-                            ),
-                          )
-                          ? OccurrenceMode.reference
-                          : OccurrenceMode.wiring;
+                  mode = _defaultMode(
+                    uses.where((u) => u.function.id == functionId).firstOrNull,
+                  );
                 }
               }),
         ),
@@ -331,15 +360,19 @@ class _PortDraft {
     this.terminal,
     this.side,
     double fraction, {
+    this.labelSide,
     String? pointName,
   }) : pointName =
            pointName == null ? null : TextEditingController(text: pointName),
        fraction = TextEditingController(text: decimal(fraction));
   final String portId;
+  final PortSide? labelSide;
   String terminalId;
   _TerminalDraft terminal;
   final TextEditingController? pointName;
   final TextEditingController fraction;
+  double? get parsedFraction =>
+      double.tryParse(fraction.text.replaceAll(',', '.'));
   TextEditingController get name => pointName ?? terminal.name;
   TextEditingController get signal => terminal.signal;
   PortSide side;
@@ -401,7 +434,34 @@ class _PortsDialogState extends State<_PortsDialog> {
       _terminalDraft(id),
       blockPort?.side ?? PortSide.left,
       blockPort?.fraction ?? .5,
+      labelSide: blockPort?.labelSide,
       pointName: component.terminal?.connectionPoints[portId],
+    );
+  }
+
+  String _newTerminal() {
+    final id = newId('terminal');
+    _terminalDraft(id).name.text = ElectricalModel.nextTerminalDesignation([
+      for (final t in electrical.terminals) t.designation,
+      for (final row in rows) row.name.text,
+    ]);
+    return id;
+  }
+
+  void _addPort() {
+    final id = _newTerminal();
+    final fraction = PortBlockSpec.freeFraction([
+      for (final row in rows)
+        if (row.side == PortSide.left) row.parsedFraction ?? double.nan,
+    ]);
+    rows.add(
+      _PortDraft(
+        newId('port'),
+        id,
+        _terminalDraft(id),
+        PortSide.left,
+        fraction,
+      ),
     );
   }
 
@@ -459,12 +519,20 @@ class _PortsDialogState extends State<_PortsDialog> {
         if (component.terminal != null) {
           pointNames[row.portId] = row.name.text.trim();
         }
+        final fraction = row.parsedFraction;
+        if (fraction == null || !fraction.isFinite) {
+          throw EcadException(
+            Msg.invalidBlockPortPosition(row.portId),
+            code: 'invalid_port_geometry',
+          );
+        }
         ports.add(
           BlockPort(
             id: row.portId,
             terminalId: row.terminalId,
             side: row.side,
-            fraction: parseDecimal(row.fraction.text),
+            fraction: fraction,
+            labelSide: row.labelSide,
           ),
         );
       }
@@ -489,17 +557,22 @@ class _PortsDialogState extends State<_PortsDialog> {
           ],
         ),
       );
-      final symbol =
-          widget.device.symbol is PortBlockSpec
-              ? PortBlockSpec(
-                width: dimension(width.text)!,
-                height: dimension(height.text)!,
-                ports: ports,
-              )
-              : widget.device.symbol;
+      var device = widget.device;
+      if (device.symbol case final PortBlockSpec block) {
+        final deleted = removed.map((r) => r.portId).toSet();
+        device = device.copyWith(
+          symbol: PortBlockSpec(
+            width: parseDecimal(width.text),
+            height: parseDecimal(height.text),
+            ports: ports,
+          ),
+          labels: block.labelsAfterEdit(device.labels, ports),
+          manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
+        );
+      }
       final ok = widget.app.executeEdit([
         UpdateComponent(updated),
-        UpdateDevice(widget.sheetId, widget.device.copyWith(symbol: symbol)),
+        UpdateDevice(widget.sheetId, device),
       ], () => l10n.terminalsAndFunctionsUpdated);
       if (ok) {
         Navigator.pop(context);
@@ -560,7 +633,7 @@ class _PortsDialogState extends State<_PortsDialog> {
                     ],
                     onChanged:
                         (id) => setState(() {
-                          row.terminalId = id!.isEmpty ? newId('terminal') : id;
+                          row.terminalId = id!.isEmpty ? _newTerminal() : id;
                           row.terminal = _terminalDraft(row.terminalId);
                         }),
                   ),
@@ -612,28 +685,7 @@ class _PortsDialogState extends State<_PortsDialog> {
         ),
       if (widget.device.symbol is PortBlockSpec)
         OutlinedButton.icon(
-          onPressed:
-              () => setState(() {
-                final terminalId = newId('terminal');
-                final draft = _PortDraft(
-                  newId('port'),
-                  terminalId,
-                  _terminalDraft(terminalId),
-                  PortSide.left,
-                  .5,
-                );
-                rows.add(draft);
-                final left =
-                    rows.where((r) => r.side == PortSide.left).toList();
-                for (final (i, r) in left.indexed) {
-                  r.fraction.text = decimal((i + 1) / (left.length + 1));
-                }
-                final minHeight = (left.length + 1) * 28;
-                if ((double.tryParse(height.text.replaceAll(',', '.')) ?? 0) <
-                    minHeight) {
-                  height.text = '$minHeight';
-                }
-              }),
+          onPressed: () => setState(_addPort),
           icon: const Icon(Icons.add),
           label: Text(l10n.addTerminalPort),
         ),

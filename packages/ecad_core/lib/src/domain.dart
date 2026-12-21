@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
 
 const unchanged = Object();
@@ -569,6 +569,33 @@ class ElectricalModel {
        functions = List.unmodifiable(functions);
   final List<ComponentTerminal> terminals;
   final List<ComponentFunction> functions;
+
+  static String nextTerminalDesignation(Iterable<String> names) {
+    final suffix = RegExp(r'[0-9]+$');
+    final used = <String>{};
+    var prefix = '';
+    var highest = -BigInt.one;
+    for (final raw in names) {
+      final name = raw.trim();
+      if (name.length > 64) continue;
+      used.add(name);
+      final match = suffix.firstMatch(name);
+      if (match == null) continue;
+      final number = BigInt.parse(match[0]!);
+      if (number > highest) {
+        highest = number;
+        prefix = name.substring(0, match.start);
+      }
+    }
+    final next = '$prefix${highest + BigInt.one}';
+    if (highest >= BigInt.zero && next.length <= 64) return next;
+    var n = 1;
+    while (used.contains('$n')) {
+      n++;
+    }
+    return '$n';
+  }
+
   ElectricalModel copyWith({
     List<ComponentTerminal>? terminals,
     List<ComponentFunction>? functions,
@@ -889,6 +916,7 @@ class BlockPort {
   final PortSide side;
   final double fraction;
   final PortSide? labelSide;
+  (PortSide, double) get location => (side, fraction);
   BlockPort copyWith({
     String? id,
     String? terminalId,
@@ -940,6 +968,50 @@ class PortBlockSpec extends SymbolSpec {
   final double width;
   final double height;
   final List<BlockPort> ports;
+
+  DeviceLabels labelsAfterEdit(DeviceLabels labels, List<BlockPort> edited) {
+    if (labels.pins.isEmpty) return labels;
+    final old = {for (final p in ports) p.id: p.location};
+    final byLocation = {
+      for (final p in ports)
+        if (labels.pins[p.id] case final label?) p.location: label,
+    };
+    final owners = <(PortSide, double), String>{};
+    final retained = <(PortSide, double), String>{};
+    final moved = <(PortSide, double), String>{};
+    for (final port in edited) {
+      final owner = owners.putIfAbsent(port.location, () => port.id);
+      final original = old[port.id];
+      if (original == null || !byLocation.containsKey(original)) continue;
+      if (original == port.location) {
+        retained[original] = owner;
+      } else {
+        moved.putIfAbsent(original, () => owner);
+      }
+    }
+    // A shared label stays at its point while any original member remains there.
+    return labels.copyWith(
+      pins: {
+        for (final e in moved.entries)
+          if (!retained.containsKey(e.key)) e.value: byLocation[e.key]!,
+        for (final e in retained.entries) e.value: byLocation[e.key]!,
+      },
+    );
+  }
+
+  static double freeFraction(Iterable<double> positions) {
+    final edges = [0.0, ...positions.where((p) => p > 0 && p < 1), 1.0]..sort();
+    var gap = 0.0, middle = 0.5;
+    for (var i = 1; i < edges.length; i++) {
+      final width = edges[i] - edges[i - 1];
+      if (width > gap) {
+        gap = width;
+        middle = edges[i - 1] + width / 2;
+      }
+    }
+    return middle;
+  }
+
   PortBlockSpec copyWith({
     double? width,
     double? height,
