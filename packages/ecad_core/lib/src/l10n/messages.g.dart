@@ -1416,7 +1416,10 @@ abstract final class Msg {
   static const mountEntryUnknown = CoreText._('mountEntryUnknown');
   static const mountEntryDistance = CoreText._('mountEntryDistance');
   static const mountHeatRises = CoreText._('mountHeatRises');
-  static const mountingCableConflict = CoreText._('mountingCableConflict');
+  static CoreText mountingCableStartConflict(String cable) =>
+      CoreText._('mountingCableStartConflict', {'cable': cable});
+  static CoreText mountingCableEndConflict(String cable) =>
+      CoreText._('mountingCableEndConflict', {'cable': cable});
   static const mountMeasureViewport = CoreText._('mountMeasureViewport');
   static const mountMeasureOverlap = CoreText._('mountMeasureOverlap');
   static const mountMeasureScale = CoreText._('mountMeasureScale');
@@ -2515,8 +2518,10 @@ const _messages = {
         "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
     'mountHeatRises':
         "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
-    'mountingCableConflict':
-        "Konec kabelu nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
+    'mountingCableStartConflict':
+        "Začátek kabelu {cable} nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
+    'mountingCableEndConflict':
+        "Konec kabelu {cable} nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
     'mountMeasureViewport':
         "Výřez by ořízl kótu. Celá kóta včetně hodnoty je vynechaná.",
     'mountMeasureOverlap':
@@ -3633,8 +3638,10 @@ const _messages = {
         "The component is nearer the opposite edge. Check its position relative to the cable entry.",
     'mountHeatRises':
         "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
-    'mountingCableConflict':
-        "The cable end has no unique match. Check the enclosure and plate of the target surface.",
+    'mountingCableStartConflict':
+        "Cannot uniquely match the start of cable {cable}. Check the enclosure and plate of the target surface.",
+    'mountingCableEndConflict':
+        "Cannot uniquely match the end of cable {cable}. Check the enclosure and plate of the target surface.",
     'mountMeasureViewport':
         "The viewport would clip this dimension. The whole dimension and its value were omitted.",
     'mountMeasureOverlap':

@@ -267,6 +267,9 @@ stejné přemapování ID vlastníků, osazení, řezů a otvorů. Schránka př
 zkopírované prvky na cílovou plochu se zachováním jejího ID a pohledů.
 Vazbu na dodávající skříň nebo desku převede na existující komponentu cíle.
 Nedoloženou změnu dodávající sestavy odmítne kódem `mounting_supply_conflict`.
+Schránka nese i roli skříně nebo desky u konců kabelů z jiných ploch.
+Před kopírováním se ověří jednoznačné přiřazení k existujícím dílům.
+Při chybě `mounting_cable_conflict` zpráva určí kabel a dotčený konec.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo

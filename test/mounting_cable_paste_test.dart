@@ -84,14 +84,17 @@ SchematicFragment _capture(EcadProject project, Set<String> ids) =>
       generation: 0,
     );
 
-ClipboardPlacement _paste(EcadProject project, SchematicFragment fragment) =>
-    fragment.prepare(
-      project: project,
-      target: project.pages.last,
-      sessionId: 'session',
-      instanceId: 'instance',
-      generation: 0,
-    );
+ClipboardPlacement _paste(
+  EcadProject project,
+  SchematicFragment fragment, {
+  bool sameDocument = true,
+}) => fragment.prepare(
+  project: project,
+  target: project.pages.last,
+  sessionId: sameDocument ? 'session' : 'different',
+  instanceId: 'instance',
+  generation: 0,
+);
 
 Map<String, int> _purchases(EcadProject project) => {
   for (final row in buildBom(project).articles)
@@ -99,7 +102,179 @@ Map<String, int> _purchases(EcadProject project) => {
       row.articleId!: row.toPurchase.knownBaseUnits,
 };
 
+EcadProject _otherFaces(String support, {bool reverse = false}) {
+  final p = _sisters(support, reverse: reverse);
+  final empty = p.mountingLayouts.last;
+  return p.copyWith(
+    components: [
+      ...p.components,
+      const Component(
+        id: 'remoteBox',
+        designation: '-E3',
+        articleId: 'part_box',
+      ),
+      const Component(
+        id: 'remotePlate',
+        designation: '-P3',
+        articleId: 'part_plate',
+      ),
+      const Component(
+        id: 'sidePlate',
+        designation: '-P4',
+        articleId: 'part_plate',
+      ),
+    ],
+    mountingLayouts: [
+      p.mountingLayouts.first,
+      empty.copyWith(
+        id: 'remote',
+        name: 'Remote',
+        enclosureComponentId: 'remoteBox',
+        surfaceComponentId: 'remotePlate',
+      ),
+      empty.copyWith(
+        id: 'sister',
+        name: 'Sister',
+        surfaceComponentId: 'sidePlate',
+      ),
+      empty,
+    ],
+  );
+}
+
+Matcher _endConflict(bool reverse) => throwsA(
+  isA<EcadException>()
+      .having((e) => e.code, 'code', 'mounting_cable_conflict')
+      .having(
+        (e) => e.text.render('cs'),
+        'cs',
+        contains(reverse ? 'Konec kabelu -W1' : 'Začátek kabelu -W1'),
+      )
+      .having(
+        (e) => e.text.render('en'),
+        'en',
+        contains(reverse ? 'end of cable -W1' : 'start of cable -W1'),
+      ),
+);
+
 void main() {
+  for (final support in ['remoteBox', 'remotePlate', 'sidePlate']) {
+    test(
+      'a cable to $support keeps its identity locally and its role across projects',
+      () {
+        for (final reverse in [false, true]) {
+          final source = _otherFaces(support, reverse: reverse);
+          requireValidProject(source);
+          final fragment = SchematicFragment.decode(
+            _capture(source, {'first'}).encode(),
+          );
+          final base = mechanicsProject();
+          final layout = base.mountingLayouts.single.copyWith(
+            placements: [],
+            rails: [],
+            openings: [],
+            measures: [],
+            busbars: [],
+          );
+          final other = base.copyWith(id: 'other', mountingLayouts: [layout]);
+          for (final target in [source, other]) {
+            final local = identical(source, target);
+            final placement = _paste(target, fragment, sameDocument: local);
+            final engine = ProjectEngine(target)
+              ..execute(placement.commandsAt(Vec2.zero));
+            final after = engine.project;
+            requireValidProject(after);
+            final added = after.components.where(
+              (c) => target.componentById(c.id) == null,
+            );
+            expect(
+              added.where((c) => c.kind == ComponentKind.physical),
+              hasLength(1),
+            );
+            final cable = added.singleWhere((c) => c.cable != null).cable!;
+            final end = reverse ? cable.to : cable.from;
+            expect(
+              end.componentId,
+              local
+                  ? support
+                  : support == 'remoteBox'
+                  ? 'box'
+                  : 'plate',
+            );
+            expect(_purchases(after), _purchases(target));
+            engine.undo();
+            expect(engine.project.sameContent(target), isTrue);
+            engine.redo();
+            expect(engine.project.sameContent(after), isTrue);
+          }
+          final incomplete = other.copyWith(
+            mountingLayouts: [
+              support == 'remoteBox'
+                  ? layout.copyWith(enclosureComponentId: null)
+                  : layout.copyWith(surfaceComponentId: null),
+            ],
+          );
+          final engine = ProjectEngine(incomplete);
+          expect(
+            () => _paste(engine.project, fragment, sameDocument: false),
+            _endConflict(reverse),
+          );
+          expect(engine.project, same(incomplete));
+        }
+      },
+    );
+  }
+
+  test('a removed remote plate never becomes a copied cable target', () {
+    final p = _otherFaces('remotePlate');
+    final fragment = _capture(p, {'first'});
+    final target = p.copyWith(
+      mountingLayouts: [
+        for (final face in p.mountingLayouts)
+          if (face.id != 'remote') face,
+      ],
+    );
+    requireValidProject(target);
+    expect(() => _paste(target, fragment), _endConflict(false));
+  });
+
+  test('a clipboard support must be a cable endpoint', () {
+    final p = _otherFaces('sidePlate');
+    final encoded = _capture(p, {'first'}).encode();
+    final changed = encoded.replaceFirst(
+      '"cableSurfaces":["sidePlate"]',
+      '"cableSurfaces":["gland"]',
+    );
+    expect(() => SchematicFragment.decode(changed), throwsFormatException);
+  });
+
+  test('two distinct plates cannot collapse onto one cable target', () {
+    final p = _otherFaces('remotePlate');
+    final source = p.copyWith(
+      components: [
+        for (final c in p.components)
+          if (c.id == 'cable')
+            c.copyWith(
+              cable: const CableSpec(
+                type: 'Control',
+                coreCount: 3,
+                from: CableEnd(componentId: 'remotePlate'),
+                to: CableEnd(componentId: 'sidePlate'),
+              ),
+            )
+          else
+            c,
+      ],
+    );
+    requireValidProject(source);
+    final fragment = _capture(source, {'first'});
+    final engine = ProjectEngine(mechanicsProject());
+    expect(
+      () => _paste(engine.project, fragment, sameDocument: false),
+      _endConflict(true),
+    );
+  });
+
   for (final support in ['box', 'plate']) {
     test(
       'all mechanical selections reuse the target $support on either cable end',
@@ -178,16 +353,7 @@ void main() {
     );
     requireValidProject(source);
     final fragment = _capture(source, {'first'});
-    expect(
-      () => _paste(source, fragment),
-      throwsA(
-        isA<EcadException>().having(
-          (e) => e.code,
-          'code',
-          'mounting_cable_conflict',
-        ),
-      ),
-    );
+    expect(() => _paste(source, fragment), _endConflict(false));
   });
 
   test('a cable with no matching plate cannot start a paste', () {
@@ -201,16 +367,7 @@ void main() {
     );
     requireValidProject(target);
     final engine = ProjectEngine(target);
-    expect(
-      () => _paste(engine.project, f),
-      throwsA(
-        isA<EcadException>().having(
-          (e) => e.code,
-          'code',
-          'mounting_cable_conflict',
-        ),
-      ),
-    );
+    expect(() => _paste(engine.project, f), _endConflict(false));
     expect(engine.project, same(target));
   });
 }

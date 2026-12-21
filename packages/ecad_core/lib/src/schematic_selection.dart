@@ -457,28 +457,37 @@ class SchematicSelection {
     Sheet target,
     MountingLayout destination, {
     required bool sameDocument,
+    required Set<String> cableEnclosures,
+    required Set<String> cableSurfaces,
   }) {
     final source = data.mountingLayouts.single;
-    const cableConflict = EcadException(
-      Msg.mountingCableConflict,
-      code: 'mounting_cable_conflict',
-    );
     final supports = <String, String?>{};
     void bind(String? id, String? targetId) {
       if (id == null) return;
-      if (supports.containsKey(id) && supports[id] != targetId)
-        throw cableConflict;
-      supports[id] = targetId;
+      supports[id] =
+          supports.containsKey(id) && supports[id] != targetId
+              ? null
+              : targetId;
     }
 
     bind(source.enclosureComponentId, destination.enclosureComponentId);
     bind(source.surfaceComponentId, destination.surfaceComponentId);
     if (sameDocument) {
-      // A cable may end on another face of the same assembly.
       for (final face in project.mountingLayouts) {
         for (final id in [face.enclosureComponentId, face.surfaceComponentId]) {
           if (id != null) supports.putIfAbsent(id, () => id);
         }
+      }
+      // A face deleted after copying must not turn a cable target into a new part.
+      for (final id in cableEnclosures.followedBy(cableSurfaces)) {
+        supports.putIfAbsent(id, () => null);
+      }
+    } else {
+      for (final id in cableEnclosures) {
+        bind(id, destination.enclosureComponentId);
+      }
+      for (final id in cableSurfaces) {
+        bind(id, destination.surfaceComponentId);
       }
     }
 
@@ -492,6 +501,50 @@ class SchematicSelection {
       },
       existingComponents: supports.keys.toSet(),
     );
+    const conflict = EcadException(
+      Msg.mountingSupplyConflict,
+      code: 'mounting_supply_conflict',
+    );
+    final references = <String, EcadException>{};
+    for (final item in items) {
+      if (item.procurement.includedInComponentId case final id?) {
+        references.putIfAbsent(id, () => conflict);
+      }
+      if (item.cable case final cable?) {
+        final name = item.designation ?? item.id;
+        for (final (end, message) in [
+          (cable.from, Msg.mountingCableStartConflict(name)),
+          (cable.to, Msg.mountingCableEndConflict(name)),
+        ]) {
+          for (final id in [end.componentId, end.glandComponentId]) {
+            if (id == null) continue;
+            references[id] = EcadException(
+              message,
+              code: 'mounting_cable_conflict',
+            );
+          }
+        }
+      }
+    }
+    final copies = {for (final item in items) item.id};
+    final existing = ProjectResolver(project).components;
+    final remap = <String, String>{};
+    final claimed = <String, EcadException>{};
+    for (final MapEntry(key: id, value: error) in references.entries) {
+      if (copies.contains(id)) {
+        if (supports.containsKey(id)) throw error;
+        continue;
+      }
+      final targetId = supports[id];
+      if (targetId == null || existing[targetId]?.canBeCabinetPart != true) {
+        throw error;
+      }
+      if (claimed[targetId] case final previous?) {
+        throw error == conflict ? previous : error;
+      }
+      claimed[targetId] = error;
+      remap[id] = targetId;
+    }
     final used = ArticleRelations(data).usedBy(items);
     final stripped = data.copyWith(
       components: items,
@@ -500,36 +553,6 @@ class SchematicSelection {
           if (used.contains(a.id)) a,
       ],
     );
-    const conflict = EcadException(
-      Msg.mountingSupplyConflict,
-      code: 'mounting_supply_conflict',
-    );
-    final remap = <String, String>{};
-    final copies = {for (final item in items) item.id};
-    final existing = ProjectResolver(project).components;
-    void resolve(String? id, EcadException error) {
-      if (id == null) return;
-      if (copies.contains(id)) {
-        if (supports.containsKey(id)) throw error;
-        return;
-      }
-      final targetId = supports[id];
-      if (targetId == null || existing[targetId]?.canBeCabinetPart != true) {
-        throw error;
-      }
-      remap[id] = targetId;
-    }
-
-    for (final item in items) {
-      resolve(item.procurement.includedInComponentId, conflict);
-      if (item.cable case final cable?) {
-        for (final end in [cable.from, cable.to]) {
-          resolve(end.componentId, cableConflict);
-          resolve(end.glandComponentId, cableConflict);
-        }
-      }
-    }
-    if (remap.values.toSet().length != remap.length) throw cableConflict;
     final copy = SchematicSelection(stripped, anchor).prepareCopy(
       project,
       target,

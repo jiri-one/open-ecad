@@ -595,10 +595,13 @@ To copy the mechanical contents, clear the selection and press Ctrl+C.
 Open the destination mounting surface and press Ctrl+V. The copy keeps
 the original coordinates, including the links to the copied owners.
 A part supplied with the enclosure or plate uses the existing supplier
-on the destination surface. Cable ends on the enclosure or plate also
-use the corresponding part on the destination surface. A missing or
-ambiguous match stops the paste. When changing suppliers, check the
-assembly contents and available quantities before pasting.
+on the destination surface. When copying between projects, cable ends on
+an enclosure or plate use the corresponding part on the destination
+surface, even if the cable ran to another surface. Within a project,
+ends on other surfaces retain their original targets. A missing or
+ambiguous match stops the paste and identifies the cable and the affected
+end. Check the assembly contents and available quantities before changing
+suppliers.
 
 Record each bar and its conductor separately. Use the manufacturer's dimensions
 and clearances. A conductor label creates no electrical connection. Enter

@@ -2030,7 +2030,22 @@
   "mountEntryUnknown": "Confirm where the cable enters for this component.",
   "mountEntryDistance": "The component is nearer the opposite edge. Check its position relative to the cable entry.",
   "mountHeatRises": "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
-  "mountingCableConflict": "The cable end has no unique match. Check the enclosure and plate of the target surface.",
+  "mountingCableStartConflict": "Cannot uniquely match the start of cable {cable}. Check the enclosure and plate of the target surface.",
+  "@mountingCableStartConflict": {
+    "placeholders": {
+      "cable": {
+        "type": "String"
+      }
+    }
+  },
+  "mountingCableEndConflict": "Cannot uniquely match the end of cable {cable}. Check the enclosure and plate of the target surface.",
+  "@mountingCableEndConflict": {
+    "placeholders": {
+      "cable": {
+        "type": "String"
+      }
+    }
+  },
   "mountMeasureViewport": "The viewport would clip this dimension. The whole dimension and its value were omitted.",
   "mountMeasureOverlap": "The dimension would overlap another mark. The whole dimension and its value were omitted.",
   "mountMeasureScale": "The end marks would merge at this scale. The dimension was omitted.",

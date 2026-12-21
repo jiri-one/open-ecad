@@ -18,7 +18,10 @@ class SchematicFragment extends SchematicSelection {
     super.data,
     super.anchor, {
     required super.pairs,
-  });
+    required Set<String> cableEnclosures,
+    required Set<String> cableSurfaces,
+  }) : _cableEnclosures = Set.unmodifiable(cableEnclosures),
+       _cableSurfaces = Set.unmodifiable(cableSurfaces);
 
   static const begin = 'OPEN_ECAD_FRAGMENT/1\n';
   static const end = '\nEND_OPEN_ECAD_FRAGMENT';
@@ -27,6 +30,14 @@ class SchematicFragment extends SchematicSelection {
   final String sessionId, instanceId, sourceSheetId;
   final int generation;
   final bool cut;
+  final Set<String> _cableEnclosures, _cableSurfaces;
+
+  static Set<String> _cableTargets(EcadProject data) => {
+    for (final c in data.components)
+      if (c.cable case final cable?)
+        for (final end in [cable.from, cable.to])
+          if (end.componentId case final id?) id,
+  };
 
   static SchematicFragment capture({
     required EcadProject project,
@@ -70,6 +81,15 @@ class SchematicFragment extends SchematicSelection {
         );
       }
     }
+    final ends = _cableTargets(data);
+    Set<String> supports(String? Function(MountingLayout) role) =>
+        view == null || ends.isEmpty
+            ? const {}
+            : project.mountingLayouts
+                .map(role)
+                .whereType<String>()
+                .where(ends.contains)
+                .toSet();
     final fragment = SchematicFragment._(
       sessionId,
       generation,
@@ -81,6 +101,8 @@ class SchematicFragment extends SchematicSelection {
       ),
       selection.anchor,
       pairs: selection.pairs,
+      cableEnclosures: supports((l) => l.enclosureComponentId),
+      cableSurfaces: supports((l) => l.surfaceComponentId),
     );
     fragment._validate();
     return decode(fragment.encode());
@@ -99,8 +121,11 @@ class SchematicFragment extends SchematicSelection {
       'session': sessionId,
       'generation': generation,
       'anchor': anchor.toJson(),
-      if (data.mountingLayouts.isNotEmpty)
+      if (data.mountingLayouts.isNotEmpty) ...{
         'mountingLayout': data.mountingLayouts.single.toJson(),
+        'cableEnclosures': _cableEnclosures.toList(),
+        'cableSurfaces': _cableSurfaces.toList(),
+      },
       'devices': sheet.devices.map((v) => v.toJson()).toList(),
       'markers': sheet.continuations.map((v) => v.toJson()).toList(),
       if (pairs.isNotEmpty) 'pairs': pairs,
@@ -170,6 +195,8 @@ class SchematicFragment extends SchematicSelection {
         'generation',
         'anchor',
         'mountingLayout',
+        'cableEnclosures',
+        'cableSurfaces',
         'devices',
         'markers',
         'pairs',
@@ -259,6 +286,21 @@ class SchematicFragment extends SchematicSelection {
         code: 'invalid_schema',
       );
     }
+    final ends = _cableTargets(data);
+    Set<String> supports(String key) {
+      if (layout == null && !map.containsKey(key)) return const {};
+      final values = jsonList(map, key, max: ends.length);
+      final ids = values.whereType<String>().toSet();
+      if (layout == null ||
+          ids.length != values.length ||
+          !ends.containsAll(ids)) {
+        throw LocalizedFormatException(
+          () => l10n.clipboardContainsUnrelatedDependenciesOrPrivateNotes,
+        );
+      }
+      return ids;
+    }
+
     final fragment = SchematicFragment._(
       jsonString(map, 'session', max: 128),
       generation,
@@ -267,6 +309,8 @@ class SchematicFragment extends SchematicSelection {
       jsonBool(map, 'cut', fallback: false),
       data,
       Vec2.fromJson(map['anchor']),
+      cableEnclosures: supports('cableEnclosures'),
+      cableSurfaces: supports('cableSurfaces'),
       pairs: {for (final id in pairs.keys) id: jsonString(pairs, id, max: 128)},
     );
     fragment._validate();
@@ -422,6 +466,8 @@ class SchematicFragment extends SchematicSelection {
         target,
         destination,
         sameDocument: local,
+        cableEnclosures: _cableEnclosures,
+        cableSurfaces: _cableSurfaces,
       );
       final items = copy.preview.mountingLayouts.single;
       final merged = destination.copyWith(
