@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3, see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart' show SystemChannels;
@@ -368,6 +369,178 @@ void main() {
       expect(app.project.articleById(id)!.name, 'Other');
       app.undo();
       expect(app.project.sameContent(target), isTrue);
+    },
+  );
+
+  test(
+    'the same source revision reuses its local ID after reopen and on return',
+    () {
+      final original = EditorController(
+        initialProject: _placed(),
+        autosaveEnabled: false,
+      );
+      addTearDown(original.dispose);
+      expect(original.duplicateSheet(), isTrue);
+      final source = original.project;
+      final d = source.blockDefinitions.single;
+      final target = emptyBlockProject().copyWith(
+        articles: [
+          Article(id: d.revisionId, name: 'Other', unit: QuantityUnit.piece),
+        ],
+      );
+      final app = EditorController(
+        initialProject: target,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(app.copySheetFrom(source, 's'), isTrue, reason: app.status);
+      final fresh = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+      final local = fresh.blockDefinitions.single;
+      expect(local.revisionId, isNot(d.revisionId));
+      expect(local.revisionKey, d.revisionKey);
+      expect(BlockDefinition.decode(local.encode()).revisionKey, d.revisionKey);
+      final package = BlockTransferIndex(fresh);
+      final resolved = package.resolve(BlockDefinition.decode(d.encode()));
+      expect(package.contains(resolved), isTrue);
+      expect(resolved.revisionId, local.revisionId);
+      expect(
+        fresh.sameContent(
+          fresh.copyWith(
+            blockDefinitions: [
+              local.revise(
+                revisionId: local.revisionId,
+                sourceRevisionId: local.revisionId,
+              ),
+            ],
+          ),
+        ),
+        isFalse,
+      );
+      final reopened = EditorController(
+        initialProject: fresh,
+        autosaveEnabled: false,
+      );
+      addTearDown(reopened.dispose);
+      expect(
+        reopened.copySheetFrom(source, source.pages.last.id),
+        isTrue,
+        reason: reopened.status,
+      );
+      final second = reopened.sheet;
+      expect(
+        reopened.project.blockDefinitions.single.revisionId,
+        local.revisionId,
+      );
+      expect(second.blocks.single.revisionId, local.revisionId);
+      final save = ProjectEngine(reopened.project);
+      save.execute([SaveBlock(second.id, second.blocks.single.id)]);
+      final next = save.project.latestBlocks[d.variantId]!;
+      expect(next.sourceRevisionId, next.revisionId);
+      expect(next.revisionKey, isNot(d.revisionKey));
+      reopened.undo();
+      expect(reopened.project.sameContent(fresh), isTrue);
+      for (final (from, to) in [(source, fresh), (fresh, source)]) {
+        final clip = ProjectEngine(to);
+        final copy = _fragment(from, from.pages.last).prepare(
+          project: to,
+          target: to.pages.first,
+          sessionId: 'new',
+          instanceId: 'app',
+          generation: 0,
+        );
+        clip.execute(copy.commandsAt(const Vec2(500, 300)));
+        final installed = clip.project.blockDefinitions.single;
+        expect(installed.revisionId, to.blockDefinitions.single.revisionId);
+        expect(
+          clip.project.pages.first.blocks.last.revisionId,
+          installed.revisionId,
+        );
+        requireValidProject(clip.project);
+      }
+      final inconsistent = source.copyWith(
+        blockDefinitions: [d.revise(name: 'Changed', revisionId: d.revisionId)],
+      );
+      expect(reopened.copySheetFrom(inconsistent, 's'), isFalse);
+      expect(reopened.project.sameContent(fresh), isTrue);
+    },
+  );
+
+  test('historical names cannot reserve the active name of another block', () {
+    final original = _placed();
+    final d = original.blockDefinitions.single;
+    final incoming = d.revise(name: 'Reserve');
+    final source =
+        ProjectEngine(original)
+          ..execute([DefineBlock(incoming, basedOn: d.revisionId)])
+          ..execute([
+            UpdateBlock([original.pages.single.blocks.single.id]),
+          ]);
+    final reserve = d.revise(name: 'Reserve', familyId: 'f2', variantId: 'v2');
+    final target = ProjectEngine(
+      emptyBlockProject().copyWith(blockDefinitions: [d, reserve]),
+    )..execute([
+      InsertBlock(
+        's',
+        reserve.revisionId,
+        const SymbolTransform(origin: Vec2(200, 200)),
+      ),
+    ]);
+    final page = target.project.pages.single;
+    final save = SaveBlock('s', page.blocks.single.id);
+    ProjectEngine(target.project).execute([save]);
+    final app = EditorController(
+      initialProject: target.project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    expect(app.copySheetFrom(source.project, 's'), isTrue, reason: app.status);
+    expect(app.sheet.blocks.single.revisionId, incoming.revisionId);
+    expect(app.project.latestBlocks[d.variantId]!.name, 'Pump');
+    final updated = ProjectEngine(app.project)..execute([save]);
+    expect(updated.project.latestBlocks[reserve.variantId]!.name, 'Reserve');
+    expect(
+      updated.project.latestBlocks[reserve.variantId]!.revisionId,
+      isNot(reserve.revisionId),
+    );
+    requireValidProject(updated.project);
+  });
+
+  test(
+    'a sheet can carry a historical name already in use at the destination',
+    () {
+      final source = ProjectEngine(_placed());
+      final old = source.project.blockDefinitions.single;
+      final active = old.revise(name: 'New');
+      source.execute([DefineBlock(active, basedOn: old.revisionId)]);
+      source.execute([
+        InsertBlock(
+          's',
+          active.revisionId,
+          const SymbolTransform(origin: Vec2(500, 200)),
+        ),
+      ]);
+      final local = old.revise(familyId: 'f2', variantId: 'v2');
+      final target = emptyBlockProject().copyWith(blockDefinitions: [local]);
+      final app = EditorController(
+        initialProject: target,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      expect(
+        app.copySheetFrom(source.project, 's'),
+        isTrue,
+        reason: app.status,
+      );
+      expect(
+        app.sheet.blocks.map((b) => b.revisionId),
+        unorderedEquals([old.revisionId, active.revisionId]),
+      );
+      expect(
+        app.project.latestBlocks[old.variantId]!.revisionId,
+        active.revisionId,
+      );
+      expect(app.project.latestBlocks[local.variantId]!.name, old.name);
+      requireValidProject(app.project);
     },
   );
 

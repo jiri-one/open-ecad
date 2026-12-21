@@ -124,17 +124,26 @@ final class BlockDefinition {
     required this.familyId,
     required this.variantId,
     required this.revisionId,
+    String? sourceRevisionId,
     required this.name,
     required this.variant,
     required this.source,
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
-  }) : parameters = List.unmodifiable(parameters),
+  }) : sourceRevisionId = sourceRevisionId ?? revisionId,
+       parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
        keys = Map.unmodifiable(keys) {
     final data = source.data;
-    if (![familyId, variantId, revisionId].every(_valid) ||
+    if (![
+          familyId,
+          variantId,
+          revisionId,
+          this.sourceRevisionId,
+        ].every(_valid) ||
+        this.sourceRevisionId == familyId ||
+        this.sourceRevisionId == variantId ||
         {familyId, variantId, revisionId}.length != 3 ||
         !_name(name) ||
         !_name(variant) ||
@@ -223,7 +232,13 @@ final class BlockDefinition {
     );
   }
 
-  final String familyId, variantId, revisionId, name, variant;
+  final String familyId, variantId, revisionId, sourceRevisionId, name, variant;
+  (String, String, String) get revisionKey => (
+    familyId,
+    variantId,
+    sourceRevisionId,
+  );
+  (String, String) get nameKey => (name.toLowerCase(), variant.toLowerCase());
   final SchematicSelection source;
   final Map<String, TerminalRef> pins;
   final List<BlockParameter> parameters;
@@ -301,10 +316,14 @@ final class BlockDefinition {
     String? name,
     String? variant,
     String? revisionId,
+    String? sourceRevisionId,
   }) => BlockDefinition(
     familyId: familyId ?? this.familyId,
     variantId: variantId ?? this.variantId,
     revisionId: revisionId ?? newId('revision'),
+    sourceRevisionId:
+        sourceRevisionId ??
+        (revisionId == this.revisionId ? this.sourceRevisionId : null),
     name: name ?? this.name,
     variant: variant ?? this.variant,
     source: source ?? this.source,
@@ -317,6 +336,7 @@ final class BlockDefinition {
     'familyId': familyId,
     'variantId': variantId,
     'revisionId': revisionId,
+    if (sourceRevisionId != revisionId) 'sourceRevisionId': sourceRevisionId,
     'name': name,
     'variant': variant,
     'content': source.data.toJson(),
@@ -334,6 +354,7 @@ final class BlockDefinition {
         'familyId',
         'variantId',
         'revisionId',
+        'sourceRevisionId',
         'name',
         'variant',
         'content',
@@ -355,6 +376,8 @@ final class BlockDefinition {
       familyId: _id(m, 'familyId'),
       variantId: _id(m, 'variantId'),
       revisionId: _id(m, 'revisionId'),
+      sourceRevisionId:
+          m.containsKey('sourceRevisionId') ? _id(m, 'sourceRevisionId') : null,
       name: jsonString(m, 'name', max: 128),
       variant: _id(m, 'variant'),
       source: SchematicSelection(
@@ -401,6 +424,43 @@ final class BlockDefinition {
     if (m['format'] != 'open-ecad-block' || m['version'] != 1)
       throw invalidPackage;
     return BlockDefinition.fromJson(m['definition']);
+  }
+}
+
+final class BlockTransferIndex {
+  BlockTransferIndex(EcadProject project)
+    : _installed = {for (final d in project.blockDefinitions) d.revisionKey: d},
+      _reserved = {
+        ...projectIds(project),
+        for (final d in project.blockDefinitions) ...[d.familyId, d.variantId],
+        for (final s in project.pages)
+          for (final b in s.blocks) ...b.ids.values,
+      };
+
+  final Map<(String, String, String), BlockDefinition> _installed;
+  final Set<String> _reserved;
+
+  bool contains(BlockDefinition d) => _installed.containsKey(d.revisionKey);
+
+  BlockDefinition resolve(BlockDefinition d) {
+    final match = _installed[d.revisionKey];
+    final localId =
+        match?.revisionId ??
+        (_reserved.contains(d.revisionId) ? newId('revision') : d.revisionId);
+    final imported =
+        localId == d.revisionId
+            ? d
+            : d.revise(
+              revisionId: localId,
+              sourceRevisionId: d.sourceRevisionId,
+            );
+    if (match != null && !match.portable.same(imported.portable))
+      throw EcadException(
+        Msg.blockNameConflict(d.name),
+        code: 'block_name_conflict',
+      );
+    _reserved.add(localId);
+    return imported;
   }
 }
 
@@ -630,11 +690,7 @@ extension ProjectBlocks on EcadProject {
   BlockDefinition? blockConflictFor(BlockDefinition incoming) =>
       latestBlocks[incoming.variantId] ??
       latestBlocks.values
-          .where(
-            (d) =>
-                d.name.toLowerCase() == incoming.name.toLowerCase() &&
-                d.variant.toLowerCase() == incoming.variant.toLowerCase(),
-          )
+          .where((d) => d.nameKey == incoming.nameKey)
           .firstOrNull;
   Iterable<
     ({
@@ -747,9 +803,11 @@ Iterable<void> validateBlockSteps(EcadProject project) sync* {
   final names = <(String, String)>{};
   final families = <String, String>{};
   final revisions = <String>{};
+  final identities = <(String, String, String)>{};
   for (final d in project.blockDefinitions) {
     if (families.putIfAbsent(d.variantId, () => d.familyId) != d.familyId ||
-        !revisions.add(d.revisionId))
+        !revisions.add(d.revisionId) ||
+        !identities.add(d.revisionKey))
       throw invalidBlock;
   }
   final allIds = <String>{};
@@ -767,8 +825,7 @@ Iterable<void> validateBlockSteps(EcadProject project) sync* {
   final members = _members(project);
   yield null;
   for (final d in project.latestBlocks.values) {
-    if (!names.add((d.name.toLowerCase(), d.variant.toLowerCase())))
-      throw invalidBlock;
+    if (!names.add(d.nameKey)) throw invalidBlock;
   }
   final index = BlockEditIndex._();
   yield* index._read(project);

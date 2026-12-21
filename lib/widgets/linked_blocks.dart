@@ -448,7 +448,9 @@ class _BlocksState extends State<_Blocks> {
       if (d == null) {
         final raw = await readLibrary(l10n.blockFile, blockExtension);
         if (raw == null || !mounted) return;
-        final incoming = BlockDefinition.decode(raw);
+        final incoming = BlockTransferIndex(
+          project,
+        ).resolve(BlockDefinition.decode(raw));
         attempt(
           () => setState(() {
             imported = incoming;
@@ -473,6 +475,13 @@ class _BlocksState extends State<_Blocks> {
     BlockDefinition? local, {
     bool copy = false,
   }) => attempt(() {
+    if (!copy &&
+        project.blockDefinitions.any(
+          (d) => d.revisionKey == incoming.revisionKey,
+        )) {
+      setState(() => error = () => l10n.blockNoChanges);
+      return;
+    }
     final d =
         copy
             ? incoming.revise(
@@ -480,7 +489,9 @@ class _BlocksState extends State<_Blocks> {
               familyId: newId('family'),
               variantId: newId('variant'),
             )
-            : local == null || local.same(incoming)
+            : local == null ||
+                (local.variantId == incoming.variantId &&
+                    local.familyId == incoming.familyId)
             ? incoming
             : incoming.revise(
               familyId: local.familyId,

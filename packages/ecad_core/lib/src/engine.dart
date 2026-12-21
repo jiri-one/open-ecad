@@ -645,10 +645,8 @@ class _Draft {
       case BlockOperation():
         throw invalidBlock;
       case DefineBlock(:final definition, :final basedOn):
-        final local =
-            _blocks
-                .where((d) => d.variantId == definition.variantId)
-                .lastOrNull;
+        final active = {for (final d in _blocks) d.variantId: d};
+        final local = active[definition.variantId];
         if (local?.revisionId == definition.revisionId &&
             local!.same(definition))
           break;
@@ -666,11 +664,10 @@ class _Draft {
           _blocks.insert(_blocks.indexOf(local), definition);
           break;
         }
-        if (_blocks.any(
+        if (active.values.any(
           (d) =>
               d.variantId != definition.variantId &&
-              d.name.toLowerCase() == definition.name.toLowerCase() &&
-              d.variant.toLowerCase() == definition.variant.toLowerCase(),
+              d.nameKey == definition.nameKey,
         ))
           throw EcadException(
             Msg.blockNameConflict(definition.name),

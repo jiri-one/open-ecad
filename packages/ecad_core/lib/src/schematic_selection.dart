@@ -9,7 +9,6 @@ import 'commands.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
-import 'project_ids.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
@@ -31,44 +30,40 @@ final class _BlockTransfer {
   _BlockTransfer(EcadProject project, List<BlockDefinition> incoming) {
     if (incoming.isEmpty) return;
     final active = project.latestBlocks;
-    final installed = {
-      for (final d in project.blockDefinitions) d.revisionId: d,
-    };
-    final reserved = {
-      ...projectIds(project),
-      for (final d in project.blockDefinitions) ...[d.familyId, d.variantId],
-      for (final s in project.pages)
-        for (final b in s.blocks) ...b.ids.values,
-    };
-    final previous = <String, String>{};
+    final index = BlockTransferIndex(project);
+    final additions = <BlockDefinition>[];
     for (final d in incoming) {
-      final match = installed[d.revisionId];
-      if (match != null && match.portable.same(d.portable)) {
-        definitions.add(d);
-        continue;
-      }
+      final imported = index.resolve(d);
       final current = active[d.variantId];
-      if (match != null ||
-          current != null && current.familyId != d.familyId ||
-          current == null && project.blockConflictFor(d) != null) {
+      if (current != null && current.familyId != d.familyId)
         throw EcadException(
           Msg.blockNameConflict(d.name),
           code: 'block_name_conflict',
         );
-      }
-      final imported = reserved.contains(d.revisionId) ? d.revise() : d;
       _ids[d.revisionId] = imported.revisionId;
-      reserved.add(imported.revisionId);
       definitions.add(imported);
-      // A pasted occurrence pins its own revision without changing the target's active one.
-      commands.add(
-        DefineBlock(
-          imported,
-          basedOn: current?.revisionId ?? previous[d.variantId],
-          historical: current != null,
-        ),
-      );
-      previous[d.variantId] = imported.revisionId;
+      if (!index.contains(imported)) additions.add(imported);
+    }
+    // Only the active revision reserves a name, even when a sheet carries its history too.
+    final latest = {
+      for (final d in additions)
+        if (!active.containsKey(d.variantId)) d.variantId: d,
+    };
+    for (final d in latest.values) {
+      if (project.blockConflictFor(d) != null)
+        throw EcadException(
+          Msg.blockNameConflict(d.name),
+          code: 'block_name_conflict',
+        );
+      commands.add(DefineBlock(d));
+      active[d.variantId] = d;
+    }
+    for (final d in additions) {
+      final current = active[d.variantId]!;
+      if (current != d)
+        commands.add(
+          DefineBlock(d, basedOn: current.revisionId, historical: true),
+        );
     }
   }
 }
