@@ -309,10 +309,8 @@ void main() {
       final code = host.code!;
       final path = unixChannelDirectory(channelName(code));
       expect(path.statSync().mode & 0x1ff, 0x1c0);
-      host.close();
-      for (var i = 0; i < 50 && path.existsSync(); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 10));
-      }
+      expect(FileStat.statSync('${path.path}/editor.sock').mode & 0x1ff, 0x180);
+      await host.close();
       expect(path.existsSync(), isFalse);
       final client = McpBroker(code);
       addTearDown(client.close);
@@ -381,6 +379,31 @@ void main() {
       addTearDown(client.stop);
       return client;
     }
+
+    test('optional client info can arrive after approval', () async {
+      final host = McpHost(createSession: () => session, changed: () {});
+      addTearDown(host.close);
+      await host.start();
+      final client = await start(host.code!);
+      await client.send('tools/list', {
+        '_meta': {
+          'io.modelcontextprotocol/protocolVersion': '2026-07-28',
+          'io.modelcontextprotocol/clientCapabilities': <String, Object>{},
+        },
+      });
+      expect(host.client, 'MCP');
+      expect(host.pid, client.process.pid);
+      host.confirm();
+      final live = await client.tool('editor_status');
+      expect(live['status'], 'connected');
+      expect(live['sessionId'], status['sessionId']);
+      expect(host.client, 'MCP');
+      expect(host.pid, client.process.pid);
+      expect(
+        (await client.tool('project_info'))['sessionId'],
+        live['sessionId'],
+      );
+    });
 
     test('one pairing, editor approval, exact commands and one undo', () async {
       final host = McpHost(createSession: () => session, changed: () {});

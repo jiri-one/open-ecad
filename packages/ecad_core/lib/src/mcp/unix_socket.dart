@@ -15,6 +15,10 @@ final _mkdir = DynamicLibrary.process().lookupFunction<
   Int32 Function(Pointer<Utf8>, Uint32),
   int Function(Pointer<Utf8>, int)
 >('mkdir');
+final _chmod = DynamicLibrary.process().lookupFunction<
+  Int32 Function(Pointer<Utf8>, Uint32),
+  int Function(Pointer<Utf8>, int)
+>('chmod');
 
 Directory unixChannelDirectory(String name) {
   final runtime = Directory('/run/user/$_uid');
@@ -33,19 +37,33 @@ class UnixListener implements LocalListener {
 
   static Future<UnixListener> bind(String name) async {
     final dir = unixChannelDirectory(name);
+    final address = _address(dir);
     // The directory must be private from creation, even under a permissive umask.
     const ownerOnly = 0x1c0;
     final result = using(
       (arena) => _mkdir(dir.path.toNativeUtf8(allocator: arena), ownerOnly),
     );
     if (result != 0) disconnected();
+    final ServerSocket server;
     try {
-      final server = await ServerSocket.bind(_address(dir), 0);
-      return UnixListener._(dir, server);
+      server = await ServerSocket.bind(address, 0);
     } catch (_) {
       await dir.delete();
       rethrow;
     }
+    final listener = UnixListener._(dir, server);
+    const ownerReadWrite = 0x180;
+    final permissions = using(
+      (arena) => _chmod(
+        address.address.toNativeUtf8(allocator: arena),
+        ownerReadWrite,
+      ),
+    );
+    if (permissions != 0) {
+      await listener.close();
+      disconnected();
+    }
+    return listener;
   }
 
   @override

@@ -4,12 +4,17 @@ import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/mcp.dart';
+import 'package:ecad_core/src/mcp/channel.dart' show channelName;
+import 'package:ecad_core/src/mcp/unix_socket.dart' show unixChannelDirectory;
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../packages/ecad_core/test/support.dart';
 import 'mirror_test.dart' show mountEditor, screenPoint;
@@ -47,6 +52,47 @@ Future<McpBroker> _pair(WidgetTester tester, EditorController app) async {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('window destruction waits for every unused pairing code', (
+    tester,
+  ) async {
+    final first = await mountEditor(tester, wiredPoles());
+    final editor = find.byType(EditorWorkspace);
+    final workspace = tester.widget<EditorWorkspace>(editor).workspace!;
+    final other = EditorController(
+      initialProject: wiredPoles().copyWith(id: 'other'),
+      persistence: first.persistence,
+    );
+    workspace.add(other);
+    await tester.pumpAndSettle();
+    await tester.runAsync(
+      () => Future.wait([first.startMcp(), other.startMcp()]),
+    );
+    final hosts = [first.mcp!, other.mcp!];
+    final paths = [
+      for (final host in hosts) unixChannelDirectory(channelName(host.code!)),
+    ];
+    expect(paths.every((path) => path.existsSync()), isTrue);
+    const channel = MethodChannel('window_manager');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var destroyed = false;
+    var cleanedUp = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'destroy') {
+        destroyed = true;
+        cleanedUp =
+            hosts.every((host) => host.closed) &&
+            paths.every((path) => !path.existsSync());
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final listener = tester.state(editor) as WindowListener;
+    await tester.runAsync(listener.onWindowClose as Future<void> Function());
+    expect(destroyed, isTrue);
+    expect(cleanedUp, isTrue);
+    await tester.pumpAndSettle();
+  }, skip: !Platform.isLinux);
 
   for (final language in ['cs', 'en']) {
     testWidgets('review one live batch, reject, apply and undo ($language)', (

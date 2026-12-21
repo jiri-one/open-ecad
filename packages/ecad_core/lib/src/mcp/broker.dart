@@ -46,6 +46,8 @@ final class McpBroker {
 
   Future<Json> call(String name, Json args, String? source) async {
     await pair(source);
+    // tools/list may omit clientInfo. The editor keeps the approved label.
+    _source ??= source;
     if (source != null && source != _source) close();
     if (!_disconnected) {
       try {

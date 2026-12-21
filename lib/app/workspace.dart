@@ -279,6 +279,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         );
       }
       if (!ready()) return;
+      await Future.wait([
+        for (final doc in documents)
+          if (doc.mcp case final host?) host.close(),
+      ]);
+      if (!ready() || documents.any((doc) => doc.mcp != null)) return;
       await windowManager.destroy();
     } catch (error) {
       if (mounted) {

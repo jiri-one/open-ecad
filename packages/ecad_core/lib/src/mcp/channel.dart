@@ -57,6 +57,7 @@ final class McpHost {
   final McpSession Function() createSession;
   final void Function() changed;
   LocalListener? _listener;
+  Future<void> _cleanup = Future.value();
   LocalPeer? _peer;
   Timer? _timer;
   final _pairingTime = Stopwatch();
@@ -81,19 +82,29 @@ final class McpHost {
           (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
         ).join().toUpperCase();
     try {
-      final listener = await platform.listen(channelName(code));
-      if (_closed) {
-        await listener.close();
-        return;
-      }
-      _listener = listener;
+      await (_cleanup = _bind(channelName(code)));
+      if (_closed) return;
       _code = code;
+      unawaited(_serve(_listener!));
       changed();
-      unawaited(_serve(listener));
     } catch (_) {
       close();
       rethrow;
     }
+  }
+
+  Future<void> _bind(String name) async {
+    final listener = await platform.listen(name);
+    if (_closed) return listener.close();
+    _listener = listener;
+  }
+
+  Future<void> _stopListening() {
+    if (_listener case final listener?) {
+      _listener = null;
+      _cleanup = listener.close();
+    }
+    return _cleanup;
   }
 
   Future<void> _serve(LocalListener listener) async {
@@ -104,8 +115,7 @@ final class McpHost {
         return;
       }
       _peer = peer;
-      _listener = null;
-      await listener.close();
+      await _stopListening();
       if (_closed) return;
       await for (final frame in frames(
         peer,
@@ -164,8 +174,8 @@ final class McpHost {
     changed();
   }
 
-  void close() {
-    if (_closed) return;
+  Future<void> close() {
+    if (_closed) return _cleanup;
     _closed = true;
     _timer?.cancel();
     _session?.close();
@@ -173,7 +183,8 @@ final class McpHost {
     _code = null;
     _client = null;
     _peer?.close();
-    unawaited(_listener?.close());
+    _stopListening();
     changed();
+    return _cleanup;
   }
 }
