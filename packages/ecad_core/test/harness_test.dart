@@ -7,6 +7,7 @@ import 'package:ecad_core/mcp.dart' show McpSession;
 import 'package:test/test.dart';
 
 import 'cable_fixture.dart';
+import 'cabinet_route_fixture.dart';
 import 'support.dart';
 
 Matcher fails(String code) =>
@@ -69,6 +70,164 @@ WireHarness withParts(EcadProject p) {
 }
 
 void main() {
+  test(
+    'cabinet routes feed branches, protection, the drawing and locked output',
+    () {
+      final p = routedPanel();
+      final index = HarnessIndex(p);
+      final h = withParts(p);
+      final board = index.nailboard(h, p.pages.last).sheet;
+      final project = p.copyWith(harnesses: [h], pages: [...p.pages, board]);
+      final engine = ProjectEngine(project);
+      final layout = p.mountingLayouts.single;
+      final branch = h.branches.first;
+      final view = HarnessIndex(project).topology(h);
+      expect(view.routeLength(branch), 145);
+      expect(view.lengthOf(branch), 145);
+      expect(view.runs.single.lengthMm, 290);
+      expect(view.routeFor(h.wires.single)!.legs.single.ductIds, {'feed'});
+      final rows =
+          buildWiringTable(project, BomReportKind.harnessBranches).rows;
+      expect(rows.first.cells[2], '145');
+      expect(rows.first.cells[3], Msg.harnessFromRoute.render('en'));
+      int braid(EcadProject project) =>
+          buildBom(project).articles
+              .singleWhere((r) => r.articleId == 'round')
+              .installed
+              .knownBaseUnits;
+      expect(braid(project), 145);
+      final text = PrintedDocument(project).sheet(board).nailboard!.texts;
+      expect(text.where((t) => t.run.source.contains('145 mm')), hasLength(2));
+      final changed = UpdateMountingLayout(
+        layout.copyWith(wiring: const CabinetWiring(reserveMm: 38)),
+      );
+      engine.execute([changed], expectedRevision: project.revision);
+      expect(braid(engine.project), 164);
+      expect(HarnessIndex(engine.project).topology(h).lengthMm, 328);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(project), isTrue);
+      engine.execute([
+        UpdateMountingLayout(layout.copyWith(placements: [])),
+      ], expectedRevision: engine.project.revision);
+      expect(braid(engine.project), 425);
+      expect(HarnessIndex(engine.project).topology(h).lengthMm, 675);
+      for (final locked in [
+        board.copyWith(locked: true),
+        Sheet(
+          id: 'frozen',
+          name: 'BOM',
+          number: '4',
+          locked: true,
+          type: SheetType.billOfMaterials,
+          report: const BomTableSpec(kind: BomReportKind.articles),
+        ),
+      ]) {
+        final frozen = p.copyWith(harnesses: [h], pages: [...p.pages, locked]);
+        expect(
+          () => ProjectEngine(
+            frozen,
+          ).execute([changed], expectedRevision: frozen.revision),
+          fails('locked_sheet'),
+        );
+        final schematic = ProjectEngine(frozen);
+        expect(
+          () => schematic.execute([
+            const DeleteWire('s', 'link'),
+          ], expectedRevision: frozen.revision),
+          fails('locked_sheet'),
+        );
+        expect(schematic.canUndo, isFalse);
+      }
+    },
+  );
+
+  test(
+    'manual overrides retain the route minimum and can follow the route again',
+    () {
+      final source = routedPanel();
+      final h = withParts(source);
+      final p = source.copyWith(harnesses: [h]);
+      final e = ProjectEngine(p);
+      void update(Map<String, Object> fields) {
+        final actions = AssistantActions.decodeBatch([
+          {
+            'op': 'set_harness_branch',
+            'harnessId': h.id,
+            'branchId': h.branches.first.id,
+            ...fields,
+          },
+        ]);
+        final plan = ActionPlan.build(
+          actions,
+          project: e.project,
+          sheetId: 's',
+        );
+        e.execute(plan.commands, expectedRevision: e.project.revision);
+      }
+
+      update({'lengthMm': 100});
+      final manual = EcadProject.fromJson(jsonDecode(jsonEncode(e.project)));
+      expect(manual.sameContent(e.project), isTrue);
+      expect(manual.harnesses.single.branches.first.useRoute, isFalse);
+      final data =
+          ProjectReadTools(
+                manual,
+              ).call('list_harness_topology', {'harnessId': h.id})['items']
+              as List;
+      expect(data.first['manualLengthMm'], 100);
+      expect(data.first['routeLengthMm'], 145);
+      expect(data.first['lengthMm'], 100);
+      expect(data.last['routeId'], 'link');
+      expect(data.last['routeLengthMm'], 290);
+      expect(data.last['lengthMm'], 245);
+      expect(
+        validateProject(manual).where((d) => d.code == 'short_harness_branch'),
+        hasLength(2),
+      );
+      update({'useRoute': true});
+      final changed = e.project.harnesses.single;
+      expect(HarnessIndex(e.project).topology(changed).lengthMm, 290);
+      expect(changed.branches.first.lengthMm, 100);
+      expect(e.undo(), isTrue);
+      expect(e.project.sameContent(manual), isTrue);
+    },
+  );
+
+  test(
+    'a door harness splits at the hinge and counts loop and reserve once',
+    () {
+      final p = routedPanel(withDuct: false);
+      final layout = p.mountingLayouts.single;
+      final h = withParts(p);
+      final project = p.copyWith(
+        harnesses: [h],
+        mountingLayouts: [
+          layout.copyWith(placements: [layout.placements.first]),
+          layout.copyWith(
+            id: 'door',
+            name: 'Door',
+            surfaceComponentId: null,
+            placements: [layout.placements.last],
+            wiring: const CabinetWiring(
+              hinge: DoorHinge.left,
+              reserveMm: 15,
+              loopMm: 250,
+            ),
+          ),
+        ],
+      );
+      final view = HarnessIndex(project).topology(h);
+      final route = CabinetRouting(project).routes.values.single;
+      final start = h.branches.singleWhere(
+        (b) => b.ownerId == route.connection.from!.ref.ownerId,
+      );
+      expect(view.lengthOf(start), (route.legs.first.lengthMm + 132.5).round());
+      expect(view.lengthMm, route.lengthMm.ceil());
+      expect(view.runs.single.lengthMm, view.lengthMm);
+      expect(view.problem(start), isNull);
+    },
+  );
+
   test('selected wires alone survive renaming, reordering and file reload', () {
     final source = wired();
     final index = HarnessIndex(source);

@@ -295,6 +295,7 @@ final class _HarnessMaterial extends Component {
     WireHarness h,
     HarnessBranch b,
     HarnessPart p,
+    int lengthMm,
     String language,
   ) : super(
         id: '@harness/${b.id}/${p.kind.name}/${p.wireId ?? ''}',
@@ -302,15 +303,26 @@ final class _HarnessMaterial extends Component {
         kind: ComponentKind.material,
         description: p.kind.label.render(language),
         articleId: p.articleId,
-        quantity: p.quantity(b.lengthMm),
+        quantity: p.quantity(lengthMm),
       );
 }
 
 Iterable<Component> _harnessMaterials(EcadProject project) sync* {
   for (final h in project.harnesses) {
+    late final view = HarnessIndex(project).topology(h);
     for (final b in h.branches) {
       for (final p in b.parts) {
-        yield _HarnessMaterial(h, b, p, project.documentLanguage);
+        yield _HarnessMaterial(
+          h,
+          b,
+          p,
+          b.useRoute &&
+                  p.kind.unit == QuantityUnit.metre &&
+                  project.mountingLayouts.isNotEmpty
+              ? view.lengthOf(b)
+              : b.lengthMm,
+          project.documentLanguage,
+        );
       }
     }
   }
@@ -346,6 +358,8 @@ Iterable<BomChange?> bomChangeSteps(
     for (final _ in validateProjectStructure(project)) {
       yield null;
     }
+    if (project.hasRoutedHarnessMaterials)
+      yield* HarnessIndex(project).prepare().map((_) => null);
     final resolver = ProjectResolver(project);
     for (final c in _billItems(project)) {
       _addToBill(
@@ -584,6 +598,7 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
     );
     yield null;
   }
+  if (project.hasRoutedHarnessMaterials) yield* HarnessIndex(project).prepare();
   for (final c in _harnessMaterials(project)) {
     _addToBill(grouped, c, articles[c.articleId], c.designation!);
     yield null;

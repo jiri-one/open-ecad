@@ -90,6 +90,9 @@ class ActionPlan {
         final changed = b.copyWith(
           name: action['name'] as String?,
           lengthMm: action['lengthMm'] as int?,
+          useRoute:
+              action['useRoute'] as bool? ??
+              (action.containsKey('lengthMm') ? false : null),
           parts: (action['parts'] as List<Map<String, Object>>?)?.map(
             HarnessPart.fromJson,
           ),

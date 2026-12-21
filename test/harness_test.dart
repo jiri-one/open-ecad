@@ -13,6 +13,7 @@ import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
+import '../packages/ecad_core/test/cabinet_route_fixture.dart';
 import '../packages/ecad_core/test/cable_fixture.dart';
 import 'localization_test.dart' show pdfText;
 
@@ -27,17 +28,22 @@ Future<void> tap(WidgetTester tester, Finder f) async {
   await tester.pumpAndSettle();
 }
 
-Future<EditorController> open(WidgetTester tester, String language) async {
+Future<EditorController> open(
+  WidgetTester tester,
+  String language, {
+  EcadProject? source,
+}) async {
   final old = Languages.current;
   Languages.current = language;
   addTearDown(() => Languages.current = old);
   final app = EditorController(
-    initialProject: cableProject(),
+    initialProject: source ?? cableProject(),
     autosaveEnabled: false,
   );
   addTearDown(app.dispose);
   await tester.binding.setSurfaceSize(const Size(1060, 880));
   addTearDown(() => tester.binding.setSurfaceSize(null));
+  if (source != null) app.setSheet('s');
   app.select({'link'});
   await tester.pumpWidget(
     MaterialApp(
@@ -104,6 +110,24 @@ void main() {
       },
     );
   }
+
+  testWidgets('a routed branch can keep its own manual length', (tester) async {
+    final app = await open(tester, 'cs', source: routedPanel());
+    await tester.enterText(field(l10n.designation), 'WH1');
+    await tap(tester, find.text(Msg.harnessBranchTab.render()));
+    final first = field(Msg.harnessLength.render()).first;
+    expect(tester.widget<TextField>(first).controller!.text, '145');
+    expect(tester.widget<TextField>(first).enabled, isFalse);
+    await tap(tester, find.text(Msg.harnessUseRoute.render()).first);
+    expect(tester.widget<TextField>(first).controller!.text, '250');
+    await tester.enterText(first, '175');
+    await tap(tester, find.widgetWithText(FilledButton, l10n.save));
+    final h = app.project.harnesses.single;
+    final view = HarnessIndex(app.project).topology(h);
+    expect(h.branches.first.useRoute, isFalse);
+    expect(view.lengthOf(h.branches.first), 175);
+    expect(view.lengthOf(h.branches.last), 145);
+  });
 
   testWidgets('a project edit invalidates an open harness dialog', (
     tester,

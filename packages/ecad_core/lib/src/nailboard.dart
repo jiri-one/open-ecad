@@ -18,12 +18,12 @@ final class Nailboard {
     final language = project.documentLanguage;
     final sorted =
         h.branches.toList()..sort((a, b) {
-          final order = b.lengthMm.compareTo(a.lengthMm);
+          final order = view.lengthOf(b).compareTo(view.lengthOf(a));
           return order == 0 ? a.name.compareTo(b.name) : order;
         });
     final span = math.min(area.width * .56, area.height);
     final radius = math.max(.1, span / 2 - 16);
-    denominator = math.max(1, (sorted.first.lengthMm / radius).ceil());
+    denominator = math.max(1, (view.lengthOf(sorted.first) / radius).ceil());
     centre = Vec2(area.x + area.width * .28, area.y + area.height / 2);
     final rays = <BoardLine>[];
     for (var i = 0; i < sorted.length; i++) {
@@ -32,7 +32,7 @@ final class Nailboard {
       rays.add((
         id: b.id,
         start: centre,
-        end: centre + direction * (b.lengthMm / denominator),
+        end: centre + direction * (view.lengthOf(b) / denominator),
         width: .8,
       ));
     }
@@ -114,7 +114,11 @@ final class Nailboard {
     final runs = {for (final r in view.runs) r.wire: r};
     for (final b in h.branches) {
       y += 2;
-      row('${b.id}/length', '${b.name}   ·   ${b.lengthMm} mm', bold: true);
+      row(
+        '${b.id}/length',
+        '${b.name}   ·   ${view.lengthOf(b)} mm',
+        bold: true,
+      );
       for (final pin in view.ends[b]!) {
         final run = runs[pin.wire]!;
         final other = pin.end == pin.wire.connection.from ? run.to : run.from;

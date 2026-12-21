@@ -80,21 +80,25 @@ final class HarnessBranch {
     required this.ownerId,
     required this.name,
     required this.lengthMm,
+    this.useRoute = true,
     Iterable<HarnessPart> parts = const [],
   }) : parts = List.unmodifiable(parts);
   final String id, ownerId, name;
   final int lengthMm;
+  final bool useRoute;
   final List<HarnessPart> parts;
 
   HarnessBranch copyWith({
     String? name,
     int? lengthMm,
+    bool? useRoute,
     Iterable<HarnessPart>? parts,
   }) => HarnessBranch(
     id: id,
     ownerId: ownerId,
     name: name ?? this.name,
     lengthMm: lengthMm ?? this.lengthMm,
+    useRoute: useRoute ?? this.useRoute,
     parts: parts ?? this.parts,
   );
 
@@ -103,19 +107,21 @@ final class HarnessBranch {
     'ownerId': ownerId,
     'name': name,
     'lengthMm': lengthMm,
+    if (!useRoute) 'useRoute': false,
     if (parts.isNotEmpty) 'parts': [for (final part in parts) part.toJson()],
   };
   factory HarnessBranch.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.harnessBranch,
-      allowed: const {'id', 'ownerId', 'name', 'lengthMm', 'parts'},
+      allowed: const {'id', 'ownerId', 'name', 'lengthMm', 'useRoute', 'parts'},
     );
     return HarnessBranch(
       id: jsonString(map, 'id', max: 128),
       ownerId: jsonString(map, 'ownerId', max: 128),
       name: jsonString(map, 'name', max: 64),
       lengthMm: jsonInteger(map, 'lengthMm', max: WireHarness.maxLengthMm),
+      useRoute: jsonBool(map, 'useRoute', fallback: true),
       parts: jsonList(
         map,
         'parts',

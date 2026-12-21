@@ -97,6 +97,7 @@ List<EcadCommand> blockCommandSamples(EcadProject project) {
   final s = project.pages.first, id = s.id;
   final device = s.devices.first, wire = s.wires.first;
   final c = project.componentById(device.componentId)!;
+  final harness = HarnessIndex(project).select('H1', [wire.id]);
   final article = project.articles.first,
       layout = project.mountingLayouts.first;
   final link = project.continuationLinks.first, marker = s.continuations.first;
@@ -212,6 +213,9 @@ List<EcadCommand> blockCommandSamples(EcadProject project) {
     BypassBridgeMember(bridge.a),
     const PairConnectors(pair),
     UnpairConnector(pair.plugId),
+    AddHarness(harness),
+    UpdateHarness(harness.copyWith(name: 'H2')),
+    DeleteHarness(harness.id),
     AddTerminalStrip(strip),
     UpdateTerminalStrip(strip),
     ArrangeTerminals(

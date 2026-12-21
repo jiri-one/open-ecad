@@ -62,9 +62,12 @@ class SchematicIndex {
     final firstReport = project.pages.indexWhere(
       (s) => s.report != null && print.sheet(s).listsOccurrences,
     );
-    final firstWiring = project.pages.indexWhere(
-      (s) => BomReportKind.wiringReports.contains(s.report?.kind),
-    );
+    final routedMaterials = project.hasRoutedHarnessMaterials;
+    bool readsWiring(Sheet s) =>
+        s.report != null &&
+        (routedMaterials ||
+            BomReportKind.wiringReports.contains(s.report?.kind));
+    final firstWiring = project.pages.indexWhere(readsWiring);
     for (final (i, s) in project.pages.indexed) {
       _track(s, true);
       _known.addAll(s.blocks.map((b) => b.id));
@@ -95,7 +98,7 @@ class SchematicIndex {
           _wiringReaders.add(s);
         }
         if (firstWiring >= 0 &&
-            (BomReportKind.wiringReports.contains(s.report?.kind) ||
+            (readsWiring(s) ||
                 page.readsCount ||
                 i > firstWiring && page.readsPosition)) {
           _wiringReaders.add(s);

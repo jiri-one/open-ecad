@@ -282,10 +282,11 @@ extension ReportColumns on BomTableSpec {
     BomReportKind.harnessBranches => const {
       ReportField.harness: 15,
       ReportField.branch: 13,
-      ReportField.branchLength: 15,
-      ReportField.pins: 29,
-      ReportField.core: 15,
-      ReportField.status: 13,
+      ReportField.branchLength: 13,
+      ReportField.origin: 15,
+      ReportField.pins: 22,
+      ReportField.core: 12,
+      ReportField.status: 10,
     },
     BomReportKind.harnessParts => const {
       ReportField.harness: 15,

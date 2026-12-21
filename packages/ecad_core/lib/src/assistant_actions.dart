@@ -250,6 +250,9 @@ abstract final class AssistantActions {
       optional: {
         'name': _text(64),
         'lengthMm': InputField.integer(1, WireHarness.maxLengthMm),
+        'useRoute': InputField({
+          'type': 'boolean',
+        }, (key, value) => jsonBool({key: value}, key)),
         'parts': _harnessRows(_harnessPart, WireHarness.maxWires + 3),
       },
     ),

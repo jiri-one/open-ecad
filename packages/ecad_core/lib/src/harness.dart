@@ -3,6 +3,7 @@
 import 'dart:math' as math;
 
 import 'cable_assignments.dart';
+import 'cabinet_routing.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'printed_text.dart';
@@ -28,10 +29,43 @@ final class HarnessIndex {
   late final assignments = CableAssignments(project);
   final _topologies = Expando<HarnessTopology>();
 
+  Map<String, CabinetRoute>? _byWire;
+
   Iterable<void> prepare() sync* {
     yield* assignments.wires.prepare();
     yield* assignments.prepare();
     yield* resolver.prepareAddresses();
+    yield* _prepareRoutes();
+  }
+
+  Iterable<void> _prepareRoutes() sync* {
+    if (_byWire != null) return;
+    final routing = CabinetRouting(project);
+    yield* routing.prepare();
+    final wires = <String, CabinetRoute>{};
+    for (final route in routing.routes.values) {
+      if (route.connection.expanded) continue;
+      for (final section in route.connection.sections) {
+        wires[section.step.wire.id] = route;
+        yield null;
+      }
+    }
+    _byWire ??= wires;
+  }
+
+  CabinetRoute? _route(HarnessWire wire) {
+    if (_byWire == null) {
+      for (final _ in _prepareRoutes()) {}
+    }
+    final route = _byWire![wire.wireId];
+    if (route == null ||
+        !wire.connection.joins(
+          route.connection.from?.ref,
+          route.connection.to?.ref,
+        )) {
+      return null;
+    }
+    return route;
   }
 
   static bool assignable(WireNumberTarget target) =>
@@ -148,7 +182,10 @@ final class HarnessIndex {
           'branchId': b.id,
           'ownerId': b.ownerId,
           'name': b.name,
-          'lengthMm': b.lengthMm,
+          'lengthMm': view.lengthOf(b),
+          'manualLengthMm': b.lengthMm,
+          'useRoute': b.useRoute,
+          if (view.routeLength(b) case final mm?) 'routeLengthMm': mm,
           'requiredMm': view.requiredMm(b),
           'pins': view.ends[b]!.length,
         };
@@ -159,7 +196,7 @@ final class HarnessIndex {
             'branchId': b.id,
             ...part.toJson(),
             if (part.kind.unit == QuantityUnit.metre)
-              'lengthMm': b.lengthMm
+              'lengthMm': view.lengthOf(b)
             else
               'count': part.count,
           };
@@ -180,6 +217,10 @@ final class HarnessIndex {
             'from': row.from,
             'to': row.to,
             'lengthMm': row.lengthMm,
+            if (view.routeFor(w) case final route?) ...{
+              'routeId': route.wireId,
+              'routeLengthMm': route.lengthMm,
+            },
             if (row.core case final core?) ...{
               'cableId': core.cable.id,
               'coreId': core.core.id,
@@ -216,11 +257,17 @@ final class HarnessTopology {
     final pins = {for (final b in harness.branches) b: <HarnessPin>[]};
     final routes = <HarnessRun>[];
     final unresolved = <HarnessWire>[];
+    final active = <HarnessWire>[];
     for (final w in harness.wires) {
       if (index.resolve(w) == null) {
         unresolved.add(w);
         continue;
       }
+      active.add(w);
+      final route = index._route(w);
+      if (route != null) _includeRoute(w, route);
+    }
+    for (final w in active) {
       String pin(WireEndpoint ref) {
         final address = index.resolver.addresses.endpoint(ref)!;
         pins[owners[ref.ownerId]]!.add((wire: w, end: ref, address: address));
@@ -233,7 +280,7 @@ final class HarnessTopology {
         core: index.assignments.owner(w.wireId),
         from: pin(a),
         to: pin(b),
-        lengthMm: owners[a.ownerId]!.lengthMm + owners[b.ownerId]!.lengthMm,
+        lengthMm: lengthOf(owners[a.ownerId]!) + lengthOf(owners[b.ownerId]!),
       ));
     }
     ends = Map.unmodifiable({
@@ -249,7 +296,32 @@ final class HarnessTopology {
   late final Map<HarnessBranch, List<HarnessPin>> ends;
   late final List<HarnessRun> runs;
   late final List<HarnessWire> stale;
-  late final int lengthMm = harness.branches.fold(0, (n, b) => n + b.lengthMm);
+  final _routes = <HarnessWire, CabinetRoute>{};
+  final _measured = <HarnessBranch, int>{};
+
+  void _includeRoute(HarnessWire wire, CabinetRoute route) {
+    _routes[wire] = route;
+    final a = _byOwner[route.connection.from!.ref.ownerId]!;
+    final b = _byOwner[route.connection.to!.ref.ownerId]!;
+    // A door hinge fixes the split. A single surface has no physical breakout point.
+    final split =
+        route.legs.length == 1
+            ? route.lengthMm / 2
+            : route.legs.first.lengthMm + (route.reserveMm + route.loopMm) / 2;
+    final first = math.max(
+      1,
+      math.min(split.round(), route.lengthMm.ceil() - 1),
+    );
+    _measured[a] = math.max(_measured[a] ?? 1, first);
+    _measured[b] = math.max(_measured[b] ?? 1, route.lengthMm.ceil() - first);
+  }
+
+  CabinetRoute? routeFor(HarnessWire wire) => _routes[wire];
+  int? routeLength(HarnessBranch b) => _measured[b];
+  int lengthOf(HarnessBranch b) =>
+      b.useRoute ? routeLength(b) ?? b.lengthMm : b.lengthMm;
+
+  late final int lengthMm = harness.branches.fold(0, (n, b) => n + lengthOf(b));
   late final int coreLengthMm = runs
       .where((r) => r.core != null)
       .fold(0, (n, r) => n + r.lengthMm);
@@ -276,7 +348,11 @@ final class HarnessTopology {
       final link = pin.wire.connection;
       final other = pin.end == link.from ? link.to : link.from;
       final opposite = _byOwner[other.ownerId]!;
-      minimum = math.max(minimum, pin.wire.minimumMm - opposite.lengthMm);
+      final required = math.max(
+        pin.wire.minimumMm,
+        routeFor(pin.wire)?.lengthMm.ceil() ?? 0,
+      );
+      minimum = math.max(minimum, required - lengthOf(opposite));
     }
     return minimum;
   }
@@ -289,10 +365,10 @@ final class HarnessTopology {
       );
     }
     final required = requiredMm(b);
-    if (required <= b.lengthMm) return null;
+    if (required <= lengthOf(b)) return null;
     return (
       code: 'short_harness_branch',
-      text: Msg.shortHarnessBranch(b.name, harness.name, b.lengthMm, required),
+      text: Msg.shortHarnessBranch(b.name, harness.name, lengthOf(b), required),
     );
   }
 }

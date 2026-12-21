@@ -48,13 +48,16 @@ Iterable<WiringTable?> prepareWiringTable(
     yield null;
   }
   final builder = _WiringTableBuilder(project);
-  if (BomReportKind.harnessReports.contains(kind)) {
-    if (project.harnesses.isNotEmpty) {
+  if (BomReportKind.harnessReports.contains(kind) ||
+      kind == BomReportKind.mountingMaterials) {
+    if (kind == BomReportKind.mountingMaterials
+        ? project.hasRoutedHarnessMaterials
+        : project.harnesses.isNotEmpty) {
       for (final _ in HarnessIndex(project).prepare()) {
         yield null;
       }
     }
-  } else if (kind != BomReportKind.mountingMaterials) {
+  } else {
     for (final _ in builder.reports.prepareConnections()) {
       yield null;
     }
@@ -255,7 +258,12 @@ final class _WiringTableBuilder {
             [
               h.name,
               b.name,
-              '${b.lengthMm}',
+              '${view.lengthOf(b)}',
+              _text(
+                b.useRoute && view.routeLength(b) != null
+                    ? Msg.harnessFromRoute
+                    : Msg.harnessManual,
+              ),
               pins.map((p) => p.address).join(', '),
               cores.join(', '),
               problem == null ? '' : _text(problem),
@@ -263,14 +271,14 @@ final class _WiringTableBuilder {
             amounts: [
               _Amount.units(
                 ReportField.branchLength,
-                b.lengthMm,
+                view.lengthOf(b),
                 QuantityUnit.metre,
               ),
             ],
           );
         } else if (kind == BomReportKind.harnessParts) {
           for (final p in b.parts) {
-            final quantity = p.quantity(b.lengthMm);
+            final quantity = p.quantity(view.lengthOf(b));
             yield _row(
               'accessory/${b.id}/${p.kind.name}/${p.wireId ?? ''}',
               const [],

@@ -450,13 +450,16 @@ class _Labels {
     }
     if (item.type == 'harness') {
       final h = project.harnessById(item.id)!;
+      final view = HarnessIndex(project).topology(h);
       return [
         h.name,
         for (final w in h.wires)
           [w.wireId, if (w.minimumMm > 0) '≥ ${w.minimumMm} mm'].join(' '),
         for (final b in h.branches)
           [
-            '${b.name} · ${b.lengthMm} mm',
+            '${b.name} · ${view.lengthOf(b)} mm',
+            if (view.routeLength(b) != null)
+              (b.useRoute ? Msg.harnessFromRoute : Msg.harnessManual).render(),
             for (final part in b.parts)
               [
                 part.kind.label.render(),

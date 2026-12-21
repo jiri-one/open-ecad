@@ -679,6 +679,13 @@ k jednotlivým přístrojům. Vodič prochází dvěma větvemi. Například vě
 odděleně od délky celého kabelu. Do kusovníku se započítá délka trubky
 nebo opletu, počet upevnění a zakončení zvolených pinů.
 
+Je-li pro spoj dostupná trasa rozváděče, její délka se převezme automaticky.
+Na jedné ploše se rozdělí napůl, u dveří v pantu. Rezerva a smyčka se
+rozdělí rovnoměrně. Společná větev použije nejdelší potřebný úsek.
+Po zrušení volby **Použít délku z trasy rozváděče** nebo při ztrátě trasy
+se použije uložená ruční délka. Kontrola i při ručním zadání porovná délku
+vodiče s dostupnou trasou.
+
 Volba **Přidat list rozvinutí** vytvoří výkres s měřítkem podle velikosti
 listu. Po změně zapojení spusťte kontrolu projektu. Ztracený spoj ve svazku
 odeberte a vyberte jeho náhradu. Před odstraněním svazku smažte jeho rozvinutí.
@@ -686,7 +693,9 @@ odeberte a vyberte jeho náhradu. Před odstraněním svazku smažte jeho rozvin
 Přes MCP získáte přehled pomocí `list_harnesses` a jednotlivé piny, větve
 a příslušenství pomocí `list_harness_topology`. Akce `set_harness` nahradí
 výběr spojů, `set_harness_branch` upraví větev, `add_nailboard` přidá list
-a `delete_harness` odstraní svazek. Každou změnu předložte samostatně k náhledu.
+a `delete_harness` odstraní svazek. Zadáním `lengthMm` u větve zapnete ruční
+délku, pomocí `useRoute: true` obnovíte převzetí trasy. Každou změnu
+předložte samostatně k náhledu.
 
 ## Osazení rozváděče
 

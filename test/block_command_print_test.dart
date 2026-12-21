@@ -66,6 +66,8 @@ Iterable<(EcadProject, List<EcadCommand>)> _scenarios(EcadProject base) sync* {
       one<UpdateFrameTemplate>(),
       one<DeleteFrameTemplate>(),
     ],
+    [one<AddHarness>(), one<UpdateHarness>()],
+    [one<AddHarness>(), one<DeleteHarness>()],
     [one<AddTerminalStrip>(), one<UpdateTerminalStrip>()],
     [part, DeleteArticle(part.article.id)],
     [AddMountingLayout(layout), DeleteMountingLayout(layout.id)],

@@ -1487,6 +1487,15 @@ class EcadProject {
   final ElectricalLinks electricalLinks;
   final WireNumberBook? wireNumbers;
   final List<WireHarness> harnesses;
+  bool get hasRoutedHarnessMaterials =>
+      mountingLayouts.isNotEmpty &&
+      harnesses.any(
+        (h) => h.branches.any(
+          (b) =>
+              b.useRoute &&
+              b.parts.any((p) => p.kind.unit == QuantityUnit.metre),
+        ),
+      );
   WireHarness? harnessById(String id) => findById(harnesses, id, (h) => h.id);
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>

@@ -713,6 +713,13 @@ lengths separately from the whole cable length. The bill of materials
 includes conduit or sleeving by length, fastenings by quantity and end
 treatments for the selected pins.
 
+When a cabinet route is available, the branch follows it automatically.
+A route on one surface splits halfway. A door route splits at the hinge.
+Each side takes half the reserve and loop. A shared branch uses the longest
+required section. Clearing **Use cabinet route length** or removing the
+route restores the saved manual length. The project check still compares
+a manually sized wire with its available route.
+
 Choose **Add nailboard sheet** to fit the drawing to the sheet. Run the
 project check after rewiring. Remove any lost connections in the harness
 and select their replacements. Delete the nailboard before removing a harness.
@@ -721,6 +728,8 @@ Use `list_harnesses` for the MCP overview and `list_harness_topology` for
 branches, pins and accessories. Preview each change separately. Use
 `set_harness` to replace the wire selection, `set_harness_branch` to edit
 a branch, `add_nailboard` to add a sheet and `delete_harness` to remove a harness.
+Setting `lengthMm` switches a branch to manual length. Set `useRoute: true`
+to follow the route again.
 
 ## Cabinet layout
 

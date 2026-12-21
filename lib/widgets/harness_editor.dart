@@ -419,11 +419,14 @@ class _EditorState extends State<_Editor> {
 
   Widget _branches() {
     final h = draft!;
-    final pins = index.topology(h).ends;
+    final view = index.topology(h);
+    final pins = view.ends;
     return ListView.builder(
       itemCount: h.branches.length,
       itemBuilder: (context, i) {
         final b = h.branches[i];
+        final route = view.routeLength(b);
+        final automatic = route != null && b.useRoute;
         return Column(
           key: ValueKey(b.id),
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -448,7 +451,9 @@ class _EditorState extends State<_Editor> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextFormField(
-                    initialValue: '${b.lengthMm}',
+                    key: ValueKey((b.id, automatic)),
+                    enabled: !automatic,
+                    initialValue: '${view.lengthOf(b)}',
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
                       labelText: Msg.harnessLength.render(),
@@ -464,6 +469,17 @@ class _EditorState extends State<_Editor> {
                 ),
               ],
             ),
+            if (route != null)
+              CheckboxListTile(
+                dense: true,
+                title: Text(Msg.harnessUseRoute.render()),
+                subtitle: Text(Msg.harnessRouteLength(route).render()),
+                value: b.useRoute,
+                onChanged:
+                    (v) => setState(() {
+                      _replace(i, draft!.branches[i].copyWith(useRoute: v));
+                    }),
+              ),
             ExpansionTile(
               title: Text(Msg.harnessParts.render()),
               children: [
