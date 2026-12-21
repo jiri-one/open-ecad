@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -7,6 +8,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'single_line_fixture.dart';
 import 'support.dart';
 
 final _terminalControls = RegExp(r'[\x00-\x09\x0b-\x1f\x7f-\x9f]');
@@ -29,6 +31,53 @@ void main() {
 
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
+
+  test(
+    'single-line previews produce a reversible apply transaction without rewriting the input',
+    () async {
+      for (final source in ['m', 's']) {
+        final p = feederViews(single: source == 's', multi: source == 'm');
+        await projectFile.writeAsString(jsonEncode(p));
+        final preview = await run([
+          'single-line',
+          projectFile.path,
+          '--preview',
+          source,
+        ]);
+        expect(preview.exitCode, 0, reason: preview.stderr.toString());
+        final result = jsonDecode(preview.stdout as String);
+        expect(result['views'], hasLength(3));
+        expect(result['issues'], isEmpty);
+        final commands = File('${directory.path}/commands.json');
+        await commands.writeAsString(jsonEncode(result['transaction']));
+        final output = File('${directory.path}/projected.oecad');
+        final applied = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+        ]);
+        expect(applied.exitCode, 0, reason: applied.stderr.toString());
+        final after = EcadProject.fromJson(
+          jsonDecode(await output.readAsString()),
+        );
+        expect(after.revision, p.revision + 1);
+        expect(after.pages.last.graphics, hasLength(source == 's' ? 6 : 2));
+        final read = await run(['single-line', output.path]);
+        final rows = jsonDecode(read.stdout as String)['views'] as List;
+        expect(rows.map((r) => r['status']), everyElement('paired'));
+        expect(await projectFile.readAsString(), jsonEncode(p));
+        final retry = await run([
+          'single-line',
+          output.path,
+          '--preview',
+          source,
+        ]);
+        expect(retry.exitCode, 2);
+        expect(retry.stderr, contains('no_projection'));
+      }
+    },
+  );
 
   test(
     'sample and validate produce machine-readable portable projects',

@@ -15,6 +15,7 @@ import 'project_queries.dart';
 import 'resolver.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'single_line.dart';
 import 'symbol_replacement.dart';
 import 'validation.dart';
 
@@ -34,6 +35,7 @@ class ProjectReadTools {
   // A structurally invalid file must still be inspectable with validate.
   late final _resolver = ProjectResolver(ProjectEngine(project).project);
   late final _queries = ProjectQueries(project);
+  late final _lineViews = SingleLineIndex(_resolver.project);
   late final _diagnostics = validateProject(project);
   late final _terminals = {
     for (final c in project.components)
@@ -492,6 +494,25 @@ class ProjectReadTools {
             'wired': r.wired,
             if (r.netId != null) 'netId': r.netId,
           },
+        );
+      case 'list_single_line':
+        return page(
+          QueryPage.fromRows(project, window, _lineViews.rows),
+          (r) => r.toJson(),
+        );
+      case 'list_line_differences':
+        return page(
+          QueryPage.fromRows(project, window, _lineViews.differences),
+          (r) => r.toJson(),
+        );
+      case 'preview_line_view':
+        final view = _lineViews.preview(sheet!.id);
+        result['sheetType'] = view.sheet.type.name;
+        result['symbols'] = view.sheet.devices.length;
+        result['lines'] = view.sheet.graphics.length;
+        return page(
+          QueryPage.fromRows(project, window, view.issues),
+          (r) => r.toJson(),
         );
       case 'preview_device_numbering':
         final numbering = DeviceNumbering(_resolver.project);
