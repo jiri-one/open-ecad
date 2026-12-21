@@ -213,7 +213,8 @@ For a structurally valid project, use these additional tools.
 | Question | Tools and arguments |
 |---|---|
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
-| Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For all other occurrences, including drafts and hidden targets, call `list_cross_references` with the symbol’s `deviceId`. |
+| Which references appear on the drawing? | Call `list_reference_rows` with `deviceId`. Text targets come first, followed by contact rows (`mirror` or `cross`). Each linked row gives the exact `sheetId`, `deviceId` and `reference` in the document language. Unused contacts have no destination. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | Which contacts are linked? | Use `list_terminal_bridges` for both ends of each bridge and `list_connector_pins` for matching contacts. Pass either `terminalId` to `list_physical_connections` to trace wiring on that side. |
 | How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
@@ -236,8 +237,13 @@ Within each group, findings sort by code, key IDs and then current object IDs.
 When wires compete for the only available route, `list_findings` reports
 `no_route` on the later wire in document order.
 
-`list_cross_references` puts the main occurrence first, then follows sheet
-order, Y, X and device ID. `list_ports` and `get_net` sort by full designation
+`list_cross_references` puts the main occurrence first and uses the project’s
+ordering for the remaining targets. By default it follows sheet order, Y, X
+and device ID. `isPreferred` marks the chosen view of each function. To read
+the visible rows from the CLI, run
+`dart run ecad_core:open_ecad references project.oecad <device-id>`.
+
+`list_ports` and `get_net` sort by full designation
 and then endpoint ID, with unnamed corners last. `get_sheet` groups devices,
 continuation markers, corners and wires in that order. Devices sort by full
 designation and markers by label, with ID breaking ties. Corners and wires
@@ -517,17 +523,33 @@ or drag. To edit a device, double-click it or select it and press **F4**.
 
 Choose **Set as main function** in the properties panel to make one specific
 occurrence the target of links. Other views of that function show where the
-main occurrence is. Without an explicit choice, the editor prefers wiring
-views to reference views. Within each group, it follows the function order
-in the component definition (coil first for a relay), then the device ID.
-This choice leaves the view mode and the BOM quantity unchanged.
+main occurrence is. By default the editor prefers wiring views on analysed
+sheets, then follows the function order in the component definition. Each
+function has a preferred occurrence, initially its first wiring view in sheet
+order. Changing it for the main function moves the main target too. This
+leaves the view mode and BOM quantity unchanged.
 
-Links beside a symbol point to other schematic views of the same physical
-device. Each link gives the full sheet designation and X/Y coordinates. **(M)**
-marks the main function. Hold **Ctrl** to underline a link and **Ctrl+click**
-to open the sheet, centre the view and select the target at the current zoom.
-You can also jump from the properties panel. Identical designations on separate
-devices and graphics imported from PDF do not create links.
+Open **Cross-references and contact images** in Properties. The default shows
+all targets, including drafts. You can omit drafts, sort by function order
+or natural order of the first terminal number, or show only the first target
+of each function for each sheet type and view mode. A coil lists distinct
+contacts even in the same zone. A contact links to the main occurrence and
+its own other views. A separate copy has its own links.
+
+Within the same section, structure and document code, links show the local
+sheet number. Elsewhere they show the full designation. The address includes
+the drawing zone, or X/Y coordinates when zones are off. **(M)** marks the
+main occurrence. Hold **Ctrl** to underline a link and **Ctrl+click** to open
+the sheet, centre the view and select the target at the current zoom. The
+properties panel retains the full list even if you hide the text. A component,
+function or individual occurrence may override inherited text visibility.
+
+Automatic contact images at main coils and overload relays are off by default.
+Enable them for the project or override the setting on a component. An image
+links each contact function to its preferred occurrence. Only those targets
+leave the text list. Hiding text leaves the image visible. **Rows with pin
+labels** appends unused contact functions in definition order. **Cross with
+references** shows placed contacts only. Neither form changes terminal numbers.
 
 **Ctrl+click** a placement in a mounting view or a designation in a component
 report to jump to the chosen main occurrence or the only wiring occurrence

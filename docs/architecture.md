@@ -557,11 +557,17 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
-  `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
-  stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
-  `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
-  V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+  `list_reference_rows`, `list_mounting`) a zapojení (`list_terminals`,
+  `list_wiring_ports`, `list_net_terminals`, `list_net_wires`, `list_continuations`).
+  Hodnota `netId` platí pro daný stav projektu. Nezapojený fyzický vývod ji nemá.
+  `ProjectResolver` vybírá hlavní výskyt podle výslovné volby, zapojovacího
+  režimu na vyhodnocovaných listech a pořadí funkcí v definici. Hlavní výskyt
+  je také přednostním výskytem své funkce. `otherOccurrences` zachovává celý
+  seznam včetně konceptů. `referenceDisplay` vybírá cíle pro kresbu a rozděluje
+  je mezi text a obraz kontaktů podle ID výskytu. Výsledek společně používají
+  editor, PDF, SVG, příkaz `references` a dotaz `list_reference_rows`. Skrytý
+  odkaz nevytváří plochu popisku ani aktivní oblast. Zámek listu chrání
+  i viditelné odkazy, jejichž cíl se změnil na jiném listu.
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
