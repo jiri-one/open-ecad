@@ -29,11 +29,16 @@ z JSON. Neurčené množství má prázdnou buňku, částečný součet přípo
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
 Uložené údaje ani ostatní exporty se tím nemění.
 
-`ArticleCatalog` vyhledává v neměnném seznamu artiklů projektu. Běžná slova
-ignorují velikost písmen a českou diakritiku. Masky `*` a `?` se porovnávají
-s celým polem. Přesná shoda výrobce a objednacího kódu ignoruje pouze velikost
-písmen a krajní mezery. Prázdný kód se do kontroly shod nezapočítá. Upozornění
-odkazuje na nejmenší ID ve skupině, filtr nabídne všechny její členy.
+`foldForSearch` sjednocuje hledání v katalogu, značkách, pokračováních,
+paletě příkazů a navigaci listů. Ignoruje velikost písmen a diakritiku
+češtiny, slovenštiny, polštiny i němčiny včetně rakouských názvů.
+Znak `ß` odpovídá `ss`, znak `ł` odpovídá `l`. Uložený text se nemění.
+
+`ArticleCatalog` vyhledává v neměnném seznamu artiklů projektu. Masky `*`
+a `?` se porovnávají s celým polem. Přesná shoda výrobce a objednacího kódu
+ignoruje pouze velikost písmen a krajní mezery. Prázdný kód se do kontroly
+shod nezapočítá. Upozornění odkazuje na nejmenší ID ve skupině, filtr
+nabídne všechny její členy.
 Změna kódu zachová ID a všechna přiřazení.
 
 Volitelná velikost balení `packSize` používá jednotku artiklu a vyžaduje

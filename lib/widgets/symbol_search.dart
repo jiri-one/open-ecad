@@ -6,7 +6,7 @@ final _searchIndex = {
   for (final d in SymbolCatalog.definitions)
     d.kind: (
       names: {
-        d.kind.key,
+        foldForSearch(d.kind.key),
         for (final l in Languages.supported) foldForSearch(d.labelFor(l)),
       },
       text: _searchText(d),

@@ -402,7 +402,7 @@ void main() {
       final input = find.byWidgetPredicate(
         (w) => w is TextField && w.decoration?.hintText == 'Hledat příkaz…',
       );
-      await tester.enterText(input, 'Přejít na protějšek');
+      await tester.enterText(input, 'PR\u030CEJIT NA PROTEJSEK');
       await tester.pumpAndSettle();
       final b = continuationController(
         app.project.copyWith(name: 'Second owner'),

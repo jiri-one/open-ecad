@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'bom.dart';
 import 'model.dart';
+import 'search_text.dart';
 
 final class ArticlePattern {
   ArticlePattern(String pattern) {
@@ -170,28 +171,3 @@ final class ArticleCatalog {
     });
   }
 }
-
-String foldForSearch(String value) {
-  const accents = {
-    'á': 'a',
-    'č': 'c',
-    'ď': 'd',
-    'é': 'e',
-    'ě': 'e',
-    'í': 'i',
-    'ň': 'n',
-    'ó': 'o',
-    'ř': 'r',
-    'š': 's',
-    'ť': 't',
-    'ú': 'u',
-    'ů': 'u',
-    'ý': 'y',
-    'ž': 'z',
-  };
-  var result = value.toLowerCase();
-  accents.forEach((key, value) => result = result.replaceAll(key, value));
-  return result.replaceAll(_combiningAccents, '');
-}
-
-final _combiningAccents = RegExp(r'[\u0301\u030A\u030C]');

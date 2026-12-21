@@ -26,6 +26,7 @@ export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
 export 'src/routing.dart';
+export 'src/search_text.dart';
 export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';

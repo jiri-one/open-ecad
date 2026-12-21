@@ -107,8 +107,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
     final app = widget.app;
     if (widget.articles) return _articles(app);
     final bom = app.bom;
-    bool matches(String text) =>
-        foldForSearch(text).contains(foldForSearch(query));
+    final needle = foldForSearch(query);
+    bool matches(String text) => foldForSearch(text).contains(needle);
     return Column(
       children: [
         Padding(
