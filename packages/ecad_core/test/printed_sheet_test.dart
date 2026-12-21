@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:math';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/src/schematic_delta.dart';
 import 'package:test/test.dart';
 
 import 'contact_image_fixture.dart';
+import 'print_edits.dart';
 import 'wire_insertion_test.dart' show failsWith;
 
 EcadProject _book() => EcadProject(
@@ -207,4 +210,328 @@ void main() {
     expect(() => engine.execute([move]), failsWith('locked_sheet'));
     expect(engine.redoHistory, hasLength(2));
   });
+
+  test('indexed candidates match a full scan for valid edits and history', () {
+    final seed = wiredExample();
+    final initial = seed.copyWith(
+      pages: [
+        for (final s in seed.pages)
+          s.id == 'sheet_contact' ? s : s.copyWith(locked: true),
+      ],
+    );
+    final index = SchematicIndex(initial);
+    Set<String> check(
+      EcadProject before,
+      EcadProject after, {
+      required String reason,
+    }) {
+      final old = PrintedDocument(before), next = PrintedDocument(after);
+      Set<String> changed(Iterable<Sheet> sheets) => {
+        for (final page in sheets)
+          if (!old.sheet(page).sameAs(next.sheet(after.sheetById(page.id)!)))
+            page.id,
+      };
+      final delta = SchematicDelta(index, before, after);
+      final full = changed(before.pages.where((s) => s.locked));
+      expect(changed(delta.affectedLockedSheets()!), full, reason: reason);
+      return full;
+    }
+
+    final engine = ProjectEngine(initial);
+    var accepted = 0, rejected = 0;
+    for (final (i, batch) in localPrintEdits(seed, Random(2703)).indexed) {
+      final reason = 'batch $i ${batch.map((c) => c.runtimeType).join(", ")}';
+      final control = ProjectEngine(seed)..execute(batch);
+      requireValidProject(control.project);
+      final after = control.project.copyWith(
+        pages: [
+          for (final s in control.project.pages)
+            s.id == 'sheet_contact' ? s : initial.sheetById(s.id)!,
+        ],
+      );
+      final result = check(initial, after, reason: reason);
+      check(after, initial, reason: 'undo $reason');
+      if (result.isEmpty) {
+        engine.execute(batch);
+        expect(engine.project.sameContent(after), isTrue, reason: reason);
+        expect(engine.undo(), isTrue);
+        expect(engine.redo(), isTrue);
+        expect(engine.undo(), isTrue);
+        accepted++;
+      } else {
+        expect(
+          () => engine.execute(batch),
+          failsWith('locked_sheet'),
+          reason: reason,
+        );
+        rejected++;
+      }
+      expect(engine.project.sameContent(initial), isTrue, reason: reason);
+    }
+    expect(rejected, greaterThan(0));
+    expect(accepted, greaterThan(0));
+    final prior = engine.project;
+    expect(
+      () => engine.execute([
+        const SetPreferredOccurrence('sheet_contact', 'dev_reference'),
+        const DeleteWire('sheet_contact', 'absent'),
+      ]),
+      throwsA(isA<EcadException>()),
+    );
+    expect(engine.project, same(prior));
+    final remote = prior.pages[1];
+    engine.execute([
+      UpdateDevice(
+        remote.id,
+        remote.devices.last.copyWith(showReferences: false),
+      ),
+    ]);
+    expect(
+      check(prior, engine.project, reason: 'local edit after rollback'),
+      isEmpty,
+    );
+    for (final value in ['one', 'two', 'three']) {
+      final before = engine.project;
+      engine.execute([
+        SetProjectDocumentFields({'unused': value}),
+      ]);
+      expect(check(before, engine.project, reason: value), isEmpty);
+    }
+    engine.undoSteps(4);
+    expect(engine.project.sameContent(prior), isTrue);
+    expect(check(prior, engine.project, reason: 'undo history'), isEmpty);
+    engine.redoSteps(4);
+    expect(check(prior, engine.project, reason: 'redo history'), isEmpty);
+    expect(engine.project.documentFields['unused'], 'three');
+  });
+
+  test('overflow is rejected on issue and cannot trap saved locks', () {
+    final base = FrameTemplates.builtin;
+    final initial = EcadProject(
+      id: 'p',
+      name: 'Frames',
+      pages: [
+        for (final id in ['a', 'b']) Sheet(id: id, name: id, number: id),
+      ],
+      frameTemplates: [
+        base.copyWith(
+          titleBlock: base.titleBlock.copyWith(
+            fields: [
+              base.titleBlock.fields.first.copyWith(
+                text: '{{document.note}}' * 20,
+              ),
+            ],
+          ),
+        ),
+      ],
+      documentFields: {'note': 'z' * 1800},
+    );
+    final engine = ProjectEngine(initial);
+    expect(
+      () => engine.execute([const SetSheetLocked('a', true)]),
+      failsWith('limit_exceeded'),
+    );
+    expect(engine.project, same(initial));
+    expect(engine.canUndo, isFalse);
+    final saved = initial.copyWith(
+      pages: [for (final page in initial.pages) page.copyWith(locked: true)],
+    );
+    for (final first in ['a', 'b']) {
+      final reopened = ProjectEngine(saved);
+      for (final id in [first, first == 'a' ? 'b' : 'a']) {
+        reopened.execute([SetSheetLocked(id, false)]);
+        expect(reopened.project.sheetById(id)!.locked, isFalse);
+      }
+      reopened.undoSteps(2);
+      expect(reopened.project.sameContent(saved), isTrue);
+      reopened.redoSteps(2);
+      reopened.execute([
+        SetProjectDocumentFields({'note': 'OK'}),
+      ]);
+      reopened.execute([SetSheetLocked(first, true)]);
+      expect(reopened.project.sheetById(first)!.locked, isTrue);
+    }
+  });
+
+  test('mutual sheet references never force renumbering on unlock', () {
+    final base = FrameTemplates.builtin;
+    const section = SheetSection(id: 's', number: '9', name: 'Section');
+    final p = EcadProject(
+      id: 'paired',
+      name: 'Two sheets',
+      sections: const [section],
+      pages: [
+        for (final id in ['1', '2'])
+          Sheet(
+            id: 's$id',
+            name: id,
+            number: '9.$id',
+            locked: true,
+            sectionId: section.id,
+          ),
+      ],
+      frameTemplates: [
+        base.copyWith(
+          titleBlock: base.titleBlock.copyWith(
+            fields: [
+              base.titleBlock.fields.first.copyWith(
+                text: '{{sheet.previous}} {{sheet.next}}',
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+    for (final first in ['s1', 's2']) {
+      final engine = ProjectEngine(p)
+        ..execute([SheetOrganizer(p).setSeparator('-')]);
+      engine.execute([SetSheetLocked(first, false)]);
+      expect(engine.project.pages.map((s) => s.number), ['9.1', '9.2']);
+      expect(engine.project.pages.singleWhere((s) => !s.locked).id, first);
+      engine.execute([SetSheetLocked(first == 's1' ? 's2' : 's1', false)]);
+      engine.undoSteps(3);
+      expect(engine.project.sameContent(p), isTrue);
+      engine.redoSteps(3);
+      expect(engine.project.pages.map((s) => s.number), ['9.1', '9.2']);
+    }
+  });
+
+  test(
+    'component text readers cover a repaginated report even without local occurrences',
+    () {
+      final seed = DemoProject.create(language: 'en');
+      final cover = Sheet(
+        id: 'cover',
+        name: 'Cover',
+        number: '0',
+        locked: true,
+      );
+      final before = seed.copyWith(pages: [cover, ...seed.pages]);
+      final index = SchematicIndex(before);
+      for (final note in ['a short note', 'wide text ' * 450]) {
+        final part = before.components.first.copyWith(note: note);
+        final after = before.copyWith(
+          components: [part, ...before.components.skip(1)],
+        );
+        final changed =
+            !PrintedDocument(
+              before,
+            ).sheet(cover).sameAs(PrintedDocument(after).sheet(cover));
+        final readers = index.componentTextReaders(before, after, part.id);
+        expect(readers.contains(cover), changed);
+        expect(changed, note.length > 100);
+        final engine = ProjectEngine(before);
+        void edit() => engine.execute([UpdateComponent(part)]);
+        if (changed) {
+          expect(edit, failsWith('locked_sheet'));
+          expect(engine.project, same(before));
+        } else {
+          edit();
+          expect(engine.undo(), isTrue);
+          expect(engine.project.sameContent(before), isTrue);
+        }
+      }
+    },
+  );
+
+  test(
+    'effective title fields ignore overrides, normalized dates and cancelling edits',
+    () {
+      final base = FrameTemplates.builtin;
+      final page = Sheet(
+        id: 'cover',
+        name: 'Cover',
+        number: '0',
+        locked: true,
+        documentFields: const {'local': 'unchanged'},
+      );
+      final p = EcadProject(
+        id: 'book',
+        name: 'Book',
+        documentLanguage: 'cs',
+        pages: [page],
+        documentFields: const {
+          'issueDate': '2026-01-03',
+          'start': 'a',
+          'end': 'bc',
+        },
+        frameTemplates: [
+          base.copyWith(
+            titleBlock: base.titleBlock.copyWith(
+              fields: [
+                base.titleBlock.fields.first.copyWith(
+                  text:
+                      '{{document.issueDate}} {{document.local}} {{document.start}}{{document.end}}',
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+      final engine = ProjectEngine(p);
+      final date = Msg.calendarDate(2026, 1, 3).render('cs');
+      engine.execute([
+        SetProjectDocumentFields({
+          ...p.documentFields,
+          'issueDate': date,
+          'local': 'overridden',
+        }),
+      ]);
+      engine.execute([
+        SetProjectDocumentFields({
+          ...engine.project.documentFields,
+          'start': 'ab',
+          'end': 'c',
+        }),
+      ]);
+      expect(
+        PrintedDocument(
+          p,
+        ).sheet(page).sameAs(PrintedDocument(engine.project).sheet(page)),
+        isTrue,
+      );
+      expect(
+        () => engine.execute([
+          SetProjectDocumentFields({...p.documentFields, 'start': 'different'}),
+        ]),
+        failsWith('locked_sheet'),
+      );
+      engine.undoSteps(2);
+      expect(engine.project.sameContent(p), isTrue);
+    },
+  );
+
+  test(
+    'a shared field keeps the drawing and refreshes the report revision',
+    () {
+      final p = DemoProject.create();
+      final engine = ProjectEngine(p);
+      final printed = PrintedDocument(p);
+      final rows = printed.sheet(p.pages.last).reportPages;
+      final symbols = printed.sheet(p.pages.first).symbols;
+      engine.execute([
+        SetProjectDocumentFields({'unused': 'field'}),
+      ]);
+      final next = PrintedDocument(engine.project);
+      expect(next.sheet(p.pages.last).reportPages, same(rows));
+      expect(next.sheet(p.pages.first).symbols, same(symbols));
+      expect(
+        next.sheet(p.pages.last).report!.sourceRevision,
+        engine.project.revision,
+      );
+      expect(
+        () => engine.execute([
+          SetProjectDocumentFields({'bad key': 'x'}),
+        ]),
+        throwsA(isA<EcadException>()),
+      );
+      expect(
+        () => engine.execute([
+          SetProjectDocumentFields({'note': 'x' * 40000}),
+        ]),
+        throwsA(isA<EcadException>()),
+      );
+      expect(engine.undoHistory, hasLength(1));
+    },
+  );
 }
