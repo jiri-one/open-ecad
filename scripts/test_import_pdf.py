@@ -1400,7 +1400,8 @@ class SheetTypeClassifierTests(unittest.TestCase):
 
     def test_generic_title_words(self):
         self.assertTypes('cabinetLayout', [
-            'Výstavba rozváděče', 'VÝSTAVBA ROZVÁDĚČŮ', 'Rozmístění přístrojů',
+            'Výstavba rozváděče', 'VÝSTAVBA ROZVÁDĚČŮ', 'Výstavba rozvaděče',
+            'Rozmístění přístrojů',
             'Montážní deska B', 'Cabinet layout', 'Panel layout – door',
             'Schaltschrankaufbau'])
         self.assertTypes('singleLine', [
