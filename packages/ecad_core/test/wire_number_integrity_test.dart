@@ -405,6 +405,82 @@ void main() {
     );
   });
 
+  for (final fixed in ['P-1', 'P-7']) {
+    test(
+      'a supply change checks the remote fixed number $fixed before saving',
+      () {
+        final pair = pairedBook();
+        final p = pair.copyWith(
+          components: [pair.components.first, pair.components.last],
+          continuationLinks: const [
+            ContinuationLink(id: 'common', label: 'SUPPLY'),
+          ],
+          pages: [
+            for (final sheet in [pair.pages.first, pair.pages.last])
+              sheet.copyWith(
+                continuations: [
+                  sheet.continuations.single.copyWith(
+                    linkId: 'common',
+                    glyph: ContinuationGlyph.arrow,
+                    pairGroup: null,
+                  ),
+                ],
+              ),
+          ],
+        );
+        final issue = WireNumbering(p).preview(
+          scope: WireNumberScope.potentialKind,
+          ranges: const [WireNumberRange(1, 1)],
+          fixed: [(wireId: 'w2', number: fixed)],
+        );
+        final before = (ProjectEngine(p)..execute([issue.command])).project;
+        final sheet = before.pages.first;
+        final edit = UpdateContinuationMarker(
+          sheet.id,
+          sheet.continuations.single.copyWith(
+            glyph: ContinuationGlyph.potential,
+          ),
+        );
+        expect(before.wireNumbers!.bindings.map((b) => b.number), [
+          'U-2',
+          fixed,
+        ]);
+        for (final full in [true, false]) {
+          final engine = ProjectEngine(before);
+          final changes = [if (full) UpdateSheet(sheet), edit];
+          if (fixed == 'P-1') {
+            expect(
+              () => engine.execute(changes),
+              throwsA(
+                isA<EcadException>().having(
+                  (e) => e.code,
+                  'code',
+                  'wire_number_in_use',
+                ),
+              ),
+              reason: 'full=$full',
+            );
+            expect(engine.project, same(before));
+            expect(engine.canUndo, isFalse);
+          } else {
+            engine.execute(changes);
+            final saved = EcadProject.fromJson(
+              jsonDecode(jsonEncode(engine.project)),
+            );
+            requireValidProject(saved);
+            expect(WireNumbering(saved).bindingFor('w2')!.number, fixed);
+            expect(
+              saved.pages.first.continuations.single.glyph,
+              ContinuationGlyph.potential,
+            );
+            expect(engine.undo(), isTrue);
+            expect(engine.project.sameContent(before), isTrue);
+          }
+        }
+      },
+    );
+  }
+
   test('a draft retains its supply group without issuing new labels there', () {
     final pair = pairedBook();
     final source = pair.pages.first;

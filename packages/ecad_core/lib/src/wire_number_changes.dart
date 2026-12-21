@@ -630,6 +630,8 @@ EcadProject? _followSheet(
   final book = old.project.wireNumbers;
   final drawing = old._drawing;
   if (book == null ||
+      // A supply change can move remote wires into a reserved range.
+      book.series.scope == WireNumberScope.potentialKind ||
       !old._validated ||
       drawing == null ||
       old.project.pages.length == 1 ||
