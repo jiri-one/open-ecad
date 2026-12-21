@@ -228,7 +228,7 @@ final class DeviceNumbering {
     final changes = <String, ComponentReference>{};
     final assignments = <DeviceNumberAssignment>[];
     for (final row in rows) {
-      final next = sequence.take(row.reference.context, row.prefix);
+      final next = sequence.take(row.reference.context, prefix: row.prefix);
       if (!validReferenceSegment(next.localDesignation)) {
         throw const EcadException(
           Msg.componentReferenceContainsAnInvalidSegment,

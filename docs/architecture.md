@@ -342,6 +342,14 @@ U přístrojů a uzlů se uloží seznam `manualPorts`, u značek `manualOnly`.
 Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
+Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
+instance dokumentu s přesně stejným obsahem schránky může jednou znovu
+použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
+pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+`DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
+kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
+
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
 ```json
@@ -374,6 +382,13 @@ Nová ID patří do příkazu už při sestavení. Při přidání či změně r
 `splitWireId` ID druhé části případného řezu. Příkaz `updateSheet` používá
 mapu `splitWireIds` s položkou pro každé ID rohu na výsledném listu.
 Náhled i opakované provedení stejné dávky tak vytvoří stejné objekty.
+
+V příkazech `addDevice`, `addContinuationMarker` a `addConnectionCorner`
+určuje kopii výhradně nepovinný řetězec `copyGroup`. Všichni členové jedné
+kopie mají stejnou hodnotu, každá další kopie v dávce má vlastní. Bez tohoto
+pole jde o běžné umístění s automatickým připojením. Kopii celého listu
+označuje `copied: true` v příkazu `addSheet`. Výslovný vodič lze přidat
+příkazem `connect` ve stejné dávce. Tyto příznaky se do projektu neukládají.
 
 Asistent na aktivním listu rozliší konce podle označení a vývodu.
 Akce `{"op":"connect","from":"-Q1:2","to":"-K1:1"}` přijímá stejné

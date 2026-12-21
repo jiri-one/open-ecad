@@ -158,6 +158,35 @@ void main() {
     ]);
   });
 
+  test(
+    'partial preparation and incoming names share full designation keys',
+    () {
+      final bay = StructureContext(productPath: ['Bay']);
+      final project = _book([]).copyWith(
+        components: const [
+          Component(id: 'legacy', designation: ' k1 '),
+          Component(id: 'accent', designation: 'Ř1'),
+          Component(id: 'release', designation: '-K5'),
+          Component(id: 'branch', designation: '-bay-K1'),
+        ],
+      );
+      final sequence = LocalDesignationSequence(
+        project,
+        excluding: {'release'},
+        start: 1,
+        step: 2,
+      );
+      expect(sequence.prepare().take(1), hasLength(1));
+      sequence.reserveIncoming(ComponentReference(localDesignation: 'k3'));
+      expect(sequence.take(_root, prefix: 'K', preferred: 'K1').full, '-K5');
+      expect(sequence.take(bay, prefix: 'K').full, '-Bay-K3');
+      expect(sequence.take(_root, prefix: 'k', preferred: 'K3').full, '-K3');
+      expect(sequence.take(_root, prefix: 'k').full, '-k7');
+      expect(sequence.take(_root, prefix: 'ř').full, '-ř3');
+      expect(sequence.prepare(), isEmpty);
+    },
+  );
+
   test('unselected, unplaced, strip and literal names remain reserved', () {
     final bay = StructureContext(productPath: ['Bay']);
     final book = _book([

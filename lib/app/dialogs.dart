@@ -511,6 +511,98 @@ class PaletteCommand {
   final VoidCallback run;
 }
 
+typedef CopyOptions = ({int count, Vec2 step});
+
+Future<CopyOptions?> showMultipleCopies(BuildContext context) {
+  var count = '2', horizontal = '160', vertical = '0';
+  String? error;
+  return showDialog<CopyOptions>(
+    context: context,
+    builder:
+        (context) => StatefulBuilder(
+          builder: (context, setState) {
+            void submit() {
+              final copies = int.tryParse(count);
+              final x = double.tryParse(horizontal.replaceAll(',', '.'));
+              final y = double.tryParse(vertical.replaceAll(',', '.'));
+              if (copies == null || copies < 1 || copies > 20) {
+                setState(() => error = l10n.choose1To20Copies);
+              } else if (x == null ||
+                  y == null ||
+                  !x.isFinite ||
+                  !y.isFinite ||
+                  x == 0 && y == 0) {
+                setState(() => error = l10n.invalidCopyStep);
+              } else {
+                Navigator.pop(context, (count: copies, step: Vec2(x, y)));
+              }
+            }
+
+            Widget number(
+              String name,
+              String initial,
+              ValueChanged<String> change, {
+              bool focus = false,
+            }) => TextFormField(
+              initialValue: initial,
+              autofocus: focus,
+              decoration: InputDecoration(labelText: name),
+              keyboardType: TextInputType.numberWithOptions(
+                decimal: !focus,
+                signed: !focus,
+              ),
+              onChanged: change,
+              onFieldSubmitted: (_) => submit(),
+            );
+            return AlertDialog(
+              scrollable: true,
+              title: Text(l10n.multipleCopies),
+              content: SizedBox(
+                width: 320,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    number(
+                      l10n.numberOfCopies,
+                      count,
+                      (value) => count = value,
+                      focus: true,
+                    ),
+                    const SizedBox(height: 12),
+                    number(
+                      l10n.copyStepX,
+                      horizontal,
+                      (value) => horizontal = value,
+                    ),
+                    const SizedBox(height: 12),
+                    number(
+                      l10n.copyStepY,
+                      vertical,
+                      (value) => vertical = value,
+                    ),
+                    if (error != null)
+                      Text(
+                        error!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.cancel),
+                ),
+                FilledButton(onPressed: submit, child: Text(l10n.apply)),
+              ],
+            );
+          },
+        ),
+  );
+}
+
 Future<void> showCommandPalette(
   BuildContext context,
   EditorController app, {
@@ -524,12 +616,33 @@ Future<void> showCommandPalette(
   required VoidCallback editHistory,
   required VoidCallback undoEdit,
   required VoidCallback redoEdit,
+  required VoidCallback cutSelection,
+  required VoidCallback pasteInPlace,
+  required VoidCallback multipleCopies,
   required VoidCallback copySelection,
   required VoidCallback pasteSelection,
   KeyboardShortcuts shortcuts = const KeyboardShortcuts.defaults(),
 }) async {
   final commands = <PaletteCommand>[
     PaletteCommand(l10n.editHistory, Icons.history, editHistory),
+    PaletteCommand(
+      l10n.cutSelection,
+      Icons.content_cut,
+      cutSelection,
+      shortcut: shortcuts.labelFor(EditorCommand.cut),
+    ),
+    PaletteCommand(
+      l10n.pasteInPlace,
+      Icons.content_paste_go,
+      pasteInPlace,
+      shortcut: shortcuts.labelFor(EditorCommand.pasteInPlace),
+    ),
+    PaletteCommand(
+      l10n.multipleCopies,
+      Icons.copy_all_outlined,
+      multipleCopies,
+      shortcut: shortcuts.labelFor(EditorCommand.multipleCopies),
+    ),
     PaletteCommand(
       l10n.copySelection,
       Icons.content_copy,

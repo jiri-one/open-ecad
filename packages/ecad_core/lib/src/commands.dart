@@ -9,6 +9,10 @@ sealed class EcadCommand {
   static EcadCommand fromJson(Object? value) {
     final map = jsonObject(value, Msg.schemaCommand);
     final type = jsonString(map, 'type', max: 40);
+    String? copyGroup() =>
+        map.containsKey('copyGroup')
+            ? jsonString(map, 'copyGroup', max: 128)
+            : null;
     String sheetId() => jsonString(map, 'sheetId', max: 128);
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
@@ -150,10 +154,11 @@ sealed class EcadCommand {
         fields({'layoutId'});
         return DeleteMountingLayout(jsonString(map, 'layoutId', max: 128));
       case 'addContinuationMarker':
-        fields({'marker', 'sheetId'});
+        fields({'copyGroup', 'marker', 'sheetId'});
         return AddContinuationMarker(
           sheetId(),
           ContinuationMarker.fromJson(map['marker']),
+          copyGroup: copyGroup(),
         );
       case 'updateContinuationMarker':
         fields({'marker', 'sheetId'});
@@ -227,8 +232,12 @@ sealed class EcadCommand {
         return SetProjectDescription(jsonString(map, 'description', max: 8192));
 
       case 'addDevice':
-        fields({'sheetId', 'device'});
-        return AddDevice(sheetId(), Device.fromJson(map['device']));
+        fields({'copyGroup', 'sheetId', 'device'});
+        return AddDevice(
+          sheetId(),
+          Device.fromJson(map['device']),
+          copyGroup: copyGroup(),
+        );
       case 'moveDevices':
         fields({'sheetId', 'positions'});
         final positions = jsonObject(map['positions'], Msg.schemaPositions);
@@ -399,11 +408,12 @@ sealed class EcadCommand {
           confirmation: jsonString(map, 'confirmation', max: 64),
         );
       case 'addConnectionCorner':
-        fields({'sheetId', 'corner', 'splitWireId'});
+        fields({'copyGroup', 'sheetId', 'corner', 'splitWireId'});
         return AddConnectionCorner(
           sheetId(),
           ConnectionCorner.fromJson(map['corner']),
           splitWireId: jsonString(map, 'splitWireId', max: 128),
+          copyGroup: copyGroup(),
         );
       case 'updateConnectionCorner':
         fields({'sheetId', 'corner', 'splitWireId'});
@@ -526,8 +536,36 @@ sealed class EcadCommand {
           markerIds: readIds('markerIds', ProjectLimits.maxDevices),
         );
       case 'addSheet':
-        fields({'sheet'});
-        return AddSheet(Sheet.fromJson(map['sheet']));
+        fields({
+          'sheet',
+          'copied',
+          'articles',
+          'components',
+          'terminalStrips',
+          'continuationLinks',
+        });
+        List<Object?> items(String key, int limit) =>
+            jsonList(map, key, max: limit, optional: true);
+        return AddSheet(
+          Sheet.fromJson(map['sheet']),
+          copied: jsonBool(map, 'copied', fallback: false),
+          articles: items(
+            'articles',
+            ProjectLimits.maxArticles,
+          ).map(Article.fromJson),
+          components: items(
+            'components',
+            ProjectLimits.maxComponents,
+          ).map(Component.fromJson),
+          terminalStrips: items(
+            'terminalStrips',
+            ProjectLimits.maxComponents,
+          ).map(TerminalStrip.fromJson),
+          continuationLinks: items(
+            'continuationLinks',
+            ProjectLimits.maxDevices,
+          ).map(ContinuationLink.fromJson),
+        );
       case 'renameSheet':
         fields({'sheetId', 'name'});
         return RenameSheet(sheetId(), jsonString(map, 'name', max: 200));
@@ -585,13 +623,15 @@ class UpdateTerminalStrip extends EcadCommand {
 }
 
 class AddDevice extends EcadCommand {
-  const AddDevice(this.sheetId, this.device);
+  const AddDevice(this.sheetId, this.device, {this.copyGroup});
   final String sheetId;
+  final String? copyGroup;
   final Device device;
   @override
   Map<String, Object?> toJson() => {
     'type': 'addDevice',
     'sheetId': sheetId,
+    if (copyGroup != null) 'copyGroup': copyGroup,
     'device': device.toJson(),
   };
 }
@@ -976,12 +1016,37 @@ class DeleteWiring extends EcadCommand {
 }
 
 class AddSheet extends EcadCommand {
-  const AddSheet(this.sheet);
+  AddSheet(
+    this.sheet, {
+    this.copied = false,
+    Iterable<Article> articles = const [],
+    Iterable<Component> components = const [],
+    Iterable<TerminalStrip> terminalStrips = const [],
+    Iterable<ContinuationLink> continuationLinks = const [],
+  }) : articles = List.unmodifiable(articles),
+       components = List.unmodifiable(components),
+       terminalStrips = List.unmodifiable(terminalStrips),
+       continuationLinks = List.unmodifiable(continuationLinks);
+
   final Sheet sheet;
+  final bool copied;
+  final List<Article> articles;
+  final List<Component> components;
+  final List<TerminalStrip> terminalStrips;
+  final List<ContinuationLink> continuationLinks;
   @override
   Map<String, Object?> toJson() => {
     'type': 'addSheet',
     'sheet': sheet.toJson(),
+    if (copied) 'copied': true,
+    if (articles.isNotEmpty)
+      'articles': articles.map((a) => a.toJson()).toList(),
+    if (components.isNotEmpty)
+      'components': components.map((c) => c.toJson()).toList(),
+    if (terminalStrips.isNotEmpty)
+      'terminalStrips': terminalStrips.map((s) => s.toJson()).toList(),
+    if (continuationLinks.isNotEmpty)
+      'continuationLinks': continuationLinks.map((l) => l.toJson()).toList(),
   };
 }
 
@@ -1195,13 +1260,15 @@ class DeleteMountingLayout extends EcadCommand {
 }
 
 class AddContinuationMarker extends EcadCommand {
-  const AddContinuationMarker(this.sheetId, this.marker);
+  const AddContinuationMarker(this.sheetId, this.marker, {this.copyGroup});
   final String sheetId;
+  final String? copyGroup;
   final ContinuationMarker marker;
   @override
   Map<String, Object?> toJson() => {
     'type': 'addContinuationMarker',
     'sheetId': sheetId,
+    if (copyGroup != null) 'copyGroup': copyGroup,
     'marker': marker.toJson(),
   };
 }
@@ -1369,15 +1436,21 @@ class InsertJunction extends EcadCommand {
 }
 
 class AddConnectionCorner extends EcadCommand {
-  AddConnectionCorner(this.sheetId, this.corner, {String? splitWireId})
-    : splitWireId = splitWireId ?? newId('wire');
+  AddConnectionCorner(
+    this.sheetId,
+    this.corner, {
+    String? splitWireId,
+    this.copyGroup,
+  }) : splitWireId = splitWireId ?? newId('wire');
   final String splitWireId;
   final String sheetId;
+  final String? copyGroup;
   final ConnectionCorner corner;
   @override
   Map<String, Object?> toJson() => {
     'type': 'addConnectionCorner',
     'sheetId': sheetId,
+    if (copyGroup != null) 'copyGroup': copyGroup,
     'corner': corner.toJson(),
     'splitWireId': splitWireId,
   };

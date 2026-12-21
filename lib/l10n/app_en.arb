@@ -597,6 +597,18 @@
   "theServerReceivesYourRequestSelectionAnd": "The server receives your request, selection and up to 200 occurrences on this sheet with component and terminal data. Component notes stay local. The same rules apply to proposals and manual edits. This application does not download the model automatically.",
   "applySettings": "Apply settings",
   "editHistory": "Edit history",
+  "cutSelection": "Cut selection",
+  "selectionCut": "Selection cut to clipboard",
+  "pasteInPlace": "Paste in place",
+  "multipleCopies": "Multiple copies…",
+  "multipleCopiesCreated": "Multiple copies created",
+  "numberOfCopies": "Number of copies",
+  "copyStepX": "Horizontal step",
+  "copyStepY": "Vertical step",
+  "invalidCopyStep": "Enter a nonzero offset in drawing units.",
+  "copyOutsideSheet": "The copy extends outside the drawing area.",
+  "cutCrossingEnds": "To cut a crossing, select the objects at all four ends.",
+  "cutWireEnds": "Select both ends of each wire to cut it.",
   "copySelection": "Copy selection",
   "pasteFromClipboardLabel": "Paste from clipboard",
   "createProjectCopy": "Create project copy…",
@@ -3026,6 +3038,18 @@
   "sheetTemplates": "Sheet templates…",
   "sheetTemplateSaved": "Sheet template saved",
   "sheetTemplateDeleted": "Sheet template deleted",
+  "copySheetToProject": "Copy sheet to project…",
+  "copiedSheetDesignations": "Sheet copied with updated designations ({changes}).",
+  "@copiedSheetDesignations": {"placeholders": {"changes": {"type": "String"}}},
+  "sheetCopiedToProject": "Sheet copied from another project",
+  "insertAfterSheet": "Insert after sheet {number}",
+  "@insertAfterSheet": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "sheetTemplateInserted": "Sheet inserted from template",
   "deleteSavedTemplate": "Delete template",
   "projectTemplates": "New project from template…",

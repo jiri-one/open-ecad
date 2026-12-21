@@ -529,6 +529,9 @@ abstract final class Msg {
   static const componentAndArticleUnitsDiffer = CoreText._(
     'componentAndArticleUnitsDiffer',
   );
+  static const invalidAuxiliaryComponent = CoreText._(
+    'invalidAuxiliaryComponent',
+  );
   static const componentHasNoArticle = CoreText._('componentHasNoArticle');
   static const materialQuantityIsUnspecified = CoreText._(
     'materialQuantityIsUnspecified',
@@ -804,6 +807,7 @@ abstract final class Msg {
   static const error = CoreText._('error');
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
+  static const pasteWiringConflict = CoreText._('pasteWiringConflict');
   static const occupied = CoreText._('occupied');
   static const clearSegment = CoreText._('clearSegment');
   static const oppositePorts = CoreText._('oppositePorts');
@@ -1459,6 +1463,8 @@ const _messages = {
     'componentReferencesAnUnknownArticle':
         "Komponenta odkazuje na neznámý artikl.",
     'componentAndArticleUnitsDiffer': "Jednotka komponenty a artiklu se liší.",
+    'invalidAuxiliaryComponent':
+        "Pomocný výskyt bez hlavní funkce musí být fyzická komponenta bez přiřazeného artiklu.",
     'componentHasNoArticle': "Komponentě chybí přiřazený artikl.",
     'materialQuantityIsUnspecified': "Množství materiálu není určeno.",
     'includedSupplyRequiresAnotherExistingComponent':
@@ -1626,6 +1632,8 @@ const _messages = {
     'error': "Chyba",
     'invalidJson': "Neplatný vstup JSON.",
     'fileError': "Operace se souborem selhala.",
+    'pasteWiringConflict':
+        "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
     'occupied':
         "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
     'clearSegment':
@@ -2230,6 +2238,8 @@ const _messages = {
     'componentReferencesAnUnknownArticle':
         "Component references an unknown article.",
     'componentAndArticleUnitsDiffer': "Component and article units differ.",
+    'invalidAuxiliaryComponent':
+        "An auxiliary occurrence without its main function must be a physical component with no assigned article.",
     'componentHasNoArticle': "Component has no article.",
     'materialQuantityIsUnspecified': "Material quantity is unspecified.",
     'includedSupplyRequiresAnotherExistingComponent':
@@ -2395,6 +2405,8 @@ const _messages = {
     'error': "error",
     'invalidJson': "Invalid JSON input.",
     'fileError': "File operation failed.",
+    'pasteWiringConflict':
+        "Pasting here would change the wiring. Choose a clear position.",
     'occupied':
         "A symbol, label or wire occupies this position. Choose a clear position.",
     'clearSegment':

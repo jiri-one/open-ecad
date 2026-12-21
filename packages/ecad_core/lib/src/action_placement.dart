@@ -28,7 +28,7 @@ class ActionPlacement {
           throw const EcadException(Msg.occupied, code: 'symbol_overlap');
         }
       }
-      return _add(source, position);
+      return insertSchematicObjects(source, position);
     }
     final offset = _freeOffset(
       project,
@@ -43,7 +43,7 @@ class ActionPlacement {
         code: 'no_space',
       );
     }
-    return _add(source, offset);
+    return insertSchematicObjects(source, offset);
   }
 
   ({InsertIntoWire command, Sheet sheet}) insertIntoWire(
@@ -124,25 +124,12 @@ class ActionPlacement {
     if (delta == null) {
       throw const EcadException(Msg.noFreeSpaceToTheRightOf, code: 'no_space');
     }
-    return [...copy.dependencies, ..._add(incoming, delta)];
+    return [
+      ...copy.dependencies,
+      ...insertSchematicObjects(incoming, delta, copy: true),
+    ];
   }
 }
-
-List<EcadCommand> _add(Sheet source, Vec2 delta) => [
-  for (final d in source.devices)
-    AddDevice(source.id, d.copyWith(position: d.position + delta)),
-  for (final m in source.continuations)
-    AddContinuationMarker(source.id, m.copyWith(position: m.position + delta)),
-  for (final w in source.wires)
-    AddWire(
-      source.id,
-      w.copyWith(
-        waypoints: w.waypoints.map((p) => p + delta).toList(),
-        fromLeadLimit: w.fromLeadLimit,
-        toLeadLimit: w.toLeadLimit,
-      ),
-    ),
-];
 
 RouteBox _content(EcadProject project, Sheet sheet) {
   final frame = layoutFrameGeometry(
@@ -225,34 +212,14 @@ Vec2? _freeOffset(
       rightOf == null
           ? paper.bottom - box.bottom
           : math.max(0.0, paper.bottom - box.bottom);
-  final expected = {
-    for (final s in [sheet, source])
-      for (final wire in AutoConnect.wires(s)) (wire.id, wire.from, wire.to),
-  };
+  final connections = SchematicConnections(sheet, source);
   double advance(Vec2 offset) {
     var dx = 0.0;
     for (final area in areas) {
       dx = math.max(dx, _advance(occupied, area, offset));
     }
     if (dx > 0) return dx;
-    // A geometrically free position can still change automatic connections.
-    final added = _add(source, offset);
-    final candidate = sheet.copyWith(
-      devices: [
-        ...sheet.devices,
-        ...added.whereType<AddDevice>().map((c) => c.device),
-      ],
-      continuations: [
-        ...sheet.continuations,
-        ...added.whereType<AddContinuationMarker>().map((c) => c.marker),
-      ],
-      wires: [...sheet.wires, ...added.whereType<AddWire>().map((c) => c.wire)],
-    );
-    final wires = AutoConnect.wires(candidate);
-    return wires.length == expected.length &&
-            wires.every((w) => expected.contains((w.id, w.from, w.to)))
-        ? 0
-        : 10;
+    return connections.allowsOffset(offset) ? 0 : 10;
   }
 
   if (cursor != null &&

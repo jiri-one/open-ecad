@@ -114,6 +114,37 @@ class _UnrelatedSheet extends Sheet {
 }
 
 void main() {
+  test('a rejected copy leaves the index ready for an explicit connection', () {
+    final copy = block('copy', const Vec2(200, 300), PortSide.right);
+    final peer = block('peer', const Vec2(800, 300), PortSide.left);
+    final original = EcadProject(
+      id: 'drawing',
+      name: 'Plan',
+      components: [syntheticComponent(copy), syntheticComponent(peer)],
+      pages: [
+        Sheet(id: 's', name: 'S', number: '1', devices: [peer]),
+      ],
+    );
+    final engine = ProjectEngine(original);
+    final add = AddDevice('s', copy, copyGroup: 'selection');
+    final connect = Connect(
+      's',
+      from: const TerminalRef(deviceId: 'copy', portId: 'port'),
+      to: const TerminalRef(deviceId: 'peer', portId: 'port'),
+    );
+    expect(_attempt(engine, [add]), 'paste_wiring_conflict');
+    expect(engine.project, same(original));
+    engine.execute([add, connect]);
+    final placed = engine.project;
+    expect(AutoConnect.wires(placed.pages.single).single.id, connect.wire.id);
+    engine.undo();
+    expect(engine.project.sameContent(original), isTrue);
+    expect(_attempt(engine, [add]), 'paste_wiring_conflict');
+    expect(engine.canRedo, isTrue);
+    engine.redo();
+    expect(engine.project.sameContent(placed), isTrue);
+  });
+
   test('rejected crossing previews never read devices on other sheets', () {
     final other = _UnrelatedSheet();
     final empty = Sheet(id: 'empty', name: 'Empty', number: '1');

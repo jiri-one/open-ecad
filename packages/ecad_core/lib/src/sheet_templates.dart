@@ -38,25 +38,17 @@ abstract final class SheetTemplates {
         sheet.mountingView == null
             ? null
             : project.mountingLayoutById(sheet.mountingView!.layoutId);
-    final parts = {for (final c in project.components) c.id: c};
-    final ids = <String>{};
-    void include(String? id) {
-      while (id != null && ids.add(id)) {
-        id = parts[id]?.procurement.includedInComponentId;
-      }
-    }
-
-    for (final device in sheet.devices) {
-      include(device.componentId);
-    }
-    if (layout != null) {
-      include(layout.surfaceComponentId);
-      for (final item in layout.placements) {
-        include(item.componentId);
-      }
-    }
-    final components =
-        project.components.where((c) => ids.contains(c.id)).toList();
+    final components = SchematicSelection.selectedComponents(
+      project,
+      sheet.devices,
+      includeSuppliers: true,
+      requiredComponents: {
+        if (layout != null) ...[
+          if (layout.surfaceComponentId case final id?) id,
+          for (final item in layout.placements) item.componentId,
+        ],
+      },
+    );
     final articles = components.map((c) => c.articleId).toSet();
     final strips = components.map((c) => c.terminal?.stripId).toSet();
     final links = sheet.continuations.map((m) => m.linkId).toSet();
@@ -152,6 +144,7 @@ abstract final class SheetTemplates {
     Sheet source,
     Sheet target, {
     EcadProject? origin,
+    bool sameDocument = true,
   }) {
     if ((origin == null || source.mountingView == null) &&
         source.devices.isEmpty &&
@@ -165,6 +158,7 @@ abstract final class SheetTemplates {
                 item.copyWith(id: newId('graphic')),
             ],
           ),
+          copied: true,
         ),
       ];
     }
@@ -173,12 +167,12 @@ abstract final class SheetTemplates {
     final copy = selection.prepareCopy(
       project,
       target,
-      sameDocument: true,
+      sameDocument: sameDocument,
       wholeSheet: true,
     );
     final drawing = copy.preview.pages.single;
     return [
-      ...copy.dependencies,
+      ...copy.dependencies.whereType<AddMountingLayout>(),
       AddSheet(
         target.copyWith(
           mountingView: drawing.mountingView,
@@ -188,6 +182,15 @@ abstract final class SheetTemplates {
           graphics: drawing.graphics,
           wires: drawing.wires,
         ),
+        copied: true,
+        articles: copy.dependencies.whereType<AddArticle>().map(
+          (c) => c.article,
+        ),
+        components: copy.preview.components,
+        terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(
+          (c) => c.strip,
+        ),
+        continuationLinks: copy.preview.continuationLinks,
       ),
     ];
   }
