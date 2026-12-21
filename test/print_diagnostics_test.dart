@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
 import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/editor/layout_diagnostics.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
+
+import 'package:open_ecad/widgets/export_dialog.dart';
 
 import 'print_pixels.dart';
 
@@ -158,4 +162,247 @@ void main() {
     expect(lines(340), isEmpty);
     expect(lines(251).single.item, 'fixed');
   });
+  testWidgets(
+    'a selection keeps its warning summary beside the confirmation at 960 x 640',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(960, 640));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final project = _framed();
+      final on = project.pages.single;
+      final clean = Sheet(
+        id: 'empty',
+        number: '43',
+        name: 'Blank',
+        frame: const FrameChoice.none(),
+      );
+      final source = project.copyWith(pages: [on, clean]);
+      ExportOptions? accepted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder:
+                (context) => Scaffold(
+                  body: TextButton(
+                    onPressed: () async {
+                      accepted = await showDialog<ExportOptions>(
+                        context: context,
+                        builder:
+                            (_) => ExportDialog(
+                              project: source,
+                              current: on,
+                              pdf: true,
+                            ),
+                      );
+                    },
+                    child: const Text('Open'),
+                  ),
+                ),
+          ),
+        ),
+      );
+      Future<void> tap(String label) async {
+        final hit = find.text(label).last;
+        await tester.ensureVisible(hit);
+        await tester.tap(hit);
+        await tester.pumpAndSettle();
+      }
+
+      await tap('Open');
+      await tap(l10n.exportOriginalWidth);
+      await tap(l10n.exportWidthMm(localDecimal('0.70')));
+      await tap(l10n.exportAll);
+      await tap(l10n.exportChoose);
+      final confirm = find.widgetWithText(FilledButton, l10n.exportConfirm);
+      final icon = find.byIcon(Icons.warning_amber_rounded);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      await tester.enterText(find.byType(TextField), '43');
+      await tester.pumpAndSettle();
+      expect(icon, findsNothing);
+      await tester.enterText(find.byType(TextField), '42');
+      await tester.pumpAndSettle();
+      expect(icon.hitTestable(), findsOneWidget);
+      expect(confirm.hitTestable(), findsOneWidget);
+      expect(
+        (tester.getCenter(icon).dy - tester.getCenter(confirm).dy).abs(),
+        lessThan(16),
+      );
+      expect(
+        find.textContaining(l10n.layoutWarnings).hitTestable(),
+        findsOneWidget,
+      );
+      await tester.tap(icon);
+      await tester.pumpAndSettle();
+      for (final id in ['margin', 'identity']) {
+        expect(
+          find.textContaining(l10n.sheet('42', l10n.textOnFrameLine(id))),
+          findsOneWidget,
+        );
+      }
+      await tap(l10n.close);
+      await tap(l10n.exportConfirm);
+      final result = accepted! as ExportPreview;
+      expect(result.sheetIds, {'sample'});
+      expect(result.minimumWidthMm, .70);
+      expect(result.warnings, result.layout.firstPageFor('sample').diagnostics);
+      layoutDocument(source, options: const ExportOptions(minimumWidthMm: .35));
+      expect(layoutDocument(source, options: result), same(result.layout));
+      expect(
+        prepareExportLayout(source, options: result).last,
+        same(result.layout),
+      );
+      expect(
+        ProjectExportService().svg(source, options: result),
+        isNot(contains('data-sheet="empty"')),
+      );
+      expect(
+        await tester.runAsync(
+          () => ProjectExportService().pdf(source, options: result),
+        ),
+        isNotEmpty,
+      );
+    },
+  );
+
+  test(
+    'cancelled print settings leave no unfinished diagnostics in the cache',
+    () async {
+      final p = _dense();
+      var checks = 0;
+      const narrow = ExportOptions(minimumWidthMm: .25);
+      final superseded = await ExportPreview.prepare(
+        p,
+        narrow,
+        cancelled: () => ++checks > 2,
+      );
+      expect(superseded, isNull);
+      expect(checks, 3);
+      final original = await _responsivePreview(p, const ExportOptions());
+      final wide = await _responsivePreview(
+        p,
+        const ExportOptions(minimumWidthMm: .50),
+      );
+      for (final page in wide.layout.pages) {
+        expect(page.schematic.terminals, hasLength(1001));
+        expect(page.minimumWidthMm, .50);
+      }
+      expect(original.layout, isNot(same(wide.layout)));
+      final restored = await ExportPreview.prepare(
+        p,
+        narrow,
+        cancelled: () => false,
+      );
+      expect(restored!.layout.pages.first.schematic.terminals, hasLength(1001));
+    },
+  );
+
+  testWidgets('only the most recent request can enable confirmation', (
+    tester,
+  ) async {
+    final source = _framed();
+    Widget dialog(EcadProject project) => MaterialApp(
+      home: Scaffold(
+        body: ExportDialog(
+          project: project,
+          current: project.pages.first,
+          pdf: true,
+        ),
+      ),
+    );
+    await tester.pumpWidget(dialog(source));
+    final confirm = find.widgetWithText(FilledButton, l10n.exportConfirm);
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    final choice = tester.widget<DropdownButton<double>>(
+      find.byType(DropdownButton<double>),
+    );
+    choice.onChanged!(.7);
+    choice.onChanged!(.35);
+    await tester.pump();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNotNull);
+    expect(find.byType(LayoutDiagnostics), findsOneWidget);
+    final messages =
+        tester
+            .widget<LayoutDiagnostics>(find.byType(LayoutDiagnostics))
+            .messages;
+    expect(
+      messages,
+      layoutDocument(
+        source,
+        options: const ExportOptions(minimumWidthMm: .35),
+      ).pages.single.diagnostics,
+    );
+    choice.onChanged!(.7);
+    await tester.pumpWidget(dialog(_framed(inset: 2)));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<LayoutDiagnostics>(find.byType(LayoutDiagnostics))
+          .messages
+          .join(),
+      isNot(contains('identity')),
+    );
+  });
+}
+
+EcadProject _dense() {
+  final items = [
+    for (var i = 0; i < 2002; i++)
+      createTerminalComponent(
+        componentId: 'part-$i',
+        deviceId: 'terminal-$i',
+        stripId: 'x${i ~/ 100}',
+        number: '${i + 1}',
+        position: Vec2(
+          25 + 26.0 * (i % 1001 % 40),
+          23 + 29.0 * (i % 1001 ~/ 40),
+        ),
+      ),
+  ];
+  return EcadProject(
+    id: 'pair',
+    name: 'Print',
+    components: [for (final item in items) item.component],
+    terminalStrips: [
+      for (var i = 0; i <= 20; i++)
+        TerminalStrip(
+          id: 'x$i',
+          reference: ComponentReference(localDesignation: 'X${i + 1}'),
+        ),
+    ],
+    pages: [
+      for (var n = 0; n < 2; n++)
+        Sheet(
+          id: 'page$n',
+          number: '${n + 1}',
+          name: 'Dense',
+          paperSizeMm: SizeMm.a4Landscape,
+          frame: const FrameChoice.none(),
+          devices: [
+            for (final item in items.skip(n * 1001).take(1001)) item.device,
+          ],
+        ),
+    ],
+  );
+}
+
+Future<ExportPreview> _responsivePreview(
+  EcadProject source,
+  ExportOptions options,
+) async {
+  var ticks = 0;
+  final tick = Timer.periodic(const Duration(milliseconds: 4), (_) => ticks++);
+  try {
+    final result = await ExportPreview.prepare(
+      source,
+      options,
+      cancelled: () => false,
+    );
+    expect(ticks, greaterThan(2));
+    return result!;
+  } finally {
+    tick.cancel();
+  }
 }

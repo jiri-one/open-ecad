@@ -29,22 +29,23 @@ class DocumentPage {
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
-    required List<ReadabilityIssue> Function() inspect,
   }) : _resolver = resolver,
-       _prepareFrame = prepareFrame,
-       _inspect = inspect;
+       _prepareFrame = prepareFrame;
   final Sheet sheet;
   final ProjectResolver _resolver;
   final double minimumWidthMm;
-  late final schematic = SchematicLayout(
-    _resolver,
-    sheet,
-    minimumWidthMm: minimumWidthMm,
-  );
-  late final guides =
+  SchematicLayout? _schematic;
+  SchematicLayout get schematic =>
+      _schematic ??= SchematicLayout(
+        _resolver,
+        sheet,
+        minimumWidthMm: minimumWidthMm,
+      );
+  CabinetGuides? _guides;
+  CabinetGuides? get guides =>
       sheet.mountingView == null
           ? null
-          : CabinetGuides.forSheet(
+          : _guides ??= CabinetGuides.forSheet(
             _resolver,
             sheet,
             minimumStroke: minimumWidthMm / SheetTransform(sheet).mmPerUnit,
@@ -58,8 +59,50 @@ class DocumentPage {
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
-  final List<ReadabilityIssue> Function() _inspect;
-  late final readability = _inspect();
+  List<ReadabilityIssue>? _readability;
+  List<ReadabilityIssue> get readability {
+    if (_readability == null) {
+      for (final _ in _prepareReadability()) {}
+    }
+    return _readability!;
+  }
+
+  Iterable<void> _prepareReadability() sync* {
+    if (_readability != null) return;
+    if (_schematic == null) {
+      for (final layout in SchematicLayout.prepare(
+        _resolver,
+        sheet,
+        minimumWidthMm: minimumWidthMm,
+      )) {
+        if (layout != null) _schematic ??= layout;
+        if (_schematic != null) break;
+        yield null;
+      }
+    }
+    if (sheet.mountingView != null && _guides == null) {
+      for (final view in CabinetGuides.prepare(
+        _resolver,
+        sheet,
+        minimumStroke: minimumWidthMm / SheetTransform(sheet).mmPerUnit,
+      )) {
+        if (view != null) _guides ??= view;
+        if (_guides != null) break;
+        yield null;
+      }
+    }
+    for (final step in _readabilitySteps(
+      _resolver,
+      sheet,
+      frame.source.geometry,
+      page: this,
+    )) {
+      if (_readability != null) return;
+      if (step != null) _readability = step;
+      yield null;
+    }
+  }
+
   late final _outside =
       readability
           .where((issue) => issue.kind == ReadabilityKind.outside)
@@ -87,14 +130,29 @@ class DocumentPage {
   }
 
   final _diagnostics = <String, List<String>>{};
-  List<String> get diagnostics => _diagnostics.putIfAbsent(
-    Languages.current,
-    () => List.unmodifiable([
-      ...layoutMessages,
-      for (final issue in readability)
-        if (issue.kind == ReadabilityKind.omitted) issue.message,
-    ]),
-  );
+  List<String> get diagnostics {
+    for (final _ in _prepareDiagnostics()) {}
+    return _diagnostics[Languages.current]!;
+  }
+
+  Iterable<void> _prepareDiagnostics() sync* {
+    final language = Languages.current;
+    if (_diagnostics.containsKey(language)) return;
+    yield* _prepareReadability();
+    final messages = <String>[];
+    for (final message in layoutMessages) {
+      messages.add(message);
+      yield null;
+    }
+    for (final issue in readability) {
+      if (issue.kind == ReadabilityKind.omitted) messages.add(issue.message);
+      yield null;
+    }
+    if (language == Languages.current) {
+      _diagnostics[language] = List.unmodifiable(messages);
+    }
+  }
+
   String get number => report?.number ?? fullPageDesignation(sheet);
   SizeMm get sizeMm => sheet.paperSizeMm;
 }
@@ -129,6 +187,71 @@ class DocumentLayout {
   }
 }
 
+final class ExportPreview extends ExportOptions {
+  ExportPreview._(
+    this._project,
+    this.layout,
+    ExportOptions options,
+    List<String> warnings,
+  ) : _fonts = ExportFonts.loaded,
+      warnings = List.unmodifiable(warnings),
+      super(
+        sheetIds: options.sheetIds,
+        mode: options.mode,
+        minimumWidthMm: options.minimumWidthMm,
+      );
+
+  final EcadProject _project;
+  final ExportFonts? _fonts;
+  final DocumentLayout layout;
+  final List<String> warnings;
+
+  static Future<ExportPreview?> prepare(
+    EcadProject project,
+    ExportOptions options, {
+    required bool Function() cancelled,
+  }) async {
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled()) return null;
+    final ids = options.resolve(project, null);
+    final settings = ExportOptions(
+      sheetIds: ids,
+      mode: options.mode,
+      minimumWidthMm: options.minimumWidthMm,
+    );
+    final warnings = <String>[];
+    late DocumentLayout document;
+    Iterable<void> steps() sync* {
+      for (final layout in prepareExportLayout(project, options: settings)) {
+        if (layout != null) document = layout;
+        yield null;
+      }
+      for (final page in document.pages) {
+        if (ids != null && !ids.contains(page.sheet.id)) continue;
+        yield* page._prepareDiagnostics();
+        warnings.addAll(page.diagnostics);
+        yield null;
+      }
+    }
+
+    final timer = Stopwatch()..start();
+    for (final _ in steps()) {
+      if (timer.elapsedMicroseconds < 3500) continue;
+      await Future<void>.delayed(Duration.zero);
+      if (cancelled()) return null;
+      timer.reset();
+    }
+    return ExportPreview._(project, document, settings, warnings);
+  }
+}
+
+DocumentLayout? _previewFor(EcadProject project, ExportOptions options) =>
+    options is ExportPreview &&
+            identical(options._project, project) &&
+            identical(options._fonts, ExportFonts.loaded)
+        ? options.layout
+        : null;
+
 typedef _CachedLayout =
     ({ExportFonts? fonts, double width, DocumentLayout layout});
 final _cache = Expando<_CachedLayout>();
@@ -140,7 +263,8 @@ DocumentLayout layoutDocument(
 }) {
   options.resolve(project, null);
   requireValidProject(project);
-  return _layoutDocument(project, minimumWidthMm: options.minimumWidthMm).last!;
+  return _previewFor(project, options) ??
+      _layoutDocument(project, minimumWidthMm: options.minimumWidthMm).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -159,6 +283,11 @@ Iterable<DocumentLayout?> prepareExportLayout(
 }) sync* {
   final requested = options.resolve(project, null);
   final ids = sheetIds ?? requested;
+  if (_previewFor(project, options) case final preview?) {
+    yield* preview._prepareFrames(ids).map((_) => null);
+    yield preview;
+    return;
+  }
   yield* validateProjectStructure(project).map((_) => null);
   for (final layout in _layoutDocument(
     project,
@@ -223,8 +352,7 @@ Iterable<DocumentLayout?> _layoutDocument(
   for (final (index, draft) in drafts.indexed) {
     final sheet = draft.sheet, report = draft.report;
     final geometry = geometries[sheet.id]!;
-    late final DocumentPage page;
-    page = DocumentPage._(
+    final page = DocumentPage._(
       sheet: sheet,
       resolver: resolver,
       minimumWidthMm: minimumWidthMm,
@@ -259,7 +387,6 @@ Iterable<DocumentLayout?> _layoutDocument(
           );
         }
       },
-      inspect: () => checkReadability(resolver, sheet, geometry, page: page),
     );
     pages.add(page);
     yield null;

@@ -77,7 +77,26 @@ List<ReadabilityIssue> checkReadability(
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
-}) {
+}) =>
+    _readabilitySteps(
+      resolver,
+      sheet,
+      frame,
+      page: page,
+      clearance: clearance,
+      minimum: minimum,
+      floor: floor,
+    ).last!;
+
+Iterable<List<ReadabilityIssue>?> _readabilitySteps(
+  ProjectResolver resolver,
+  Sheet sheet,
+  FrameGeometry frame, {
+  DocumentPage? page,
+  double clearance = 1,
+  double minimum = 8,
+  double floor = 5,
+}) sync* {
   final area = frameContentUnits(sheet, frame);
   const epsilon = 1e-7;
   final content = Rect.fromLTWH(
@@ -136,6 +155,7 @@ List<ReadabilityIssue> checkReadability(
           : page?.guides ?? CabinetGuides.forSheet(resolver, sheet);
   if (page != null) {
     for (final item in _printedInk(page)) {
+      yield null;
       if (item.bounds.isEmpty) continue;
       if (item.group != null) {
         texts.add(item);
@@ -145,6 +165,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final entry in layout.bodies.entries) {
+    yield null;
     for (final rect in entry.value) {
       check(entry.key, rect);
       if (!layout.terminals.containsKey(entry.key)) {
@@ -160,16 +181,19 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final entry in layout.addressLines.entries) {
+    yield null;
     for (final line in entry.value) {
       text(entry.key, 'address', line.bounds, line.size);
     }
   }
   for (final entry in layout.captionLines.entries) {
+    yield null;
     for (final line in entry.value) {
       text(entry.key, 'caption', line.bounds, line.size);
     }
   }
   for (final entry in layout.references.entries) {
+    yield null;
     for (final link in entry.value) {
       text(
         entry.key,
@@ -180,6 +204,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final entry in layout.contactImages.entries) {
+    yield null;
     for (final label in entry.value.labels) {
       text(entry.key, 'contactImage', label.bounds, 8.5);
     }
@@ -197,6 +222,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final d in sheet.devices) {
+    yield null;
     for (final l in layout.ports[d.id]!) {
       for (final line in l.lines) {
         text(d.id, 'pin.${l.port.ref.portId}', line, 9);
@@ -261,6 +287,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   for (final marker in layout.markerLabels.values) {
+    yield null;
     for (final run in marker.names) {
       text(marker.markerId, 'name', run.bounds, 10);
     }
@@ -270,6 +297,7 @@ List<ReadabilityIssue> checkReadability(
   }
   final jumps = WireJumps.forSheet(sheet);
   for (final route in layout.routes.entries) {
+    yield null;
     for (final p in route.value) {
       check(route.key.id, Rect.fromLTWH(p.x, p.y, 0, 0));
     }
@@ -285,6 +313,7 @@ List<ReadabilityIssue> checkReadability(
   _checkMountingBounds(resolver, sheet, guides, check);
   final language = resolver.project.documentLanguage;
   for (final g in sheet.visibleGraphics(printing: true)) {
+    yield null;
     if (g.opacity == 0) continue;
     if (g.kind != DrawingKind.text) {
       final visual = DrawingVisual(
@@ -308,9 +337,11 @@ List<ReadabilityIssue> checkReadability(
 
   // A pair can meet on several lines, or both on screen and in the export.
   for (final t in texts) {
+    yield null;
     final touching = t.bounds.inflate(epsilon);
     final range = clearance > epsilon ? t.bounds.inflate(clearance) : touching;
     for (final other in ink.query(range)) {
+      yield null;
       if (t.id == other.id &&
           (t.group == other.group ||
               t.group == 'address' && other.kind == ReadabilityKind.symbol)) {
@@ -338,9 +369,10 @@ List<ReadabilityIssue> checkReadability(
     ink.insert(t, t.bounds);
   }
   for (final visual in paths) {
+    yield null;
     visual.dispose();
   }
-  return List.unmodifiable([
+  yield List.unmodifiable([
     for (final d in [...layout.warnings, ...?guides?.warnings])
       ReadabilityIssue(
         ReadabilityKind.omitted,

@@ -998,12 +998,15 @@ A range includes the sheets between its endpoints in project order. A report
 includes all its pages. PDF bookmarks follow this order and links lead only
 to included destinations. SVG stacks the pages vertically in one file.
 
-Choose colour, grayscale or black and white. You can set a minimum stroke
-width in millimetres on paper. Both formats keep the paper size, text and
-cabinet scale, and omit hidden layers and layers excluded from printing.
-The export dialog lists warnings for the selected sheets and stroke width.
-If a label would be omitted, try a narrower stroke or move the nearby objects
-before saving.
+Choose colour, grayscale or black and white. Keep the original line widths
+or choose a minimum of 0.25, 0.35, 0.50 or 0.70 mm on paper. Both formats
+keep the paper size, text and cabinet scale, and omit hidden layers and
+layers excluded from printing.
+
+The export button becomes available when the print check finishes. Click
+the warning icon beside it to see which labels may overlap or be omitted.
+If a line crosses a title block field or a note, use the sheet number and
+field or note ID to locate it. Try a narrower stroke or move the text.
 
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.

@@ -985,12 +985,16 @@ projektu. Výkaz se exportuje se všemi stránkami. Záložky PDF zachovají
 pořadí projektu a odkazy vedou jen na zahrnuté cíle. SVG řadí stránky
 pod sebe v jednom souboru.
 
-Můžete tisknout barevně, v odstínech šedi nebo černobíle a nastavit minimální
-tloušťku čar v milimetrech na papíře. Oba formáty zachovávají rozměry papíru,
-české texty a měřítko výstavby. Vynechají skryté vrstvy a vrstvy s vypnutým
-tiskem. Dialog před uložením ukáže upozornění pro vybrané listy a tloušťku
-čar. Pokud by se některý popisek nevypsal, zkuste tenčí čáru nebo přesuňte
-okolní objekty.
+Můžete tisknout barevně, v odstínech šedi nebo černobíle. Ponechte původní
+tloušťku čar nebo zvolte minimum 0,25, 0,35, 0,50 či 0,70 mm na papíře.
+Oba formáty zachovávají rozměry papíru, české texty a měřítko výstavby.
+Vynechají skryté vrstvy a vrstvy s vypnutým tiskem.
+
+Po dokončení kontroly lze export potvrdit. Kliknutím na ikonu upozornění
+vedle potvrzovacího tlačítka zjistíte, které popisky se mohou překrýt
+nebo vynechat. Pokud čára zasahuje do textu razítka či poznámky, najdete
+místo podle čísla listu a identifikátoru pole nebo poznámky. Zkuste tenčí
+čáru nebo text posuňte.
 
 Třída `ProjectExportService` v Dartu umí také
 exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.

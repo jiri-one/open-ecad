@@ -19,9 +19,17 @@ class LayoutDiagnostics extends StatelessWidget {
                     context: context,
                     builder:
                         (context) => AlertDialog(
-                          scrollable: true,
                           title: Text(l10n.layoutWarnings),
-                          content: Text(messages.join('\n\n')),
+                          content: SizedBox(
+                            width: 520,
+                            child: ListView.separated(
+                              shrinkWrap: true,
+                              itemCount: messages.length,
+                              itemBuilder: (_, i) => Text(messages[i]),
+                              separatorBuilder:
+                                  (_, _) => const SizedBox(height: 12),
+                            ),
+                          ),
                           actions: [
                             TextButton(
                               onPressed: () => Navigator.pop(context),

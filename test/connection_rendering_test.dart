@@ -635,8 +635,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text(l10n.exportWidthMm(localDecimal('0.70'))).last);
     await tester.pumpAndSettle();
-    expect(find.text(message), findsOneWidget);
     expect(find.text(l10n.exportConfirm), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.warning_amber_rounded));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(message), findsOneWidget);
   });
 
   test(

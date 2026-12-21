@@ -251,9 +251,15 @@ procházejí stejnými atomickými příkazy a historií jako ostatní změny pr
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní
 oblasti a fontů; posun značky ani textového pole razítka ho znovu nepočítá.
-Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku. Export
-připraví a ověří celý dokument. Náhled úprav rámečku používá data sestav
-z původního snímku a znovu počítá jejich stránkování při změně pracovní oblasti.
+Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku.
+Náhled úprav rámečku používá data sestav z původního snímku a znovu počítá
+jejich stránkování při změně pracovní oblasti.
+
+Dialog exportu po krocích ověří projekt, připraví rozvržení a zkontroluje
+čitelnost vybraných stránek. Porovnává jednotlivé řádky včetně polí razítka
+a pevných poznámek s tahy o výsledné tiskové šířce. Změna voleb přeruší
+předchozí výpočet. Potvrdit lze až hotový náhled. PDF i SVG použijí jeho
+rozvržení, pokud se nezměnil snímek projektu ani načtená písma.
 
 Panel závad po potvrzení změny počká 120 ms a ověří, že neprobíhá gesto.
 Kontrola ve Flutteru postupně prochází stejné kroky jako synchronní

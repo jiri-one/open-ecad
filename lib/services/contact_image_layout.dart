@@ -155,7 +155,7 @@ class _ContactBlock {
   }
 }
 
-ContactImageLayout? _contactImage(
+Iterable<ContactImageLayout?> _contactImage(
   ProjectResolver resolver,
   Device device,
   Rect body,
@@ -164,10 +164,10 @@ ContactImageLayout? _contactImage(
   Rect paper,
   _LabelObstacles occupied,
   VoidCallback onOmitted,
-) {
+) sync* {
   final settings = device.labels.contactImage!;
   final rows = resolver.contactRows(device);
-  if (rows.isEmpty) return null;
+  if (rows.isEmpty) return;
   final block = _ContactBlock(resolver);
   switch (settings.form) {
     case ContactImageForm.mirror:
@@ -175,7 +175,7 @@ ContactImageLayout? _contactImage(
     case ContactImageForm.cross:
       block.cross(rows);
   }
-  if (block.width == 0) return null;
+  if (block.width == 0) return;
   final size = Size(block.width, block.height);
   if (settings.anchor case final anchor?) {
     final center = device.position + anchor;
@@ -185,7 +185,8 @@ ContactImageLayout? _contactImage(
       height: size.height,
     );
     occupied.reserve(area);
-    return block.place(device.id, area);
+    yield block.place(device.id, area);
+    return;
   }
   final bottom =
       settings.place == ContactImagePlace.bottom && paper != Rect.largest;
@@ -211,20 +212,26 @@ ContactImageLayout? _contactImage(
 
   if (available != null) {
     final image = block.place(device.id, available);
-    if (occupied.reserveBlock(available, rowBounds(image))) return image;
+    if (occupied.reserveBlock(available, rowBounds(image))) {
+      yield image;
+      return;
+    }
   }
-  final offset = _placeText(
+  for (final offset in _placeText(
     occupied,
     paper,
     right,
     left,
     rows: rowBounds(block.place(device.id, right)),
-  );
-  if (offset == null) {
-    onOmitted();
-    return null;
+  )) {
+    if (offset == null) {
+      yield null;
+    } else {
+      yield block.place(device.id, right.shift(offset));
+      return;
+    }
   }
-  return block.place(device.id, right.shift(offset));
+  onOmitted();
 }
 
 Rect? _freeSlot(Rect area, Rect paper, _LabelObstacles occupied) {

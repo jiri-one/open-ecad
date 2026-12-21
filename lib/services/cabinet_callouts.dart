@@ -157,8 +157,12 @@ class _CabinetCallouts {
     );
   }
 
-  void layout(CabinetGuides? original, List<RectUnits> changed) {
+  Iterable<void> layout(
+    CabinetGuides? original,
+    List<RectUnits> changed,
+  ) sync* {
     for (final p in drawing.visible) {
+      yield null;
       printable[p.id] = _PrintableBody(
         bodies[p.id]!,
         drawing._border,
@@ -167,6 +171,7 @@ class _CabinetCallouts {
       );
     }
     for (final line in drawing.lines) {
+      yield null;
       if (line.kind == 'clearance') {
         underlay.reserve(drawing._stroke(line.a, line.b), owner: line.id);
       }
@@ -175,6 +180,7 @@ class _CabinetCallouts {
         original == null ? drawing.visible : _reuse(original, changed);
     final pending = <MountingPlacement>[];
     for (final p in fresh) {
+      yield null;
       final entry = resolver.mountingEntry(p);
       if (entry == null) continue;
       if (_entryMark(p, entry)) {
@@ -202,9 +208,11 @@ class _CabinetCallouts {
     }
     final external = <MountingPlacement>[];
     for (final p in fresh) {
+      yield null;
       if (!_designation(p, inside: true)) external.add(p);
     }
     for (final e in drawing._railLabels.entries) {
+      yield null;
       final label = e.value;
       if (label == null || !space.free(label.bounds)) {
         if (original == null) {
@@ -220,11 +228,13 @@ class _CabinetCallouts {
       space.reserve(label.bounds);
     }
     for (final rail in drawing.layout.rails) {
+      yield null;
       if (mountingOverlap(rail.bounds, drawing._window)) {
         underlay.reserve(drawing._box(rail.bounds));
       }
     }
     for (final p in external) {
+      yield null;
       if (!_designation(p, inside: false)) {
         _fallback(
           p.id,
@@ -235,6 +245,7 @@ class _CabinetCallouts {
     }
     if (drawing._view.view.showComponentDimensions) {
       for (final p in fresh) {
+        yield null;
         final size = resolver.dimensionsFor(
           resolver.components[p.componentId]!,
         );
@@ -246,12 +257,15 @@ class _CabinetCallouts {
       }
     }
     for (final p in pending) {
+      yield null;
       final caption = _measure(Msg.mountEntryPending.render(language));
       if (!_callout(p.id, caption, entry: true)) {
         _fallback(p.id, _Omission.entry, caption.text);
       }
     }
-    if (fallback.isNotEmpty) _legend(fresh, preview: original != null);
+    if (fallback.isNotEmpty) {
+      yield* _legend(fresh, preview: original != null);
+    }
   }
 
   List<MountingPlacement> _reuse(
@@ -560,11 +574,15 @@ class _CabinetCallouts {
     return null;
   }
 
-  void _legend(List<MountingPlacement> fresh, {required bool preview}) {
+  Iterable<void> _legend(
+    List<MountingPlacement> fresh, {
+    required bool preview,
+  }) sync* {
     final bg = drawing._background;
     final outside = _CalloutSpace(bg.frame, base: bg.outside);
     final inner = clip.intersect(bg.frame);
     for (final p in fresh) {
+      yield null;
       final parts = fallback[p.id];
       if (parts == null) continue;
       final key =
