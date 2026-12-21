@@ -224,6 +224,8 @@ class _Drawing {
           'component-legend',
           'rail-label',
           'opening-side',
+          'opening-map',
+          'opening-legend-index',
           'opening-label',
           'opening-index',
           'opening-legend',
@@ -309,7 +311,14 @@ class _Drawing {
       }
     }
     for (final circle in page.findAllElements('circle')) {
-      for (final kind in ['component-index', 'component-legend-index']) {
+      for (final kind in [
+        'component-index',
+        'component-legend-index',
+        'opening-index',
+        'opening-legend-index',
+        'measure-index',
+        'busbar-index',
+      ]) {
         final id = circle.getAttribute('data-$kind-ring');
         if (id == null) continue;
         final center = Offset(_number(circle, 'cx'), _number(circle, 'cy'));
@@ -451,7 +460,7 @@ class _Drawing {
           continue;
         }
         expect(
-          t.bounds.overlaps(hole.value),
+          t.bounds.overlaps(hole.value.intersect(clip)),
           isFalse,
           reason: '$reason $t / $hole',
         );
@@ -557,16 +566,18 @@ _Drawing _checkDrawing(
       !direct,
       reason: '$reason $kind $id',
     );
-    if (!direct) {
+    if (!direct && !actual.any((t) => t.kind == '$kind-index')) {
       expect(
-        actual.any((t) => t.kind == '$kind-index') ||
-            drawing.lines.any(
-              (l) =>
-                  l.id == id &&
-                  (l.kind == '$kind-marker' || l.kind == 'opening-marker'),
-            ),
-        isTrue,
+        actual.where((t) => t.kind == '$kind-legend'),
+        isEmpty,
         reason: '$reason $kind $id',
+      );
+      expect(
+        warnings
+            .singleWhere((w) => w.code == 'mounting_${kind}_label_omitted')
+            .text
+            .render(),
+        contains(layout.name),
       );
     }
   }
@@ -881,7 +892,7 @@ void _checkVectors(
     checkMark(inside ? t.id : null, textInk);
     for (final h in drawing.holes.entries) {
       if (drawing.cutouts.contains(h.key)) continue;
-      final hole = box(h.value);
+      final hole = box(h.value).intersect(box(drawing.clip));
       if (t.kind == 'opening-index' &&
           t.id == h.key &&
           hole.contains(actual.center)) {
@@ -1152,6 +1163,7 @@ void main() {
     List<MountingOpening> holes, {
     List<MountingMeasure> measures = const [],
     Vec2 origin = const Vec2(0, 60),
+    double scale = 1,
     double width = 840,
     double height = 400,
     bool dimensions = false,
@@ -1167,6 +1179,7 @@ void main() {
           graphics: [if (full) _block('back', 0, 1000)],
           mountingView: sheet.mountingView!.copyWith(
             projection: projection,
+            scaleDenominator: scale,
             originMm: origin,
             showSurfaceDimensions: dimensions,
             viewport: RectUnits(x: 40, y: 40, width: width, height: height),
@@ -1235,6 +1248,135 @@ void main() {
     });
 
     test(
+      'nested dimensions have separate lines and an unambiguous value in $side',
+      () async {
+        final sample = drill(
+          side,
+          const [],
+          origin: Vec2.zero,
+          measures: const [
+            MountingMeasure(
+              id: 'outer',
+              fromMm: Vec2(40, 80),
+              toMm: Vec2(120, 80),
+              offsetMm: 20,
+            ),
+            MountingMeasure(
+              id: 'inner',
+              fromMm: Vec2(60, 80),
+              toMm: Vec2(100, 80),
+              offsetMm: 20,
+            ),
+          ],
+        );
+        final drawing = _checkDrawing(sample, 'nested $side');
+        final spans =
+            drawing.lines.where((l) => l.kind == 'measure-line').toList();
+        expect(spans, hasLength(2));
+        for (final span in spans) {
+          final label = drawing.texts.singleWhere(
+            (t) => t.kind == 'measure-label' && t.id == span.id,
+          );
+          expect(label.text, span.id == 'inner' ? '40 mm' : '80 mm');
+          expect(
+            label.bounds.center.dx,
+            closeTo((span.a.dx + span.b.dx) / 2, .01),
+          );
+          final other = spans.singleWhere((l) => l.id != span.id);
+          expect(
+            (label.bounds.center.dy - span.a.dy).abs(),
+            lessThan((label.bounds.center.dy - other.a.dy).abs()),
+          );
+        }
+        await _checkPdf(sample, drawing);
+      },
+    );
+
+    test('a cropped opening never gets a shifted centre in $side', () async {
+      final sample = drill(
+        side,
+        const [
+          MountingOpening(id: 'edge', centerMm: Vec2(79, 88), widthMm: 10),
+        ],
+        origin: const Vec2(80, 84),
+        width: 7.5,
+        height: 20,
+      );
+      final drawing = _checkDrawing(sample, 'edge $side');
+      expect(drawing.holes.keys, ['edge']);
+      expect(drawing.lines.where((l) => l.id == 'edge'), isEmpty);
+      expect(
+        CabinetGuides.forSheet(
+          ProjectResolver(sample),
+          sample.pages.single,
+        ).warnings.where((w) => w.mechanicalId == 'edge').map((w) => w.code),
+        contains('mounting_opening_center_omitted'),
+      );
+      await _checkPdf(sample, drawing);
+    });
+
+    test(
+      'quarter-scale drill keys keep the order and handedness of every circle in $side',
+      () async {
+        final sample = drill(
+          side,
+          [
+            for (var i = 0; i < 25; i++)
+              MountingOpening(
+                id: 'hole$i',
+                centerMm: Vec2(70 + (i % 5) * 4.0, 64 + (i ~/ 5) * 4.0),
+                widthMm: 2,
+              ),
+          ],
+          origin: const Vec2(60, 58),
+          width: 25,
+          height: 18.75,
+          scale: 4,
+        );
+        final drawing = _checkDrawing(sample, 'quarter $side');
+        expect(drawing.holes, hasLength(25));
+        expect(
+          drawing.lines.where(
+            (l) => l.kind == 'opening-marker' || l.kind == 'opening-center',
+          ),
+          isEmpty,
+        );
+        expect(
+          drawing.texts.singleWhere((t) => t.kind == 'opening-map').text,
+          contains('H'),
+        );
+        final centers = <Offset>[];
+        for (var i = 0; i < 25; i++) {
+          final rows = drawing.texts.where((t) => t.id == 'hole$i');
+          for (final kind in ['opening-index', 'opening-legend-index']) {
+            final key = rows.singleWhere((t) => t.kind == kind);
+            expect(key.text, '${i + 1}');
+            expect(drawing.rings, contains((key.id, kind)));
+            if (kind == 'opening-index') centers.add(key.bounds.center);
+          }
+          expect(
+            rows.singleWhere((t) => t.kind == 'opening-legend').text,
+            startsWith(
+              'H${i + 1} · Ø2 · X ${70 + i % 5 * 4}  Y ${176 - i ~/ 5 * 4}',
+            ),
+          );
+        }
+        final pitch = centers[5].dy - centers[0].dy;
+        expect(pitch, greaterThan(10));
+        for (var i = 0; i < 25; i++) {
+          final expected =
+              centers.first +
+              Offset(
+                (side.mirrored ? -1 : 1) * pitch * (i % 5),
+                pitch * (i ~/ 5),
+              );
+          expect((centers[i] - expected).distance, lessThan(.02));
+        }
+        await _checkPdf(sample, drawing);
+      },
+    );
+
+    test(
       'a dense drilling detail gives every hole a visible reference and a value in $side',
       () async {
         final sample = drill(
@@ -1282,6 +1424,100 @@ void main() {
               .map((f) => f.key.relatedId),
           unorderedEquals(missing),
         );
+        await _checkPdf(sample, drawing);
+      },
+    );
+  }
+
+  for (final language in ['cs', 'en']) {
+    test(
+      'paper clipping has a per-item warning only inside the requested view ($language)',
+      () async {
+        final base = drill(
+          MountingProjection.front,
+          const [
+            MountingOpening(id: 'cut', centerMm: Vec2(22, 75), widthMm: 6),
+            MountingOpening(id: 'beyond', centerMm: Vec2(121, 76), widthMm: 6),
+          ],
+          origin: Vec2.zero,
+          measures: const [
+            MountingMeasure(
+              id: 'missing-span',
+              fromMm: Vec2(35, 40),
+              toMm: Vec2(64, 40),
+              offsetMm: 15,
+            ),
+            MountingMeasure(
+              id: 'beyond-span',
+              fromMm: Vec2(110, 40),
+              toMm: Vec2(139, 40),
+              offsetMm: 15,
+            ),
+          ],
+        );
+        final sheet = base.pages.single;
+        final sample = base.copyWith(
+          documentLanguage: language,
+          pages: [
+            sheet.copyWith(
+              frame: const FrameChoice.none(),
+              mountingView: sheet.mountingView!.copyWith(
+                viewport: const RectUnits(
+                  x: 970,
+                  y: 40,
+                  width: 187.5,
+                  height: 250,
+                ),
+              ),
+            ),
+          ],
+          mountingLayouts: [
+            base.mountingLayouts.single.copyWith(
+              busbars: const [
+                Busbar(
+                  id: 'bar',
+                  conductor: 'A',
+                  startMm: Vec2(22, 25),
+                  lengthMm: 30,
+                  widthMm: 6,
+                ),
+                Busbar(
+                  id: 'beyond-bar',
+                  conductor: 'B',
+                  startMm: Vec2(128, 25),
+                  lengthMm: 30,
+                  widthMm: 6,
+                ),
+              ],
+            ),
+          ],
+        );
+        final drawing = _checkDrawing(sample, 'paper $language');
+        final warnings =
+            CabinetGuides.forSheet(
+              ProjectResolver(sample),
+              sample.pages.single,
+            ).warnings;
+        expect(
+          {
+            for (final d in warnings)
+              if (d.mechanicalId != null) d.mechanicalId: d.code,
+          },
+          {
+            'cut': 'mounting_opening_clipped',
+            'missing-span': 'mounting_measure_clipped',
+            'bar': 'mounting_busbar_clipped',
+          },
+        );
+        for (final d in warnings.where((d) => d.mechanicalId != null)) {
+          expect(
+            d.text.render(language),
+            contains(language == 'en' ? 'paper' : 'Papír'),
+          );
+          expect(d.sheetId, sheet.id);
+        }
+        expect(drawing.holes, isEmpty);
+        expect(drawing.lines, isEmpty);
         await _checkPdf(sample, drawing);
       },
     );

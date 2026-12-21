@@ -730,5 +730,13 @@
   "mountHoleDetail": "Údaj o otvoru {index} se nevešel k otvoru. Rozměry a polohu najdete v přehledu otvorů.",
   "mountBarDetail": "Popisek přípojnice {index} se nevešel k pásu. Údaje najdete v přehledu přípojnic.",
   "mountMeasureDetail": "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
+  "mountHoleMap": "Poloha otvorů H · bez měřítka",
+  "mountHoleClipped": "Papír ořízl otvor ve výřezu. Ověřte jeho obrys a rozměry.",
+  "mountBarClipped": "Papír ořízl pás přípojnice ve výřezu. Ověřte jeho délku a průřez.",
+  "mountMeasureClipped": "Papír ořízl kótu ve výřezu. Ověřte její čáru a hodnotu.",
+  "mountHoleCentreMissing": "Střed otvoru leží za ořezem. Středový křížek chybí.",
+  "mountHoleKeyMissing": "Pro číselný odkaz u otvoru není místo. Polohu ověřte v přehledu otvorů.",
+  "mountBarKeyMissing": "Pro odkaz u přípojnice není místo. Údaj ověřte v přehledu přípojnic.",
+  "mountMeasureAmbiguous": "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
   "mountTightTitle": "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem."
 }

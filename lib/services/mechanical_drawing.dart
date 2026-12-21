@@ -1,6 +1,42 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_guides.dart';
 
+class _DimensionLanes {
+  _DimensionLanes(this.width);
+  final double width;
+  final _runs = <(int, int, int), List<(double, double, double)>>{};
+
+  bool overlaps(Vec2 a, Vec2 b, {bool reserve = false}) {
+    final delta = b - a;
+    if (delta.length < 1e-8) return false;
+    final v =
+        delta /
+        (delta.x < 0 || delta.x == 0 && delta.y < 0
+            ? -delta.length
+            : delta.length);
+    final x = (v.x * 1e6).round(), y = (v.y * 1e6).round();
+    final offset = a.x * v.y - a.y * v.x;
+    final bucket = (offset / width).floor();
+    final left = a.x * v.x + a.y * v.y;
+    final right = b.x * v.x + b.y * v.y;
+    final start = math.min(left, right), end = math.max(left, right);
+    if (reserve) {
+      (_runs[(x, y, bucket)] ??= []).add((offset, start, end));
+      return false;
+    }
+    for (var k = bucket - 1; k <= bucket + 1; k++) {
+      final runs = _runs[(x, y, k)];
+      if (runs == null) continue;
+      for (final (d, low, high) in runs) {
+        if ((offset - d).abs() < width && start < high && end > low) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+}
+
 class _MechanicalNote {
   _MechanicalNote(
     this.kind,
@@ -78,6 +114,7 @@ class _NoteTile extends _MechanicalInk {
 class _MechanicalLayer {
   _MechanicalLayer(Rect clip) : strokes = _CalloutSpace(clip);
   final _CalloutSpace strokes;
+  late final spans = _CalloutSpace(strokes.clip);
   final attached = <String, List<DrillingPoint>>{};
   final batches = <String?, _MechanicalInk>{};
   final notes = <_MechanicalNote>[];
@@ -142,10 +179,17 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final scale = drawing._view.unitsPerMm;
     final layout = drawing.layout;
     final first = drawing._lines.length;
-    bool visible(RectUnits b) => mountingOverlap(b, drawing._window);
+    bool visible(RectUnits b, String kind, String id, String index) {
+      if (!mountingOverlap(b, drawing._window)) return false;
+      final inView = drawing._box(b).intersect(drawing._viewport);
+      final printed = inView.intersect(clip);
+      if (printed != inView) _paperCut(kind, id, index);
+      return !printed.isEmpty;
+    }
+
     if (!projection.holesOnly) {
       for (final (i, b) in layout.busbars.indexed) {
-        if (!visible(b.envelope)) continue;
+        if (!visible(b.envelope, 'busbar', b.id, 'B${i + 1}')) continue;
         drawing._outline('busbar', b.id, b.bounds);
         if ((b.clearanceMm ?? 0) > 0) {
           drawing._outline('busbar-clearance', b.id, b.envelope, dashed: true);
@@ -175,7 +219,15 @@ extension _MechanicalDrawing on _CabinetCallouts {
       if (h.opening.ownerId case final owner?) {
         (layer.attached[owner] ??= []).add(h);
       }
-      if (!visible(h.bounds)) continue;
+      if (!visible(h.bounds, 'opening', h.id, 'H${i + 1}')) continue;
+      if (!clip.contains(drawing._at(h.centerMm))) {
+        drawing._omit(
+          'mounting_opening_center_omitted',
+          Msg.mountHoleCentreMissing,
+          mechanicalId: h.id,
+          index: 'H${i + 1}',
+        );
+      }
       _hole(h, layer.strokes, centres: !projection.holesOnly);
       if (projection.holesOnly) {
         final size =
@@ -198,10 +250,62 @@ extension _MechanicalDrawing on _CabinetCallouts {
     if (view.showMeasures) {
       String point(Vec2 p) =>
           '(${_mm(p.x)} / ${_mm(projection.holesOnly ? layout.heightMm - p.y : p.y)})';
+      final lanes = _DimensionLanes(drawing._markStroke / scale);
       for (final (i, m) in layout.measures.indexed) {
-        final a = m.lineStart, b = m.lineEnd;
+        final index = 'M${i + 1}';
         final v = m.span / m.lengthMm;
         final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / scale);
+        final segments = [
+          (m.lineStart, m.lineEnd),
+          (m.fromMm, m.lineStart),
+          (m.toMm, m.lineEnd),
+          for (final end in [m.lineStart, m.lineEnd]) (end - tick, end + tick),
+        ];
+        var clipped = false, inView = false, printed = false;
+        for (final (a, b) in segments) {
+          final line = (
+            kind: 'measure',
+            id: m.id,
+            a: drawing._at(a),
+            b: drawing._at(b),
+            dashed: false,
+          );
+          final span = drawing._visibleSpan(line, window: drawing._viewport);
+          if (span == null) continue;
+          inView = true;
+          final onPaper = drawing._visibleSpan(line);
+          clipped |= span != onPaper;
+          printed |= onPaper != null;
+        }
+        if (!inView) continue;
+        if (clipped) _paperCut('measure', m.id, index);
+        if (!printed) continue;
+        final axis = Vec2(-v.y, v.x);
+        (Vec2, Vec2)? chosen;
+        for (final lane in [0, 1, -1, 2, -2, 3, -3]) {
+          final shift = axis * (lane * 24 / scale);
+          final a = m.lineStart + shift, b = m.lineEnd + shift;
+          if (lanes.overlaps(a, b) ||
+              lanes.overlaps(m.fromMm, a) ||
+              lanes.overlaps(m.toMm, b)) {
+            continue;
+          }
+          if (lane != 0 &&
+              !(clip.contains(drawing._at(a)) &&
+                  clip.contains(drawing._at(b)))) {
+            continue;
+          }
+          chosen = (a, b);
+          break;
+        }
+        if (chosen == null) {
+          _missingKey('measure', m.id, index);
+          continue;
+        }
+        final (a, b) = chosen;
+        lanes.overlaps(a, b, reserve: true);
+        lanes.overlaps(m.fromMm, a, reserve: true);
+        lanes.overlaps(m.toMm, b, reserve: true);
         final start = drawing._lines.length;
         drawing._line('measure-extension', m.id, m.fromMm, a);
         drawing._line('measure-extension', m.id, m.toMm, b);
@@ -216,7 +320,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
           if (span == null) continue;
           final from = Offset.lerp(l.a, l.b, span.$1)!;
           final to = Offset.lerp(l.a, l.b, span.$2)!;
-          if (l.kind == 'measure-line' || middle == null) {
+          if (l.kind == 'measure-line') {
             middle = (from + to) / 2;
           }
           final delta = to - from;
@@ -225,16 +329,18 @@ extension _MechanicalDrawing on _CabinetCallouts {
               .ceil()
               .clamp(1, 64);
           for (var k = 0; k < steps; k++) {
-            layer.strokes.reserve(
-              drawing._stroke(
-                from + delta * (k / steps),
-                from + delta * ((k + 1) / steps),
-              ),
-              owner: m.id,
+            final ink = drawing._stroke(
+              from + delta * (k / steps),
+              from + delta * ((k + 1) / steps),
             );
+            layer.strokes.reserve(ink, owner: m.id);
+            if (l.kind == 'measure-line') layer.spans.reserve(ink, owner: m.id);
           }
         }
-        if (middle == null) continue;
+        if (middle == null) {
+          _missingKey('measure', m.id, index);
+          continue;
+        }
         final normal = Offset(projection.mirrored ? -v.y : v.y, -v.x);
         layer.notes.add(
           _MechanicalNote(
@@ -258,6 +364,28 @@ extension _MechanicalDrawing on _CabinetCallouts {
     return layer.notes;
   }
 
+  void _paperCut(String kind, String id, String index) => drawing._omit(
+    'mounting_${kind}_clipped',
+    switch (kind) {
+      'measure' => Msg.mountMeasureClipped,
+      'opening' => Msg.mountHoleClipped,
+      _ => Msg.mountBarClipped,
+    },
+    mechanicalId: id,
+    index: index,
+  );
+
+  void _missingKey(String kind, String id, String index) => drawing._omit(
+    'mounting_${kind}_label_omitted',
+    switch (kind) {
+      'measure' => Msg.mountMeasureAmbiguous,
+      'opening' => Msg.mountHoleKeyMissing,
+      _ => Msg.mountBarKeyMissing,
+    },
+    mechanicalId: id,
+    index: index,
+  );
+
   void _hole(DrillingPoint h, _CalloutSpace occupied, {bool centres = true}) {
     final rect = drawing._box(h.bounds);
     occupied.reserve(rect.inflate(2 + drawing.minimumStroke / 2), owner: h.id);
@@ -274,9 +402,12 @@ extension _MechanicalDrawing on _CabinetCallouts {
   }
 
   void _centre(DrillingPoint h) {
-    final extra = 2 / drawing._view.unitsPerMm;
-    final dx = Vec2(h.widthMm / 2 + extra, 0),
-        dy = Vec2(0, h.heightMm / 2 + extra);
+    final center = drawing._at(h.centerMm);
+    if (!clip.contains(center)) return;
+    final scale = drawing._view.unitsPerMm;
+    final half = math.min(h.widthMm, h.heightMm) * .32;
+    if (half * scale <= drawing._markStroke) return;
+    final dx = Vec2(half, 0), dy = Vec2(0, half);
     drawing._line('opening-center', h.id, h.centerMm - dx, h.centerMm + dx);
     drawing._line('opening-center', h.id, h.centerMm - dy, h.centerMm + dy);
   }
@@ -384,43 +515,58 @@ extension _MechanicalDrawing on _CabinetCallouts {
         missing.add(note);
       }
     }
+    final map = _openingMap(missing);
     for (final note in missing) {
       final first = drawing._lines.length;
       final start = drawing._labels.length;
-      final compact = _label(note, _measure(note.index, fontSize: 7), 'index');
-      if (note.hole case final h?) {
-        if (compact != null) {
-          _centre(h);
-        } else if (!_holeNumber(note)) {
-          final centre = note.anchor.intersect(clip).center;
-          for (final delta in [const Offset(2, 2), const Offset(2, -2)]) {
-            _line('opening-marker', note.id, centre - delta, centre + delta);
-          }
-        }
-      } else if (compact == null && clip.contains(note.anchor.center)) {
-        final n = note.normal! * 3;
-        final a = note.anchor.center - n, b = note.anchor.center + n;
-        _line('${note.kind}-marker', note.id, a, b);
-        space.reserve(drawing._stroke(a, b));
+      final mapped = map[note.id];
+      final compact =
+          mapped ?? _label(note, _measure(note.index, fontSize: 7), 'index');
+      if (mapped != null) {
+        drawing._labels.add(mapped);
+      } else if (compact != null) {
+        if (note.hole case final h?) _centre(h);
+      } else if (note.hole == null || !_holeNumber(note)) {
+        if (!preview) _missingKey(note.kind, note.id, note.index);
+        continue;
       }
       if (preview) continue;
       final caption = _measure(
         [note.index, note.text, if (note.details case final d?) d].join(' · '),
       );
-      final external = outside.legendSlot(caption.size);
+      final diameter = mapped?.ink(drawing._markStroke).width ?? 0;
+      final gutter = mapped == null ? 0.0 : diameter + 3;
+      final size = Size(
+        caption.size.width + gutter,
+        math.max(diameter, caption.size.height),
+      );
+      final external = outside.legendSlot(size);
       final slot =
           external ??
           space.legendSlot(
-            caption.size,
+            size,
             limit: clip.intersect(drawing._background.frame),
           );
       if (slot != null) {
         (external != null ? outside : space).reserve(slot);
+        if (mapped != null) {
+          drawing._labels.add(
+            mapped.layout.label(
+              'opening-legend-index',
+              note.id,
+              slot.centerLeft +
+                  Offset(diameter / 2, 0) -
+                  mapped.layout.size.center(Offset.zero),
+              ring: mapped.ring,
+              outside: external != null,
+            ),
+          );
+        }
         drawing._labels.add(
           caption.label(
             '${note.kind}-legend',
             note.id,
-            slot.topLeft,
+            slot.centerLeft + Offset(gutter, -caption.size.height / 2),
             outside: external != null,
           ),
         );
@@ -440,8 +586,75 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
   }
 
+  Map<String, GuideLabel> _openingMap(List<_MechanicalNote> missing) {
+    final holes = [
+      for (final note in missing)
+        if (note.hole != null && clip.contains(note.anchor.center)) note,
+    ];
+    if (holes.length < 2 || holes.every((n) => n.anchor.shortestSide >= 4)) {
+      return const {};
+    }
+    final stroke = drawing._markStroke;
+    final numbers = [
+      for (final h in holes) _measure(h.index.substring(1), fontSize: 7),
+    ];
+    final radius =
+        numbers
+            .map((n) => n.size.bottomRight(Offset.zero).distance / 2)
+            .reduce(math.max) +
+        stroke / 2 +
+        1;
+    final pitch = radius * 2 + stroke + 3;
+    if (holes.length * pitch * pitch >
+        outside.clip.width * outside.clip.height) {
+      return const {};
+    }
+    final points = holes.map((h) => h.anchor.center).toList();
+    var bounds = Rect.fromPoints(points.first, points.first);
+    var spacing = double.infinity;
+    for (final (i, p) in points.indexed) {
+      bounds = bounds.expandToInclude(Rect.fromPoints(p, p));
+      for (var j = 0; j < i; j++) {
+        spacing = math.min(spacing, (points[j] - p).distance);
+      }
+    }
+    if (spacing <= 0) return const {};
+    final scale = pitch / spacing;
+    final title = _measure(Msg.mountHoleMap.render(language));
+    final size = Size(
+      math.max(title.size.width, bounds.width * scale + pitch),
+      title.size.height + 3 + bounds.height * scale + pitch,
+    );
+    final slot = outside.legendSlot(size);
+    if (slot == null) return const {};
+    outside.reserve(slot);
+    drawing._labels.add(
+      title.label(
+        'opening-map',
+        drawing.layout.id,
+        slot.topLeft,
+        outside: true,
+      ),
+    );
+    final origin =
+        slot.topLeft + Offset(pitch / 2, title.size.height + 3 + pitch / 2);
+    return {
+      for (final (i, p) in points.indexed)
+        holes[i].id: numbers[i].label(
+          'opening-index',
+          holes[i].id,
+          origin +
+              (p - bounds.topLeft) * scale -
+              numbers[i].size.center(Offset.zero),
+          ring: radius,
+          outside: true,
+        ),
+    };
+  }
+
   bool _holeNumber(_MechanicalNote note) {
     final box = note.anchor;
+    if (!clip.contains(box.center)) return false;
     final room = box.deflate(math.max(.9, drawing.minimumStroke) / 2);
     final number = note.index.substring(1);
     for (final size in [9.0, 6.0, 4.0, 3.0, 2.5, 1.9]) {
@@ -469,7 +682,15 @@ extension _MechanicalDrawing on _CabinetCallouts {
 
   GuideLabel? _label(_MechanicalNote note, LabelLayout caption, String suffix) {
     final vertical = note.vertical;
-    final size = vertical ? caption.size.flipped : caption.size;
+    final ring =
+        suffix == 'index' && note.hole == null
+            ? caption.size.bottomRight(Offset.zero).distance / 2 +
+                drawing._markStroke / 2 +
+                .75
+            : null;
+    final textSize = vertical ? caption.size.flipped : caption.size;
+    final size =
+        ring == null ? textSize : Size.square(ring * 2 + drawing._markStroke);
     final anchor = note.anchor;
     final normal = note.normal;
     if (size.width > clip.width || size.height > clip.height) return null;
@@ -477,8 +698,9 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final label = caption.label(
         '${note.kind}-$suffix',
         note.id,
-        box.topLeft,
+        box.center - textSize.center(Offset.zero),
         vertical: vertical,
+        ring: ring,
       );
       space.reserve(box);
       drawing._labels.add(label);
@@ -489,7 +711,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       if (!clip.contains(anchor.center)) return null;
       final distance =
           (normal.dx.abs() * size.width + normal.dy.abs() * size.height) / 2 +
-          4 +
+          (note.kind == 'measure' ? 6 : 4) +
           drawing.minimumStroke / 2;
       for (final sign in [1, -1]) {
         final box = Rect.fromCenter(
@@ -497,7 +719,16 @@ extension _MechanicalDrawing on _CabinetCallouts {
           width: size.width,
           height: size.height,
         );
-        if (space.free(box)) return place(box);
+        if (!space.free(box)) continue;
+        // A dimension value must be closer to its own line than to another one.
+        if (note.kind == 'measure' &&
+            !drawing._mechanics.spans.free(
+              box.inflate(4),
+              owner: note.id,
+            )) {
+          continue;
+        }
+        return place(box);
       }
     } else {
       for (final box in space.candidates(

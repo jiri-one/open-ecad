@@ -121,12 +121,13 @@ class CabinetGuides {
   ) {
     final viewport = _view.view.viewport;
     final paper = _view.paper.paperBoundsUnits;
-    final window = Rect.fromLTWH(
-      viewport.x,
-      viewport.y,
-      viewport.width,
-      viewport.height,
-    );
+    final window =
+        _viewport = Rect.fromLTWH(
+          viewport.x,
+          viewport.y,
+          viewport.width,
+          viewport.height,
+        );
     _clip = window.intersect(
       Rect.fromLTWH(paper.x, paper.y, paper.width, paper.height),
     );
@@ -226,7 +227,7 @@ class CabinetGuides {
   final ProjectResolver _resolver;
   final MountingLayout layout;
   final MountingTransform _view;
-  late final Rect _clip;
+  late final Rect _clip, _viewport;
   late final RectUnits _window;
   final _bounds = <RectUnits>[];
   final _railLabels = <DinRail, GuideLabel?>{};
@@ -371,7 +372,9 @@ class CabinetGuides {
     );
   }
 
-  (double, double)? _visibleSpan(GuideLine line) {
+  (double, double)? _visibleSpan(GuideLine line, {Rect? window}) {
+    final area = window ?? _clip;
+    if (area.isEmpty) return null;
     final delta = line.b - line.a;
     if (delta == Offset.zero) return null;
     var start = 0.0, end = 1.0;
@@ -385,8 +388,8 @@ class CabinetGuides {
       end = math.min(end, math.max(a, b));
     }
 
-    clip(line.a.dx, delta.dx, _clip.left, _clip.right);
-    clip(line.a.dy, delta.dy, _clip.top, _clip.bottom);
+    clip(line.a.dx, delta.dx, area.left, area.right);
+    clip(line.a.dy, delta.dy, area.top, area.bottom);
     return start < end ? (start, end) : null;
   }
 

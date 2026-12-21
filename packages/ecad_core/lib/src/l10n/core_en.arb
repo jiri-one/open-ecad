@@ -1983,5 +1983,13 @@
       }
     }
   },
+  "mountHoleMap": "Hole positions H · not to scale",
+  "mountHoleClipped": "The paper clips the opening in this view. Check its outline and dimensions.",
+  "mountBarClipped": "The paper clips the busbar in this view. Check its length and cross-section.",
+  "mountMeasureClipped": "The paper clips the dimension in this view. Check its line and value.",
+  "mountHoleCentreMissing": "The centre of the opening lies outside the crop. Its centre mark is omitted.",
+  "mountHoleKeyMissing": "The opening key did not fit. Check its position in the list of openings.",
+  "mountBarKeyMissing": "The busbar key did not fit. Check the list of busbars.",
+  "mountMeasureAmbiguous": "The value cannot be matched to a single dimension line. Check the list of dimensions.",
   "mountTightTitle": "No space was available for the drilling datum. Check for overlap with the title."
 }

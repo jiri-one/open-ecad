@@ -1409,6 +1409,14 @@ abstract final class Msg {
       CoreText._('mountBarDetail', {'index': index});
   static CoreText mountMeasureDetail(String index) =>
       CoreText._('mountMeasureDetail', {'index': index});
+  static const mountHoleMap = CoreText._('mountHoleMap');
+  static const mountHoleClipped = CoreText._('mountHoleClipped');
+  static const mountBarClipped = CoreText._('mountBarClipped');
+  static const mountMeasureClipped = CoreText._('mountMeasureClipped');
+  static const mountHoleCentreMissing = CoreText._('mountHoleCentreMissing');
+  static const mountHoleKeyMissing = CoreText._('mountHoleKeyMissing');
+  static const mountBarKeyMissing = CoreText._('mountBarKeyMissing');
+  static const mountMeasureAmbiguous = CoreText._('mountMeasureAmbiguous');
   static const mountTightTitle = CoreText._('mountTightTitle');
 }
 
@@ -2445,6 +2453,21 @@ const _messages = {
         "Popisek přípojnice {index} se nevešel k pásu. Údaje najdete v přehledu přípojnic.",
     'mountMeasureDetail':
         "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
+    'mountHoleMap': "Poloha otvorů H · bez měřítka",
+    'mountHoleClipped':
+        "Papír ořízl otvor ve výřezu. Ověřte jeho obrys a rozměry.",
+    'mountBarClipped':
+        "Papír ořízl pás přípojnice ve výřezu. Ověřte jeho délku a průřez.",
+    'mountMeasureClipped':
+        "Papír ořízl kótu ve výřezu. Ověřte její čáru a hodnotu.",
+    'mountHoleCentreMissing':
+        "Střed otvoru leží za ořezem. Středový křížek chybí.",
+    'mountHoleKeyMissing':
+        "Pro číselný odkaz u otvoru není místo. Polohu ověřte v přehledu otvorů.",
+    'mountBarKeyMissing':
+        "Pro odkaz u přípojnice není místo. Údaj ověřte v přehledu přípojnic.",
+    'mountMeasureAmbiguous':
+        "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
     'mountTightTitle':
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
@@ -3485,6 +3508,21 @@ const _messages = {
         "The label for busbar {index} did not fit beside it. See the busbar list.",
     'mountMeasureDetail':
         "Dimension {index} did not fit by its line. See the list of dimensions.",
+    'mountHoleMap': "Hole positions H · not to scale",
+    'mountHoleClipped':
+        "The paper clips the opening in this view. Check its outline and dimensions.",
+    'mountBarClipped':
+        "The paper clips the busbar in this view. Check its length and cross-section.",
+    'mountMeasureClipped':
+        "The paper clips the dimension in this view. Check its line and value.",
+    'mountHoleCentreMissing':
+        "The centre of the opening lies outside the crop. Its centre mark is omitted.",
+    'mountHoleKeyMissing':
+        "The opening key did not fit. Check its position in the list of openings.",
+    'mountBarKeyMissing':
+        "The busbar key did not fit. Check the list of busbars.",
+    'mountMeasureAmbiguous':
+        "The value cannot be matched to a single dimension line. Check the list of dimensions.",
     'mountTightTitle':
         "No space was available for the drilling datum. Check for overlap with the title.",
   },
