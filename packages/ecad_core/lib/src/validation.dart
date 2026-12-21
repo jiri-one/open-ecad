@@ -1009,12 +1009,7 @@ class _Validation {
           wireId: w.id,
         );
       }
-      if (w.waypoints.length > ProjectLimits.maxWaypoints ||
-          [
-            w.fromLeadLimit,
-            w.toLeadLimit,
-          ].any((n) => n != null && (n < 0 || n >= w.waypoints.length)) ||
-          w.waypoints.any((p) => !point(p)))
+      if (!w.validRouteGeometry)
         add(
           'invalid_geometry',
           Msg.wireRouteExceedsFormatLimits,

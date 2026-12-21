@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'model.dart';
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
+
+import 'autoconnect.dart';
 import 'graphics.dart';
+import 'model.dart';
+import 'project_ids.dart';
 
 sealed class EcadCommand {
   const EcadCommand();
@@ -881,6 +887,23 @@ class InsertIntoWire extends EcadCommand {
 }
 
 class Connect extends AddWire {
+  factory Connect.fromAutomatic(EcadProject project, Sheet sheet, Wire wire) {
+    if (!identical(project.sheetById(sheet.id), sheet) ||
+        !AutoConnect.automaticWires(sheet).contains(wire)) {
+      throw const EcadException(
+        Msg.schematicPreviewChanged,
+        code: 'stale_preview',
+      );
+    }
+    final base = 'wire_${sha256.convert(utf8.encode(wire.id))}';
+    final used = projectIds(project).toSet();
+    var id = base;
+    for (var suffix = 2; used.contains(id); suffix++) {
+      id = '${base}_$suffix';
+    }
+    return Connect(sheet.id, from: wire.from, to: wire.to, wireId: id);
+  }
+
   Connect(
     String sheetId, {
     required WireEndpoint from,
