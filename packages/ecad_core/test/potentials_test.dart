@@ -298,9 +298,11 @@ void main() {
           PotentialIndex(project).ofWire(project.pages.first.wires.single)!;
       expect(finding.potential, value);
       expect(finding.key.relatedId, 'source2');
-      for (final entry in [diagnostic.toJson(), row]) {
+      final addresses = ProjectResolver(project).addresses;
+      for (final entry in [diagnostic.toJson(addresses), row]) {
         final result = entry['potential'] as Map;
-        expect(result, value.toJson());
+        expect(result, value.toJson(addresses));
+        expect(result['conflict']['name'], 'Second [East]');
         for (final (key, id) in [('source', '1'), ('conflict', '2')]) {
           final marker = result[key] as Map;
           expect(

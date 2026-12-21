@@ -4,6 +4,7 @@ import 'package:characters/characters.dart';
 import 'commands.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'printed_text.dart';
 import 'search_text.dart';
 
 enum DeviceProperty {
@@ -43,15 +44,17 @@ final class DevicePropertyValue {
     this.article,
     this.occurrence,
     this.endpoint,
+    this.endpointSheet,
   });
 
-  final Component component;
+  final Component? component;
   final DeviceProperty key;
   final Object value;
   final PropertyUnit? unit;
   final Article? article;
   final DeviceOccurrence? occurrence;
-  final TerminalRef? endpoint;
+  final WireEndpoint? endpoint;
+  final Sheet? endpointSheet;
 
   PropertyType get type => switch (unit) {
     null => PropertyType.text,
@@ -60,7 +63,7 @@ final class DevicePropertyValue {
   };
 
   PropertySource get source =>
-      occurrence != null
+      occurrence != null || endpoint != null
           ? PropertySource.occurrence
           : article != null
           ? PropertySource.article
@@ -195,7 +198,7 @@ final class PropertyPreview {
     for (final match in matches) {
       final c = match.property.component;
       final next = match.replacement;
-      if (next == null || skip.contains(c.id)) continue;
+      if (next == null || c == null || skip.contains(c.id)) continue;
       commands.add(
         UpdateComponent(
           match.property.key == DeviceProperty.description
@@ -255,22 +258,22 @@ final class PropertySearch {
         yield null;
       }
     }
-    if ((key == null || key == DeviceProperty.designation) &&
-        text.contains(':')) {
+    if (key == null || key == DeviceProperty.designation) {
       for (final _ in resolver.prepareAddresses()) {
         yield null;
       }
-      for (final (sheet, ref) in resolver.addresses.occurrences(text)) {
-        if (ref is! TerminalRef) continue;
-        final name = resolver.addresses.endpoint(ref)!;
-        if (caseSensitive && name != text) continue;
-        final device = sheet.deviceById(ref.deviceId)!;
+      for (final hit in resolver.addresses.occurrences(text)) {
+        final (:sheet, :ref, text: name) = hit;
+        if (caseSensitive && name != printedText(text)) continue;
+        final device =
+            ref is TerminalRef ? sheet.deviceById(ref.deviceId) : null;
         final property = DevicePropertyValue._(
-          resolver.components[device.componentId]!,
+          resolver.components[device?.componentId],
           DeviceProperty.designation,
           name,
-          occurrence: (sheet: sheet, device: device),
+          occurrence: device == null ? null : (sheet: sheet, device: device),
           endpoint: ref,
+          endpointSheet: sheet,
         );
         results.add(PropertyMatch._(property, false, null));
         yield null;
@@ -282,7 +285,7 @@ final class PropertySearch {
       final original = property.display(language);
       final hits = _ranges(original, pattern, needle.length).iterator;
       if (!hits.moveNext()) continue;
-      final blocked = locked.contains(property.component.id);
+      final blocked = locked.contains(property.component?.id);
       String? after;
       if (replace != null && !blocked) {
         final next = _replace(original, hits, replace, limit!);

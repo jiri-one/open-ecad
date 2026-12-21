@@ -7,7 +7,6 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
-import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
@@ -157,15 +156,32 @@ Iterable<Rect> strokeAreas(List<Vec2> path, {double radius = 1}) sync* {
 class SchematicLayout {
   static final _cache = Expando<Map<String, SchematicLayout>>();
 
-  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) {
-    if (!identical(resolver.sheets[sheet.id], sheet)) {
-      return SchematicLayout._(resolver, sheet);
+  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) =>
+      prepare(resolver, sheet).last!;
+
+  static Iterable<SchematicLayout?> prepare(
+    ProjectResolver resolver,
+    Sheet sheet,
+  ) sync* {
+    final cache =
+        identical(resolver.sheets[sheet.id], sheet)
+            ? _cache[resolver.project] ??= {}
+            : null;
+    final cached = cache?[sheet.id];
+    if (cached != null && cached._fonts == ExportFonts.loaded) {
+      yield cached;
+      return;
     }
-    final layouts = _cache[resolver.project] ??= {};
-    final cached = layouts[sheet.id];
-    if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
-    return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
+    if (sheet.devices.isNotEmpty || sheet.continuations.isNotEmpty) {
+      yield* resolver.prepareDrawing().map((_) => null);
+    }
+    final layout = SchematicLayout._empty();
+    yield* layout._build(resolver, sheet).map((_) => null);
+    cache?[sheet.id] = layout;
+    yield layout;
   }
+
+  SchematicLayout._empty();
 
   final _fonts = ExportFonts.loaded;
   final bodies = <String, List<Rect>>{};
@@ -232,6 +248,20 @@ class SchematicLayout {
     bool symbolsOnly = false,
     ContinuationPreview? preview,
   }) {
+    for (final _ in _build(
+      resolver,
+      sheet,
+      symbolsOnly: symbolsOnly,
+      preview: preview,
+    )) {}
+  }
+
+  Iterable<void> _build(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    bool symbolsOnly = false,
+    ContinuationPreview? preview,
+  }) sync* {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
@@ -239,6 +269,7 @@ class SchematicLayout {
     final occupied = SpatialIndex<Rect>(cellSize: 40);
     for (final d in devices.values) {
       bodies[d.id] = [symbolBounds(d)];
+      yield null;
     }
     for (final marker in markers.values) {
       bodies[marker.id] = [
@@ -260,6 +291,7 @@ class SchematicLayout {
       for (final wire in resolver.wires(sheet)) {
         final path = resolver.wirePath(sheet, wire);
         routes[wire] = path;
+        yield null;
         for (final area in strokeAreas(path)) {
           occupied.insert(area, area);
         }
@@ -430,6 +462,7 @@ class SchematicLayout {
 
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
+      yield null;
       _TextBlock references() {
         final links = preview?._links ?? resolver.continuations;
         final targets = links.drawingTargets(marker);
@@ -459,13 +492,16 @@ class SchematicLayout {
       );
     }
     for (final d in devices.values) {
+      yield null;
       ports[d.id] = _placePorts(resolver, d, occupied, paper, pinned: pinned);
     }
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
+      yield null;
     }
     for (final d in devices.values) {
       if (!captions.containsKey(d.id)) placeCaption(d);
+      yield null;
     }
     // Terminal numbers fit beside the actual pins inside the grid pitch.
     for (final d in devices.values.where(
@@ -493,12 +529,16 @@ class SchematicLayout {
         }
         visual.dispose();
       }
-      automaticImages.forEach(placeImage);
+      for (final d in automaticImages) {
+        placeImage(d);
+        yield null;
+      }
     }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
     }
     for (final id in [...devices.keys, ...markers.keys]) {
+      yield null;
       for (final label in editableLabels(id)) {
         labels.insert(label, label.bounds);
       }
@@ -948,7 +988,7 @@ List<String> wrapSchematicText(String text, int width) {
   final lines = <String>[];
   var line = '';
   var used = 0;
-  for (final word in nfc(text).split(RegExp(r'\s+'))) {
+  for (final word in printedText(text).split(' ')) {
     if (word.isEmpty) continue;
     final length = word.characters.length;
     if (used > 0 && used + length + 1 > width) {

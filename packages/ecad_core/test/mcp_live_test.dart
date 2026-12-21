@@ -11,6 +11,7 @@ import 'package:ecad_core/src/mcp/windows_pipe.dart' show connectPipe;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'mcp_outputs.dart';
 import 'support.dart' show syntheticDevice, syntheticProject;
 
 typedef Json = Map<String, dynamic>;
@@ -25,6 +26,7 @@ class _Client {
   final StreamIterator<String> lines;
   final Future<String> errors;
   int _id = 0;
+  McpOutputs? outputs;
 
   Future<Json> send(String method, [Json params = const {}]) async {
     process.stdin.writeln(
@@ -58,6 +60,7 @@ class _Client {
     if (reply['error'] != null) throw StateError('Unexpected RPC error');
     final result = reply['result'] as Json;
     final data = result['structuredContent'] as Json;
+    outputs?.check(name, data);
     if (result['isError'] != data.containsKey('code')) {
       throw StateError('Inconsistent error flag');
     }
@@ -579,6 +582,7 @@ void main() {
       expect(host.code, code);
       final client = await start(code);
       final listed = await client.send('tools/list');
+      client.outputs = McpOutputs(listed['result']['tools'] as List);
       final names = [
         for (final tool in listed['result']['tools'] as List) tool['name'],
       ];

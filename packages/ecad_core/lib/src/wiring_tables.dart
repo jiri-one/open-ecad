@@ -213,10 +213,9 @@ final class _WiringTableBuilder {
   String _address(WiringAddress? point) =>
       point?.text ?? _cell(_WiringValue.loop);
 
-  String _potential(NetPotential? potential, {bool scope = true}) {
+  String _potential(NetPotential? potential) {
     if (potential == null) return '';
-    String name(PotentialSource s) =>
-        scope ? resolver.addresses.continuation(s.linkId)! : s.name;
+    String name(PotentialSource s) => s.printedName(resolver.addresses);
     final value = name(potential.source);
     if (potential.conflict case final other?) {
       return '${_cell(_WiringValue.conflict)} · $value / ${name(other)}';
@@ -407,7 +406,7 @@ final class _WiringTableBuilder {
         sourceKey: 'net:${net.netId}',
         componentIds: components.toList(),
         cells: [
-          _potential(p, scope: false),
+          _potential(p),
           sources.map((s) => s.scope).toSet().join(' / '),
           _sheets(sources.map((s) => resolver.sheets[s.sheetId]!)),
           addresses.join(', '),

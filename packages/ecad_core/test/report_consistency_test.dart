@@ -289,7 +289,12 @@ Map<Object, Object?> _identities(EcadProject p) {
   final contacts = {for (final c in reports.contacts) c.pointId: c};
   expect(contacts, hasLength(reports.contacts.length));
   void register(String text, Object point) {
-    expect(addresses.putIfAbsent(text, () => point), point, reason: text);
+    expect(printedText(text), text);
+    expect(
+      addresses.putIfAbsent(printedTextKey(text), () => point),
+      point,
+      reason: text,
+    );
     expect(facts.putIfAbsent(('address', point), () => text), text);
   }
 
@@ -337,7 +342,7 @@ Map<Object, Object?> _identities(EcadProject p) {
       final sheet = end.section.sheet;
       expect(
         resolver.addresses.occurrences(printed),
-        contains((sheet, point.ref)),
+        contains((text: printed, sheet: sheet, ref: point.ref)),
       );
       final found = resolver.endpointByDesignation(
         sheet.id,
@@ -354,12 +359,10 @@ Map<Object, Object?> _identities(EcadProject p) {
         tools.call('get_net', {'designation': printed})['items'],
         tools.call('get_net', {'endpoint': point.ref.toJson()})['items'],
       );
+      final matches =
+          PropertySearch(printed).preview(resolver, p.documentLanguage).matches;
+      expect(matches.map((m) => m.property.endpoint), contains(point.ref));
       if (point.pointId case final id?) {
-        final matches =
-            PropertySearch(
-              printed,
-            ).preview(resolver, p.documentLanguage).matches;
-        expect(matches.map((m) => m.property.endpoint), contains(point.ref));
         final ref = point.ref as TerminalRef;
         final device = sheet.deviceById(ref.deviceId)!;
         final port = resolver.port(device, ref.portId)!;
@@ -417,6 +420,19 @@ Map<Object, Object?> _identities(EcadProject p) {
     final single = tier.$3.where((c) => c.portId.isEmpty).singleOrNull;
     register(row.first, single?.pointId ?? ('terminal', tier.$2));
     if (single != null) expect(row.first, single.address);
+    final matches =
+        PropertySearch(
+          row.first,
+          caseSensitive: true,
+        ).preview(resolver, p.documentLanguage).matches;
+    for (final c in tier.$3) {
+      for (final o in c.occurrences) {
+        expect(
+          matches.map((m) => (m.property.value, m.property.endpoint)),
+          contains((row.first, o.port.ref)),
+        );
+      }
+    }
     final ids = {for (final c in tier.$3) c.pointId};
     expect(
       ids,
@@ -434,6 +450,21 @@ Map<Object, Object?> _identities(EcadProject p) {
   final netWires = <String>{};
   for (final n in reports.nets) {
     final row = nets['net:${n.netId}']!;
+    if (n.potential case (source: final source, conflict: null, distance: _)) {
+      register(row.first, source.linkId);
+      final ref = ContinuationRef(markerId: source.markerId);
+      expect(
+        tools.call('get_net', {'designation': row.first})['items'],
+        tools.call('get_net', {'endpoint': ref.toJson()})['items'],
+      );
+      expect(
+        PropertySearch(row.first)
+            .preview(resolver, p.documentLanguage)
+            .matches
+            .map((m) => m.property.endpoint),
+        contains(ref),
+      );
+    }
     final ids = <WiringPointId>{};
     for (final w in n.connections) {
       expect(netWires.add(w.id), isTrue);
@@ -448,7 +479,7 @@ Map<Object, Object?> _identities(EcadProject p) {
     }
     final printed = {
       for (final a in row[3].split(', '))
-        if (addresses[a] case final WiringPointId id) id,
+        if (addresses[printedTextKey(a)] case final WiringPointId id) id,
     };
     expect(printed, ids);
     facts[('net', n.netId)] = [_potentialId(n.potential), ids];
@@ -481,7 +512,92 @@ List<List<String>> _cells(EcadProject project, BomReportKind kind) =>
     buildWiringTable(project, kind).rows.map((row) => row.cells).toList();
 
 void main() {
+  test(
+    'address keys match whitespace, composition and invisible characters in print',
+    () {
+      for (final mark in [
+        '\u200b',
+        '\u2060',
+        '\u00ad',
+        '\ufeff',
+        '\u034f',
+        '\u202e',
+        '\ufe0f',
+        '\u0001',
+        '\u2800',
+      ]) {
+        expect(printedTextKey('  Ve\u030c${mark}tev\t   A '), 'větev a');
+      }
+    },
+  );
   for (final language in ['cs', 'en']) {
+    for (final entry in visibleSources(language).entries) {
+      test(
+        'unique printed potential names and reverse lookup in $language, ${entry.key}',
+        () {
+          final p = entry.value;
+          requireValidProject(p);
+          _everyOrder(p);
+          final names =
+              _cells(
+                p,
+                BomReportKind.potentials,
+              ).map((cells) => cells.first).toSet();
+          expect(names, hasLength(p.continuationLinks.length));
+          final pins =
+              ProjectReadTools(p).call('list_connector_pins', {})['items']
+                  as List;
+          expect(pins.map((row) => row['potential']), unorderedEquals(names));
+          final resolver = ProjectResolver(p);
+          for (final sheet in p.pages) {
+            final marker = sheet.continuations.single;
+            final name = resolver.addresses.continuation(marker.linkId)!;
+            final alternate =
+                name.replaceAll(' ', '   ').replaceAll('ě', 'e\u030c') +
+                '\u200b';
+            expect(
+              resolver.endpointByDesignation(null, alternate).ownerId,
+              marker.id,
+            );
+            expect(
+              PropertySearch(alternate)
+                  .preview(resolver, language)
+                  .matches
+                  .single
+                  .property
+                  .endpoint
+                  ?.ownerId,
+              marker.id,
+            );
+          }
+        },
+      );
+    }
+    test(
+      'a complete reference to a block names exactly its port in $language',
+      () {
+        final p = blockReference(language);
+        requireValidProject(p);
+        _everyOrder(p);
+        final resolver = ProjectResolver(p);
+        final source = p.pages[1];
+        final m = source.continuations.single;
+        final target = resolver.continuationTargets(m).single;
+        final label = ContinuationText(resolver).reference(source, m, target);
+        const ref = TerminalRef(deviceId: 'landing', portId: 'block_port');
+        expect(label, resolver.addresses.endpoint(ref));
+        for (final format in ['{device.short}:{pin}', '{address}']) {
+          expect(
+            ContinuationText(
+              resolver,
+            ).reference(source, m.copyWith(referenceFormat: format), target),
+            label,
+          );
+        }
+        expect(resolver.endpointByDesignation(null, label, forNet: true), ref);
+        expect(label, '-X1:1@2 [${Msg.reportUnassignedSide.render(language)}]');
+      },
+    );
     for (final variant in AddressCase.values) {
       test(
         'printed addresses, cells and reverse lookup in $language, ${variant.name}',

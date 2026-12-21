@@ -17,6 +17,7 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_batch_native.dart'
     if (dart.library.js_interop) 'package:open_ecad/services/report_batch_browser.dart';
 import 'package:open_ecad/services/report_layout.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/sheet_settings.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'page_navigation_test.dart' show mount;
@@ -277,6 +278,54 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
 
+  test(
+    'a 300-sheet drawing prepares addresses before its first layout',
+    () async {
+      final project = _supply();
+      for (final p in [project, project.copyWith(revision: 1)]) {
+        final resolver = ProjectResolver(p);
+        expect(resolver.addressesReady, isFalse);
+        final watch = Stopwatch();
+        var checks = 0, longest = 0, registry = 0;
+        void sample() {
+          final elapsed = watch.elapsedMicroseconds;
+          if (!resolver.addressesReady && elapsed > registry) {
+            registry = elapsed;
+          }
+          if (elapsed > longest) longest = elapsed;
+          checks++;
+        }
+
+        await _responsive('drawing', () async {
+          watch.start();
+          await prepareDrawing(
+            p,
+            p.pages.first,
+            current: () => true,
+            yieldControl: () async {
+              sample();
+              await nextReportBatch();
+              watch.reset();
+            },
+          );
+          sample();
+          expect(resolver.addressesReady, isTrue);
+          watch.reset();
+          final layout = SchematicLayout(resolver, p.pages.first);
+          final elapsed = watch.elapsedMicroseconds;
+          expect(layout.ports, hasLength(8));
+          expect(layout.ports['view0']!.single.port.address, '-XP1:1');
+          expect(prepareDrawing(p, p.pages.first, current: () => true), isNull);
+          if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+            debugPrint(
+              'Drawing ${p.revision}, registry ${registry / 1000}ms, all batches ${longest / 1000}ms across $checks batches, layout read ${elapsed / 1000}ms',
+            );
+            expect(longest, lessThan(100000));
+          }
+        });
+      }
+    },
+  );
   test(
     'a 300-sheet edit paints its frame before report pagination and ignores superseded work',
     () async {

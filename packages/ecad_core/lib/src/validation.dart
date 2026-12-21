@@ -62,7 +62,7 @@ class Diagnostic {
   final NetPotential? potential;
   final String? layoutId;
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson([ConnectionAddresses? addresses]) => {
     'severity': severity.name,
     'code': code,
     'messageKey': text.key,
@@ -78,7 +78,7 @@ class Diagnostic {
     if (functionId != null) 'functionId': functionId,
     if (articleId != null) 'articleId': articleId,
     if (markerId != null) 'markerId': markerId,
-    if (potential != null) 'potential': potential!.toJson(),
+    if (potential != null) 'potential': potential!.toJson(addresses),
     if (layoutId != null) 'layoutId': layoutId,
   };
   @override

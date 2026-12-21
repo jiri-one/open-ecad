@@ -463,6 +463,7 @@ class Tool {
     Map<String, InputField> optional = const {},
     this.live = false,
     this.result = const {},
+    this.optionalResult = const {},
     this.error = const {},
     this.item,
     List<String> alternatives = const [],
@@ -482,10 +483,11 @@ class Tool {
   final InputObject input;
   final bool live;
   final Json result;
+  final Json optionalResult;
   final Json error;
   final Json? item;
 
-  Json toJson() => {
+  Json toJson({bool editor = false}) => {
     'name': name,
     'description': description,
     'annotations': {
@@ -493,30 +495,35 @@ class Tool {
       'openWorldHint': false,
     },
     'inputSchema': input.schema,
-    if (!live)
-      'outputSchema': {
-        'type': 'object',
-        'oneOf': [
-          _object(
-            {
-              ..._identity,
-              ...result,
-              if (item != null) ...{
-                'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
-                'offset': _integer,
-                'limit': _integer,
-              },
-            },
-            {if (item != null) 'nextOffset': _integer},
-          ),
-          _object({
+    'outputSchema': {
+      'type': 'object',
+      'oneOf': [
+        _object(
+          {
             ..._identity,
-            ...error,
-            'code': _string,
-            'message': _string,
+            ...result,
+            if (item != null) ...{
+              'items': {'type': 'array', 'items': item, 'maxItems': maxLimit},
+              'offset': _integer,
+              'limit': _integer,
+            },
+          },
+          {...optionalResult, if (item != null) 'nextOffset': _integer},
+        ),
+        _object({..._identity, ...error, 'code': _string, 'message': _string}),
+        if (editor || live)
+          _object(
+            {'code': _string, 'message': _string},
+            {
+              'status': {'const': 'awaiting_confirmation'},
+            },
+          ),
+        if (name == 'editor_status')
+          _object({
+            'status': {'const': 'awaiting_confirmation'},
           }),
-        ],
-      },
+      ],
+    },
   };
 }
 
@@ -618,6 +625,7 @@ final tools = {
           'functionId': _id,
           'terminalId': _id,
           'pin': _string,
+          'address': _string,
           'position': _integer,
           'wiringOccurrences': _integer,
           'referenceOccurrences': _integer,
@@ -1121,17 +1129,42 @@ final _requestFields = {
   'requestId': _lookupId,
 };
 
+const _proposalStatus = {
+  'requestId': _id,
+  'status': {
+    'enum': [
+      'pending',
+      'failed',
+      'applied',
+      'expired',
+      'rejected',
+      'stale_revision',
+    ],
+  },
+};
+const _proposalDetails = {
+  'appliedRevision': _integer,
+  'code': _string,
+  'message': _string,
+};
+
 final liveTools = {
   for (final tool in [
     Tool(
       'editor_status',
       'Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).',
       live: true,
+      result: {
+        'status': {'const': 'connected'},
+        'now': _integer,
+      },
     ),
     Tool(
       'propose_actions',
       'Submit one batch for user review in the editor. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.',
       live: true,
+      result: _proposalStatus,
+      optionalResult: _proposalDetails,
       required: {
         ..._requestFields,
         'issuedAt': _revision,
@@ -1154,6 +1187,8 @@ final liveTools = {
       'proposal_status',
       'Check the outcome of an earlier proposal in this document and session.',
       live: true,
+      result: _proposalStatus,
+      optionalResult: _proposalDetails,
       required: _requestFields,
     ),
   ])

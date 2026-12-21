@@ -84,7 +84,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
                     .where(
                       (m) =>
                           m.replacement != null &&
-                          !skip.contains(m.property.component.id),
+                          !skip.contains(m.property.component?.id),
                     )
                     .length;
           });
@@ -193,6 +193,22 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   Widget _row(PropertyMatch match) {
     final property = match.property;
     final component = property.component;
+    if (component == null) {
+      final sheet = property.endpointSheet!;
+      final ref = property.endpoint!;
+      return ListTile(
+        contentPadding: EdgeInsets.zero,
+        title: Text(fullPageDesignation(sheet)),
+        subtitle: Text(property.value as String),
+        onTap: () {
+          if (!_current()) return;
+          Navigator.pop(context);
+          widget.guard.app
+            ..navigateToEndpoint(sheet.id, ref)
+            ..setPanel(SidePanel.properties);
+        },
+      );
+    }
     final designation = resolver.fullDesignation(component);
     final occurrence =
         property.occurrence ?? resolver.mainOccurrence(component.id);

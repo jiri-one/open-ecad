@@ -30,7 +30,10 @@ final class LinkReport {
           'a': end(chain.ends[i]),
           'b': end(chain.ends[i + 1]),
           'protective': checks.protective(id),
-          if (checks.potentials.atTerminal(id)?.name case final name?)
+          if (checks.potentials
+                  .atTerminal(id)
+                  ?.printedName(links.resolver.addresses)
+              case final name?)
             'potential': name,
         };
       }
@@ -80,7 +83,10 @@ final class LinkReport {
           'protective': checks.protective(id),
           if (other != null) 'counterpartId': other.id,
           if (mate != null) 'counterpartTerminalId': mate.terminal.id,
-          if (checks.potentials.atTerminal(id)?.name case final value?)
+          if (checks.potentials
+                  .atTerminal(id)
+                  ?.printedName(links.resolver.addresses)
+              case final value?)
             'potential': value,
         };
       }

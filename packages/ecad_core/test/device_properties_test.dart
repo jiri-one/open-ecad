@@ -93,7 +93,7 @@ void main() {
     expect(
       PropertySearch(
         '2,75 m',
-      ).preview(resolver, 'cs').matches.single.property.component.id,
+      ).preview(resolver, 'cs').matches.single.property.component?.id,
       'material_run',
     );
     final part = PropertySearch(
@@ -129,7 +129,7 @@ void main() {
       return search
           .preview(resolver, 'en')
           .matches
-          .where((m) => m.property.component.id == 'component_relay')
+          .where((m) => m.property.component?.id == 'component_relay')
           .firstOrNull
           ?.replacement;
     }

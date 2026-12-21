@@ -10,6 +10,7 @@ import 'package:test/test.dart';
 import 'address_scene.dart';
 import 'cable_fixture.dart';
 import 'cli_support.dart';
+import 'mcp_outputs.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
@@ -66,6 +67,7 @@ class _Client {
   int sequence = 0;
   bool modern = true;
   String? session;
+  McpOutputs? outputs;
 
   Future<Json> receive() async {
     expect(await lines.moveNext().timeout(const Duration(seconds: 15)), isTrue);
@@ -108,6 +110,8 @@ class _Client {
     final result = await send('tools/call', {'name': name, 'arguments': args});
     expect(result['isError'], error != null, reason: result.toString());
     final data = result['structuredContent'] as Json;
+    outputs ??= McpOutputs((await send('tools/list'))['tools'] as List);
+    outputs!.check(name, data);
     expect(jsonDecode(result['content'][0]['text'] as String), data);
     expect(data['code'], error);
     expect(data['revision'], 7);
@@ -186,6 +190,54 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'each advertised tool returns data matching its output schema',
+    () async {
+      final client = await start();
+      final listed = await client.send('tools/list');
+      final schemas = client.outputs = McpOutputs(listed['tools'] as List);
+      const sheet = {'sheetId': 'sheet_control'};
+      const examples = <String, Json>{
+        ..._reads,
+        'project_info': {},
+        'list_sheets': {},
+        'get_sheet': sheet,
+        'list_ports': {},
+        'get_net': {'designation': 'K1:a1'},
+        'list_single_line': {},
+        'list_line_differences': {},
+        'preview_line_view': sheet,
+        'preview_device_numbering': {},
+        'list_symbols': {},
+        'list_symbol_replacements': {
+          ...sheet,
+          'deviceIds': ['dev_coil'],
+        },
+        'validate': {},
+        'describe_actions': {},
+        'preview_actions': {
+          'baseRevision': 7,
+          'actions': [
+            {'op': 'insert_device', 'kind': 'fuse'},
+          ],
+        },
+      };
+      expect(schemas.names, unorderedEquals(examples.keys));
+      for (final entry in examples.entries) {
+        await client.call(
+          entry.key,
+          entry.value,
+          entry.key == 'preview_line_view' ? 'no_projection' : null,
+        );
+        await client.call(entry.key, {
+          ...entry.value,
+          'badField': 0,
+        }, 'invalid_schema');
+      }
+      await client.close();
+    },
+  );
 
   test(
     'a potential wider than an MCP page preserves all contacts and component IDs',
@@ -274,6 +326,62 @@ void main() {
       expect(ids, row.componentIds);
       expect(cells, row.cells);
       await client.close();
+    },
+  );
+
+  test(
+    'printed names from the CLI resolve to the same endpoints over stdio',
+    () async {
+      for (final language in ['cs', 'en']) {
+        for (final scene in [
+          ...visibleSources(language).values,
+          blockReference(language),
+          addressScene(AddressCase.suffix, language),
+        ]) {
+          final p = scene.copyWith(id: project.id, revision: 7);
+          await file.writeAsString(jsonEncode(p));
+          final client = await start(language: language);
+          final resolver = ProjectResolver(p);
+          for (final kind in [
+            BomReportKind.potentials,
+            BomReportKind.terminals,
+            BomReportKind.wiring,
+          ]) {
+            final result = await cli.run(['report', file.path, kind.name]);
+            expect(result.exitCode, 0, reason: result.stderr.toString());
+            final rows =
+                (jsonDecode(result.stdout as String) as Json)['rows'] as List;
+            final table = buildWiringTable(p, kind);
+            expect(rows, [for (final row in table.rows) row.toJson()]);
+            final csv = await cli.run([
+              'report',
+              file.path,
+              kind.name,
+              '--csv',
+            ]);
+            expect(csv.stdout, reportCsv(table.columns, table.rows));
+            for (final row in rows) {
+              final cells = row['cells'] as List;
+              for (final text
+                  in cells
+                      .take(kind == BomReportKind.wiring ? 2 : 1)
+                      .cast<String>()) {
+                final named = await client.pages('get_net', {
+                  'designation': text,
+                });
+                expect(named, isNotEmpty);
+                for (final hit in resolver.addresses.occurrences(text)) {
+                  final byId = await client.pages('get_net', {
+                    'endpoint': hit.ref.toJson(),
+                  });
+                  expect(named, byId, reason: text);
+                }
+              }
+            }
+          }
+          await client.close();
+        }
+      }
     },
   );
 
@@ -1169,7 +1277,7 @@ void main() {
           markers.singleWhere((m) => m['markerId'] == 'start')['source'];
       expect(
         (source['scope'], source['name'], source['protective']),
-        ('A', 'Supply', false),
+        ('A', 'Supply [A]', false),
       );
       for (final wire in wires) {
         final item = items.singleWhere((row) => row['id'] == wire['wireId']);
@@ -1184,7 +1292,7 @@ void main() {
       }
       final tail =
           wires.singleWhere((w) => w['wireId'] == 'wire1')['potential'];
-      expect((tail['name'], tail['distance']), ('Supply', 1));
+      expect((tail['name'], tail['distance']), ('Supply [A]', 1));
       expect(tail['source'], source);
       final tie = wires.singleWhere((w) => w['wireId'] == 'wire2')['potential'];
       expect(tie, isNot(contains('name')));

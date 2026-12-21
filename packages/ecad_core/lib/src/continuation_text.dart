@@ -3,6 +3,7 @@
 import 'continuations.dart';
 import 'model.dart';
 import 'resolver.dart';
+import 'printed_text.dart';
 
 class ContinuationText {
   static final _cache = Expando<ContinuationText>();
@@ -60,44 +61,55 @@ class ContinuationText {
     late final device =
         landing == null ? null : sheet.deviceById(landing.deviceId);
     late final component = resolver.components[device?.componentId];
-    final text =
-        format
-            .replaceAllMapped(_field, (match) {
-              final value = switch (match[2]) {
-                'ref' => ref,
-                'page' => sheet.number,
-                'column' => column(target),
-                'label' => resolver.addresses.continuation(marker.linkId) ?? '',
-                'device' =>
-                  component == null
-                      ? ''
-                      : resolver.fullDesignation(
-                        component,
-                        functionId: device?.functionId,
-                      ),
-                'device.short' =>
-                  component == null
-                      ? ''
-                      : resolver.relativeDesignation(
-                        component,
-                        source.structure,
-                        functionId: device?.functionId,
-                      ),
-                'pin' =>
-                  device == null
-                      ? ''
-                      : resolver.port(device, landing!.portId)?.label ?? '',
-                _ => null,
-              };
-              if (value == null) return match[0]!;
-              return value.isEmpty ? '' : '${match[1]}$value';
-            })
-            .replaceAll(RegExp(r'\s+'), ' ')
-            .trim();
+    late final relativeDevice =
+        component == null
+            ? ''
+            : resolver.relativeDesignation(
+              component,
+              source.structure,
+              functionId: device?.functionId,
+            );
+    late final address =
+        landing == null ? '' : resolver.addresses.endpoint(landing) ?? '';
+    late final relativeAddress =
+        landing == null
+            ? ''
+            : resolver.addresses.relativePort(landing, relativeDevice) ?? '';
+    final text = printedText(
+      format.replaceAllMapped(_field, (match) {
+        final value = switch (match[2]) {
+          'device}:{pin' => address,
+          'address' => address,
+          'device.short}:{pin' => relativeAddress,
+          'address.short' => relativeAddress,
+          'ref' => ref,
+          'page' => sheet.number,
+          'column' => column(target),
+          'label' => resolver.addresses.continuation(marker.linkId) ?? '',
+          'device' =>
+            component == null
+                ? ''
+                : resolver.fullDesignation(
+                  component,
+                  functionId: device?.functionId,
+                ),
+          'device.short' => relativeDevice,
+          'pin' =>
+            device == null
+                ? ''
+                : resolver.port(device, landing!.portId)?.label ?? '',
+          _ => null,
+        };
+        if (value == null) return match[0]!;
+        return value.isEmpty ? '' : '${match[1]}$value';
+      }),
+    );
     return text.isEmpty ? ref : text;
   }
 
-  static final _field = RegExp(r'([.:/]?)\{([a-z.]+)\}');
+  static final _field = RegExp(
+    r'([.:/]?)\{(device(?:\.short)?\}:\{pin|[a-z.]+)\}',
+  );
 
   // Trace only local conductors. A logical net may have a different landing on each sheet.
   Map<String, TerminalRef> _trace(Sheet sheet) {

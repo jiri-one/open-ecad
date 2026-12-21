@@ -19,12 +19,15 @@ typedef NetPotential =
     ({PotentialSource source, PotentialSource? conflict, int distance});
 
 extension PotentialSourceData on PotentialSource {
-  Map<String, Object> toJson() => {
+  String printedName(ConnectionAddresses addresses) =>
+      addresses.continuation(linkId) ?? name;
+
+  Map<String, Object> toJson([ConnectionAddresses? addresses]) => {
     'netId': netId,
     'sheetId': sheetId,
     'markerId': markerId,
     'linkId': linkId,
-    'name': name,
+    'name': addresses == null ? name : printedName(addresses),
     'scope': scope,
     'protective': protective,
   };
@@ -33,11 +36,15 @@ extension PotentialSourceData on PotentialSource {
 extension PotentialData on NetPotential {
   String? get name => conflict == null ? source.name : null;
 
-  Map<String, Object> toJson() => {
-    if (name case final label?) 'name': label,
-    'source': source.toJson(),
+  String? printedName(ConnectionAddresses addresses) =>
+      conflict == null ? source.printedName(addresses) : null;
+
+  Map<String, Object> toJson([ConnectionAddresses? addresses]) => {
+    if (conflict == null)
+      'name': addresses == null ? source.name : source.printedName(addresses),
+    'source': source.toJson(addresses),
     'distance': distance,
-    if (conflict case final other?) 'conflict': other.toJson(),
+    if (conflict case final other?) 'conflict': other.toJson(addresses),
   };
 }
 

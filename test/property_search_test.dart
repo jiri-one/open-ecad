@@ -6,10 +6,13 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
+import '../packages/ecad_core/test/address_scene.dart';
+
 Future<EditorController> _open(
   WidgetTester tester, {
   String language = 'en',
   bool locked = false,
+  EcadProject? initial,
 }) async {
   final old = Languages.current;
   Languages.current = language;
@@ -34,7 +37,10 @@ Future<EditorController> _open(
       ...demo.components.skip(1),
     ],
   );
-  final app = EditorController(initialProject: project, autosaveEnabled: false);
+  final app = EditorController(
+    initialProject: initial ?? project,
+    autosaveEnabled: false,
+  );
   addTearDown(app.dispose);
   await tester.pumpWidget(
     MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
@@ -66,6 +72,28 @@ Future<void> _prepare(WidgetTester tester) async {
 
 void main() {
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'a printed pin and a continuation lead to their own sheets ($language)',
+      (tester) async {
+        final app = await _open(
+          tester,
+          language: language,
+          initial: addressScene(AddressCase.suffix, language),
+        );
+        final pin = '-XP:1.1 [${Msg.reportPin.render(language)}] [2]';
+        for (final (label, sheet, id) in [
+          (pin, 'middle', 'second'),
+          ('12 V', 'last', 'marker_last'),
+        ]) {
+          await _tap(tester, l10n.findProperties);
+          await _input(tester, 'query', label.replaceAll(' ', '  '));
+          await _tap(tester, label);
+          expect(app.activeSheetId, sheet);
+          expect(app.selectedIds, {id});
+          expect(app.canUndo, isFalse);
+        }
+      },
+    );
     testWidgets(
       'preview text edits, opt out and undo in one step ($language)',
       (tester) async {

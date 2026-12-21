@@ -13,7 +13,8 @@ String scopedName(String name, String scope) =>
     scope.isEmpty ? name : '$name [$scope]';
 
 final class _Address {
-  _Address(this.id, this.natural, {this.qualifier});
+  _Address(this.id, String label, {this.qualifier})
+    : natural = printedText(label);
   final String id, natural;
   final String? qualifier;
   late final String text;
@@ -54,27 +55,38 @@ final class ConnectionAddresses {
   String terminal(String id) => _terminals[id]!.text;
   String? endpoint(WireEndpoint ref) => _endpoints[ref]?.text;
   String? continuation(String id) => _links[id]?.text;
+  String? relativePort(TerminalRef ref, String relativeDevice) {
+    final contact = _ports[ref];
+    if (contact == null) return null;
+    final full = device(contact.identity.terminalId);
+    return printedText(relativeDevice) + contact.address.substring(full.length);
+  }
+
   int leads(String id) => _leads[id] ?? 0;
 
-  Iterable<(Sheet, WireEndpoint)> occurrences(String text) sync* {
+  Iterable<({String text, Sheet sheet, WireEndpoint ref})> occurrences(
+    String text,
+  ) sync* {
     for (final address in _owners(text)) {
-      yield* address.refs;
+      for (final (sheet, ref) in address.refs) {
+        yield (text: address.text, sheet: sheet, ref: ref);
+      }
     }
   }
 
   static final _dashes = RegExp(r'^-+');
   static String _labelKey(String label) =>
-      referenceKey(label).replaceFirst(_dashes, '');
+      printedTextKey(label).replaceFirst(_dashes, '');
   static String _portKey(String address) =>
-      designationKey(address).replaceFirst(_dashes, '');
+      designationKey(printedText(address)).replaceFirst(_dashes, '');
 
   List<_Address> _owners(String text) {
-    final printed = _issued[referenceKey(text)];
+    final printed = _issued[printedTextKey(text)];
     if (printed != null) return [printed];
     final aliases = _portOwners[_portKey(text)];
     if (aliases == null) return const [];
     if (aliases.length == 1) return aliases;
-    final key = designationKey(text);
+    final key = designationKey(printedText(text));
     final exact = aliases.where((a) => designationKey(a.text) == key).toList();
     return exact.isEmpty ? aliases : exact;
   }
@@ -165,11 +177,11 @@ final class ConnectionAddresses {
     }
     final scoped = {
       for (final link in project.continuationLinks)
-        if (link.scope.isNotEmpty) referenceKey(link.label),
+        if (link.scope.isNotEmpty) printedTextKey(link.label),
     };
     for (final link in project.continuationLinks) {
       final scope =
-          link.scope.isEmpty && scoped.contains(referenceKey(link.label))
+          link.scope.isEmpty && scoped.contains(printedTextKey(link.label))
               ? Msg.projectCaption.render(language)
               : link.scope;
       final a = _Address('link:${link.id}', scopedName(link.label, scope));
@@ -278,9 +290,8 @@ final class ConnectionAddresses {
       for (final t in model.terminals) {
         final id = t.id;
         final base =
-            _devices[id] = _resolver.fullDesignation(
-              c,
-              functionId: functions[id],
+            _devices[id] = printedText(
+              _resolver.fullDesignation(c, functionId: functions[id]),
             );
         final sides = _sides[id] ??= {};
         if (c.terminal case final assignment?) {
@@ -376,7 +387,12 @@ final class ConnectionAddresses {
 
     // Reserve all literal names before allocating suffixes that may themselves be pin names.
     for (final item in requests) {
-      final key = referenceKey(item.natural);
+      if (item.natural.isEmpty) {
+        collisions.add(item);
+        yield null;
+        continue;
+      }
+      final key = printedTextKey(item.natural);
       final previous = _issued[key];
       if (previous == null || compare(item, previous) < 0) {
         _issued[key] = item;
@@ -394,19 +410,21 @@ final class ConnectionAddresses {
     final next = <String, int>{};
     for (final item in collisions) {
       final base =
-          item.qualifier == null
+          item.natural.isEmpty
+              ? '[1]'
+              : item.qualifier == null
               ? item.natural
               : '${item.natural} [${item.qualifier}]';
-      final key = referenceKey(base);
+      final key = printedTextKey(base);
       var text = base;
-      while (_issued.containsKey(referenceKey(text))) {
+      while (_issued.containsKey(printedTextKey(text))) {
         final n = next[key] ?? 2;
         next[key] = n + 1;
         text = '$base [$n]';
         yield null;
       }
       item.text = text;
-      _issued[referenceKey(text)] = item;
+      _issued[printedTextKey(text)] = item;
       yield null;
     }
   }

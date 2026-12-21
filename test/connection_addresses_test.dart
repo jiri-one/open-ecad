@@ -16,7 +16,102 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
 
+  test('placing a remote paired symbol preserves a locked block drawing', () {
+    final part = createBuiltinComponent(
+      componentId: 'pair',
+      deviceId: 'remote',
+      designation: '-XP',
+      kind: DeviceKind.plugPair,
+      position: const Vec2(480, 300),
+    );
+    final model = part.component.electrical!;
+    final generic = ComponentFunction.fromSymbol(
+      id: part.device.functionId,
+      kind: null,
+      terminalIds: [model.terminals.single.id],
+    );
+    final source = EcadProject(
+      id: 'drawing',
+      name: 'Drawing',
+      documentLanguage: 'en',
+      components: [
+        part.component.copyWith(
+          electrical: model.copyWith(functions: [generic]),
+        ),
+      ],
+      continuationLinks: const [ContinuationLink(id: 'feed', label: '24 V')],
+      pages: [
+        suppliedSheet(
+          'locked',
+          '1',
+          blockOccurrence(part.device, id: 'local'),
+          'block_port',
+          link: 'feed',
+        ).copyWith(locked: true),
+        Sheet(id: 'blank', number: '2', name: 'Blank'),
+      ],
+    );
+    final engine = ProjectEngine(source);
+    String svg() =>
+        ProjectExportService().svg(engine.project, sheetId: 'locked');
+    final before = svg();
+    try {
+      engine.execute([AddDevice('blank', part.device)]);
+    } on EcadException catch (e) {
+      expect(e.code, 'locked_sheet');
+    }
+    expect(svg() == before, isTrue);
+  }, skip: 'Requires protection of printed content on locked sheets.');
   for (final language in ['cs', 'en']) {
+    test(
+      'visible marker names and block references survive SVG and PDF ($language)',
+      () async {
+        final exporter = ProjectExportService();
+        Future<void> check(
+          EcadProject project,
+          String sheetId,
+          String text,
+        ) async {
+          expect(
+            exporter.svg(project, sheetId: sheetId),
+            contains('>$text</text>'),
+          );
+          if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
+            expect(
+              await pdfText(
+                await exporter.pdf(project, sheetId: sheetId),
+                Platform.environment['ECAD_PDF_PYTHON']!,
+              ),
+              contains(text),
+            );
+          }
+        }
+
+        final p = blockReference(language);
+        final resolver = ProjectResolver(p);
+        const ref = TerminalRef(deviceId: 'landing', portId: 'block_port');
+        final label = resolver.addresses.endpoint(ref)!;
+        final source = p.pages[1];
+        final m = source.continuations.single;
+        final cross = SchematicLayout(resolver, source).markerLabels[m.id]!;
+        expect(cross.references.map((r) => r.text).join(' '), label);
+        await check(p, source.id, label);
+        for (final project in visibleSources(language).values) {
+          final printed = <String>{};
+          final lookup = ProjectResolver(project);
+          for (final sheet in project.pages) {
+            final marker = sheet.continuations.single;
+            final text = SchematicLayout(
+              lookup,
+              sheet,
+            ).markerLabels[marker.id]!.names.map((run) => run.text).join(' ');
+            expect(printed.add(printedTextKey(text)), isTrue);
+            expect(lookup.endpointByDesignation(null, text).ownerId, marker.id);
+            await check(project, sheet.id, text);
+          }
+        }
+      },
+    );
     for (final variant in AddressCase.values) {
       test(
         'drawing and wire ends use the printed address in $language, ${variant.name}',

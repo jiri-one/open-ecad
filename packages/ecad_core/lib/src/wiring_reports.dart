@@ -456,7 +456,8 @@ final class WiringReports {
         WiringNet._(group.value, extra[group.key] ?? const []),
     ];
     rows.sort((a, b) {
-      final left = a.potential?.name, right = b.potential?.name;
+      final left = a.potential?.printedName(_physical),
+          right = b.potential?.printedName(_physical);
       if (left != null && right == null) return -1;
       if (left == null && right != null) return 1;
       if (left != null && right != null) {

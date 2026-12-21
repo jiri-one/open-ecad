@@ -164,7 +164,7 @@ class ContinuationIndex {
       if (_modes[id] == ContinuationMode.chain) _chain(targets);
       if (_modes[id] == ContinuationMode.all &&
           targets.length - 1 > _directReferences) {
-        _compact(targets);
+        yield* _compact(targets);
       }
       _byLink[id] = List.unmodifiable(targets);
       yield null;
@@ -190,10 +190,12 @@ class ContinuationIndex {
   }
 
   // Local links keep every marker reachable when sheets differ in size.
-  void _compact(List<ContinuationTarget> group) {
+  Iterable<void> _compact(List<ContinuationTarget> group) sync* {
     final pages = _sheets(group);
+    var work = 0;
     for (final (i, page) in pages.indexed) {
       for (final (j, t) in page.indexed) {
+        if (++work % 64 == 0) yield null;
         _compactTargets[t.marker.id] = List.unmodifiable([
           if (i > 0 && j < pages[i - 1].length) pages[i - 1][j],
           if (j > 0) page[j - 1],

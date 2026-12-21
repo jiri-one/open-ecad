@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List;
 import 'dart:ui' as ui;
@@ -648,6 +649,34 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   late _Scene _scene;
   final _document = EditorDocument();
 
+  void _updateScene([DrawingScene? drawings]) {
+    final project = widget.project, sheet = widget.sheet;
+    bool current() =>
+        mounted &&
+        identical(widget.project, project) &&
+        identical(widget.sheet, sheet);
+    final waiting =
+        project == null || sheet.devices.isEmpty && sheet.continuations.isEmpty
+            ? null
+            : prepareDrawing(project, sheet, current: current);
+    if (waiting == null) {
+      _scene = _Scene(sheet, project, drawings: drawings);
+    } else {
+      final pending = _scene = _Scene.pending(sheet, project, drawings);
+      unawaited(
+        waiting.then((_) {
+          if (!current() || !identical(pending, _scene)) return;
+          setState(() {
+            _scene = _Scene(sheet, project, drawings: pending.drawings);
+            _updateFrame();
+            _scheduleStats();
+          });
+        }),
+      );
+    }
+    _updateFrame();
+  }
+
   void _updateFrame() {
     final project = widget.project;
     if (project == null) {
@@ -826,6 +855,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _temporaryPanPressed ||
       _panZoomActive;
   bool get _canInspect =>
+      !_scene.pending &&
       widget.mode == CanvasMode.select &&
       widget.pastePreview == null &&
       !_hasActiveGesture;
@@ -893,8 +923,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _scene = _Scene(widget.sheet, widget.project);
-    _updateFrame();
+    _updateScene();
     _images.addListener(_imagesChanged);
     _updatePasteScene();
     widget.controller._canvas = this;
@@ -951,8 +980,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (!identical(oldWidget.sheet, widget.sheet) ||
         !identical(oldWidget.project, widget.project)) {
       _cancelGesture();
-      _scene = _Scene(widget.sheet, widget.project, drawings: _scene.drawings);
-      _updateFrame();
+      _updateScene(_scene.drawings);
       _images.update(widget.sheet.graphics);
       if (oldWidget.sheet.width != widget.sheet.width ||
           oldWidget.sheet.height != widget.sheet.height ||
@@ -1225,7 +1253,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _statsScheduled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _statsScheduled = false;
-      if (!mounted) return;
+      if (!mounted || _scene.pending) return;
       final area = _worldViewport.inflate(60);
       final visible =
           _scene.index.query(area).length + _scene.drawings.query(area).length;
@@ -3071,6 +3099,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   @override
   Widget build(BuildContext context) {
+    if (_scene.pending) return const Center(child: CircularProgressIndicator());
     return LayoutBuilder(
       builder: (context, constraints) {
         final nextSize = constraints.biggest;
@@ -3457,13 +3486,22 @@ Offset _portPosition(
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
 
 class _Scene {
+  _Scene.pending(this.sheet, this.project, DrawingScene? drawings)
+    : drawings = drawings ?? DrawingScene(),
+      baseline = null,
+      pending = true {
+    nets = null;
+  }
+  final bool pending;
+
   _Scene(
     this.sheet,
     this.project, {
     DrawingScene? drawings,
     this.baseline,
     String? drawingLanguage,
-  }) : drawings = drawings ?? DrawingScene() {
+  }) : pending = false,
+       drawings = drawings ?? DrawingScene() {
     this.drawings.update(
       sheet,
       language: drawingLanguage ?? project?.documentLanguage,

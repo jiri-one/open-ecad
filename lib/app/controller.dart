@@ -1480,6 +1480,32 @@ class EditorController extends ChangeNotifier {
     SetMainFunction(sheetId, deviceId),
   ], () => l10n.mainDeviceFunctionChanged);
 
+  void navigateToEndpoint(String sheetId, WireEndpoint ref) {
+    if (showingProposal || viewport.hasActiveGesture) return;
+    if (ref is TerminalRef) return navigateToDevice(sheetId, ref.deviceId);
+    final target = project.sheetById(sheetId);
+    if (target == null || resolver.nodeFor(target, ref) == null) return;
+    final snapshot = project;
+    final zoom = viewport.zoom;
+    setSheet(sheetId, fitViewport: ref is! ContinuationRef);
+    select({ref.ownerId});
+    if (ref is! ContinuationRef) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_disposed ||
+          !identical(snapshot, project) ||
+          activeSheetId != sheetId ||
+          selectedIds.singleOrNull != ref.markerId) {
+        return;
+      }
+      viewport.revealContinuation(
+        documentIdentity: this,
+        sheetId: sheetId,
+        markerId: ref.markerId,
+        zoom: zoom,
+      );
+    });
+  }
+
   void navigateToDevice(String sheetId, String deviceId) {
     if (showingProposal || viewport.hasActiveGesture) return;
     final destination = project.sheetById(sheetId)?.deviceById(deviceId);

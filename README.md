@@ -733,7 +733,9 @@ Drag the name and references separately. Choosing a side clears both manual
 positions. Vertical markers can also display text along the wire. Set the
 reference format for the project or override it on one marker. The default
 `{ref}` shows the full sheet designation and the frame column when available.
-Try `{device}:{pin} {ref}` to include the connected device and pin.
+Use `{address} {ref}` or `{device}:{pin} {ref}` to include the full port
+address. Paste that address or a printed potential name into the property
+search to jump to its occurrence.
 **Ctrl+click** an individual reference to open its exact marker. In a PDF,
 click the reference directly.
 

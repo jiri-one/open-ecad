@@ -9,6 +9,7 @@ import 'catalog.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
 import 'model.dart';
+import 'printed_text.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_properties.dart';
@@ -288,6 +289,8 @@ class ProjectResolver {
       });
 
   static final _addresses = Expando<ConnectionAddresses>();
+  static final _addressJobs = Expando<Iterator<void>>();
+  bool get addressesReady => _addresses[project] != null;
   ConnectionAddresses get addresses {
     if (_addresses[project] == null) {
       for (final _ in prepareAddresses()) {}
@@ -296,10 +299,21 @@ class ProjectResolver {
   }
 
   Iterable<void> prepareAddresses() sync* {
-    if (_addresses[project] != null) return;
-    final value = ConnectionAddresses._(this);
-    yield* value._build();
-    _addresses[project] ??= value;
+    if (addressesReady) return;
+    final job = _addressJobs[project] ??= _buildAddresses().iterator;
+    while (!addressesReady && job.moveNext()) {
+      yield null;
+    }
+  }
+
+  Iterable<void> _buildAddresses() sync* {
+    try {
+      final value = ConnectionAddresses._(this);
+      yield* value._build();
+      _addresses[project] = value;
+    } finally {
+      _addressJobs[project] = null;
+    }
   }
 
   WireEndpoint endpointByDesignation(
@@ -362,16 +376,32 @@ class ProjectResolver {
     return [for (final device in devices) (sheet: sheet, device: device)];
   }
 
+  static final _views = Expando<Map<String, List<DeviceOccurrence>>>();
   late final Map<String, List<DeviceOccurrence>> _occurrences = () {
+    for (final _ in _prepareOccurrences()) {}
+    return _views[project.pages]!;
+  }();
+
+  Iterable<void> prepareDrawing() sync* {
+    yield* prepareAddresses();
+    yield* _prepareOccurrences();
+    for (final step in ContinuationIndex.prepare(project)) {
+      if (step == null) yield null;
+    }
+  }
+
+  Iterable<void> _prepareOccurrences() sync* {
+    if (_views[project.pages] != null) return;
     final result = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
       final items = _bySheet[sheet] ??= _sortedOccurrences(sheet);
       for (final item in items) {
         result.putIfAbsent(item.device.componentId, () => []).add(item);
       }
+      yield null;
     }
-    return result;
-  }();
+    _views[project.pages] ??= result;
+  }
 
   final _mainOccurrences = <String, DeviceOccurrence>{};
 

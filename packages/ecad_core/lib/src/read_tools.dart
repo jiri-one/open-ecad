@@ -370,7 +370,7 @@ class ProjectReadTools {
         (p) => {
           ..._portJson(p),
           if (potentials.at(p.ref) case final value?)
-            'potential': value.toJson(),
+            'potential': value.toJson(_resolver.addresses),
         },
       );
     }
@@ -430,7 +430,7 @@ class ProjectReadTools {
             severity: args['severity'] as DiagnosticSeverity?,
             window: window,
           ),
-          _finding,
+          (f) => _finding(f, _resolver),
         );
       case 'list_terminal_bridges':
         rows = _linkReport.bridges(stripId: args['stripId'] as String?);
@@ -661,7 +661,8 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
-            if (r.potential case final p?) 'potential': p.toJson(),
+            if (r.potential case final p?)
+              'potential': p.toJson(_resolver.addresses),
             ...r.properties.toJson(),
             'from': r.from.toJson(),
             'to': r.to.toJson(),
@@ -685,7 +686,8 @@ class ProjectReadTools {
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
             ...r.properties.toJson(),
-            if (r.potential case final p?) 'potential': p.toJson(),
+            if (r.potential case final p?)
+              'potential': p.toJson(_resolver.addresses),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
             'stepIndex': r.stepIndex,
@@ -726,7 +728,7 @@ class ProjectReadTools {
             'markerId': r.markerId,
             'position': r.position.toJson(),
             'glyph': r.glyph.name,
-            if (r.source case final s?) 'source': s.toJson(),
+            if (r.source case final s?) 'source': s.toJson(_resolver.addresses),
             'scope': r.scope,
             'mode': r.mode.name,
             'flow': r.flow.name,
@@ -851,7 +853,13 @@ class ProjectReadTools {
       case 'validate':
         result['valid'] =
             !_diagnostics.any((d) => d.severity == DiagnosticSeverity.error);
-        rows = _diagnostics.map((d) => d.toJson());
+        rows = _diagnostics.map(
+          (d) => d.toJson(
+            result['valid'] == true && d.potential != null
+                ? _resolver.addresses
+                : null,
+          ),
+        );
       case 'describe_actions':
         result['maxActions'] = AssistantActions.maxActions;
         result['maxCommands'] = AssistantActions.maxCommands;
@@ -945,10 +953,10 @@ class ProjectReadTools {
       });
     }
     for (final item in preview.delta.introduced) {
-      append(introduced, _finding(item));
+      append(introduced, _finding(item, _resolver));
     }
     for (final item in preview.delta.resolved) {
-      append(resolved, _finding(item));
+      append(resolved, _finding(item, _resolver));
     }
     return result;
   }
@@ -1008,7 +1016,8 @@ class ProjectReadTools {
         return {
           'type': 'wire',
           ...w.toJson(),
-          if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
+          if (potentials?.ofWire(w) case final p?)
+            'potential': p.toJson(_resolver.addresses),
           ...WirePropertyIndex(
             project,
           ).ofWire(w.id, sheetId: sheet.id).toJson(),
@@ -1137,7 +1146,7 @@ Json _end(FindingEndpoint e) => {
   if (e.node != null) 'node': _node(e.node!),
 };
 
-Json _finding(ProjectFinding f) {
+Json _finding(ProjectFinding f, ProjectResolver resolver) {
   final k = f.key;
   return {
     'key': {
@@ -1159,7 +1168,7 @@ Json _finding(ProjectFinding f) {
     'code': k.code,
     'severity': f.severity.name,
     'message': f.text.render(),
-    if (f.potential case final p?) 'potential': p.toJson(),
+    if (f.potential case final p?) 'potential': p.toJson(resolver.addresses),
     if (f.sheetId != null) 'sheetId': f.sheetId,
     if (f.position != null) 'position': f.position!.toJson(),
     if (f.componentId != null) 'componentId': f.componentId,

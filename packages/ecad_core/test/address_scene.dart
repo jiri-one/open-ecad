@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 
+import 'support.dart' show terminalProject;
+
 Device blockOccurrence(Device original, {String? id}) => original.copyWith(
   id: id,
   symbol: PortBlockSpec(
@@ -58,6 +60,102 @@ Sheet suppliedSheet(
   designation: name,
   position: const Vec2(480, 300),
 );
+
+Map<String, EcadProject> visibleSources(String language) {
+  final base = addressScene(AddressCase.scope, language);
+  EcadProject names(String first, String second) => base.copyWith(
+    continuationLinks: [
+      ContinuationLink(id: 'high', label: first),
+      ContinuationLink(id: 'low', label: second),
+    ],
+  );
+  final literal = _plug('literal', '-XC');
+  return {
+    'spaces': names('24  V', '24 V'),
+    'accents': names('Větev', 'Ve\u030ctev'),
+    'invisible': names('L1', 'L\u200b1'),
+    'brackets': base.copyWith(
+      continuationLinks: [
+        base.continuationLinks.first,
+        const ContinuationLink(id: 'low', label: '24 V [A]', scope: 'B'),
+      ],
+    ),
+    'suffix': base.copyWith(
+      components: [...base.components, literal.component],
+      continuationLinks: [
+        ...base.continuationLinks,
+        const ContinuationLink(id: 'a_literal', label: '24 V [A]'),
+      ],
+      pages: [
+        ...base.pages,
+        suppliedSheet(
+          'third',
+          '3',
+          literal.device,
+          geometryFor(literal.device).ports.single.id,
+          link: 'a_literal',
+        ),
+      ],
+    ),
+  };
+}
+
+EcadProject blockReference(String language) {
+  final base = terminalProject(const {'upper': Vec2(480, 300)});
+  final engine = ProjectEngine(base)..execute(
+    TerminalStripIndex(
+      base,
+    ).addLevel(base.components.single.id, 2).commandsFor(base),
+  );
+  final p = engine.project;
+  final upper = p.pages.single.devices.single;
+  final f = p.components.single.electrical!.functions.last;
+  final lower = upper.copyWith(
+    id: 'lower',
+    functionId: f.id,
+    symbol: TerminalSymbolSpec(terminalId: f.terminalIds.single),
+  );
+  final qualifier = Msg.reportUnassignedSide.render(language);
+  return p.copyWith(
+    documentLanguage: language,
+    continuationFormat: '{device}:{pin}',
+    continuationLinks: [
+      const ContinuationLink(id: 'upper_net', label: '24 V', scope: 'A'),
+      const ContinuationLink(id: 'lower_net', label: '24 V', scope: 'B'),
+      ContinuationLink(id: 'literal', label: '-X1:1@2:-X1:1@2 [$qualifier]'),
+    ],
+    pages: [
+      suppliedSheet('upper_sheet', '10', upper, 'top', link: 'upper_net'),
+      suppliedSheet(
+        'lower_sheet',
+        '20',
+        lower,
+        'bottom',
+        link: 'lower_net',
+      ).copyWith(locked: true),
+      suppliedSheet(
+        'landing_sheet',
+        '30',
+        blockOccurrence(lower, id: 'landing'),
+        'block_port',
+        link: 'lower_net',
+        glyph: ContinuationGlyph.arrow,
+      ),
+      Sheet(
+        id: 'literal_sheet',
+        number: '40',
+        name: 'Auxiliary',
+        continuations: const [
+          ContinuationMarker(
+            id: 'literal_marker',
+            linkId: 'literal',
+            position: Vec2(120, 300),
+          ),
+        ],
+      ),
+    ],
+  );
+}
 
 enum AddressCase { block, suffix, single, scope, repeated, catalogue }
 

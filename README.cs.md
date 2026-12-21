@@ -719,8 +719,10 @@ a poslední zpět.
 Název a odkazy můžete přetáhnout zvlášť. Volba strany zruší obě ruční polohy.
 U svislé značky lze otočit texty podél vodiče. Formát odkazu nastavte pro celý
 projekt nebo pro jednotlivou značku. Výchozí `{ref}` zobrazí plné označení listu
-a dostupný sloupec rámečku. Pomocí `{device}:{pin} {ref}` přidáte i připojený
-přístroj a vývod. **Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
+a dostupný sloupec rámečku. Pomocí `{address} {ref}` nebo `{device}:{pin} {ref}`
+přidáte plnou adresu vývodu. K výskytu přejdete zadáním této adresy nebo
+tištěného názvu potenciálu do hledání vlastností.
+**Ctrl + kliknutí** na jednotlivý odkaz otevře příslušnou
 značku. V PDF na odkaz stačí kliknout.
 
 V režimu **Všechny protějšky** se u jedné značky vypíše nejvýše 12 přímých

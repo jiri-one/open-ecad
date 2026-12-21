@@ -110,6 +110,13 @@ Iterable<DocumentLayout?> prepareExportLayout(
   Set<String>? sheetIds,
 }) sync* {
   yield* validateProjectStructure(project).map((_) => null);
+  if (project.pages.any(
+    (sheet) =>
+        sheet.type.electrical &&
+        (sheetIds == null || sheetIds.contains(sheet.id)),
+  )) {
+    yield* ProjectResolver(project).prepareDrawing().map((_) => null);
+  }
   for (final layout in _layoutDocument(project)) {
     if (layout != null) {
       yield* layout._prepareFrames(sheetIds).map((_) => null);
@@ -247,6 +254,32 @@ DocumentPage _documentPage(
 );
 
 const _batchMicros = 5000;
+
+Future<void>? prepareDrawing(
+  EcadProject project,
+  Sheet sheet, {
+  required bool Function() current,
+  Future<void> Function() yieldControl = nextReportBatch,
+}) {
+  final steps =
+      SchematicLayout.prepare(ProjectResolver(project), sheet).iterator;
+  bool advance() {
+    final clock = Stopwatch()..start();
+    while (steps.moveNext()) {
+      if (clock.elapsedMicroseconds >= _batchMicros) return false;
+    }
+    return true;
+  }
+
+  if (advance()) return null;
+  Future<void> finish() async {
+    do {
+      await yieldControl();
+    } while (current() && !advance());
+  }
+
+  return finish();
+}
 
 class _TableCancelled implements Exception {
   const _TableCancelled();

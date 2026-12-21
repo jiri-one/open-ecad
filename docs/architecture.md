@@ -670,6 +670,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   v adrese „strana neurčena“ a patří k celému vývodu. Každá jeho strana
   bez přímého zapojení má stav „Neurčeno“.
   U dvojice konektorů doplňuje adresu strany její pořadí v katalogu.
+  Před přidělením adres i zpětným hledáním převede `printedText` text
+  do NFC, nahradí řady mezer jednou mezerou a vynechá neviditelné znaky.
+  Při porovnání `printedTextKey` nerozlišuje velikost písmen. Stejnou
+  adresu zdroje tisknou Potenciály i odkazy a vracejí ji dotazy na síť.
+  Plátno připraví registr a rozložení značek po dávkách. Rozpracovaný
+  registr sdílejí čtenáři téhož snímku.
   Registr nejdřív obsadí všechny přirozené adresy. Shody rozhodne podle
   druhu místa a stálého ID, potom doplní přípony do volných adres.
   Vyhledání upřednostní přesnou adresu i u neumístěného kusu. Úvodní nuly
