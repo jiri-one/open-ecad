@@ -71,7 +71,7 @@ EcadProject _assembly({bool childFirst = false}) {
   );
 }
 
-EcadProject _sharedTerminalProject() => EcadProject(
+EcadProject _sharedTerminalProject({String designation = 'OLD'}) => EcadProject(
   id: 'project',
   name: 'Synthetic shared electrical terminal',
   components: [
@@ -79,8 +79,8 @@ EcadProject _sharedTerminalProject() => EcadProject(
       id: 'component',
       designation: '-A1',
       electrical: ElectricalModel(
-        terminals: const [
-          ComponentTerminal(id: 'terminal', designation: 'OLD'),
+        terminals: [
+          ComponentTerminal(id: 'terminal', designation: designation),
         ],
         functions: [
           ComponentFunction(
@@ -305,6 +305,56 @@ void main() {
     app.redo();
     expect(app.project.sameContent(saved), isTrue);
     await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets(
+    'a replacement terminal leaves the old designation available to its original owner',
+    (tester) async {
+      final source = _sharedTerminalProject(designation: 'X9');
+      final project = source.copyWith(
+        pages: [source.pages.single.copyWith(wires: [])],
+      );
+      final app = _controller(project);
+      await _openEditor(tester, app);
+      await tester.tap(findTooltip('Odstranit port').last);
+      await tester.pumpAndSettle();
+      await tester.enterText(_field('Vývod'), 'X8');
+      final binding = find.byWidgetPredicate(
+        (w) =>
+            w is DropdownButtonFormField<String> &&
+            w.decoration.labelText == 'Identita vývodu',
+      );
+      await tester.tap(binding);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nový vývod').last);
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(_field('Vývod')).controller!.text, 'X10');
+      await _save(tester);
+      final device = app.sheet.devices.single;
+      final terminal = (device.symbol as PortBlockSpec).ports.single.terminalId;
+      final electrical = app.componentFor(device).electrical!;
+      expect(electrical.terminalById('terminal')!.designation, 'X9');
+      expect(electrical.terminalById(terminal)!.designation, 'X10');
+      app.undo();
+      expect(app.project.sameContent(project), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
+
+  testWidgets('removing a wired port refuses the whole edit', (tester) async {
+    final original = _labelledBlock();
+    final app = _controller(original);
+    await _openEditor(tester, app);
+    await tester.enterText(_field('Vývod').first, 'EDIT');
+    await tester.tap(findTooltip('Odstranit port').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Uložit'));
+    await tester.pumpAndSettle();
+    expect(find.text('Funkce a skutečné vývody'), findsOneWidget);
+    expect(app.project, same(original));
+    expect(app.canUndo, isFalse);
+    await tester.tap(find.text('Zrušit'));
+    await tester.pumpAndSettle();
   });
 
   testWidgets('removing a free port clears only its local settings', (

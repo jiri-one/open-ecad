@@ -257,6 +257,47 @@ void main() {
     );
   }
 
+  test(
+    'removing a middle port keeps both surviving endpoints and the terminal list',
+    () {
+      final project = _blocks();
+      final engine = ProjectEngine(project);
+      final original = project.pages.single;
+      final device = original.devices.first;
+      final block = device.symbol as PortBlockSpec;
+      final nodes = ConnectivityIndex.build(project).portNodes;
+      engine.execute([
+        UpdateDevice(
+          original.id,
+          device.copyWith(
+            symbol: block.copyWith(
+              ports: [block.ports.first, block.ports.last],
+            ),
+            manualPorts: const ManualPorts.none(),
+          ),
+        ),
+      ]);
+      final saved = _reopen(engine.project);
+      final index = ConnectivityIndex.build(saved);
+      expect(saved.components.first.electrical!.functions.single.terminalIds, [
+        'A1_1',
+        'A1_2',
+        'A1_3',
+      ]);
+      expect(
+        index.portNodes,
+        isNot(contains(const TerminalRef(deviceId: 'A1', portId: 'p2'))),
+      );
+      for (final wire in saved.pages.single.wires) {
+        expect(index.portNodes[wire.from], nodes[wire.from]);
+        expect(index.portNodes[wire.to], nodes[wire.to]);
+      }
+      expect(index.wires, hasLength(2));
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(project), isTrue);
+    },
+  );
+
   test('a second view can expose a subset without changing the piece', () {
     final project = _blocks();
     final device = project.pages.single.devices.first;

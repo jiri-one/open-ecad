@@ -438,11 +438,9 @@ class _PortsDialogState extends State<_PortsDialog> {
   }
 
   String _newTerminal() {
-    final active = rows.map((r) => r.terminalId).toSet();
     final id = newId('terminal');
     _terminalDraft(id).name.text = ElectricalModel.nextTerminalDesignation([
-      for (final t in electrical.terminals)
-        if (!active.contains(t.id)) t.designation,
+      for (final t in electrical.terminals) t.designation,
       for (final row in rows) row.name.text,
     ]);
     return id;
