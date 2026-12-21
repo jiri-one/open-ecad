@@ -1040,9 +1040,14 @@ class BuiltinSymbolSpec extends SymbolSpec {
   BuiltinSymbolSpec({
     required DeviceKind kind,
     Map<String, String> bindings = const {},
-  }) : this._named(kind.name, bindings);
-  BuiltinSymbolSpec._named(this.kindName, Map<String, String> bindings)
-    : resolvedKind = DeviceKind.fromName(kindName),
+    CustomSymbol? snapshot,
+  }) : this._named(kind.name, bindings, snapshot);
+  final CustomSymbol? snapshot;
+  BuiltinSymbolSpec._named(
+    this.kindName,
+    Map<String, String> bindings,
+    this.snapshot,
+  ) : resolvedKind = DeviceKind.fromName(kindName),
       bindings = Map.unmodifiable(bindings);
   final String kindName;
   final DeviceKind? resolvedKind;
@@ -1059,18 +1064,20 @@ class BuiltinSymbolSpec extends SymbolSpec {
   }) => BuiltinSymbolSpec._named(
     kind?.name ?? kindName,
     bindings ?? this.bindings,
+    kind == null || kind == resolvedKind ? snapshot : null,
   );
   @override
   Map<String, Object?> toJson() => {
     'type': 'builtin',
     'kind': kindName,
+    if (snapshot != null) 'snapshot': snapshot!.toJson(),
     'bindings': bindings,
   };
   factory BuiltinSymbolSpec.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaBuiltinSymbolSpec,
-      allowed: const {'kind', 'bindings', 'type'},
+      allowed: const {'kind', 'bindings', 'type', 'snapshot'},
     );
     if (map['type'] != 'builtin')
       throw const EcadException(
@@ -1080,6 +1087,7 @@ class BuiltinSymbolSpec extends SymbolSpec {
     return BuiltinSymbolSpec._named(
       jsonString(map, 'kind', max: 128),
       jsonStringMap(map['bindings'], 256),
+      map['snapshot'] == null ? null : CustomSymbol.fromJson(map['snapshot']),
     );
   }
 }
@@ -2301,14 +2309,18 @@ class Device {
   };
 }
 
-Map<String, String> jsonStringMap(Object? value, int max) {
+Map<String, String> jsonStringMap(
+  Object? value,
+  int max, {
+  int maxLength = 128,
+}) {
   final map = jsonObject(value, Msg.schemaBindings);
   if (map.length > max)
     throw const EcadException(Msg.tooManyBindings, code: 'limit_exceeded');
   return map.map(
     (k, v) => MapEntry(
       jsonString({'key': k}, 'key', max: 128),
-      jsonString({'value': v}, 'value', max: 128),
+      jsonString({'value': v}, 'value', max: maxLength),
     ),
   );
 }

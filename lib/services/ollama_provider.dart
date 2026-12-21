@@ -94,6 +94,9 @@ class OllamaProvider {
       final proposal = jsonDecode(content);
       if (proposal is! Map<String, dynamic> ||
           proposal['actions'] is! List ||
+          (proposal['actions'] as List).any(
+            (a) => a is! Map || !_allowed.contains(a['op']),
+          ) ||
           proposal.keys.any(
             (key) => !{'label', 'message', 'actions'}.contains(key),
           )) {
@@ -164,6 +167,17 @@ No engineering calculations, code, shell commands, external tools or file operat
 If unsupported or ambiguous, return actions: [] and explain why.
 Write a concise label and message describing the actual proposal. Use language code $language for both.''';
 
+  static const _allowed = {
+    'insert_device',
+    'motor_branch',
+    'rename_selected',
+    'duplicate_selected',
+    'delete_selected',
+    'undo',
+    'redo',
+    'validate',
+  };
+
   static final _schema = {
     'type': 'object',
     'additionalProperties': false,
@@ -175,17 +189,7 @@ Write a concise label and message describing the actual proposal. Use language c
         'maxItems': AssistantActions.maxActions,
         'items': {
           'anyOf': [
-            for (final name in const [
-              'insert_device',
-              'motor_branch',
-              'rename_selected',
-              'duplicate_selected',
-              'delete_selected',
-              'undo',
-              'redo',
-              'validate',
-            ])
-              AssistantActions.schemas[name]!,
+            for (final name in _allowed) AssistantActions.schemas[name]!,
           ],
         },
       },

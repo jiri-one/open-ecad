@@ -505,6 +505,9 @@ extension _PrintMarks on _PrintComposer {
       label.baseline,
       place: place,
       length: label.bounds.width,
+      prefix:
+          label.field == null ? '' : '<g data-field="${label.field!.name}">',
+      suffix: label.field == null ? '' : '</g>',
       bold: label.bold,
       fixed: fixed,
       fill: ink,

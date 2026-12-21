@@ -406,7 +406,7 @@ class SchematicLayout {
       );
     }
 
-    final metrics = <(String, bool), LabelLayout>{};
+    final metrics = <(String, PrintedFieldKind), LabelLayout>{};
     Iterable<void> placeCaption(Device d) sync* {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
@@ -415,22 +415,24 @@ class SchematicLayout {
       final x = captionX(body, labels);
       final lines = <SchematicTextLine>[];
       if (!terminal) {
-        final details = symbol.details;
         var baseline = d.position.y - 5;
-        void add(String text, {bool bold = false}) {
+        void add(String text, PrintedFieldKind field) {
+          final bold = field == PrintedFieldKind.designation;
           final layout = metrics.putIfAbsent((
             text,
-            bold,
-          ), () => LabelLayout(text, bold ? 12 : 9, bold: bold));
+            field,
+          ), () => LabelLayout(text, bold ? 12 : 9, bold: bold, field: field));
           lines.addAll(
             layout.at(Offset(x, baseline - layout.lines.first.baseline)),
           );
           baseline = lines.last.baseline + (bold ? 16 : 13);
         }
 
-        add(symbol.designation, bold: true);
-        for (final text in details) {
-          add(text);
+        add(symbol.designation, PrintedFieldKind.designation);
+        for (final field in symbol.fields) {
+          for (final text in field.lines) {
+            add(text, field.kind);
+          }
         }
       }
       final refs = _references(symbol, d, x, lines.lastOrNull?.bounds.bottom);
@@ -509,6 +511,7 @@ class SchematicLayout {
           for (final line in lines)
             (
               text: line.text,
+              field: line.field,
               bounds: line.bounds.shift(offset),
               baseline: line.baseline + offset.dy,
               size: line.size,
@@ -564,14 +567,14 @@ class SchematicLayout {
           yield* placeImage(d);
         }
       }
-      if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-        final component = resolver.components[d.componentId];
-        if (component == null) continue;
-        if (!hideStripLabel && d.labels.caption != null) {
+      if (d.symbol is TerminalSymbolSpec) {
+        final terminal = printed.terminals[d.id];
+        if (terminal == null) continue;
+        if (terminal.designation != null && d.labels.caption != null) {
           yield* _placeTerminalLabel(
             occupied,
             d.position,
-            resolver.terminalStripLabel(component),
+            terminal.designation!,
             designation: true,
             manual: _center(d.transform, d.labels.caption!),
           );
@@ -580,7 +583,7 @@ class SchematicLayout {
           yield* _placeTerminalLabel(
             occupied,
             d.position,
-            resolver.terminalKey(component, d.functionId),
+            terminal.number,
             manual: _center(d.transform, d.labels.number!),
           );
         }
@@ -590,7 +593,7 @@ class SchematicLayout {
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
         for (final pin
             in _placePorts(
-              resolver,
+              printed.symbols[d.id]!.pins,
               d,
               occupied,
               paper,
@@ -640,9 +643,10 @@ class SchematicLayout {
     }
     for (final d in devices.values) {
       yield null;
-      final address = resolver.embeddedAddress(d);
+      final symbol = printed.symbols[d.id]!;
+      final address = symbol.address?.text;
       if (address == null) continue;
-      final shapes = orientSymbol(resolver.builtinGraphics(d), d.transform);
+      final shapes = orientSymbol(symbol.graphics, d.transform);
       final text = _fitPlcAddress(
         d,
         shapes,
@@ -669,7 +673,7 @@ class SchematicLayout {
       yield null;
       final placed = <PortAnnotation>[];
       for (final pin in _placePorts(
-        resolver,
+        printed.symbols[d.id]!.pins,
         d,
         occupied,
         paper,
@@ -734,8 +738,7 @@ class SchematicLayout {
     }
     yield* _layoutTerminals(
       terminals,
-      resolver,
-      sheet,
+      printed,
       occupied,
       paper,
       (d) => omit(
@@ -1039,79 +1042,49 @@ Map<String, List<SchematicTextLine>> layoutTerminalLabels(
 
 Iterable<void> _layoutTerminals(
   Map<String, List<SchematicTextLine>> result,
-  ProjectResolver resolver,
-  Sheet sheet,
+  PrintedSheet printed,
   _LabelObstacles occupied,
   Rect paper,
   void Function(Device) onOmitted,
 ) sync* {
-  final rows = <(bool, double), List<Device>>{};
-  for (final device in sheet.devices) {
+  for (final terminal in printed.terminals.values) {
     yield null;
-    if (device.symbol case TerminalSymbolSpec(:final sides)) {
-      final vertical = sides.every((side) {
-        final world = device.transform.side(side);
-        return world == PortSide.left || world == PortSide.right;
-      });
-      final line = vertical ? device.position.x : device.position.y;
-      (rows[(vertical, line)] ??= []).add(device);
-    }
-  }
-  for (final entry in rows.entries) {
-    final vertical = entry.key.$1;
-    double along(Device d) => vertical ? d.position.y : d.position.x;
-    final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
-    String? lastStrip;
-    var lastPosition = double.negativeInfinity;
-    for (final device in row) {
-      yield null;
-      final component = resolver.components[device.componentId];
-      if (component == null) continue;
-      final terminal = component.terminal!;
-      final spec = device.symbol as TerminalSymbolSpec;
-      // Separate runs need their own designation, even on the same sheet.
-      final first =
-          terminal.stripId != lastStrip ||
-          along(device) - lastPosition >
-              4 * TerminalSymbolGeometry.defaultPortDistance;
-      lastPosition = along(device);
-      lastStrip = terminal.stripId;
-      Iterable<SchematicTextLine?> place() sync* {
-        if ((first || device.labels.caption != null) && !spec.hideStripLabel) {
-          yield* _placeTerminalLabel(
-            occupied,
-            device.position,
-            resolver.terminalStripLabel(component),
-            designation: true,
-            vertical: vertical,
-            paper: paper,
-            onOmitted: () => onOmitted(device),
-            manual:
-                device.labels.caption == null
-                    ? null
-                    : _center(device.transform, device.labels.caption!),
-          );
-        }
+    final device = terminal.device;
+    Iterable<SchematicTextLine?> place() sync* {
+      if (terminal.designation case final designation?) {
         yield* _placeTerminalLabel(
           occupied,
           device.position,
-          resolver.terminalKey(component, device.functionId),
+          designation,
+          designation: true,
+          vertical: terminal.vertical,
           paper: paper,
           onOmitted: () => onOmitted(device),
           manual:
-              device.labels.number == null
+              device.labels.caption == null
                   ? null
-                  : _center(device.transform, device.labels.number!),
+                  : _center(device.transform, device.labels.caption!),
         );
       }
+      yield* _placeTerminalLabel(
+        occupied,
+        device.position,
+        terminal.number,
+        paper: paper,
+        onOmitted: () => onOmitted(device),
+        manual:
+            device.labels.number == null
+                ? null
+                : _center(device.transform, device.labels.number!),
+      );
+    }
 
-      final labels = result[device.id] = <SchematicTextLine>[];
-      for (final line in place()) {
-        if (line == null) {
-          yield null;
-        } else {
-          labels.add(line);
-        }
+    final labels = result[device.id] = <SchematicTextLine>[];
+    for (final line in place()) {
+      if (line == null) {
+        yield null;
+      } else {
+        labels.add(line);
       }
     }
   }
@@ -1128,7 +1101,12 @@ Iterable<SchematicTextLine?> _placeTerminalLabel(
   VoidCallback? onOmitted,
 }) sync* {
   final size = designation ? 11.0 : 9.0;
-  final layout = LabelLayout(text, size, bold: designation);
+  final layout = LabelLayout(
+    text,
+    size,
+    bold: designation,
+    field: designation ? PrintedFieldKind.designation : PrintedFieldKind.number,
+  );
   final right = Offset(center.x + 4, center.y - 2 - layout.size.height);
   var bounds = right & layout.size;
   if (designation) {
@@ -1267,7 +1245,7 @@ List<PortAnnotation> layoutPortAnnotations(
 ) {
   return _deviceLayout(resolver, device)?.ports[device.id] ??
       _placePorts(
-        resolver,
+        resolver.pinLabels(device),
         device,
         _LabelObstacles(),
         Rect.largest,
@@ -1275,7 +1253,7 @@ List<PortAnnotation> layoutPortAnnotations(
 }
 
 Iterable<PortAnnotation?> _placePorts(
-  ProjectResolver resolver,
+  Iterable<PrintedPin> pins,
   Device device,
   _LabelObstacles occupied,
   Rect paper, {
@@ -1283,7 +1261,7 @@ Iterable<PortAnnotation?> _placePorts(
   VoidCallback? onOmitted,
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) sync* {
-  for (final (:port, text: label, :options) in resolver.pinLabels(device)) {
+  for (final (:port, text: label, :options) in pins) {
     if (manualOnly && options.anchor == null) continue;
     if (pinned[port.ref] case final fixed?) {
       yield fixed;

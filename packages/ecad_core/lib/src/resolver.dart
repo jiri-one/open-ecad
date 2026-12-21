@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
 import 'dart:math' as math;
+
+import 'package:characters/characters.dart';
 
 import 'bom.dart' show naturalCompare;
 import 'catalog.dart';
+import 'graphics.dart';
+import 'terminal_symbol_geometry.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
 import 'model.dart';
+import 'print_text.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_properties.dart';
@@ -96,6 +102,244 @@ typedef FunctionUse =
       int referenceOccurrences,
     });
 
+List<String> wrapSchematicText(String text, int width) {
+  if (width < 1) throw RangeError.range(width, 1, null, 'width');
+  if (text.isEmpty) return const [];
+  final lines = <String>[];
+  for (final paragraph in printSource(text).split(drawingLineBreak)) {
+    var line = '';
+    var used = 0;
+    for (final word in paragraph.split(RegExp(r' +'))) {
+      if (word.isEmpty) continue;
+      final length = word.characters.length;
+      if (used > 0 && used + length + 1 > width) {
+        lines.add(line);
+        line = '';
+        used = 0;
+      }
+      if (length > width) {
+        final chars = word.characters.toList();
+        var start = 0;
+        while (length - start > width) {
+          lines.add(chars.getRange(start, start + width).join());
+          start += width;
+        }
+        line = chars.skip(start).join();
+        used = length - start;
+      } else {
+        used += length + (used == 0 ? 0 : 1);
+        line = line.isEmpty ? word : '$line $word';
+      }
+    }
+    if (line.isNotEmpty || paragraph.isEmpty) lines.add(line);
+  }
+  return lines;
+}
+
+enum PrintedFieldKind {
+  graphic,
+  designation,
+  subtitle,
+  description,
+  pin,
+  number,
+  address,
+}
+
+typedef PrintedMountingId = ({String sheetId, String placementId});
+typedef PrintedFieldId =
+    ({
+      PrintedFieldKind kind,
+      String? deviceId,
+      String? portId,
+      PrintedMountingId? mounting,
+    });
+typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
+
+final class PrintedField {
+  const PrintedField(
+    this.kind,
+    this.memberId,
+    this.text, {
+    this.deviceId,
+    this.mounting,
+    this.pin,
+    this.lines = const [],
+  });
+  final List<String> lines;
+  final PrintedFieldKind kind;
+  final String memberId, text;
+  final String? deviceId;
+  final PrintedPin? pin;
+  final PrintedMountingId? mounting;
+
+  PrintedFieldId get id => (
+    kind: kind,
+    deviceId: deviceId,
+    portId: pin?.port.ref.portId,
+    mounting: mounting,
+  );
+}
+
+typedef _DevicePrintInputs =
+    (Device, Component?, Article?, String, TerminalStrip?, bool?);
+
+final class SchematicPrint {
+  SchematicPrint(this.resolver, this.sheet);
+  final ProjectResolver resolver;
+  final Sheet sheet;
+  final _devices = <Device, List<PrintedField>>{};
+
+  bool sameDeviceInputs(Device d, SchematicPrint other, Device next) =>
+      _deviceInputs(d) == other._deviceInputs(next);
+
+  _DevicePrintInputs _deviceInputs(Device d) {
+    final component = resolver.components[d.componentId];
+    return (
+      d,
+      component,
+      resolver.articles[component?.articleId],
+      resolver.project.documentLanguage,
+      resolver._strips[component?.terminal?.stripId],
+      d.symbol is TerminalSymbolSpec ? terminals[d]?.first : null,
+    );
+  }
+
+  String? _graphicText(DrawingElement g) =>
+      g.kind == DrawingKind.text && sheet.printsGraphic(g) ? g.text : null;
+
+  bool sameGraphicInputs(DrawingElement g, SchematicPrint other) =>
+      _graphicText(g) == other._graphicText(g);
+
+  PrintedField? graphic(DrawingElement g) {
+    final text = _graphicText(g);
+    return text == null
+        ? null
+        : PrintedField(PrintedFieldKind.graphic, g.id, text);
+  }
+
+  PrintedField? mounting(MountingPlacement p, {RectUnits? bounds}) {
+    if (sheet.mountingView == null) return null;
+    final box = bounds ?? resolver.mountingBounds(p);
+    if (box == null || !visibleInMountingView(box, sheet)) return null;
+    return PrintedField(
+      PrintedFieldKind.designation,
+      p.componentId,
+      resolver.fullDesignation(resolver.components[p.componentId]!),
+      mounting: (sheetId: sheet.id, placementId: p.id),
+    );
+  }
+
+  PrintedField? address(Device d) =>
+      device(
+        d,
+      ).where((field) => field.kind == PrintedFieldKind.address).firstOrNull;
+
+  List<PrintedField> device(Device d) =>
+      _devices[d] ??= List.unmodifiable(_fields(_deviceInputs(d)));
+
+  Iterable<PrintedPin> pins(Device d) =>
+      device(d).map((field) => field.pin).nonNulls;
+
+  // A new dependency must participate in both rendering and cache invalidation.
+  static Iterable<PrintedField> _fields(_DevicePrintInputs inputs) sync* {
+    final (d, c, article, language, strip, first) = inputs;
+    PrintedField caption(PrintedFieldKind kind, String text) =>
+        PrintedField(kind, d.componentId, text, deviceId: d.id);
+    if (d.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+      if (c == null) return;
+      if (!hideStripLabel && (first == true || d.labels.caption != null)) {
+        yield caption(
+          PrintedFieldKind.designation,
+          ProjectResolver._stripLabel(c, strip),
+        );
+      }
+      yield caption(
+        PrintedFieldKind.number,
+        ProjectResolver._terminalKey(c, d.functionId),
+      );
+      return;
+    }
+    yield caption(
+      PrintedFieldKind.designation,
+      c == null ? '' : ProjectResolver._designation(c, strip, d.functionId),
+    );
+    final subtitle =
+        c == null
+            ? d.kind == null
+                ? Msg.genericBlock.render(language)
+                : definitionFor(d.kind!).labelFor(language)
+            : [
+              if (d.mode == OccurrenceMode.reference)
+                Msg.referenceCaption.render(language),
+              if (deviceSubtitle(d, c, article, language) case final text?)
+                text,
+            ].join(' · ');
+    for (final (kind, text) in [
+      (PrintedFieldKind.subtitle, subtitle),
+      if (c != null) (PrintedFieldKind.description, c.description),
+    ]) {
+      final lines = wrapSchematicText(text, 42);
+      if (lines.isNotEmpty)
+        yield PrintedField(
+          kind,
+          d.componentId,
+          lines.join(' '),
+          deviceId: d.id,
+          lines: List.unmodifiable(lines),
+        );
+    }
+    for (final pin in ProjectResolver._pinLabels(d, c)) {
+      yield PrintedField(
+        PrintedFieldKind.pin,
+        pin.port.node.terminalId!,
+        pin.text,
+        deviceId: d.id,
+        pin: pin,
+      );
+    }
+    if (ProjectResolver._address(d, c) case final address?) {
+      yield caption(PrintedFieldKind.address, address);
+    }
+  }
+
+  late final terminals = _terminalRows();
+
+  Map<Device, ({bool first, bool vertical})> _terminalRows() {
+    final rows = <(bool, double), List<Device>>{};
+    for (final device in sheet.devices) {
+      if (device.symbol case TerminalSymbolSpec(:final sides)) {
+        final vertical = sides.every((side) {
+          final world = device.transform.side(side);
+          return world == PortSide.left || world == PortSide.right;
+        });
+        final line = vertical ? device.position.x : device.position.y;
+        (rows[(vertical, line)] ??= []).add(device);
+      }
+    }
+    final result = <Device, ({bool first, bool vertical})>{};
+    for (final entry in rows.entries) {
+      final vertical = entry.key.$1;
+      double along(Device d) => vertical ? d.position.y : d.position.x;
+      final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
+      String? lastStrip;
+      var lastPosition = double.negativeInfinity;
+      for (final device in row) {
+        final terminal = resolver.components[device.componentId]?.terminal;
+        if (terminal == null) continue;
+        final first =
+            terminal.stripId != lastStrip ||
+            along(device) - lastPosition >
+                4 * TerminalSymbolGeometry.defaultPortDistance;
+        lastPosition = along(device);
+        lastStrip = terminal.stripId;
+        result[device] = (first: first, vertical: vertical);
+      }
+    }
+    return result;
+  }
+}
+
 class ProjectResolver {
   ProjectResolver(this.project);
   final EcadProject project;
@@ -123,7 +367,10 @@ class ProjectResolver {
           : _strips[component.terminal!.stripId]?.reference.context ??
               const StructureContext.empty();
 
-  String terminalKey(Component component, String? functionId) {
+  String terminalKey(Component component, String? functionId) =>
+      _terminalKey(component, functionId);
+
+  static String _terminalKey(Component component, String? functionId) {
     final level =
         functionId == null
             ? 1
@@ -131,11 +378,16 @@ class ProjectResolver {
     return component.terminal!.key(level);
   }
 
-  String fullDesignation(Component component, {String? functionId}) {
-    final terminal = component.terminal;
-    if (terminal == null) return component.designation ?? '';
-    final strip = _strips[terminal.stripId];
-    return '${strip?.reference.full ?? '?'}:${terminalKey(component, functionId)}';
+  String fullDesignation(Component component, {String? functionId}) =>
+      _designation(component, _strips[component.terminal?.stripId], functionId);
+
+  static String _designation(
+    Component component,
+    TerminalStrip? strip,
+    String? functionId,
+  ) {
+    if (component.terminal == null) return component.designation ?? '';
+    return '${strip?.reference.full ?? '?'}:${_terminalKey(component, functionId)}';
   }
 
   String relativeDesignation(
@@ -159,8 +411,10 @@ class ProjectResolver {
           : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
   String terminalStripLabel(Component component) =>
-      _strips[component.terminal?.stripId]?.reference.full ??
-      fullDesignation(component);
+      _stripLabel(component, _strips[component.terminal?.stripId]);
+
+  static String _stripLabel(Component component, TerminalStrip? strip) =>
+      strip?.reference.full ?? _designation(component, strip, null);
 
   DimensionsMm dimensionsFor(Component component) {
     final own = component.mountingSizeOverrideMm;
@@ -172,20 +426,30 @@ class ProjectResolver {
     );
   }
 
-  String? embeddedAddress(Device device) {
+  String? embeddedAddress(Device device) =>
+      _address(device, components[device.componentId]);
+
+  static String? _address(Device device, Component? component) {
     if (device.kind == null) return null;
-    final definition = definitionFor(device.kind!);
+    final definition = device.symbolDrawing;
     if (definition.category != SymbolCategory.plc ||
-        definition.ports.length != 1) {
+        definition.ports.length != 1 ||
+        !definition.graphics.any((shape) => shape is SymbolText)) {
       return null;
     }
     final pin = definition.ports.single;
-    return port(device, pin.id)?.label ?? pin.label;
+    return _port(device, component, pin.id)?.label ?? pin.label;
   }
 
-  List<SymbolPrimitive> builtinGraphics(Device device) {
-    final definition = definitionFor(device.kind!);
-    final address = embeddedAddress(device);
+  List<SymbolPrimitive> builtinGraphics(
+    Device device, {
+    SchematicPrint? printed,
+  }) {
+    final definition = device.symbolDrawing;
+    final address =
+        printed == null
+            ? embeddedAddress(device)
+            : printed.address(device)?.text;
     if (address == null || address == definition.ports.single.label)
       return definition.graphics;
     return [
@@ -202,9 +466,15 @@ class ProjectResolver {
     ];
   }
 
-  ResolvedPort? port(Device device, String portId) {
+  ResolvedPort? port(Device device, String portId) =>
+      _port(device, components[device.componentId], portId);
+
+  static ResolvedPort? _port(
+    Device device,
+    Component? component,
+    String portId,
+  ) {
     final terminalId = terminalIdFor(device, portId);
-    final component = components[device.componentId];
     final terminal =
         terminalId == null
             ? null
@@ -222,24 +492,32 @@ class ProjectResolver {
     );
   }
 
-  List<ResolvedPort> ports(Device device) => List.unmodifiable([
-    for (final p in geometryFor(device).ports)
-      if (port(device, p.id) case final resolved?) resolved,
-  ]);
+  List<ResolvedPort> ports(Device device) =>
+      List.unmodifiable(_ports(device, components[device.componentId]));
 
-  List<({ResolvedPort port, String text, PinLabel options})> pinLabels(
+  static Iterable<ResolvedPort> _ports(
     Device device,
-  ) {
+    Component? component,
+  ) sync* {
+    for (final p in geometryFor(device).ports) {
+      if (_port(device, component, p.id) case final resolved?) yield resolved;
+    }
+  }
+
+  List<PrintedPin> pinLabels(Device device) =>
+      _pinLabels(device, components[device.componentId]);
+
+  static List<PrintedPin> _pinLabels(Device device, Component? component) {
     if (device.symbol is TerminalSymbolSpec) return const [];
     final groups = <Vec2, List<ResolvedPort>>{};
-    for (final port in ports(device)) {
+    for (final port in _ports(device, component)) {
       (groups[port.geometry.point] ??= []).add(port);
     }
     final defaults = {
       if (device.symbol case PortBlockSpec(:final ports))
         for (final p in ports) p.id: p.labelSide,
     };
-    final result = <({ResolvedPort port, String text, PinLabel options})>[];
+    final result = <PrintedPin>[];
     for (final group in groups.values) {
       final port = group.first;
       final options = device.labels.pins[port.ref.portId] ?? const PinLabel();
@@ -870,32 +1148,45 @@ class ConnectivityIndex {
 
   static final _cache = Expando<ConnectivityIndex>();
 
-  factory ConnectivityIndex.build(EcadProject project) =>
-      _cache[project] ??= ConnectivityIndex._build(project);
+  factory ConnectivityIndex.build(EcadProject project) {
+    if (_cache[project] == null) {
+      for (final _ in prepare(project)) {}
+    }
+    return _cache[project]!;
+  }
 
   static final _drawings = Expando<ConnectivityIndex>();
 
   // Switching a sheet to draft must not bypass connection checks during edits.
-  factory ConnectivityIndex.forEditing(EcadProject project) =>
-      project.sheetProfiles.isEmpty
-          ? ConnectivityIndex.build(project)
-          : _drawings[project] ??= ConnectivityIndex._build(
-            project,
-            includeDrafts: true,
-          );
+  factory ConnectivityIndex.forEditing(EcadProject project) {
+    if (project.sheetProfiles.isEmpty) return ConnectivityIndex.build(project);
+    if (_drawings[project] == null) {
+      for (final _ in prepare(project, includeDrafts: true)) {}
+    }
+    return _drawings[project]!;
+  }
 
-  factory ConnectivityIndex._build(
+  static Iterable<void> prepare(
     EcadProject project, {
     bool includeDrafts = false,
-  }) {
+  }) sync* {
+    includeDrafts = includeDrafts && project.sheetProfiles.isNotEmpty;
+    final cache = includeDrafts ? _drawings : _cache;
+    if (cache[project] != null) return;
     final resolver = ProjectResolver(project);
     final nodes = <WireEndpoint, ElectricalNode>{};
     final wires = <Wire>[];
     for (final sheet in project.pages) {
       if (!includeDrafts && !project.analyses(sheet)) continue;
-      collectSheet(resolver, sheet, nodes, wires);
+      yield* AutoConnect.prepare(sheet);
+      yield* _collect(resolver, sheet, nodes, wires);
+      yield null;
     }
-    return ConnectivityIndex.fromWiring(resolver, nodes, wires);
+    for (final index in _join(resolver, nodes, wires)) {
+      if (cache[project] != null) return;
+      if (index != null) cache[project] = index;
+      yield null;
+    }
   }
 
   static void collectSheet(
@@ -904,7 +1195,18 @@ class ConnectivityIndex {
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
   ) {
+    for (final _ in _collect(resolver, sheet, nodes, wires)) {}
+  }
+
+  static Iterable<void> _collect(
+    ProjectResolver resolver,
+    Sheet sheet,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) sync* {
+    var work = 0;
     for (final device in sheet.devices) {
+      if (++work % 32 == 0) yield null;
       if (device.mode != OccurrenceMode.wiring) continue;
       for (final port in resolver.ports(device)) {
         nodes[port.ref] = port.node;
@@ -931,7 +1233,20 @@ class ConnectivityIndex {
     Map<WireEndpoint, ElectricalNode> nodes,
     List<Wire> wires,
   ) {
-    final parent = {for (final node in nodes.values) node: node};
+    return _join(resolver, Map.of(nodes), List.of(wires)).last!;
+  }
+
+  static Iterable<ConnectivityIndex?> _join(
+    ProjectResolver resolver,
+    Map<WireEndpoint, ElectricalNode> nodes,
+    List<Wire> wires,
+  ) sync* {
+    var work = 0;
+    final parent = <ElectricalNode, ElectricalNode>{};
+    for (final node in nodes.values) {
+      parent[node] = node;
+      if (++work % 128 == 0) yield null;
+    }
     ElectricalNode root(ElectricalNode node) {
       var current = node;
       while (parent[current] != current) {
@@ -943,27 +1258,43 @@ class ConnectivityIndex {
 
     final wired = <ElectricalNode>{};
     for (final wire in wires) {
+      if (++work % 128 == 0) yield null;
       final a = nodes[wire.from], b = nodes[wire.to];
       if (a == null || b == null) continue;
       parent[root(a)] = root(b);
       wired.addAll([a, b]);
     }
-    return ConnectivityIndex._(
+    for (final node in parent.keys) {
+      parent[node] = root(node);
+      if (++work % 128 == 0) yield null;
+    }
+    yield ConnectivityIndex._(
       resolver,
-      Map.unmodifiable(nodes),
-      List.unmodifiable(wires),
-      {for (final node in parent.keys) node: root(node)},
-      Set.unmodifiable(wired),
+      UnmodifiableMapView(nodes),
+      UnmodifiableListView(wires),
+      parent,
+      UnmodifiableSetView(wired),
     );
   }
 
-  // One representative per net avoids comparing all pairs in a large net.
   Iterable<(WireEndpoint, WireEndpoint)> disconnectedBy(
+    ConnectivityIndex other,
+    Iterable<WireEndpoint> ports,
+  ) =>
+      disconnectionSteps(
+        other,
+        ports,
+      ).whereType<(WireEndpoint, WireEndpoint)>();
+
+  // One representative per net avoids comparing all pairs in a large net.
+  Iterable<(WireEndpoint, WireEndpoint)?> disconnectionSteps(
     ConnectivityIndex other,
     Iterable<WireEndpoint> ports,
   ) sync* {
     final representatives = <ElectricalNode, WireEndpoint>{};
+    var work = 0;
     for (final port in ports) {
+      if (++work % 64 == 0) yield null;
       final net = _roots[portNodes[port]];
       final next = other.portNodes[port];
       if (net == null || next == null) continue;

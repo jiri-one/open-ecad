@@ -5,7 +5,13 @@ Sheet moveSchematicSelection(
   Sheet sheet,
   Map<String, Vec2> positions, {
   int quarterTurns = 0,
-}) => _SelectionMove(sheet, positions, quarterTurns).apply(sheet);
+  bool mirrored = false,
+}) => _SelectionMove(
+  sheet,
+  positions,
+  quarterTurns,
+  mirrored: mirrored,
+).apply(sheet);
 
 class _SelectionMove {
   _SelectionMove(
@@ -13,14 +19,24 @@ class _SelectionMove {
     Map<String, Vec2> selected,
     int quarterTurns, {
     this.edit,
-  }) : turn = SymbolTransform(rotation: (quarterTurns % 4) * 90.0),
+    bool mirrored = false,
+  }) : turn = SymbolTransform(
+         rotation: (quarterTurns % 4) * 90.0,
+         mirrored: mirrored,
+       ),
        rotated = quarterTurns % 4 == 0 ? const {} : selected.keys.toSet() {
+    // A routing preview may later contain only the visible subset of a block.
+    complete =
+        sheet.blocks.isEmpty
+            ? const {}
+            : sheet.selectedBlocks(selected.keys.toSet()).toSet();
     // Following a rail translates its tee without turning the unselected arms.
     final motion = _TeeMove.follow(sheet, selected, turn);
     positions = motion.positions;
     leads = motion.leads;
   }
 
+  late final Set<BlockInstance> complete;
   final WireEdit? edit;
   final SymbolTransform turn;
   final Set<String> rotated;
@@ -48,6 +64,7 @@ class _SelectionMove {
         movedDevices[id] = d.copyWith(
           position: position,
           rotation: rotated.contains(id) ? turn.angle(d.rotation) : null,
+          mirrored: turn.mirrored ? !d.mirrored : null,
         );
       } else if (markers[id] case final m?) {
         final marker =
@@ -65,7 +82,7 @@ class _SelectionMove {
         moveGraphics = true;
       }
     }
-    return sheet.copyWith(
+    final result = sheet.copyWith(
       devices: movedDevices.values.toList(),
       continuations: movedMarkers.values.toList(),
       corners: movedCorners.values.toList(),
@@ -101,6 +118,7 @@ class _SelectionMove {
         ...leads,
       ],
     );
+    return moveLinkedGroups(sheet, result, positions, turn, complete: complete);
   }
 }
 

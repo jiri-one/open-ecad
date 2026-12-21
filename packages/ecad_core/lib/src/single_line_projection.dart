@@ -60,7 +60,7 @@ BuiltinSymbolSpec? _powerSymbol(ProjectResolver resolver, Device device) {
 }
 
 PortBlockSpec _overview(BuiltinSymbolSpec symbol) {
-  final definition = definitionFor(symbol.kind);
+  final definition = symbol.snapshot?.definition ?? definitionFor(symbol.kind);
   final inputs = switch (symbol.kind) {
     DeviceKind.motor => 3,
     DeviceKind.transformer => 2,

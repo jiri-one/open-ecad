@@ -268,6 +268,9 @@ Plátno, SVG a PDF přebírají z `PrintedSheet` vybrané popisky, skupiny svore
 cíle odkazů, viditelnost v montážním výřezu, svázané rámy a fyzické strany
 výkazů. Zámek chrání kresbu při stejném výběru stran a volbách exportu.
 Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
+Označení osazeného přístroje určuje `SchematicPrint.mounting` pro každý list
+a umístění zvlášť. Stejnou hodnotu používají kresba, zámek a kontrola změn
+textu propojeného bloku. Přístroj mimo výřez do porovnání popisků nevstupuje.
 U montážního výřezu se porovnávají i obrysy odstupů, značky přívodů odvozené
 z kabelů a poloha názvu na volném úseku lišty. Úprava údaje o využitelné hloubce
 sama o sobě kresbu nemění.

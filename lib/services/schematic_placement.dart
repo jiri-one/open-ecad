@@ -26,8 +26,9 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
   EcadProject project,
   Sheet sheet,
   DeviceKind kind,
-  Vec2 position,
-) {
+  Vec2 position, {
+  CustomSymbol? snapshot,
+}) {
   final prefix = project.designationProfile.prefix(
     kind.function,
     SymbolCatalog.definitionFor(kind).prefix,
@@ -38,6 +39,7 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
     deviceId: newId('device'),
     kind: kind,
     designation: designation,
+    snapshot: snapshot,
     position: position,
   );
   return (
@@ -420,13 +422,8 @@ void checkSchematicPlacement(
   for (final sheet in after.pages) {
     final previous = original.sheets[sheet.id];
     if (identical(previous, sheet)) continue;
-    // Wire edits leave all body bounds intact, even when labels move.
-    if (previous != null &&
-        listEquals(previous.devices, sheet.devices) &&
-        listEquals(previous.continuations, sheet.continuations) &&
-        listEquals(previous.corners, sheet.corners)) {
-      continue;
-    }
+    // Background validation returns fresh objects even for unchanged devices.
+    if (previous != null && previous.sameSchematicBodies(sheet)) continue;
     final old =
         previous == null ? null : SchematicOccupancy(previous, original);
     final next = SchematicOccupancy(sheet, current);

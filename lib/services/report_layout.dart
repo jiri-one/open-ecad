@@ -33,15 +33,28 @@ DrawingTextPainter reportTextPainter(
 )..layout();
 
 typedef LabelLine =
-    ({String text, Rect bounds, double baseline, double size, bool bold});
+    ({
+      String text,
+      Rect bounds,
+      double baseline,
+      double size,
+      bool bold,
+      PrintedFieldKind? field,
+    });
 
 class LabelLayout {
-  LabelLayout(this.text, this.fontSize, {bool bold = false}) {
+  LabelLayout(
+    this.text,
+    this.fontSize, {
+    bool bold = false,
+    PrintedFieldKind? field,
+  }) {
     var top = 0.0, width = 0.0;
     for (final row in text.split(_break)) {
       final painter = reportTextPainter(row, fontSize, bold: bold);
       lines.add((
         text: row,
+        field: field,
         bounds: Offset(0, top) & painter.size,
         baseline:
             top +
@@ -66,6 +79,7 @@ class LabelLayout {
   Iterable<LabelLine> at(Offset origin) => lines.map(
     (row) => (
       text: row.text,
+      field: row.field,
       bounds: row.bounds.shift(origin),
       baseline: origin.dy + row.baseline,
       size: row.size,

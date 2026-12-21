@@ -349,12 +349,18 @@ class _PrintComposer {
             ),
           );
         } else {
+          final symbol = page.printed.symbols[id]!;
+          final field = symbol.address;
+          if (field != null) {
+            drawing._add('<g data-field="${field.kind.name}">');
+          }
           _graphics(
             id,
             layout.symbolGraphics[id] ??
-                orientSymbol(resolver.builtinGraphics(d), d.transform),
+                orientSymbol(symbol.graphics, d.transform),
             _Placement(origin),
           );
+          if (field != null) drawing._add('</g>');
         }
         drawing._add('</g>');
         for (final point
@@ -372,6 +378,7 @@ class _PrintComposer {
           );
         }
         for (final label in layout.ports[id]!) {
+          drawing._add('<g data-pin="${_xml(label.port.ref.portId)}">');
           for (final (i, line) in label.text.split('\n').indexed) {
             _row(
               (id, 'pin.${label.port.ref.portId}'),
@@ -382,6 +389,7 @@ class _PrintComposer {
               fill: _symbol,
             );
           }
+          drawing._add('</g>');
         }
         for (final l in layout.captionLines[id]!) {
           _label((id, 'caption'), l, ink: l.bold ? null : _muted);
@@ -421,6 +429,7 @@ class _PrintComposer {
           reference: null,
           line: (
             text: ref.text,
+            field: null,
             bounds: ref.bounds,
             baseline: ref.baseline,
             size: 8.5,
@@ -767,15 +776,20 @@ class _PrintComposer {
 
   void _graphic(DrawingElement g, String id, {bool decoration = false}) {
     if (g.opacity == 0) return;
+    final field = decoration ? null : page.printed.graphic(g);
+    if (!decoration && g.kind == DrawingKind.text && field == null) return;
     final opacity = resources.monochrome ? 1.0 : g.opacity;
+    final alphaValue =
+        opacity > 0 && opacity < 1e-6 ? opacity.toString() : _n(opacity);
     final alpha =
         g.kind == DrawingKind.path
-            ? 'fill-opacity="${_n(opacity)}" stroke-opacity="${_n(opacity)}"'
-            : 'opacity="${_n(opacity)}"';
+            ? 'fill-opacity="$alphaValue" stroke-opacity="$alphaValue"'
+            : 'opacity="$alphaValue"';
     final appearance = g.presentation(resolver.project.documentLanguage);
     final key = (id, 'graphic');
     drawing._add(
-      '<g transform="translate(${_n(g.position.x)} ${_n(g.position.y)}) rotate(${_n(g.rotation)})" $alpha>',
+      '<g transform="translate(${_n(g.position.x)} ${_n(g.position.y)}) rotate(${_n(g.rotation)})" $alpha'
+      '${field == null ? '' : ' data-graphic="${_xml(field.memberId)}"'}>',
       key: key,
     );
     switch (g.kind) {
@@ -856,7 +870,7 @@ class _PrintComposer {
         final ink = _textInk(g);
         _row(
           key,
-          g.text,
+          field?.text ?? g.text,
           g.fontSize,
           0,
           layout.baseline,

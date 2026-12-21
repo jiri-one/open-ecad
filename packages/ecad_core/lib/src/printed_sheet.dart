@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
-import 'package:characters/characters.dart';
-
 import 'bom.dart';
 import 'catalog.dart';
 import 'cabinet_analysis.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
+import 'graphics.dart';
 import 'model.dart';
-import 'print_text.dart';
 import 'printed_annotations.dart';
 import 'report_pagination.dart';
 import 'resolver.dart';
-import 'terminal_symbol_geometry.dart';
 
 extension PrintedCaptions on ProjectResolver {
   List<String> captionDetails(Device device) {
@@ -30,40 +27,6 @@ extension PrintedCaptions on ProjectResolver {
       component.description,
     ];
   }
-}
-
-List<String> wrapSchematicText(String text, int width) {
-  if (width < 1) throw RangeError.range(width, 1, null, 'width');
-  if (text.isEmpty) return const [];
-  final lines = <String>[];
-  for (final paragraph in printSource(text).split(drawingLineBreak)) {
-    var line = '';
-    var used = 0;
-    for (final word in paragraph.split(RegExp(r' +'))) {
-      if (word.isEmpty) continue;
-      final length = word.characters.length;
-      if (used > 0 && used + length + 1 > width) {
-        lines.add(line);
-        line = '';
-        used = 0;
-      }
-      if (length > width) {
-        final chars = word.characters.toList();
-        var start = 0;
-        while (length - start > width) {
-          lines.add(chars.getRange(start, start + width).join());
-          start += width;
-        }
-        line = chars.skip(start).join();
-        used = length - start;
-      } else {
-        used += length + (used == 0 ? 0 : 1);
-        line = line.isEmpty ? word : '$line $word';
-      }
-    }
-    if (line.isNotEmpty || paragraph.isEmpty) lines.add(line);
-  }
-  return lines;
 }
 
 final class PrintedDocument {
@@ -194,6 +157,8 @@ final class PrintedSheet {
   Object get measurementKey => _document._project.components;
   Map<Wire, List<Vec2>> get routes => _drawing.routes;
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
+  PrintedField? graphic(DrawingElement element) =>
+      _drawing.fields.graphic(element);
   Map<String, PrintedMarker> get markers => _drawing.markers;
   Map<String, PrintedTerminal> get terminals => _drawing.terminals;
   PrintedMounting get mounting => _drawing.mounting;
@@ -329,6 +294,7 @@ class _Drawing {
   final _Drawings document;
   final Sheet sheet;
   ProjectResolver get resolver => document.resolver;
+  late final fields = SchematicPrint(resolver, sheet);
   String get language => document.project.documentLanguage;
   FrameGeometry? _geometry;
   FrameGeometry get geometry => _geometry ??= document.geometry(sheet);
@@ -430,48 +396,20 @@ class _Drawing {
   ];
 
   Map<String, PrintedTerminal> _terminals() {
-    final rows = <(bool, double), List<Device>>{};
-    for (final symbol in symbols.values) {
-      final device = symbol.device;
-      if (device.symbol case TerminalSymbolSpec(:final sides)) {
-        final vertical = sides.every((side) {
-          final world = device.transform.side(side);
-          return world == PortSide.left || world == PortSide.right;
-        });
-        final line = vertical ? device.position.x : device.position.y;
-        (rows[(vertical, line)] ??= []).add(device);
-      }
-    }
-    if (rows.isEmpty) return const {};
     final result = <String, PrintedTerminal>{};
-    for (final entry in rows.entries) {
-      final vertical = entry.key.$1;
-      double along(Device d) => vertical ? d.position.y : d.position.x;
-      final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
-      String? lastStrip;
-      var lastPosition = double.negativeInfinity;
-      for (final device in row) {
-        final component = resolver.components[device.componentId];
-        if (component == null) continue;
-        final terminal = component.terminal!;
-        final spec = device.symbol as TerminalSymbolSpec;
-        // Separate runs need their own designation, even on the same sheet.
-        final first =
-            terminal.stripId != lastStrip ||
-            along(device) - lastPosition >
-                4 * TerminalSymbolGeometry.defaultPortDistance;
-        lastPosition = along(device);
-        lastStrip = terminal.stripId;
-        result[device.id] = (
-          device: device,
-          vertical: vertical,
-          designation:
-              (first || device.labels.caption != null) && !spec.hideStripLabel
-                  ? resolver.terminalStripLabel(component)
-                  : null,
-          number: resolver.terminalKey(component, device.functionId),
-        );
-      }
+    for (final MapEntry(key: device, value: row) in fields.terminals.entries) {
+      final labels = fields.device(device);
+      result[device.id] = (
+        device: device,
+        vertical: row.vertical,
+        designation:
+            labels
+                .where((l) => l.kind == PrintedFieldKind.designation)
+                .firstOrNull
+                ?.text,
+        number:
+            labels.singleWhere((l) => l.kind == PrintedFieldKind.number).text,
+      );
     }
     return result;
   }
@@ -480,7 +418,6 @@ class _Drawing {
 typedef PrintedTerminal =
     ({Device device, bool vertical, String? designation, String number});
 typedef PrintedReference = ({DeviceOccurrence target, String line});
-typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
 
 Object? _target(DeviceOccurrence? occurrence) =>
     occurrence == null ? null : (occurrence.sheet.id, occurrence.device.id);
@@ -498,23 +435,17 @@ final class PrintedSymbol {
             _component,
             functionId: device.functionId,
           );
+  List<PrintedField> get fields => _drawing.fields.device(device);
+  PrintedField? get address => _drawing.fields.address(device);
   late final List<String> details = List.unmodifiable(
-    _component == null
-        ? [
-          device.kind == null
-              ? Msg.genericBlock.render(_drawing.language)
-              : definitionFor(device.kind!).labelFor(_drawing.language),
-        ]
-        : _resolver
-            .captionDetails(device)
-            .expand((line) => wrapSchematicText(line, 42)),
+    fields.expand((field) => field.lines),
   );
   late final List<PrintedPin> pins = List.unmodifiable(
-    _resolver.pinLabels(device),
+    _drawing.fields.pins(device),
   );
   late final ports = _resolver.ports(device);
   late final List<SymbolPrimitive> graphics = List.unmodifiable(
-    _resolver.builtinGraphics(device),
+    _resolver.builtinGraphics(device, printed: _drawing.fields),
   );
   late final ReferenceDisplay display = _display();
   ReferenceDisplay _display() {
@@ -679,7 +610,8 @@ final class PrintedPlacement {
   double get width => _size.width!;
   double get height => _size.height!;
   late final bounds = _drawing.resolver.mountingBounds(placement)!;
-  late final visible = visibleInMountingView(bounds, _drawing.sheet);
+  late final field = _drawing.fields.mounting(placement, bounds: bounds);
+  bool get visible => field != null;
   late final entry = _drawing.resolver.mountingEntry(placement);
   RectUnits? get clearance {
     if (placement.clearanceMm.isEmpty) return null;
@@ -687,8 +619,7 @@ final class PrintedPlacement {
     return visibleInMountingView(envelope, _drawing.sheet) ? envelope : null;
   }
 
-  late final label =
-      visible ? _drawing.resolver.fullDesignation(_component) : null;
+  String? get label => field?.text;
   late final targets =
       visible
           ? _drawing.navigation(placement.componentId)

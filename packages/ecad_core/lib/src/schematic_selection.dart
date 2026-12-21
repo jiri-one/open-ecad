@@ -22,6 +22,63 @@ typedef SchematicCopy =
       Set<String> selectedIds,
     });
 
+final class _BlockTransfer {
+  final commands = <DefineBlock>[];
+  final definitions = <BlockDefinition>[];
+  final _ids = <String, String>{};
+  String revision(String id) => _ids[id] ?? id;
+
+  _BlockTransfer(EcadProject project, EcadProject source, Sheet sheet) {
+    final incoming = source.blockDefinitions;
+    if (incoming.isEmpty) return;
+    final pinned = {for (final b in sheet.blocks) b.revisionId};
+    final active = project.latestBlocks;
+    final index = BlockTransferIndex(project);
+    final additions = <BlockDefinition>[];
+    final targets = index.targetsFor(incoming, pinned: pinned);
+    final missing = {
+      for (final d in incoming)
+        if (pinned.contains(d.revisionId) && !index.contains(d)) d.variantId,
+    };
+    for (final d in incoming) {
+      if (!pinned.contains(d.revisionId) &&
+          (!missing.contains(d.variantId) || targets.containsKey(d.variantId)))
+        continue;
+      final imported = index.resolve(d, adopt: targets[d.variantId]);
+      final current = active[imported.variantId];
+      if (current != null && current.familyId != imported.familyId)
+        throw EcadException(
+          Msg.blockNameConflict(d.name),
+          code: 'block_name_conflict',
+        );
+      if (current != null && !pinned.contains(d.revisionId)) continue;
+      _ids[d.revisionId] = imported.revisionId;
+      definitions.add(imported);
+      if (!index.contains(imported)) additions.add(imported);
+    }
+    // A pinned revision can have the name of a different active variant.
+    final latest = {for (final d in source.latestBlocks.values) d.revisionKey};
+    for (final d in additions) {
+      if (active.containsKey(d.variantId) || !latest.contains(d.revisionKey))
+        continue;
+      if (project.blockConflictFor(d) != null)
+        throw EcadException(
+          Msg.blockNameConflict(d.name),
+          code: 'block_name_conflict',
+        );
+      commands.add(DefineBlock(d));
+      active[d.variantId] = d;
+    }
+    for (final d in additions) {
+      final current = active[d.variantId] ?? (throw invalidBlock);
+      if (current != d)
+        commands.add(
+          DefineBlock(d, basedOn: current.revisionId, historical: true),
+        );
+    }
+  }
+}
+
 class SchematicSelection {
   SchematicSelection(
     this.data,
@@ -57,6 +114,70 @@ class SchematicSelection {
   final EcadProject data;
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
+
+  static List<CustomSymbol> selectedSymbols(
+    EcadProject project,
+    List<Device> devices,
+  ) {
+    final keys = {for (final d in devices) d.snapshot?.key};
+    return [
+      for (final s in project.customSymbols)
+        if (keys.contains(s.key)) s,
+    ];
+  }
+
+  static Set<String> selectedRevisions(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    if (blocks.isEmpty) return const {};
+    final revisions = blocks.map((b) => b.revisionId).toSet();
+    final active = project.latestBlocks;
+    for (final d in project.blockDefinitions) {
+      if (revisions.contains(d.revisionId)) {
+        revisions.add(active[d.variantId]!.revisionId);
+      }
+    }
+    return revisions;
+  }
+
+  static List<BlockDefinition> selectedBlocks(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    final revisions = selectedRevisions(project, blocks);
+    return [
+      for (final d in project.blockDefinitions)
+        if (revisions.contains(d.revisionId)) d.portable,
+    ];
+  }
+
+  static Iterable<String> blockArticles(
+    List<BlockDefinition> definitions,
+    List<BlockInstance> blocks,
+  ) sync* {
+    final parameters = {
+      for (final d in definitions) d.revisionId: d.parameters,
+    };
+    for (final b in blocks) {
+      for (final p in parameters[b.revisionId] ?? const <BlockParameter>[]) {
+        if (p.type != BlockValue.article) continue;
+        if (b.values[p.key] case final String id when id.isNotEmpty) yield id;
+      }
+    }
+  }
+
+  static Set<String> blockComponents(
+    EcadProject project,
+    List<BlockInstance> blocks,
+  ) {
+    if (blocks.isEmpty) return const {};
+    final owned = {for (final b in blocks) ...b.ids.values};
+    return {
+      for (final c in project.components)
+        if (owned.contains(c.id)) c.id,
+    };
+  }
 
   static List<Component> selectedComponents(
     EcadProject project,
@@ -145,6 +266,7 @@ class SchematicSelection {
     Sheet sheet,
     Set<String> selectedIds, {
     bool includeSuppliers = false,
+    bool preserveBlocks = true,
   }) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
@@ -190,12 +312,20 @@ class SchematicSelection {
         code: 'selection_required',
       );
     }
+    final blocks =
+        preserveBlocks
+            ? sheet.selectedBlocks(ids).toList()
+            : const <BlockInstance>[];
+    final definitions = selectedBlocks(project, blocks);
     final components = selectedComponents(
       project,
       devices,
       includeSuppliers: includeSuppliers,
+      requiredComponents: blockComponents(project, blocks),
     );
-    final articleIds = ArticleRelations(project).usedBy(components);
+    final articleIds = ArticleRelations(
+      project,
+    ).usedBy(components, extra: blockArticles(definitions, blocks));
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
     final pairs = <String, String>{};
@@ -222,6 +352,7 @@ class SchematicSelection {
       id: newId('clipboard-sheet'),
       name: Msg.clipboard.render(),
       number: '1',
+      blocks: blocks,
       type: sheet.lineSourceId == null ? SheetType.multiLine : sheet.type,
       lineSourceId: devices.isEmpty ? null : sheet.lineSourceId,
       devices: devices,
@@ -252,6 +383,8 @@ class SchematicSelection {
       EcadProject(
         id: newId('clipboard'),
         name: Msg.clipboard.render(),
+        blockDefinitions: definitions,
+        customSymbols: selectedSymbols(project, devices),
         components: components,
         articles:
             project.articles
@@ -338,6 +471,42 @@ class SchematicSelection {
     );
   }
 
+  SchematicSelection forBlock(
+    EcadProject project,
+    List<BlockParameter> parameters, {
+    SchematicSelection? previous,
+  }) {
+    final catalogue = <String, Article>{
+      for (final a in project.articles) a.id: a,
+      for (final a in data.articles) a.id: a,
+      if (previous != null)
+        for (final a in previous.data.articles) a.id: a,
+    };
+    final stored = ArticleRelations(
+      data.copyWith(articles: catalogue.values.toList()),
+    ).usedBy(
+      data.components,
+      extra:
+          parameters
+              .where((p) => p.type == BlockValue.article)
+              .map((p) => p.initial)
+              .whereType<String>(),
+    );
+    return SchematicSelection(
+      data.copyWith(
+        blockDefinitions: const [],
+        pages: [sheet.copyWith(blocks: const [])],
+        components: [for (final c in data.components) c.copyWith(note: '')],
+        articles: [
+          for (final a in catalogue.values)
+            if (stored.contains(a.id)) _cleanArticle(a),
+        ],
+      ),
+      anchor,
+      pairs: pairs,
+    );
+  }
+
   Set<String> get objectIds => {
     for (final d in sheet.devices) d.id,
     for (final m in sheet.continuations) m.id,
@@ -393,8 +562,31 @@ class SchematicSelection {
     EcadProject project,
     Sheet target, {
     required bool sameDocument,
-  }) {
-    requireValidProject(data);
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) =>
+      prepareBlockSteps(
+        project,
+        target,
+        sameDocument: sameDocument,
+        memberIds: memberIds,
+        mappedArticles: mappedArticles,
+      ).last!;
+
+  Iterable<SchematicCopy?> prepareBlockSteps(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) sync* {
+    for (final _ in validateProjectStructure(data)) {
+      yield null;
+    }
+    yield* SheetRouting(sheet).prepareGeometry();
+    for (final _ in AutoConnect.prepare(sheet)) {
+      yield null;
+    }
     final free = SheetRouting(sheet).ports.keys.toSet();
     for (final wire in AutoConnect.wires(sheet)) {
       free.remove(wire.from);
@@ -413,21 +605,31 @@ class SchematicSelection {
         ],
       );
     }
-    final isolated = data.copyWith(pages: [fragment]);
+    final isolated = data.copyWith(
+      blockDefinitions: const [],
+      pages: [fragment.copyWith(blocks: const [])],
+    );
     // Sharing a continuation with the source would join two copies electrically.
-    return SchematicSelection(isolated, anchor).prepareCopy(
+    yield* SchematicSelection(isolated, anchor)._copySteps(
       project,
       target,
       sameDocument: sameDocument,
       independentLinks: true,
+      memberIds: memberIds,
+      mappedArticles: mappedArticles,
     );
   }
 
   SchematicCopy prepareMove(EcadProject project, Sheet target) {
     _requireTarget(target);
     final link = _lineSource(target);
+    final transfer = _BlockTransfer(project, data, sheet);
     final moved = target.copyWith(
       lineSourceId: link,
+      blocks: [
+        for (final b in sheet.blocks)
+          b.copyWith(revisionId: transfer.revision(b.revisionId)),
+      ],
       devices: sheet.devices,
       continuations: sheet.continuations,
       corners: sheet.corners,
@@ -439,9 +641,13 @@ class SchematicSelection {
     );
     requireValidProject(withIncoming(project, moved));
     return (
-      preview: project.copyWith(pages: [moved]),
+      preview: project.copyWith(
+        pages: [moved],
+        blockDefinitions: transfer.definitions,
+      ),
       destination: project,
       dependencies: [
+        ...transfer.commands,
         if (link != null && target.lineSourceId == null)
           UpdateSheet(target.copyWith(lineSourceId: link)),
       ],
@@ -468,10 +674,47 @@ class SchematicSelection {
     required bool sameDocument,
     bool wholeSheet = false,
     bool independentLinks = false,
-  }) {
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) =>
+      _copySteps(
+        project,
+        target,
+        sameDocument: sameDocument,
+        wholeSheet: wholeSheet,
+        independentLinks: independentLinks,
+        memberIds: memberIds,
+        mappedArticles: mappedArticles,
+      ).last!;
+
+  Iterable<SchematicCopy?> _copySteps(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    bool wholeSheet = false,
+    bool independentLinks = false,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) sync* {
+    var work = 0;
+    final updating = memberIds != null && memberIds.isNotEmpty;
+    String allocate(String key, String prefix) =>
+        memberIds?.putIfAbsent(key, () => newId(prefix)) ?? newId(prefix);
+
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
-    final commands = <EcadCommand>[];
+    final imported = <String>{};
+    final commands = <EcadCommand>[
+      for (final s in data.customSymbols)
+        if (imported.add(s.key) && project.symbolConflict(s) == null)
+          InstallSymbol(s, conflict: LibraryConflict.keep),
+      for (final d in sheet.devices)
+        if (d.snapshot case final s?
+            when imported.add(s.key) && project.symbolConflict(s) == null)
+          InstallSymbol(s, conflict: LibraryConflict.keep),
+    ];
+    final transfer = _BlockTransfer(project, data, sheet);
+    commands.addAll(transfer.commands);
     final lineSource =
         !sameDocument
             ? null
@@ -493,11 +736,12 @@ class SchematicSelection {
       }
     }
     final articles = <Article>[];
-    final articleIds = <String, String>{};
+    final articleIds = mappedArticles ?? <String, String>{};
     String articleKey(Article a) =>
         jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
     final catalogue = <String, List<String>>{};
-    final available = ProjectResolver(project).articles;
+    final resolver = ProjectResolver(project);
+    final available = resolver.articles;
     final selected = <String, Article>{};
     if (!sameDocument && data.articles.isNotEmpty) {
       // Pop equal parts in insertion order so a second paste finds the same parent.
@@ -534,18 +778,19 @@ class SchematicSelection {
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
-      for (final c in data.components) c.id: newId('component'),
+      for (final c in data.components) c.id: allocate(c.id, 'component'),
     };
     final terminals = {
       for (final c in data.components)
         for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
-          t.id: newId('terminal'),
+          t.id: allocate(t.id, 'terminal'),
     };
     final functions = {
       for (final c in data.components)
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
-          f.id: newId('function'),
+          f.id: allocate(f.id, 'function'),
     };
+    yield null;
     final names = LocalDesignationSequence(project);
     late final cableNames = LocalDesignationSequence(project, cables: true);
     LocalDesignationSequence namesFor(Component c) =>
@@ -554,6 +799,7 @@ class SchematicSelection {
     ComponentReference incoming(String local) =>
         ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
+      if (++work % 32 == 0) yield null;
       if (shared.containsKey(c.id)) continue;
       if (c.terminal != null) continue;
       final local =
@@ -631,6 +877,8 @@ class SchematicSelection {
     }
     for (final c in data.components) {
       if (shared.containsKey(c.id)) continue;
+      final existing =
+          updating ? resolver.components[componentIds[c.id]] : null;
       TerminalAssignment? terminal;
       if (c.terminal case final source?) {
         final strip = targetStrips[source.stripId]!;
@@ -641,11 +889,13 @@ class SchematicSelection {
                       occupiedPositions.add((strip.id, source.order!))
                   ? source.order
                   : null,
-          number: names.takeTerminal(
-            strip,
-            preferred: source.number,
-            levels: c.electrical!.functions.map((f) => f.level),
-          ),
+          number:
+              existing?.terminal?.number ??
+              names.takeTerminal(
+                strip,
+                preferred: source.number,
+                levels: c.electrical!.functions.map((f) => f.level),
+              ),
         );
       }
       final kind = firstDevices[c.id]?.kind;
@@ -653,10 +903,12 @@ class SchematicSelection {
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
-        designationProtected: false,
-        designation: null,
+        designationProtected: existing?.designationProtected ?? false,
+        designation: existing?.legacyDesignation,
         reference:
-            terminal == null &&
+            existing != null
+                ? existing.reference
+                : terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
                 ? namesFor(c).take(
                   target.structure,
@@ -693,6 +945,7 @@ class SchematicSelection {
       );
       components.add(copy);
       commands.add(AddComponent(copy));
+      if (++work % 16 == 0) yield null;
     }
     final electricalLinks = data.electricalLinks.remap(componentIds, terminals);
     commands.addAll(electricalLinks.bridges.map(AddTerminalBridge.new));
@@ -724,11 +977,13 @@ class SchematicSelection {
     }
     final links = <ContinuationLink>[];
     final linkIds = <String, String>{};
+    final linked = {for (final b in sheet.blocks) ...b.ids.values};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
       // Reusing the link would wire independent copies to the original circuit.
       if (!wholeSheet &&
           !independentLinks &&
+          !linked.contains(link.id) &&
           sameDocument &&
           project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
@@ -739,19 +994,23 @@ class SchematicSelection {
               '${link.label.substring(0, math.min(link.label.length, 180))} ($n)';
         }
         labels.add(link.copyWith(label: label).key);
-        final copy = link.copyWith(id: newId('link'), label: label);
+        final copy = link.copyWith(id: allocate(link.id, 'link'), label: label);
         links.add(copy);
         commands.add(AddContinuationLink(copy));
         linkIds[link.id] = copy.id;
       }
     }
-    final ids = {
-      for (final d in sheet.devices) d.id: newId('device'),
-      for (final m in sheet.continuations) m.id: newId('marker'),
-      for (final c in sheet.corners) c.id: newId('corner'),
-      for (final g in sheet.graphics) g.id: newId('graphic'),
-      for (final w in sheet.wires) w.id: newId('wire'),
-    };
+    final ids = <String, String>{};
+    for (final g in sheet.graphics) {
+      ids[g.id] = allocate(g.id, 'graphic');
+      if (++work % 64 == 0) yield null;
+    }
+    ids.addAll({
+      for (final d in sheet.devices) d.id: allocate(d.id, 'device'),
+      for (final m in sheet.continuations) m.id: allocate(m.id, 'marker'),
+      for (final c in sheet.corners) c.id: allocate(c.id, 'corner'),
+      for (final w in sheet.wires) w.id: allocate(w.id, 'wire'),
+    });
     WireEndpoint endpoint(WireEndpoint e) => switch (e) {
       TerminalRef e => TerminalRef(
         deviceId: ids[e.deviceId]!,
@@ -761,21 +1020,48 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
-    final cloned = target.copyWith(
-      lineSourceId: lineSource,
-      mountingView: view?.copyWith(layoutId: layout!.id),
-      devices: [
-        for (final d in sheet.devices)
-          if (shared.containsKey(d.componentId))
-            d.copyWith(id: ids[d.id])
-          else
-            d.copyWith(
+    late final mapped = {
+      ...componentIds,
+      ...terminals,
+      ...functions,
+      ...linkIds,
+      ...ids,
+    };
+    BlockInstance cloneBlock(BlockInstance b) {
+      final articles = {
+        for (final p in data.blockRevision(b.revisionId).parameters)
+          if (p.type == BlockValue.article) p.key,
+      };
+      return BlockInstance(
+        id: newId('instance'),
+        revisionId: transfer.revision(b.revisionId),
+        transform: b.transform,
+        language: b.language,
+        textStates: b.textStates,
+        renderLanguages: b.renderLanguages,
+        ids: b.ids.map((k, id) => MapEntry(k, mapped[id] ?? newId('deleted'))),
+        values: b.values.map(
+          (key, value) => MapEntry(
+            key,
+            articles.contains(key) && value != ''
+                ? articleIds[value] ?? (throw invalidBlock)
+                : value,
+          ),
+        ),
+      );
+    }
+
+    final devices = <Device>[];
+    for (final d in sheet.devices) {
+      devices.add(
+        shared.containsKey(d.componentId)
+            ? d.copyWith(id: ids[d.id])
+            : d.copyWith(
               id: ids[d.id],
               componentId: componentIds[d.componentId],
               functionId: functions[d.functionId],
               symbol: switch (d.symbol) {
-                BuiltinSymbolSpec s => BuiltinSymbolSpec(
-                  kind: s.kind,
+                BuiltinSymbolSpec s => s.copyWith(
                   bindings: s.bindings.map(
                     (k, v) => MapEntry(k, terminals[v]!),
                   ),
@@ -791,7 +1077,31 @@ class SchematicSelection {
                 ),
               },
             ),
-      ],
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final graphics = <DrawingElement>[];
+    for (final g in sheet.graphics) {
+      graphics.add(
+        (wholeSheet ? g : _graphicOn(g, target)).copyWith(
+          id: ids[g.id],
+          lineEnds: lineSource == null ? null : g.lineEnds?.remap(ids),
+        ),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final wires = <Wire>[];
+    for (final w in sheet.wires) {
+      wires.add(
+        w.copyWith(id: ids[w.id]!, from: endpoint(w.from), to: endpoint(w.to)),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final cloned = target.copyWith(
+      blocks: sheet.blocks.map(cloneBlock).toList(),
+      lineSourceId: lineSource,
+      mountingView: view?.copyWith(layoutId: layout!.id),
+      devices: devices,
       continuations: [
         for (final m in sheet.continuations)
           m.copyWith(
@@ -804,23 +1114,12 @@ class SchematicSelection {
           ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
-      graphics: [
-        for (final g in sheet.graphics)
-          (wholeSheet ? g : _graphicOn(g, target)).copyWith(
-            id: ids[g.id],
-            lineEnds: lineSource == null ? null : g.lineEnds?.remap(ids),
-          ),
-      ],
-      wires: [
-        for (final w in sheet.wires)
-          w.copyWith(
-            id: ids[w.id]!,
-            from: endpoint(w.from),
-            to: endpoint(w.to),
-          ),
-      ],
+      graphics: graphics,
+      wires: wires,
     );
     final preview = project.copyWith(
+      blockDefinitions: transfer.definitions,
+      customSymbols: data.customSymbols,
       components: [...components, ...shared.values],
       articles: selected.values.toList(),
       electricalLinks: electricalLinks,
@@ -833,15 +1132,18 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    final destination = project.copyWith(
-      components: [...project.components, ...components],
-      electricalLinks: project.electricalLinks.plus(electricalLinks),
-      terminalStrips: [...project.terminalStrips, ...strips],
-      articles: [...project.articles, ...articles],
-      continuationLinks: [...project.continuationLinks, ...links],
-    );
-    requireValidProject(withIncoming(destination, cloned));
-    return (
+    final destination =
+        updating
+            ? project
+            : project.copyWith(
+              components: [...project.components, ...components],
+              electricalLinks: project.electricalLinks.plus(electricalLinks),
+              terminalStrips: [...project.terminalStrips, ...strips],
+              articles: [...project.articles, ...articles],
+              continuationLinks: [...project.continuationLinks, ...links],
+            );
+    if (!updating) requireValidProject(withIncoming(destination, cloned));
+    yield (
       preview: preview,
       destination: destination,
       dependencies: commands,
@@ -861,6 +1163,10 @@ Sheet shiftSchematicObjects(Sheet source, Vec2 delta) =>
     delta == Vec2.zero
         ? source
         : source.copyWith(
+          blocks: [
+            for (final block in source.blocks)
+              block.transformed(SymbolTransform(origin: delta)),
+          ],
           devices: [
             for (final d in source.devices)
               d.copyWith(position: d.position + delta),
@@ -902,6 +1208,7 @@ List<EcadCommand> insertSchematicObjects(
       AddConnectionCorner(source.id, c, copyGroup: group),
     if (moved.graphics.isNotEmpty) AddGraphics(source.id, moved.graphics),
     for (final w in moved.wires) AddWire(source.id, w),
+    for (final block in moved.blocks) LinkBlock(source.id, block),
   ];
 }
 

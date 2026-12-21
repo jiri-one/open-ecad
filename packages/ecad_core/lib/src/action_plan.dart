@@ -3,6 +3,7 @@ import 'action_placement.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'linked_blocks.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'single_line.dart';
@@ -98,6 +99,66 @@ class ActionPlan {
             description: fields['description'] as String? ?? '',
             position: position,
           );
+        case 'insert_block':
+        case 'update_block':
+        case 'detach_block':
+        case 'save_block':
+          if (actions.length != 1) throw invalidBlock;
+          final id = fields['instanceId'] as String?;
+          final values =
+              fields['values'] as Map<String, Object>? ??
+              const <String, Object>{};
+          if (id != null && !sheet.blocks.any((b) => b.id == id))
+            throw invalidBlock;
+          if (op == 'detach_block') {
+            builder.commands.add(DetachBlock(sheetId, id!));
+          } else {
+            final action = switch (op) {
+              'insert_block' => InsertBlock(
+                sheetId,
+                fields['revisionId'] as String,
+                SymbolTransform(
+                  origin: Vec2(
+                    fields['x'] as double,
+                    fields['y'] as double,
+                  ).snapped(10),
+                ),
+                values: values,
+              ),
+              'update_block' => UpdateBlock([id!], values: values),
+              _ => SaveBlock(sheetId, id!),
+            };
+            builder.commands.addAll(expandBlock(project, action));
+          }
+        case 'insert_project_symbol':
+        case 'replace_selected_symbol':
+          final key = fields['key'] as String;
+          final snapshot = project.customSymbol(key);
+          final kind = snapshot?.kind ?? SymbolCatalog.byKey(key)?.kind;
+          if (kind == null)
+            throw EcadException(
+              Msg.missingCatalogSymbol(key),
+              code: 'missing_symbol',
+            );
+          if (op == 'insert_project_symbol') {
+            builder.insert(
+              kind,
+              snapshot: snapshot,
+              position: Vec2(
+                fields['x'] as double,
+                fields['y'] as double,
+              ).snapped(10),
+            );
+          } else {
+            builder.commands.add(
+              ReplaceSymbols(
+                sheetId,
+                selectedDeviceIds,
+                kind,
+                snapshot: snapshot,
+              ),
+            );
+          }
         case 'motor_branch':
           builder.motorBranch(fields['rating'] as String? ?? '');
         case 'rename_selected':
@@ -303,6 +364,7 @@ class _CommandBuilder {
 
   void insert(
     DeviceKind kind, {
+    CustomSymbol? snapshot,
     String? designation,
     String rating = '',
     String description = '',
@@ -326,6 +388,7 @@ class _CommandBuilder {
     final device = _device(
       kind,
       Vec2.zero,
+      snapshot: snapshot,
       designation: designation,
       rating: rating,
       description: description,
@@ -370,6 +433,7 @@ class _CommandBuilder {
   Device _device(
     DeviceKind kind,
     Vec2 position, {
+    CustomSymbol? snapshot,
     String? designation,
     String rating = '',
     String description = '',
@@ -400,6 +464,7 @@ class _CommandBuilder {
               componentId: newId('component'),
               deviceId: newId('device'),
               kind: kind,
+              snapshot: snapshot,
               designation:
                   designation ??
                   nextLocalDesignation(
@@ -418,6 +483,7 @@ class _CommandBuilder {
             )
             : createTerminalComponent(
               kind: kind,
+              snapshot: snapshot,
               componentId: newId('component'),
               deviceId: newId('device'),
               stripId: strip.id,

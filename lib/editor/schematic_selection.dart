@@ -373,8 +373,7 @@ class SelectionIndex {
             _symbolTouches(
               graphics ??
                   orientSymbol(
-                    resolver?.builtinGraphics(d) ??
-                        definitionFor(d.kind!).graphics,
+                    resolver?.builtinGraphics(d) ?? d.symbolDrawing.graphics,
                     d.transform,
                   ),
               area.shift(-_offset(d.position)),

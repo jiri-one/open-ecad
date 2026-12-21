@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../editor/drawing_grip_editor.dart';
 import 'drawing_layers_dialog.dart';
+import 'linked_blocks.dart' show reviewDrawingChanges;
 
 String graphicKindLabel(DrawingKind kind) => switch (kind) {
   DrawingKind.path => l10n.vectorGraphics,
@@ -441,7 +442,10 @@ class _GraphicInspectorState extends State<GraphicInspector> {
         FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
         const SizedBox(height: 16),
         OutlinedButton.icon(
-          onPressed: widget.controller.deleteSelection,
+          onPressed:
+              () => widget.controller.deleteSelection(
+                review: reviewDrawingChanges(context, widget.controller),
+              ),
           icon: const Icon(Icons.delete_outline),
           label: Text(l10n.removeGraphics),
         ),

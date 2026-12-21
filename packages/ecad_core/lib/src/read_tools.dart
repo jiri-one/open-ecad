@@ -129,11 +129,30 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
+      if (name == 'preview_actions' && error is BlockTextConflict)
+        'confirmation': {
+          'kind': 'block_text',
+          'instanceId': error.instanceId,
+          'memberId': error.id,
+          'template': error.template,
+          'rendered': error.rendered,
+          'edited': error.edited,
+          'default': 'preserve',
+          'choices': ['preserve', 'literal'],
+        },
     };
-    if (maxPageBytes case final limit?) {
-      if (utf8.encode(jsonEncode(data)).length > limit) {
-        data['message'] = Msg.resultSizeLimit.render();
+    final limit = maxPageBytes ?? _maxResultBytes;
+    bool oversized() => utf8.encode(jsonEncode(data)).length > limit;
+    if (oversized()) {
+      if (name == 'preview_actions' && error is BlockTextConflict) {
+        data['confirmation'] = {
+          'kind': 'block_text',
+          'instanceId': error.instanceId,
+          'memberId': error.id,
+        };
+        if (oversized()) data.remove('confirmation');
       }
+      if (oversized()) data['message'] = Msg.resultSizeLimit.render();
     }
     return data;
   }
@@ -798,9 +817,53 @@ class ProjectReadTools {
                 'after': preview.changes[row.device.componentId]!.full,
               },
             );
+      case 'list_blocks':
+        rows = project.latestBlocks.values.map(
+          (d) => {
+            'familyId': d.familyId,
+            'variantId': d.variantId,
+            'revisionId': d.revisionId,
+            'name': d.name,
+            'variant': d.variant,
+            'parameters': d.parameters.map((p) => p.toJson()).toList(),
+            'pins': d.pins.keys.toList(),
+          },
+        );
+      case 'list_block_instances':
+        final latest = project.latestBlocks;
+        rows = (sheet == null ? project.pages : [sheet]).expand(
+          (page) => page.blocks.map((b) {
+            final d = project.blockRevision(b.revisionId);
+            return {
+              'instanceId': b.id,
+              'revisionId': b.revisionId,
+              'variantId': d.variantId,
+              'sheetId': page.id,
+              'outdated': latest[d.variantId] != d,
+              'pins': [
+                for (final e in b.interface(d).entries)
+                  {
+                    'key': e.key,
+                    'deviceId': e.value.deviceId,
+                    'portId': e.value.portId,
+                  },
+              ],
+            };
+          }),
+        );
       case 'list_symbols':
       case 'list_symbol_replacements':
-        final usage = SymbolCatalog.usage(_resolver.project);
+        final project = _resolver.project;
+        final usage = SymbolCatalog.usage(project);
+        final custom = <String, int>{};
+        for (final page in project.pages) {
+          for (final device in page.devices) {
+            if (device.snapshot case final s?)
+              custom.update(s.key, (v) => v + 1, ifAbsent: () => 1);
+          }
+        }
+        int count(SymbolDefinition d) =>
+            (d.snapshot == null ? usage[d.kind] : custom[d.key]) ?? 0;
         final ids = args['deviceIds'] as Set<String>?;
         final key = args['key'] as String?;
         final Iterable<SymbolDefinition> symbols;
@@ -814,23 +877,28 @@ class ProjectReadTools {
               code: 'missing_device',
             );
           }
-          symbols = symbolReplacements(sheet, ids);
+          symbols = symbolReplacements(sheet, ids, project: project);
         } else if (key != null) {
-          symbols = [if (SymbolCatalog.byKey(key) case final d?) d];
+          symbols = project.symbols.where((d) => d.key == key);
         } else {
-          symbols = SymbolCatalog.definitions;
+          symbols = project.symbols;
         }
         rows = symbols
-            .where((d) => args['usedOnly'] != true || usage.containsKey(d.kind))
+            .where((d) => args['usedOnly'] != true || count(d) > 0)
             .map(
               (d) => {
-                'key': d.kind.key,
+                'key': d.key,
+                if (d.snapshot case final s?) ...{
+                  'revision': s.revision,
+                  'scale': s.scale,
+                  if (s.library.isNotEmpty) 'library': s.library,
+                },
                 'kind': d.kind.name,
                 'label': d.label,
                 'category': d.category.name,
                 'function': d.function.name,
                 'ports': d.ports.length,
-                'occurrences': usage[d.kind] ?? 0,
+                'occurrences': count(d),
                 if (d.poles case final n?) ...{
                   'poles': n,
                   'overcurrentPoles': d.overcurrentPoles,
@@ -896,7 +964,7 @@ class ProjectReadTools {
 
   Json _previewResult(ActionPreview preview) {
     final created = <String>[];
-    final affected = <Json>[];
+    final affected = <Json>[], materials = <Json>[];
     final introduced = <Json>[], resolved = <Json>[];
     final result = {
       ...identity,
@@ -905,6 +973,7 @@ class ProjectReadTools {
       'sheetId': preview.sheetId,
       'createdIds': created,
       'affected': affected,
+      'bomChanges': materials,
       'introduced': introduced,
       'resolved': resolved,
       'persisting': preview.delta.persisting.length,
@@ -932,6 +1001,19 @@ class ProjectReadTools {
         'type': item.type,
         'change': item.change,
         if (item.sheetId != null) 'sheetId': item.sheetId,
+      });
+    }
+    for (final change in preview.materials) {
+      final row = change.row;
+      append(materials, {
+        'rowKey': row.rowKey,
+        if (row.article case final article?) ...{
+          'articleId': article.id,
+          'name': article.name,
+        },
+        'unit': row.unit.name,
+        'before': change.before,
+        'after': change.after,
       });
     }
     for (final item in preview.delta.introduced) {

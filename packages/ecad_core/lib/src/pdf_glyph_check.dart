@@ -182,18 +182,16 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
       }
     }
     if (sheet.mountingView case final view?) {
+      final printed = SchematicPrint(resolver, sheet);
       for (final placement in resolver.layouts[view.layoutId]!.placements) {
         yield null;
-        final part = resolver.components[placement.componentId]!;
-        final value = resolver.fullDesignation(part);
-        if (!printWarnings.hasMatch(value)) continue;
-        final box = resolver.mountingBounds(placement);
-        if (box == null || !visibleInMountingView(box, sheet)) continue;
+        final value = printed.mounting(placement)?.text;
+        if (value == null || !printWarnings.hasMatch(value)) continue;
         yield* check(
           _Source.placement,
           placement.id,
           value,
-          componentId: part.id,
+          componentId: placement.componentId,
           position: MountingTransform(sheet, view).toSheet(placement.centerMm),
         );
       }

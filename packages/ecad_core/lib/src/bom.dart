@@ -233,6 +233,16 @@ class _ArticleRow {
     }
   }
 
+  Iterable<Null> sortMembers() sync* {
+    if (ids.length < 2) return;
+    yield* _sortRows(ids, (a, b) => a.compareTo(b));
+    yield* _sortRows(purchaseIds, (a, b) => a.compareTo(b));
+    yield* _sortRows(designations, (a, b) {
+      final n = naturalCompare(a, b);
+      return n != 0 ? n : a.compareTo(b);
+    });
+  }
+
   BomArticleRow build() => BomArticleRow(
     rowKey: key,
     article: article,
@@ -250,6 +260,77 @@ class _ArticleRow {
 }
 
 final _projections = Expando<BomProjection>();
+
+typedef BomChange = ({BomArticleRow row, String before, String after});
+
+Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) =>
+    bomChangeSteps(before, after).whereType<BomChange>();
+
+void _addToBill(
+  Map<String, _ArticleRow> grouped,
+  Component c,
+  Article? article,
+  String label,
+) {
+  if (c.auxiliaryOnly) return;
+  final key =
+      article == null
+          ? 'component:${c.id}'
+          : 'article:${article.id}:${c.quantity.unit.name}';
+  grouped
+      .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+      .add(c, label);
+}
+
+Iterable<BomChange?> bomChangeSteps(
+  EcadProject before,
+  EcadProject after,
+) sync* {
+  if (identical(before, after)) return;
+  final old = <String, _ArticleRow>{}, next = <String, _ArticleRow>{};
+  var work = 0;
+  for (final (project, rows) in [(before, old), (after, next)]) {
+    for (final _ in validateProjectStructure(project)) {
+      yield null;
+    }
+    final resolver = ProjectResolver(project);
+    for (final c in project.components) {
+      _addToBill(
+        rows,
+        c,
+        resolver.articles[c.articleId],
+        resolver.fullDesignation(c),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+  }
+  String amount(_ArticleRow? row) =>
+      row == null ? '0' : row.total.build().display(row.unit);
+  final previousRows = <BomChange>[], addedRows = <BomChange>[];
+  for (final key in {...old.keys, ...next.keys}) {
+    if (++work % 32 == 0) yield null;
+    final previous = old[key], current = next[key];
+    if (previous != null &&
+        current != null &&
+        previous.unit == current.unit &&
+        previous.total.known == current.total.known &&
+        previous.total.unknown.isEmpty == current.total.unknown.isEmpty)
+      continue;
+    final a = amount(previous), b = amount(current);
+    if (a == b) continue;
+    final row = current ?? previous!;
+    yield* row.sortMembers();
+    (previous == null ? addedRows : previousRows).add((
+      row: row.build(),
+      before: a,
+      after: b,
+    ));
+  }
+  for (final changes in [previousRows, addedRows]) {
+    yield* _sortRows(changes, (a, b) => _compareRows(a.row, b.row));
+    yield* changes;
+  }
+}
 
 String _componentCell(
   ProjectResolver resolver,
@@ -316,7 +397,7 @@ BomProjection buildBom(EcadProject project) {
 }
 
 // One uncancellable sort of a large parts list can block a complete frame.
-Iterable<void> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
+Iterable<Null> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
   const block = 128;
   if (rows.length <= block) {
     rows.sort(compare);
@@ -365,6 +446,7 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
     }
     if (sheet.mountingView case final view?)
       views.putIfAbsent(view.layoutId, () => []).add(sheet);
+    yield null;
   }
   for (final layout in project.mountingLayouts) {
     for (final p in layout.placements) {
@@ -407,15 +489,7 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
     yield null;
     final label = labels[c.id] = resolver.fullDesignation(c);
     final article = articles[c.articleId];
-    if (!c.auxiliaryOnly) {
-      final key =
-          article == null
-              ? 'component:${c.id}'
-              : 'article:${article.id}:${c.quantity.unit.name}';
-      grouped
-          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-          .add(c, label);
-    }
+    _addToBill(grouped, c, article, label);
     final placement = placements[c.id];
     rows.add(
       ComponentRow(
@@ -434,6 +508,7 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
                 ),
       ),
     );
+    yield null;
   }
   yield* _sortRows(rows, (a, b) {
     final order = naturalCompare(
@@ -445,33 +520,28 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
   final result = <BomArticleRow>[];
   for (final row in grouped.values) {
     yield null;
-    if (row.ids.length > 1) {
-      yield* _sortRows(row.ids, (a, b) => a.compareTo(b));
-      yield* _sortRows(row.purchaseIds, (a, b) => a.compareTo(b));
-      yield* _sortRows(row.designations, (a, b) {
-        final n = naturalCompare(a, b);
-        return n != 0 ? n : a.compareTo(b);
-      });
-    }
+    yield* row.sortMembers();
     result.add(row.build());
   }
-  yield* _sortRows(result, (a, b) {
-    if (a.article == null && b.article != null) return 1;
-    if (a.article != null && b.article == null) return -1;
-    final item = _compareArticles(a.article, b.article);
-    if (item != 0) return item;
-    final order = naturalCompare(
-      a.designations.join(','),
-      b.designations.join(','),
-    );
-    if (order != 0) return order;
-    return a.rowKey.compareTo(b.rowKey);
-  });
+  yield* _sortRows(result, _compareRows);
   _projections[project] ??= BomProjection._(
     project,
     articles: result,
     components: rows,
   );
+}
+
+int _compareRows(BomArticleRow a, BomArticleRow b) {
+  if (a.article == null && b.article != null) return 1;
+  if (a.article != null && b.article == null) return -1;
+  final item = _compareArticles(a.article, b.article);
+  if (item != 0) return item;
+  final order = naturalCompare(
+    a.designations.join(','),
+    b.designations.join(','),
+  );
+  if (order != 0) return order;
+  return a.rowKey.compareTo(b.rowKey);
 }
 
 int _compareArticles(Article? a, Article? b) {

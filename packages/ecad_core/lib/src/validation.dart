@@ -179,6 +179,7 @@ class _Validation {
     });
   }
 
+  late final _symbolKeys = project.customSymbols.map((s) => s.key).toSet();
   void add(
     String code,
     CoreText text, {
@@ -268,6 +269,16 @@ class _Validation {
   Iterable<void> structure() sync* {
     id(project.id);
     try {
+      checkLibrary(project.customSymbols);
+      for (final d in project.blockDefinitions) {
+        id(d.revisionId);
+      }
+      for (final page in project.pages) {
+        for (final b in page.blocks) {
+          id(b.id);
+        }
+      }
+      yield* validateBlockSteps(project);
       yield* validateFrameSteps(project);
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);
@@ -1141,7 +1152,20 @@ class _Validation {
         );
         return;
       case BuiltinSymbolSpec(:final kind, bindings: final map):
-        final definition = definitionFor(kind);
+        final definition = d.symbolDrawing;
+        if (d.snapshot case final snapshot?) {
+          if (snapshot.kind != kind)
+            issue('invalid_symbol', Msg.invalidCustomSymbol);
+          if (!_symbolKeys.contains(snapshot.key))
+            add(
+              'missing_project_symbol',
+              Msg.symbolSnapshotOnly(snapshot.key),
+              warning: true,
+              sheetId: sheet.id,
+              deviceId: d.id,
+              position: d.position,
+            );
+        }
         if (definition.isLogical)
           issue('logical_symbol', Msg.useAContinuationMarkerForLogicalSymbols);
         final expected = definition.ports.map((p) => p.id).toSet();
@@ -1212,6 +1236,7 @@ class _Validation {
   }
 
   Iterable<void> validateSheet(Sheet s) sync* {
+    var work = 0;
     final profile = project.profileOf(s);
     if ((s.profileId.isNotEmpty && profile == null) ||
         (profile != null &&
@@ -1316,10 +1341,11 @@ class _Validation {
         );
     }
     for (final d in s.devices) {
-      yield null;
+      if (++work % 32 == 0) yield null;
       validateDevice(s, d);
     }
     for (final corner in s.corners) {
+      if (++work % 32 == 0) yield null;
       id(corner.id);
       if (corner.manualPorts.ids.any((id) => !corner.arms.contains(id))) {
         add('invalid_corner_endpoint', Msg.invalidJunction, sheetId: s.id);
@@ -1334,6 +1360,7 @@ class _Validation {
       }
     }
     for (final m in s.continuations) {
+      if (++work % 32 == 0) yield null;
       id(m.id);
       if (m.pairGroup case final group?) {
         if (!ProjectLimits.identifier.hasMatch(group)) {
@@ -1383,7 +1410,7 @@ class _Validation {
     final markerMap = {for (final m in s.continuations) m.id: m};
     final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
-      yield null;
+      if (++work % 32 == 0) yield null;
       id(w.id);
       if (w.crossSectionMm2 case final section? when !positive(section)) {
         add(
@@ -1783,14 +1810,15 @@ void requireValidEdit(
   }
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
-    for (final sheet in delta.changed) {
-      for (final _ in validation.validateSheet(sheet)) {}
+    for (final page in delta.changed) {
+      for (final _ in validation.validateSheet(page)) {}
     }
     validation.validateBlockWiring(delta.relatedSheets());
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&
         delta.uniqueIds(validation.ids)) {
+      delta.checkBlocks();
       // Only a complete scan can cache diagnostics for the findings panel.
       _validEdits[project] = true;
       return;

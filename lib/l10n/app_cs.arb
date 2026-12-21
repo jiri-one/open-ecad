@@ -313,6 +313,7 @@
   "chooseOverlappingObjects": "Vybrat objekt v překryvu",
   "staleGraphic": "Kresba se změnila. Otevřete její vlastnosti znovu.",
   "drawingLayers": "Vrstvy kresby",
+  "drawingLayersNotApplied": "Změny vrstev se neprovedly. Otevřete Vrstvy kresby a zkuste to znovu.",
   "drawingLayer": "Vrstva",
   "baseDrawingLayer": "Základní vrstva",
   "newDrawingLayer": "Nová vrstva",
@@ -406,6 +407,7 @@
   "anAutomaticConnectionCannotBeDeletedAs": "Automatický spoj nelze smazat jako ruční vodič.",
   "wireRemoved": "Vodič odstraněn",
   "selectionRemoved": "Výběr odstraněn",
+  "selectionRemovalNotApplied": "Vybrané objekty se neodstranily. Zkontrolujte výběr a zkuste to znovu.",
   "selectionRotated90": "Výběr otočen o 90°",
   "devicePropertiesUpdated": "Vlastnosti přístroje upraveny",
   "mainDeviceFunctionChanged": "Hlavní funkce přístroje změněna",
@@ -1851,6 +1853,151 @@
   "chooseSchematicOccurrence": "Ukázat ve schématu",
   "chooseMountingView": "Ukázat v montáži",
   "mainOccurrenceAt": "Hlavní výskyt · {address}",
+  "projectSymbols": "Vlastní značky",
+  "newProjectSymbol": "Kopírovat značku IEC",
+  "editProjectSymbol": "Upravit definici",
+  "symbolScale": "Měřítko definice",
+  "symbolRevision": "Revize {rev}",
+  "@symbolRevision": {
+    "placeholders": {
+      "rev": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolPinKey": "Klíč vývodu",
+  "symbolPinLabel": "Označení vývodu",
+  "symbolPinRoute": "Připojit {pin} na",
+  "@symbolPinRoute": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolUpdateTitle": "Porovnat změny značky",
+  "symbolUpdateHint": "Změní se pouze zaškrtnuté výskyty. Zrušením výběru ponecháte na listu uloženou revizi.",
+  "symbolDeletedHint": "Odebrat definici? Výskyty si ponechají uloženou kresbu a ohlásí chybějící klíč.",
+  "symbolUseLibrary": "Převzít z knihovny",
+  "symbolKeepLocal": "Ponechat místní",
+  "symbolFork": "Uložit jako novou značku",
+  "symbolPlace": "Vložit značku",
+  "symbolManageHint": "Vyberte definici pro úpravu vývodů nebo aktualizaci vložených kopií.",
+  "symbolLibraryFile": "Knihovna značek IEC",
+  "libraryLoad": "Načíst ze souboru",
+  "librarySave": "Uložit do souboru",
+  "libraryRemove": "Odebrat definici",
+  "libraryEarlier": "Posunout nahoru",
+  "libraryLater": "Posunout dolů",
+  "libraryChanges": "Zkontrolovat změny",
+  "libraryNewName": "Nový název",
+  "libraryFailed": "Soubor knihovny se nepodařilo načíst nebo zapsat.",
+  "libraryLocal": "V projektu",
+  "libraryIncoming": "Nová verze",
+  "copyIecUses": "Zahrnout do náhledu i všechny výskyty původní značky IEC",
+  "linkedBlocks": "Propojené bloky",
+  "blockPlace": "Vložit propojený blok",
+  "blockCapture": "Vytvořit z výběru",
+  "blockSaveBack": "Uložit výskyt jako novou revizi",
+  "blockRefresh": "Aktualizovat blok",
+  "blockRefreshAll": "Aktualizovat všechny výskyty",
+  "blockDetach": "Odpojit blok",
+  "blockDeleteUsed": "Odpojit výskyty a odebrat definici",
+  "blockVariant": "Varianta",
+  "blockNewVariant": "Nová varianta",
+  "blockFile": "Balíček bloku zapojení",
+  "blockCaptureHelp": "Nejprve vyberte zapojené objekty v kresbě. Zástupné výrazy patří jen do popisů kusů a textů kresby.",
+  "blockAddParameter": "Přidat parametr",
+  "blockParameterKey": "Klíč parametru",
+  "blockValueText": "Text",
+  "blockValueNumber": "Číslo",
+  "blockValueBoolean": "Ano nebo ne",
+  "blockValueArticle": "Artikl",
+  "blockValueSignal": "Signál svorky",
+  "blockRequired": "Povinný",
+  "blockDefault": "Výchozí hodnota",
+  "blockPinHelp": "Vývody rozhraní zapojte ručně nástrojem Vodič. Prázdný klíč ponechá vývod uvnitř bloku.",
+  "blockPinKey": "Klíč rozhraní",
+  "blockAffected": "Dotčené listy",
+  "blockBom": "Změny kusovníku",
+  "blockBomStable": "Kusovník se nezmění",
+  "blockSaveMore": "Zahrnout další vybrané objekty",
+  "blockCurrent": "Aktuální revize",
+  "blockOutdated": "K dispozici je nová revize",
+  "blockDefinitionSaved": "Definice bloku uložena",
+  "blockWhich": "Vybrat výskyt",
+  "blockImportNew": "Načíst jako novou rodinu",
+  "blockReview": "Kontrola před potvrzením",
+  "blockUnassigned": "Bez artiklu",
+  "blockMemberChanges": "Změny kusů a kresby",
+  "blockBinding": "Cílový člen",
+  "blockNoChanges": "Beze změn.",
+  "blockInclude": "Zahrnout",
+  "blockValues": "Hodnoty parametrů",
+  "blockFalse": "Ne",
+  "blockTrue": "Ano",
+  "blockInputs": "Přidejte klíč, například VOLTAGE. V šabloně ho vložte tlačítkem za textem jako {token}. Napsané výrazy zůstanou doslovné.",
+  "@blockInputs": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "blockChangesCount": "Počet dotčených objektů v kresbě je {count}",
+  "@blockChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInstances": "Výskyty na listech",
+  "blockRevisionList": "Uložené revize",
+  "editBlockDefinition": "Upravit definici bloku",
+  "libraryDefault": "Projektová knihovna",
+  "libraryName": "Název knihovny",
+  "blockKeepLiteral": "Uložit pevný text",
+  "blockOriginalTemplate": "Původní šablona",
+  "blockRenderedText": "Text při vložení",
+  "blockEditedText": "Upravený text",
+  "blockLiteralWarning": "Původní šablona zachová vazby a upravený text zůstane jen u tohoto výskytu. Pevný text v nové revizi vazby zruší.",
+  "blockUseDefault": "Použít výchozí hodnotu",
+  "blockDrawingChanged": "Změna vlastností kresby",
+  "blockGeometryChanged": "Změna geometrie značky",
+  "blockRoute": "Trasa vodiče",
+  "blockStyleChanged": "Změna stylu nebo tvaru",
+  "blockUpdating": "Kontroluji dotčené výskyty…",
+  "blockRestoreText": "Obnovit zděděný text",
+  "blockBindingChange": "Změna vazby parametru",
+  "blockLocalText": "Místní znění",
+  "blockDeviceSubtitle": "Podtitul přístroje",
+  "blockDeviceAddress": "Adresa",
+  "blockPrintedText": "Tištěný text",
+  "blockPublishText": "Zveřejnění místního znění",
+  "blockKeepBinding": "Ponechat původní šablonu",
+  "blockArticleChanges": "Smazáním artiklu se změní také tyto parametry bloků.",
+  "blockTemplateEditor": "Upravit šablonu",
+  "blockTemplateHint": "Upravte text kolem jednotlivých parametrů. Hodnotu určuje výskyt.",
+  "blockTemplateSegment": "Část textu {index}",
+  "@blockTemplateSegment": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "blockUseTemplate": "Zachovat parametry a použít upravenou šablonu",
+  "blockReviewText": "Posoudit text bloku",
+  "blockInsertParameter": "Vložit parametr za text",
+  "blockCapturedOverride": "Nový výskyt si ponechá místní znění „{text}“, dokud zde neupravíte šablonu.",
+  "@blockCapturedOverride": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
   "cabinetSetup": "Skříň a DIN lišty",
   "cabinetSaved": "Montážní plocha a lišty uloženy",
   "cabinetAreaName": "Název montážní plochy",
