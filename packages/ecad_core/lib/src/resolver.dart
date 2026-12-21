@@ -152,7 +152,7 @@ class ProjectResolver {
   String componentDesignationKey(Component component) =>
       component.terminal == null
           ? component.reference?.key ??
-              referenceKey(component.designation ?? '')
+              designationKey(component.designation ?? '')
           : '${_strips[component.terminal!.stripId]?.reference.key}:${referenceKey(component.terminal!.number)}';
 
   String terminalStripLabel(Component component) =>
@@ -517,7 +517,12 @@ class ProjectResolver {
     }
     final candidates =
         all
-            .where((o) => eligible(o) && o.device.mode == OccurrenceMode.wiring)
+            .where(
+              (o) =>
+                  project.analyses(o.sheet) &&
+                  eligible(o) &&
+                  o.device.mode == OccurrenceMode.wiring,
+            )
             .toList();
     return candidates.length == 1 ? candidates.single : null;
   }

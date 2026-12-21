@@ -600,6 +600,7 @@ class SchematicSelection {
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
+        designationProtected: false,
         designation: null,
         reference:
             terminal == null &&

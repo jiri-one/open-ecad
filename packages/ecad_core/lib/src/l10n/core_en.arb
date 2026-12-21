@@ -1326,7 +1326,6 @@
     }
   },
   "genericBlock": "Generic block",
-  "functionNameConflict": "Choose either a custom function name or the symbol name.",
   "invalidUsage": "Invalid command or arguments. Use --help for usage.",
   "portNotOnSheet": "Port “{text}” does not exist on the sheet.",
   "@portNotOnSheet": {

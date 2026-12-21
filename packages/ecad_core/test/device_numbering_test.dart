@@ -88,6 +88,67 @@ Matcher _fails(String code) =>
 
 void main() {
   test(
+    'counter aliases share a reservation without changing the printed number',
+    () {
+      final seed = _book([_piece('a', 'K8', 110, 120)]);
+      final protected = Component(
+        id: 'held',
+        reference: ComponentReference(localDesignation: 'k001'),
+        designationProtected: true,
+      );
+      final project = seed.copyWith(
+        components: [...seed.components, protected],
+      );
+      expect(nextLocalDesignation(project, _root, 'K'), 'K2');
+      final sequence = LocalDesignationSequence(seed)
+        ..reserveIncoming(protected.reference!);
+      expect(sequence.take(_root, prefix: 'K').localDesignation, 'K2');
+      final preview = DeviceNumbering(project).preview(step: 2);
+      expect(_names(preview), {'a': '-K3'});
+      final engine = ProjectEngine(project)
+        ..execute([preview.command], expectedRevision: 0);
+      expect(
+        EcadProject.fromJson(
+          engine.project.toJson(),
+        ).componentById('held')!.designation,
+        '-k001',
+      );
+      expect(
+        () => engine.execute([
+          UpdateComponent(
+            engine.project.components.first.copyWith(
+              reference: ComponentReference(localDesignation: 'K1'),
+            ),
+          ),
+        ]),
+        _fails('duplicate_designation'),
+      );
+      engine.undo();
+      expect(engine.project.sameContent(project), isTrue);
+    },
+  );
+
+  test('only the final device counter is numeric within a structure', () {
+    final other = StructureContext(locationPath: ['ROOM01']);
+    final book = _book([
+      _piece('a', '1', 110, 120),
+      _piece('b', '01', 220, 250),
+      _piece('c', '001', 330, 350),
+      _piece('d', '001', 440, 450, context: other),
+      _piece(
+        'e',
+        '1',
+        550,
+        550,
+        context: StructureContext(locationPath: ['ROOM1']),
+      ),
+    ]);
+    final duplicates = validateProject(
+      book,
+    ).where((d) => d.code == 'duplicate_designation');
+    expect(duplicates.map((d) => d.componentId), ['b', 'c']);
+  });
+  test(
     'profile, protection and class survive a save and explicit conversion is reversible',
     () {
       final book = _book([
@@ -416,7 +477,7 @@ void main() {
       );
       final book = _book(
         [
-          _piece('padded', 'K01', 100, 100),
+          _piece('padded', 'K05', 100, 100),
           _piece('zero', 'K0', 250, 140),
           _piece('special', '1K7', 400, 180),
           _piece('reference', 'K1', 500, 300, mode: OccurrenceMode.reference),

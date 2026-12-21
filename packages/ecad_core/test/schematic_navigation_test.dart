@@ -50,6 +50,41 @@ void main() {
     );
     expect(resolver.schematicOccurrence('device')!.device.id, 'designated');
   });
+  test(
+    'a draft does not compete with wiring but can be designated explicitly',
+    () {
+      final seedProject = project([seed.device]);
+      for (final explicit in [false, true]) {
+        final draft = seedProject.pages.single.copyWith(
+          id: 'draft_sheet',
+          number: '2',
+          profileId: 'draft',
+          devices: [
+            seed.device.copyWith(id: 'drawing', isMainFunction: explicit),
+          ],
+        );
+        final book = seedProject.copyWith(
+          pages: [draft, ...seedProject.pages],
+          sheetProfiles: const [
+            SheetProfile(
+              id: 'draft',
+              name: 'Draft',
+              base: SheetType.multiLine,
+              analysed: false,
+            ),
+          ],
+        );
+        requireValidProject(book);
+        final resolver = ProjectResolver(book);
+        expect(
+          resolver.schematicOccurrence('device')?.device.id,
+          explicit ? 'drawing' : 'main',
+        );
+        expect(resolver.occurrencesOf('device'), hasLength(2));
+      }
+    },
+  );
+
   test('one wiring occurrence is safe without a main flag', () {
     final resolver = ProjectResolver(
       project([

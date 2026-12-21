@@ -423,7 +423,7 @@ class _Validation {
           !validReferenceSegment(strip.reference.localDesignation)) {
         add('invalid_structure', Msg.terminalStripReferenceIsInvalid);
       }
-      if (!designations.add(referenceKey(strip.reference.full))) {
+      if (!designations.add(designationKey(strip.reference.full))) {
         add(
           'duplicate_designation',
           Msg.terminalStripDesignationIsRepeated(strip.reference.full),
@@ -462,7 +462,7 @@ class _Validation {
             in component.electrical?.functions ?? const <ComponentFunction>[]) {
           if (f.level == 1) continue;
           final key = resolver.fullDesignation(component, functionId: f.id);
-          if (!designations.add(referenceKey(key))) {
+          if (!designations.add(designationKey(key))) {
             add(
               'duplicate_designation',
               Msg.componentDesignationIsRepeated(key),
@@ -471,7 +471,7 @@ class _Validation {
           }
         }
       }
-      final designation = referenceKey(resolver.fullDesignation(component));
+      final designation = designationKey(resolver.fullDesignation(component));
       if (component.cable case final cable?) {
         _validateCable(component, cable);
         final key =
@@ -974,6 +974,7 @@ class _Validation {
   void validateBlockWiring(Iterable<Sheet> sheets) {
     if (diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) return;
     final partial = <String>{};
+    final components = <String>{};
     for (final s in sheets) {
       if (!project.analyses(s)) continue;
       for (final d in s.devices) {
@@ -981,22 +982,24 @@ class _Validation {
           continue;
         final function = resolver.components[d.componentId]?.electrical
             ?.functionById(d.functionId);
-        if (function != null && isBlockCutout(d, function))
-          partial.add(d.functionId);
+        if (function != null && isBlockCutout(d, function)) {
+          partial.add(d.id);
+          components.add(d.componentId);
+        }
       }
     }
     if (partial.isEmpty) return;
     final wired = <(String, String), String>{};
     for (final sheet in sheets) {
       if (!project.analyses(sheet) ||
-          !sheet.devices.any((d) => partial.contains(d.functionId)))
+          !sheet.devices.any((d) => components.contains(d.componentId)))
         continue;
       final used = {
         for (final w in resolver.wires(sheet)) ...[w.from, w.to],
       };
       for (final device in sheet.devices) {
         if (device.mode != OccurrenceMode.wiring ||
-            !partial.contains(device.functionId))
+            !components.contains(device.componentId))
           continue;
         final terminals = {
           for (final p in resolver.ports(device))
@@ -1004,10 +1007,11 @@ class _Validation {
         };
         for (final id in terminals) {
           final previous = wired.putIfAbsent((
-            device.functionId,
+            device.componentId,
             id,
           ), () => device.id);
-          if (previous != device.id) {
+          if (previous != device.id &&
+              (partial.contains(previous) || partial.contains(device.id))) {
             add(
               'cutout_terminal_connected',
               Msg.cutoutTerminalConnected(id, previous),

@@ -397,7 +397,6 @@
   "calendarDate": "{day}. {month}. {year}",
   "fileErrorAt": "Operace se souborem selhala ({path}).",
   "genericBlock": "Obecný blok",
-  "functionNameConflict": "Zadejte vlastní název funkce, nebo použijte název značky.",
   "invalidUsage": "Neplatný příkaz nebo parametry. Nápovědu zobrazíte volbou --help.",
   "portNotOnSheet": "Vývod „{text}“ na listu neexistuje.",
   "ambiguousPort": "Vývod „{text}“ není jednoznačný. Upřesněte označení a vývod.",

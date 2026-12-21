@@ -102,7 +102,7 @@ class ComponentReference {
   final StructureContext context;
   final String localDesignation;
   String get full => '${context.prefix}-$localDesignation';
-  String get key => jsonEncode([context.key, referenceKey(localDesignation)]);
+  String get key => jsonEncode([context.key, designationKey(localDesignation)]);
   String relativeTo(StructureContext context) =>
       this.context == context ? '-$localDesignation' : full;
   Map<String, Object?> toJson() => {
@@ -209,6 +209,13 @@ class TerminalAssignment {
 }
 
 String referenceKey(String value) => value.trim().toLowerCase();
+
+// Only the device counter is numeric. Structure paths and terminal labels are literal.
+final _paddedCounter = RegExp(r'(^|-)([a-z]*)0+([0-9]+)(?=:|$)');
+String designationKey(String value) => referenceKey(
+  value,
+).replaceFirstMapped(_paddedCounter, (m) => '${m[1]}${m[2]}${m[3]}');
+
 bool validReferenceSegment(String value) =>
     value.isNotEmpty &&
     value == value.trim() &&
@@ -378,7 +385,7 @@ class LocalDesignationSequence {
 
   void reserveIncoming(ComponentReference reference, {String? terminalNumber}) {
     _incoming.add(
-      referenceKey(
+      designationKey(
         terminalNumber == null
             ? reference.full
             : '${reference.full}:$terminalNumber',
@@ -423,7 +430,7 @@ class LocalDesignationSequence {
         if (level > 1) '@$level',
     ];
     bool claim(String local, {bool incoming = false}) {
-      final key = referenceKey('$scope$local');
+      final key = designationKey('$scope$local');
       bool taken(String name) =>
           _occupied.contains(name) || !incoming && _incoming.contains(name);
       if (taken(key) || suffixes.any((s) => taken('$key$s'))) return false;
@@ -464,14 +471,14 @@ Iterable<String> _occupiedFullDesignations(
   if (!cables) {
     for (final strip in project.terminalStrips) {
       strips[strip.id] = strip;
-      yield referenceKey(strip.reference.full);
+      yield designationKey(strip.reference.full);
     }
   }
   for (final component in project.components) {
     final isCable = component.cable != null;
     if (isCable != cables || excluding.contains(component.id)) continue;
     if (component.terminal case final terminal?) {
-      final base = referenceKey(
+      final base = designationKey(
         '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
       );
       yield base;
@@ -480,7 +487,7 @@ Iterable<String> _occupiedFullDesignations(
         if (f.level > 1) yield '$base@${f.level}';
       }
     } else if (component.designation case final designation?) {
-      final key = referenceKey(designation);
+      final key = designationKey(designation);
       yield key;
       // A bare literal such as K1 also reserves the root reference -K1.
       if (component.reference == null && validReferenceSegment(key)) {

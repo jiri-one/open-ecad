@@ -84,6 +84,7 @@ final class SymbolReplacementPreview {
     final mappings =
         <({Sheet sheet, Device device, Map<String, String> ports})>[];
     final components = {for (final c in project.components) c.id: c};
+    final changes = <String, ComponentFunction>{};
     final affected = <String>{};
     final selectedIds = ids.toSet();
     for (final sheet in changeFunction ? project.pages : [selected]) {
@@ -111,6 +112,7 @@ final class SymbolReplacementPreview {
               terminals.indexed.any((e) => e.$2 != f.terminalIds[e.$1]))
             throw invalid;
           affected.add(d.componentId);
+          changes[f.id] = f.copyWith(symbolKind: kind);
         }
         mappings.add((sheet: sheet, device: d, ports: Map.unmodifiable(map)));
         if (d.kind != kind) changed.add(d.id);
@@ -125,26 +127,18 @@ final class SymbolReplacementPreview {
         UpdateComponent(
           c.copyWith(
             electrical: model.copyWith(
-              functions: [
-                for (final f in model.functions)
-                  if (functions.contains(f.id))
-                    ComponentFunction.fromSymbol(
-                      id: f.id,
-                      kind: kind,
-                      terminalIds: f.terminalIds,
-                    )
-                  else
-                    f,
-              ],
+              functions: [for (final f in model.functions) changes[f.id] ?? f],
             ),
           ),
         ),
       );
     }
+    functionChanges = Map.unmodifiable(changes);
     this.commands = List.unmodifiable(commands);
     this.mappings = List.unmodifiable(mappings);
   }
 
+  late final Map<String, ComponentFunction> functionChanges;
   late final List<EcadCommand> commands;
   late final List<({Sheet sheet, Device device, Map<String, String> ports})>
   mappings;

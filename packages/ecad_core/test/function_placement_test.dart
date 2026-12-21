@@ -80,6 +80,100 @@ EcadProject _blocks({bool shared = false}) => EcadProject(
 
 void main() {
   test(
+    'two functions cannot join separate nets through the same cutout terminal',
+    () {
+      final seed = _blocks(shared: true);
+      final second = seed.pages.last;
+      final d = second.devices.single;
+      final block = d.symbol as PortBlockSpec;
+      final other = second.copyWith(
+        devices: [
+          d.copyWith(
+            functionId: 'other',
+            symbol: block.copyWith(
+              ports: [block.ports.single.copyWith(terminalId: 'one')],
+            ),
+          ),
+        ],
+        continuations: [
+          second.continuations.single.copyWith(linkId: 'isolated'),
+        ],
+      );
+      final both = seed.copyWith(
+        continuationLinks: [
+          ...seed.continuationLinks,
+          const ContinuationLink(id: 'isolated', label: 'OTHER'),
+        ],
+        pages: [seed.pages.first, other],
+      );
+      final initial = both.copyWith(
+        pages: [seed.pages.first, other.copyWith(wires: [])],
+      );
+      final engine = ProjectEngine(initial);
+      expect(
+        validateProject(
+          initial,
+        ).where((d) => d.code == 'shared_function_terminal'),
+        hasLength(2),
+      );
+      expect(
+        () => engine.execute([
+          AddWire(other.id, other.wires.single),
+        ], expectedRevision: 0),
+        failsWith('cutout_terminal_connected'),
+      );
+      expect(engine.project, same(initial));
+      expect(engine.canUndo, isFalse);
+      for (final pages in [both.pages, both.pages.reversed.toList()]) {
+        final restored = EcadProject.fromJson(
+          both.copyWith(pages: pages).toJson(),
+        );
+        expect(
+          () => requireValidProject(restored),
+          failsWith('cutout_terminal_connected'),
+        );
+      }
+    },
+  );
+
+  test(
+    'a custom function name and its type survive replacement, save and undo',
+    () {
+      final seed = contactProject(image: null);
+      final relay = seed.components.single, model = relay.electrical!;
+      final coil = model.functions.first.copyWith(name: 'Door interlock');
+      final project = seed.copyWith(
+        components: [
+          relay.copyWith(
+            electrical: model.copyWith(
+              functions: [coil, ...model.functions.skip(1)],
+            ),
+          ),
+        ],
+      );
+      final preview = SymbolReplacementPreview(
+        project,
+        'control',
+        ['dev_coil'],
+        DeviceKind.lamp,
+        changeFunction: true,
+      );
+      final next = preview.functionChanges[coil.id]!;
+      expect(next.name, coil.name);
+      expect(next.symbolKind, DeviceKind.lamp);
+      expect(coil.symbolKind, DeviceKind.coil);
+      final engine = ProjectEngine(project)
+        ..execute(preview.commands, expectedRevision: 0);
+      final saved = EcadProject.fromJson(engine.project.toJson());
+      final actual = saved.components.single.electrical!.functions.first;
+      expect(actual.toJson(), next.toJson());
+      expect(actual.nameFor('cs'), 'Door interlock');
+      expect(actual.nameFor('en'), 'Door interlock');
+      engine.undo();
+      expect(engine.project.sameContent(project), isTrue);
+    },
+  );
+  test(
     'two wired cutouts own different terminals across sheets and local edits',
     () {
       final p = _blocks();

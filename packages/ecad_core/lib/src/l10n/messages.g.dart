@@ -944,7 +944,6 @@ abstract final class Msg {
   static CoreText fileErrorAt(String path) =>
       CoreText._('fileErrorAt', {'path': path});
   static const genericBlock = CoreText._('genericBlock');
-  static const functionNameConflict = CoreText._('functionNameConflict');
   static const invalidUsage = CoreText._('invalidUsage');
   static CoreText portNotOnSheet(String text) =>
       CoreText._('portNotOnSheet', {'text': text});
@@ -1926,8 +1925,6 @@ const _messages = {
     'calendarDate': "{day}. {month}. {year}",
     'fileErrorAt': "Operace se souborem selhala ({path}).",
     'genericBlock': "Obecný blok",
-    'functionNameConflict':
-        "Zadejte vlastní název funkce, nebo použijte název značky.",
     'invalidUsage':
         "Neplatný příkaz nebo parametry. Nápovědu zobrazíte volbou --help.",
     'portNotOnSheet': "Vývod „{text}“ na listu neexistuje.",
@@ -2859,8 +2856,6 @@ const _messages = {
     'calendarDate': "{day}/{month}/{year}",
     'fileErrorAt': "File operation failed ({path}).",
     'genericBlock': "Generic block",
-    'functionNameConflict':
-        "Choose either a custom function name or the symbol name.",
     'invalidUsage': "Invalid command or arguments. Use --help for usage.",
     'portNotOnSheet': "Port “{text}” does not exist on the sheet.",
     'ambiguousPort':

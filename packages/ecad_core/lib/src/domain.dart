@@ -572,9 +572,9 @@ class ComponentFunction {
     this.id,
     this._symbolName,
     List<String> terminalIds,
-    this.terminalLevel,
-  ) : _name = null,
-      terminalIds = List.unmodifiable(terminalIds);
+    this.terminalLevel, [
+    this._name,
+  ]) : terminalIds = List.unmodifiable(terminalIds);
 
   final String id;
   final String? _name;
@@ -605,30 +605,23 @@ class ComponentFunction {
     String? name,
     List<String>? terminalIds,
     Object? terminalLevel = unchanged,
+    DeviceKind? symbolKind,
   }) {
-    final literal = name ?? _name;
-    final nextLevel =
-        identical(terminalLevel, unchanged)
-            ? this.terminalLevel
-            : terminalLevel as int?;
-    return literal == null
-        ? ComponentFunction._namedSymbol(
-          id ?? this.id,
-          _symbolName,
-          terminalIds ?? this.terminalIds,
-          nextLevel,
-        )
-        : ComponentFunction(
-          id: id ?? this.id,
-          name: literal,
-          terminalLevel: nextLevel,
-          terminalIds: terminalIds ?? this.terminalIds,
-        );
+    return ComponentFunction._namedSymbol(
+      id ?? this.id,
+      symbolKind?.name ?? _symbolName,
+      terminalIds ?? this.terminalIds,
+      identical(terminalLevel, unchanged)
+          ? this.terminalLevel
+          : terminalLevel as int?,
+      name ?? _name,
+    );
   }
 
   Map<String, Object?> toJson() => {
     'id': id,
-    if (_name != null) 'name': _name else 'symbolName': _symbolName,
+    if (_name != null) 'name': _name,
+    if (_symbolName != null) 'symbolName': _symbolName,
     'terminalIds': terminalIds,
     if (terminalLevel != null) 'terminalLevel': terminalLevel,
   };
@@ -656,17 +649,12 @@ class ComponentFunction {
           max: 256,
         ).map((v) => jsonString({'value': v}, 'value', max: 128)).toList();
     if (map.containsKey('symbolName')) {
-      if (map.containsKey('name')) {
-        throw const EcadException(
-          Msg.functionNameConflict,
-          code: 'invalid_schema',
-        );
-      }
       return ComponentFunction._namedSymbol(
         id,
         jsonString(map, 'symbolName', max: 128),
         terminalIds,
         level,
+        map.containsKey('name') ? jsonString(map, 'name', max: 200) : null,
       );
     }
     return ComponentFunction(
