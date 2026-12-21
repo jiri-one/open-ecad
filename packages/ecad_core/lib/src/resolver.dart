@@ -228,10 +228,43 @@ final class SchematicPrint {
   final Sheet sheet;
   final _devices = <Device, List<PrintedField>>{};
 
-  // A name collision elsewhere in the drawing can change a printed label.
-  bool sameDeviceInputs(Device d, SchematicPrint other, Device next) =>
-      identical(d, next) &&
-      identical(resolver.project.drawingKey, other.resolver.project.drawingKey);
+  static bool sameDeviceInputs(EcadProject before, EcadProject after) {
+    if (identical(before.drawingKey, after.drawingKey)) return true;
+    if (!identical(before.components, after.components) ||
+        !identical(before.articles, after.articles) ||
+        !identical(before.terminalStrips, after.terminalStrips) ||
+        !identical(before.continuationLinks, after.continuationLinks) ||
+        before.documentLanguage != after.documentLanguage ||
+        before.pages.length != after.pages.length) {
+      return false;
+    }
+    // A new contact or corner can disambiguate a label on another sheet.
+    for (final (i, page) in after.pages.indexed) {
+      final old = before.pages[i];
+      if (identical(page, old)) continue;
+      if (old.id != page.id ||
+          page.corners.isNotEmpty ||
+          old.corners.isNotEmpty ||
+          old.devices.length != page.devices.length) {
+        return false;
+      }
+      for (final (j, d) in page.devices.indexed) {
+        final prior = old.devices[j];
+        if (identical(d, prior)) continue;
+        // Moving a terminal can change which symbol prints the strip name.
+        if (d.symbol is TerminalSymbolSpec ||
+            !identical(d.symbol, prior.symbol) ||
+            !identical(d.labels, prior.labels) ||
+            d.id != prior.id ||
+            d.componentId != prior.componentId ||
+            d.functionId != prior.functionId ||
+            d.mode != prior.mode) {
+          return false;
+        }
+      }
+    }
+    return true;
+  }
 
   String? _graphicText(DrawingElement g) =>
       g.kind == DrawingKind.text && sheet.printsGraphic(g) ? g.text : null;

@@ -189,20 +189,15 @@ final class _FieldInputs {
 
   bool get present => label != null || devices.isNotEmpty;
 
-  bool unchanged(_FieldInputs other) {
-    if (!identical(instance, other.instance) ||
-        printed.sheet.id != other.printed.sheet.id ||
+  bool unchanged(_FieldInputs other, bool sameDevices) {
+    if (printed.sheet.id != other.printed.sheet.id ||
         !identical(label, other.label) ||
         devices.length != other.devices.length)
       return false;
     if (label case final g?) {
       if (!printed.sameGraphicInputs(g, other.printed)) return false;
     }
-    for (final (i, d) in devices.indexed) {
-      if (!printed.sameDeviceInputs(d, other.printed, other.devices[i]))
-        return false;
-    }
-    return true;
+    return devices.isEmpty || sameDevices;
   }
 
   Iterable<PrintedField> fields() sync* {
@@ -390,13 +385,19 @@ Iterable<void> _checkBlockEffects(
   yield* _BlockPrintIndex.prepare(candidate);
   final originals = _BlockPrintIndex.of(before);
   final updated = _BlockPrintIndex.of(candidate);
+  late final sameDevices =
+      before != null &&
+      candidate != null &&
+      SchematicPrint.sameDeviceInputs(before, candidate);
   var work = 0;
   for (final entry in updated.entries) {
     if (++work % 16 == 0) yield null;
     final old = originals[entry.key], field = entry.value;
     if (old != null &&
         identical(old.definition, field.definition) &&
-        old.inputs!.unchanged(field.inputs!))
+        old.member == field.member &&
+        old.local == field.local &&
+        old.inputs!.unchanged(field.inputs!, sameDevices))
       continue;
     if (old != null &&
         (old.sheet != field.sheet || old.member != field.member)) {
