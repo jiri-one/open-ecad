@@ -241,10 +241,37 @@ DocumentPage _documentPage(
   inspect: inspect,
 );
 
+Future<T> _inBatches<T extends Object>(Iterable<T?> steps) async {
+  final slice = Stopwatch()..start();
+  for (final result in steps) {
+    if (result != null) return result;
+    if (slice.elapsedMicroseconds < 3000) continue;
+    await Future<void>.delayed(Duration.zero);
+    slice.reset();
+  }
+  throw StateError(Msg.invalidReportKind.render());
+}
+
 Map<String, ReportData> _reportData(EcadProject project) => {
   for (final sheet in project.pages)
     if (sheet.report != null) sheet.id: buildReport(project, sheet),
 };
+
+final _tables = Expando<Future<Map<String, ReportData>>>();
+
+Future<Map<String, ReportData>> _prepareTables(EcadProject project) =>
+    _tables[project] ??=
+        kIsWeb ? _webTables(project) : compute(_reportData, project);
+
+Future<Map<String, ReportData>> _webTables(EcadProject project) async {
+  final data = <String, ReportData>{};
+  for (final sheet in project.pages) {
+    if (sheet.report != null) {
+      data[sheet.id] = await _inBatches(prepareReport(project, sheet));
+    }
+  }
+  return data;
+}
 
 final _batchReports = Expando<bool>();
 
@@ -260,6 +287,31 @@ bool _needsBatches(EcadProject project) {
     if (size >= 128) return true;
   }
   return false;
+}
+
+bool needsReportBatches(EcadProject project) =>
+    _batchReports[project] ??= _needsBatches(project);
+
+ReportData _csvData((EcadProject, String) source) =>
+    buildReport(source.$1, source.$1.sheetById(source.$2)!, forCsv: true);
+
+Future<ReportData> prepareCsvData(EcadProject project, Sheet sheet) async {
+  if (!needsReportBatches(project)) {
+    return buildReport(project, sheet, forCsv: true);
+  }
+  if (BomReportKind.wiringReports.contains(sheet.report?.kind)) {
+    return _cache[project]?.layout.reports[sheet.id]?.data ??
+        (await _prepareTables(project))[sheet.id]!;
+  }
+  return kIsWeb
+      ? _inBatches(prepareReport(project, sheet, forCsv: true))
+      : compute(_csvData, (project, sheet.id));
+}
+
+Future<ReportLayout> prepareEditedReport(EcadProject draft, Sheet sheet) async {
+  if (!needsReportBatches(draft)) return layoutReport(draft, sheet);
+  final tables = await _prepareTables(draft);
+  return _inBatches(prepareReportLayout(draft, sheet, data: tables[sheet.id]!));
 }
 
 class EditorDocument {
@@ -287,7 +339,7 @@ class EditorDocument {
     if (cached != null && identical(cached.fonts, ExportFonts.loaded)) {
       return cached.layout;
     }
-    if (!(_batchReports[project] ??= _needsBatches(project))) {
+    if (!needsReportBatches(project)) {
       return layoutDocument(project);
     }
     if (_failure case final failure?) throw failure;
@@ -325,21 +377,14 @@ class EditorDocument {
   ) async {
     final generation = _generation;
     await previous;
+    // Let the provisional frame reach the screen before loading symbols.
+    await Future<void>.delayed(Duration.zero);
     if (generation != _generation) return;
     try {
-      final tables = kIsWeb ? null : await compute(_reportData, project);
+      final tables = await _prepareTables(project);
       if (generation != _generation) return;
-      Iterable<void> prepare() sync* {
-        if (kIsWeb) {
-          yield* validateProjectStructure(project);
-          yield* WirePropertyIndex(project).prepare();
-          yield* PotentialIndex(project).prepareConflicts();
-        }
-        yield* _layoutDocument(project, data: tables);
-      }
-
       final clock = Stopwatch()..start();
-      for (final _ in prepare()) {
+      for (final _ in _layoutDocument(project, data: tables)) {
         if (clock.elapsedMicroseconds < 3000) continue;
         await Future<void>.delayed(Duration.zero);
         if (generation != _generation) return;

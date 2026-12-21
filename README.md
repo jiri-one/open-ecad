@@ -424,8 +424,9 @@ segment recalculates inherited values.
 ### Previewing wire numbers
 
 Select a wire and choose **Preview wire numbers** in **Properties**. The
-selected connection appears first. The series follows sheet order, then
-frame column and position. Each physical wire gets one number, including
+selected connection appears first. The series uses the natural order of
+full sheet designations, then frame column and position. Moving a sheet
+in the list keeps its place in the series. Each physical wire gets one number, including
 automatic connections and wires on locked sheets. A bend keeps the number.
 A branch or pin ends the wire. The number continues onto another analysed
 sheet only when the two markers form an explicit pair and exactly one wire

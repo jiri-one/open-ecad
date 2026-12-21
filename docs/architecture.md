@@ -602,7 +602,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   mají právě dvě značky společné `linkId` a vyplněné `pairGroup`, leží na
   různých analyzovaných listech a na každé z nich končí právě jeden vodič.
   U řetězu zůstává pozice prvního místního úseku v pořadí číslování.
-  Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
+  Pořadí určuje úplné označení listu v přirozeném pořadí, při shodě ID listu,
+  pak sloupec rámu (pokud existuje), Y, X a `firstWireId`.
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
@@ -621,10 +622,20 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
   `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
   každá buňka se složí ze svých textových částí.
+- Výkazy sdílejí identitu fyzických kontaktů. Známé strany svorky určuje
+  její funkce i bez značky. U dvojice konektorů se číslo vývodu doplní
+  o stranu podle pořadí kontaktů v katalogu. Můstky a protikusy propojují
+  potenciály, přímá zapojení zůstávají u příslušných kontaktů. Klíč
+  potenciálu vychází z nejmenšího ID propojených sítí.
+  Průřez, barva a třída se přebírají jen mezi úseky téhož vodiče.
+  U každé vlastnosti se zvlášť eviduje shoda, úplnost a zdroje rozporu.
 - U velkých projektů vykreslí `EditorDocument` rám ihned. Pořadí a počet
   fyzických stran se doplní až po stránkování. Na desktopu počítá řádky
-  pracovní izolát. Stránkování předává řízení mezi dávkami a přebírá se
-  pouze výsledek pro aktuální snímek.
+  pracovní izolát. Na webu probíhá kontrola projektu i sestavení řádků
+  po dávkách. Stránkování mezi dávkami předává řízení a přebírá se
+  pouze výsledek pro aktuální snímek. Export CSV výkazů zapojení sdílí
+  data se stránkováním pro tentýž snímek a list. Kódování CSV běží na
+  desktopu v izolátu a na webu po dávkách.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm

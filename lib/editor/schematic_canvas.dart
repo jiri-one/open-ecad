@@ -225,27 +225,44 @@ class SchematicViewportController extends ChangeNotifier {
     final ticket = ++_request;
     _pendingView = target;
     open(target.sheetId);
-    void restore() {
-      if (ticket != _request) return;
-      _pendingView = null;
-      if (currentView?.sheetId != target.sheetId) return;
-      if (_externalRestore != null) {
-        _externalRestore!(target);
-      } else {
-        _canvas?._restoreView(target);
-      }
-      notifyListeners();
-    }
-
     if (!waitingForCanvas &&
         current.sheetId == target.sheetId &&
         (_externalView?.call() ?? _canvas?._currentView)?.sheetId ==
             target.sheetId) {
-      restore();
+      _restorePending(ticket);
     } else {
-      WidgetsBinding.instance.addPostFrameCallback((_) => restore());
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _restorePending(ticket),
+      );
       WidgetsBinding.instance.ensureVisualUpdate();
     }
+  }
+
+  void _restorePending(int ticket) {
+    final target = _pendingView;
+    if (ticket != _request || target == null) return;
+    final attached = _externalView?.call() ?? _canvas?._currentView;
+    if (attached == null && _externalRestore != null) return;
+    _pendingView = null;
+    if (attached?.sheetId != target.sheetId) return;
+    if (_externalRestore != null) {
+      _externalRestore!(target);
+    } else {
+      _canvas?._restoreView(target);
+    }
+    notifyListeners();
+  }
+
+  void reportLayoutReady(Object owner, String sheetId, {bool failed = false}) {
+    if (_navigationOwner != owner || _pendingView?.sheetId != sheetId) return;
+    if (failed) {
+      _pendingView = null;
+      return;
+    }
+    final ticket = _request;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_navigationOwner == owner) _restorePending(ticket);
+    });
   }
 
   void leaveSheet(String id) {

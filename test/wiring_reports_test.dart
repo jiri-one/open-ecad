@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/foundation.dart' show debugPrint, kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -16,6 +16,8 @@ import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/sheet_settings.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'page_navigation_test.dart' show mount;
 
 EcadProject _project(String language) {
   final demo = DemoProject.create(language: language);
@@ -85,6 +87,75 @@ class _ReportFile extends ProjectPersistence {
   }
 }
 
+EcadProject _book([int count = 300]) => EcadProject(
+  id: 'book',
+  name: 'Large',
+  continuationLinks: [
+    for (var i = 0; i < 16; i++) ContinuationLink(id: 'l$i', label: 'L$i'),
+  ],
+  pages: [
+    for (var i = 0; i < count; i++)
+      Sheet(
+        id: 'diagram$i',
+        number: 'S$i',
+        name: 'Diagram',
+        continuations: [
+          for (var j = 0; j < 16; j++)
+            ContinuationMarker(
+              id: 'm${i}_$j',
+              linkId: 'l$j',
+              position: Vec2(100 + (j % 2) * 350.0, 100 + (j ~/ 2) * 60.0),
+            ),
+        ],
+        wires: [
+          for (var j = 0; j < 16; j += 2)
+            Wire(
+              id: 'w${i}_$j',
+              from: ContinuationRef(markerId: 'm${i}_$j'),
+              to: ContinuationRef(markerId: 'm${i}_${j + 1}'),
+            ),
+        ],
+      ),
+    Sheet(
+      id: 'wiring',
+      number: 'R',
+      name: 'Wiring',
+      type: SheetType.billOfMaterials,
+      report: const BomTableSpec(kind: BomReportKind.wiring),
+    ),
+  ],
+);
+
+Future<void> _responsive(String label, Future<void> Function() work) async {
+  final clock = Stopwatch()..start();
+  var handled = false;
+  Timer.run(() => handled = true);
+  var last = 0, gap = 0, events = 0;
+  void sample() {
+    final now = clock.elapsedMilliseconds;
+    if (now - last > gap) gap = now - last;
+    last = now;
+  }
+
+  final timer = Timer.periodic(const Duration(milliseconds: 4), (_) {
+    events++;
+    sample();
+  });
+  try {
+    await work();
+    sample();
+    expect(handled, isTrue, reason: label);
+    if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+      debugPrint(
+        '$label max gap ${gap}ms, ${clock.elapsedMilliseconds}ms total, $events events',
+      );
+      expect(gap, lessThan(125));
+    }
+  } finally {
+    timer.cancel();
+  }
+}
+
 void main() {
   test(
     'CSV action saves the current report only and leaves the document intact',
@@ -117,48 +188,7 @@ void main() {
   test(
     'a 300-sheet edit paints its frame before report pagination and ignores superseded work',
     () async {
-      final p = EcadProject(
-        id: 'book',
-        name: 'Large',
-        continuationLinks: [
-          for (var i = 0; i < 16; i++)
-            ContinuationLink(id: 'l$i', label: 'L$i'),
-        ],
-        pages: [
-          for (var i = 0; i < 300; i++)
-            Sheet(
-              id: 'diagram$i',
-              number: 'S$i',
-              name: 'Diagram',
-              continuations: [
-                for (var j = 0; j < 16; j++)
-                  ContinuationMarker(
-                    id: 'm${i}_$j',
-                    linkId: 'l$j',
-                    position: Vec2(
-                      100 + (j % 2) * 350.0,
-                      100 + (j ~/ 2) * 60.0,
-                    ),
-                  ),
-              ],
-              wires: [
-                for (var j = 0; j < 16; j += 2)
-                  Wire(
-                    id: 'w${i}_$j',
-                    from: ContinuationRef(markerId: 'm${i}_$j'),
-                    to: ContinuationRef(markerId: 'm${i}_${j + 1}'),
-                  ),
-              ],
-            ),
-          Sheet(
-            id: 'wiring',
-            number: 'R',
-            name: 'Wiring',
-            type: SheetType.billOfMaterials,
-            report: const BomTableSpec(kind: BomReportKind.wiring),
-          ),
-        ],
-      );
+      final p = _book();
       final editor = EditorDocument();
       addTearDown(editor.dispose);
       final sheet = p.pages.first;
@@ -178,11 +208,16 @@ void main() {
         pages: [changed, ...p.pages.skip(1)],
       );
       final ready = Completer<void>();
-      final live = editor.page(next, changed, ready.complete);
-      expect(live.frame.source.texts.map((t) => t.text).join(), contains('…'));
-      await Future<void>.delayed(Duration.zero);
-      expect(ready.isCompleted, isFalse);
-      await ready.future;
+      await _responsive('layout', () async {
+        final live = editor.page(next, changed, ready.complete);
+        expect(
+          live.frame.source.texts.map((t) => t.text).join(),
+          contains('…'),
+        );
+        await Future<void>.delayed(Duration.zero);
+        expect(ready.isCompleted, isFalse);
+        await ready.future;
+      });
       expect(expired, isFalse);
       final result = editor.read(next, () => fail('already prepared'))!;
       final report = result.reports['wiring']!;
@@ -198,8 +233,64 @@ void main() {
         contains('1 / ${result.pages.length}'),
       );
       expect(report.pages.length, greaterThan(1));
+      expect(await prepareCsvData(next, next.pages.last), same(report.data));
+      final files = _ReportFile();
+      final app = EditorController(
+        initialProject: next,
+        persistence: files,
+        autosaveEnabled: false,
+      )..setSheet('wiring');
+      addTearDown(app.dispose);
+      await _responsive('csv', () async {
+        final export = app.exportReportCsv();
+        app.setSheet('diagram0');
+        await export;
+      });
+      expect(
+        files.saved.single,
+        reportCsv(report.data.columns, report.data.rows),
+      );
     },
   );
+
+  testWidgets('back restores the page once the revised report is ready', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final project = _book(130);
+    layoutDocument(project);
+    final workspace = await mount(tester, project: project);
+    final app = workspace.active;
+    workspace.openSheet(app, 'wiring');
+    await tester.pumpAndSettle();
+    await _tap(tester, find.byTooltip(l10n.nextReportPage));
+    final saved = app.viewport.currentView!;
+    expect(saved.page, 1);
+    workspace.openSheet(app, 'diagram0');
+    await tester.pumpAndSettle();
+    expect(
+      app.executeEdit([
+        UpdateSheet(app.sheet.copyWith(name: 'Edited')),
+      ], () => 'Edit'),
+      isTrue,
+    );
+    await tester.pump();
+    app.stepView();
+    await tester.pump();
+    expect(app.activeSheetId, 'wiring');
+    final loading = find.byType(CircularProgressIndicator);
+    expect(loading, findsOneWidget);
+    for (var i = 0; i < 200 && loading.evaluate().isNotEmpty; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 25)),
+      );
+      await tester.pump(const Duration(milliseconds: 5));
+    }
+    expect(loading, findsNothing);
+    await tester.pumpAndSettle();
+    expect(app.viewport.currentView?.page, saved.page);
+    expect(find.textContaining(' · 2/'), findsOneWidget);
+  }, skip: kIsWeb);
 
   for (final language in ['cs', 'en']) {
     test(

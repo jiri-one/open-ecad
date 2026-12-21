@@ -168,10 +168,11 @@ class _ReportViewState extends State<ReportView> {
       this,
       hasActiveGesture: () => _activePointers.isNotEmpty,
       capture:
-          () => transformation.capture(
-            sheetId ?? widget.app.activeSheetId,
-            page: index,
-          ),
+          () =>
+              !identical(snapshot, widget.app.project) ||
+                      sheetId != widget.app.activeSheetId
+                  ? null
+                  : transformation.capture(sheetId!, page: index),
       restore: (view) {
         if (documentPages.isNotEmpty) {
           setState(() => index = view.page.clamp(0, documentPages.length - 1));
@@ -238,6 +239,7 @@ class _ReportViewState extends State<ReportView> {
       }
     }
     if (documentPages.first.layoutError case final layoutError?) {
+      app.viewport.reportLayoutReady(this, app.sheet.id, failed: true);
       return Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -317,6 +319,7 @@ class _ReportViewState extends State<ReportView> {
                 constraints.biggest,
                 Size(page.sizeMm.width, page.sizeMm.height),
               );
+              app.viewport.reportLayoutReady(this, app.sheet.id);
               _surfaceScale = scale;
               return MouseRegion(
                 cursor:

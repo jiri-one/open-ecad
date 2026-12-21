@@ -525,12 +525,14 @@ class _ReportBuilder {
     cellInset = minimum == 0 ? padding : padding / 3;
     columns = weights.map((w) => minimum + remaining * w / sum).toList();
     newPage(table: false);
+    yield null;
     paragraph(
       data.spec.title.isEmpty ? sheet.name : data.spec.title,
       bold: true,
     );
     paragraph(data.spec.note);
     paragraph(summary);
+    yield null;
     if (data.spec.kind == BomReportKind.purchase) {
       paragraph(translations(language).purchasePackHint);
     }

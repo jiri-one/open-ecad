@@ -425,8 +425,9 @@ se převzaté hodnoty přepočítají.
 ### Náhled čísel vodičů
 
 Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
-Vybraný spoj uvidíte nahoře. Čísla se přidělují v pořadí listů, pak podle
-sloupce rámu a polohy. Každý fyzický vodič dostane jedno číslo, včetně
+Vybraný spoj uvidíte nahoře. Čísla se přidělují podle úplného označení
+listu v přirozeném pořadí, pak podle sloupce rámu a polohy. Přesun listu
+v seznamu pořadí nezmění. Každý fyzický vodič dostane jedno číslo, včetně
 automatických spojů a vodičů na zamčených listech. Přes roh číslo pokračuje.
 Na odbočce nebo vývodu vodič končí. Na další analyzovaný list číslo přechází
 jen u výslovného páru značek, pokud na každé končí právě jeden vodič.
