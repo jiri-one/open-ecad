@@ -1618,6 +1618,9 @@ abstract final class Msg {
   static const listMountingLayoutsHelp = CoreText._('listMountingLayoutsHelp');
   static const listMountingZonesHelp = CoreText._('listMountingZonesHelp');
   static const listDrillingHelp = CoreText._('listDrillingHelp');
+  static const listDuctsHelp = CoreText._('listDuctsHelp');
+  static const listCabinetRoutesHelp = CoreText._('listCabinetRoutesHelp');
+  static const listCabinetIssuesHelp = CoreText._('listCabinetIssuesHelp');
   static const listBusbarsHelp = CoreText._('listBusbarsHelp');
   static const listMountingDimensionsHelp = CoreText._(
     'listMountingDimensionsHelp',
@@ -1855,6 +1858,36 @@ abstract final class Msg {
   static const cableGlandFrom = CoreText._('cableGlandFrom');
   static const cableGlandTo = CoreText._('cableGlandTo');
   static const cableMarkLabelOmitted = CoreText._('cableMarkLabelOmitted');
+  static const cabinetWiring = CoreText._('cabinetWiring');
+  static const cableDuct = CoreText._('cableDuct');
+  static const ductEditAlone = CoreText._('ductEditAlone');
+  static const ductMaterial = CoreText._('ductMaterial');
+  static const ductArticleInvalid = CoreText._('ductArticleInvalid');
+  static const cableDiameterInvalid = CoreText._('cableDiameterInvalid');
+  static const ductInvalid = CoreText._('ductInvalid');
+  static CoreText ductBoundary(String duct) =>
+      CoreText._('ductBoundary', {'duct': duct});
+  static CoreText ductCollision(String duct) =>
+      CoreText._('ductCollision', {'duct': duct});
+  static CoreText ductStockMismatch(double cut) =>
+      CoreText._('ductStockMismatch', {'cut': cut});
+  static const wiringInvalid = CoreText._('wiringInvalid');
+  static const routeMissingEnd = CoreText._('routeMissingEnd');
+  static const routeMissingHinge = CoreText._('routeMissingHinge');
+  static const routeBlocked = CoreText._('routeBlocked');
+  static CoreText cabinetRouteFailed(String point, CoreText reason) =>
+      CoreText._('cabinetRouteFailed', {'point': point, 'reason': reason});
+  static CoreText ductFull(String sheet, String duct) =>
+      CoreText._('ductFull', {'sheet': sheet, 'duct': duct});
+  static CoreText ductUnknown(String sheet, String duct) =>
+      CoreText._('ductUnknown', {'sheet': sheet, 'duct': duct});
+  static CoreText mountDuctDetail(String index) =>
+      CoreText._('mountDuctDetail', {'index': index});
+  static const mountDuctMissing = CoreText._('mountDuctMissing');
+  static const reportWireLength = CoreText._('reportWireLength');
+  static CoreText reportEstimate(String value) =>
+      CoreText._('reportEstimate', {'value': value});
+  static const ductViewRequired = CoreText._('ductViewRequired');
   static const reportTemplate = CoreText._('reportTemplate');
   static const reportSelectColumn = CoreText._('reportSelectColumn');
   static CoreText invalidReportColumn(String field) =>
@@ -3053,6 +3086,12 @@ const _messages = {
         "Vypíše nepřístupné obdélníkové zóny na montážní ploše. Souřadnice jsou v mm od levého horního rohu.",
     'listDrillingHelp':
         "Vypíše každý fyzický otvor jednou. Polohu středu uvádí v mm od levého dolního rohu při pohledu zepředu. U kruhového otvoru udává widthMm průměr.",
+    'listDuctsHelp':
+        "Vypíše řezy kanálů a zaplnění na montážní ploše. Souřadnice v mm se měří od levého horního rohu přední strany. Kabel se známým vnějším průměrem se počítá jednou, jinak se sčítají průřezy jednotlivých vodičů. Počet chybějících průřezů uvádí unknownCount.",
+    'listCabinetRoutesHelp':
+        "Vypíše montážní trasy vodičů a žil na zadané ploše. Souřadnice každé části jsou v mm od levého horního rohu její plochy. Celková délka zahrnuje jednu rezervu a případnou smyčku ke dveřím.",
+    'listCabinetIssuesHelp':
+        "Vypíše upozornění na zaplnění a chyby tras na montážní ploše. U chyb je uveden připojovací bod na schématu.",
     'listBusbarsHelp':
         "Vypíše řezy přípojnic v mm od levého horního rohu. Do součtů za materiál zahrne všechny řezy stejné položky inventáře na všech plochách. Z mechanického umístění nelze odvodit elektrické propojení.",
     'listMountingDimensionsHelp':
@@ -3098,13 +3137,13 @@ const _messages = {
     'validateHelp':
         "Ověří celistvost dokumentu a propojení. Kontrola neposuzuje elektrickou bezpečnost, shodu s normami ani rozvržení tisku.",
     'describeActionsHelp':
-        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. V akci set_cable_cores se pozice číslují od 1. Prázdné wireId uvolní žílu. Vynechané údaje se nezmění. Pro simulaci dávky bez uložení použijte preview_actions.",
+        "Vrátí schémata akcí asistenta editoru. Samostatnou akci zadejte jako jedinou v dávce. Na montážním listu vloží set_duct nový kanál, s ductId upraví zadaný kanál. Vyberte metráž a zadejte počátek osy v mm. Kanál odebere delete_duct. Rezervu, pant a smyčku nastaví set_cabinet_wiring. V akci set_cable_cores se pozice číslují od 1. Prázdné wireId uvolní žílu. Vynechané údaje se nezmění. Pro simulaci dávky bez uložení použijte preview_actions.",
     'previewActionsHelp':
         "Simuluje jednu nedělitelnou dávku akcí z describe_actions nad snímkem pro čtení. Zadejte jeho baseRevision. Při block_text_conflict je nutné samostatné rozhodnutí v editoru. Bez sheetId se použije první list. Pro práci s výběrem předejte selectedDeviceIds z daného listu. Akce validate se spouští samostatně a nemění revizi. Kroky Zpět a Znovu vyžadují historii editoru. Má-li requiresConfirmation hodnotu true, obsahuje wireNumberReview vazby, možné cíle a volby pro editor. ID jsou předběžná. Limit pro structuredContent v UTF-8 je 256 KiB a pro celou odpověď JSON-RPC včetně textové kopie 1 MiB. Změny se neukládají.",
     'editorStatusHelp':
         "Požádá o spárování a ověří potvrzení v editoru. Po připojení vrátí documentId, sessionId, revision a now (čas v milisekundách od začátku unixové epochy).",
     'proposeActionsHelp':
-        "Předloží uživateli v editoru jednu dávku ke kontrole. Akce refresh_line_view, mark_cable a set_cable_cores zadávejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
+        "Předloží uživateli v editoru jednu dávku ke kontrole. Akce refresh_line_view, mark_cable, set_cable_cores, set_report_template a změny vedení v rozváděči zadávejte jednotlivě. Změny může použít pouze uživatel. Zadejte jedinečné requestId, čas issuedAt z editor_status.now s platností dvě minuty, aktuální revizi, list a výslovný výběr. Při opakování pošlete stejný požadavek se stejným ID nebo použijte proposal_status.",
     'proposalStatusHelp':
         "Ověří výsledek dřívějšího návrhu v tomto dokumentu a relaci.",
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
@@ -3331,6 +3370,38 @@ const _messages = {
     'cableGlandTo': "Průchodka a otvor na konci",
     'cableMarkLabelOmitted':
         "Označení kabelu nebo žíly se vynechalo kvůli kolizi nebo přesahu mimo tisknutelnou plochu.",
+    'cabinetWiring': "Vedení v rozváděči",
+    'cableDuct': "Kabelový kanál",
+    'ductEditAlone': "Změnu vedení v rozváděči zadejte samostatně.",
+    'ductMaterial':
+        "Vyberte instalovanou metráž s artiklem kanálu. Pro lišty a přípojnice použijte jinou metráž.",
+    'ductArticleInvalid':
+        "Zadejte šířku a hloubku kanálu v mm. Kladný užitný průřez nesmí překročit jejich součin. Pro kabel použijte samostatný artikl.",
+    'cableDiameterInvalid':
+        "U metráže zadejte kladný vnější průměr kabelu v mm.",
+    'ductInvalid':
+        "Zadejte název kanálu, počátek, kladnou délku a limit zaplnění nad 0 až do 100 %.",
+    'ductBoundary': "Kanál {duct} přesahuje volnou plochu nebo hloubku.",
+    'ductCollision': "Kanál {duct} zasahuje do jiného prvku nebo jeho odstupu.",
+    'ductStockMismatch':
+        "Ověřte instalovanou metráž kanálu podle součtu řezů {cut} mm.",
+    'wiringInvalid':
+        "Zadejte nezápornou rezervu a kladnou délku smyčky u pantu v mm.",
+    'routeMissingEnd': "Ověřte osazení obou konců.",
+    'routeMissingHinge': "Ověřte společnou skříň a pant na ploše dveří.",
+    'routeBlocked': "Ověřte místo u svorky a cestu kolem překážek.",
+    'cabinetRouteFailed':
+        "U připojovacího bodu {point} se nepodařilo najít montážní trasu. {reason}",
+    'ductFull': "Kanál je plný · list {sheet} · {duct}",
+    'ductUnknown':
+        "Neúplné zaplnění · list {sheet} · {duct}. Ověřte průřezy vodičů a průměry kabelů.",
+    'mountDuctDetail':
+        "Popisek zaplnění kanálu {index} se nevešel. Údaj najdete v přehledu kanálů.",
+    'mountDuctMissing':
+        "Odkaz na kanál se nevešel. Údaj ověřte v přehledu kanálů.",
+    'reportWireLength': "Délka (mm)",
+    'reportEstimate': "{value} (odhad)",
+    'ductViewRequired': "Pro úpravu kanálů vyberte montážní pohled.",
     'reportTemplate': "Šablona výkazu",
     'reportSelectColumn': "Vyberte alespoň jeden sloupec výkazu.",
     'invalidReportColumn':
@@ -4526,6 +4597,12 @@ const _messages = {
         "List the restricted rectangles on a mounting surface in mm, from the top left.",
     'listDrillingHelp':
         "List physical openings once, by centre in mm from the lower left of the front face. A round opening has its diameter in widthMm.",
+    'listDuctsHelp':
+        "List duct cuts and fill on a mounting surface. Dimensions are in mm from the front upper left. Fill counts each cable with a known outside diameter once, otherwise individual conductor areas. Unknown areas are excluded and counted in unknownCount.",
+    'listCabinetRoutesHelp':
+        "List physical wire and core routes touching this mounting surface. Each leg uses local mm from the top left. Total length includes the reserve and any door loop once.",
+    'listCabinetIssuesHelp':
+        "List wiring and duct fill warnings for a mounting surface. Routing failures identify the connection point on the source schematic.",
     'listBusbarsHelp':
         "List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.",
     'listMountingDimensionsHelp':
@@ -4571,13 +4648,13 @@ const _messages = {
     'validateHelp':
         "Check document integrity and connectivity. Electrical safety, compliance and print layout are outside this check.",
     'describeActionsHelp':
-        "Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
+        "Read the editor assistant’s action schemas. Supply standalone actions alone. On a mounting sheet use set_duct with stock in metres and the axis start in mm. Omit ductId to insert, pass it to replace. Use delete_duct to remove a cut and set_cabinet_wiring to set a door hinge, loop and reserve. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
     'previewActionsHelp':
         "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
     'editorStatusHelp':
         "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
     'proposeActionsHelp':
-        "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable and set_cable_cores individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+        "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable, set_cable_cores, set_report_template and cabinet wiring actions individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
     'proposalStatusHelp':
         "Check the outcome of an earlier proposal in this document and session.",
     'documentCharacters':
@@ -4810,6 +4887,38 @@ const _messages = {
     'cableGlandTo': "End gland / hole",
     'cableMarkLabelOmitted':
         "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+    'cabinetWiring': "Cabinet wiring",
+    'cableDuct': "Wiring duct",
+    'ductEditAlone': "Submit the cabinet wiring change on its own.",
+    'ductMaterial':
+        "Select installed stock in metres with a duct article. Keep it separate from rails and busbars.",
+    'ductArticleInvalid':
+        "Enter duct width and depth in mm. Usable area must be positive and fit within their product. Use a separate article for cable.",
+    'cableDiameterInvalid':
+        "Enter a positive outside cable diameter in mm for an article sold by the metre.",
+    'ductInvalid':
+        "Enter the duct name, start, positive length and a fill limit above 0 and up to 100 %.",
+    'ductBoundary': "Duct {duct} exceeds the usable area or depth.",
+    'ductCollision': "Duct {duct} overlaps another object or its clearance.",
+    'ductStockMismatch':
+        "Check the installed duct stock against the total cut length of {cut} mm.",
+    'wiringInvalid':
+        "Enter a non-negative reserve and a positive hinge loop length in mm.",
+    'routeMissingEnd': "Check the mounting of both ends.",
+    'routeMissingHinge':
+        "Check the shared enclosure and the hinge on the door surface.",
+    'routeBlocked':
+        "Check the space at the terminal and the path around obstacles.",
+    'cabinetRouteFailed': "No mounting route at {point}. {reason}",
+    'ductFull': "Duct is full · sheet {sheet} · {duct}",
+    'ductUnknown':
+        "Incomplete fill · sheet {sheet} · {duct}. Check conductor cross-sections and cable diameters.",
+    'mountDuctDetail':
+        "The fill label for duct {index} did not fit. Check the duct list.",
+    'mountDuctMissing': "The duct key did not fit. Check the duct list.",
+    'reportWireLength': "Length (mm)",
+    'reportEstimate': "{value} (estimate)",
+    'ductViewRequired': "Select a mounting view to edit ducts.",
     'reportTemplate': "Report template",
     'reportSelectColumn': "Select at least one report column.",
     'invalidReportColumn':

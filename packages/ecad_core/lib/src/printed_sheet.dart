@@ -6,6 +6,7 @@ import 'bom.dart';
 import 'catalog.dart';
 import 'cable_assignments.dart';
 import 'cabinet_analysis.dart';
+import 'cabinet_routing.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -762,6 +763,37 @@ final class PrintedMounting {
       .any((line) => segmentIntersects(line.a, line.b, _inkWindow));
 
   late final _analysis = CabinetAnalysis(_drawing.resolver, layout);
+  late final _routing = CabinetRouting(_drawing.resolver.project);
+  late final List<({DuctFill fill, String label, int index})> ducts =
+      List.unmodifiable([
+        if (!view.projection.holesOnly)
+          for (final (i, duct) in layout.ducts.indexed)
+            if (_routing.fills[duct.id] case final fill?)
+              if (visibleInMountingView(fill.item.bounds, sheet))
+                (
+                  fill: fill,
+                  label: fill.label(_drawing.language),
+                  index: i + 1,
+                ),
+      ]);
+  late final List<({String wireId, Vec2 a, Vec2 b})> wiring =
+      List.unmodifiable([
+        if (!view.projection.holesOnly)
+          for (final route in _routing.forLayout(layout.id))
+            for (final leg in route.legs)
+              if (leg.layoutId == layout.id)
+                for (var i = 1; i < leg.points.length; i++)
+                  if (segmentIntersects(
+                    leg.points[i - 1],
+                    leg.points[i],
+                    _inkWindow,
+                  ))
+                    (
+                      wireId: route.wireId,
+                      a: leg.points[i - 1],
+                      b: leg.points[i],
+                    ),
+      ]);
   late final List<Object?> _parts = [
     (layout.widthMm, layout.heightMm, caption),
     if (view.projection.holesOnly || view.projection.mirrored)
@@ -780,6 +812,11 @@ final class PrintedMounting {
       for (final (i, m) in layout.measures.indexed)
         if (_measureVisible(m)) (i, m.fromMm, m.toMm, m.lineStart, m.lineEnd),
     if (!view.projection.holesOnly) ...[
+      for (final d in ducts) ...[
+        d.fill.item.bounds.toJson(),
+        (d.label, d.index, d.fill.item.duct.axis, d.fill.full),
+      ],
+      for (final line in wiring) (line.a, line.b),
       for (final (i, bar) in layout.busbars.indexed)
         if (visibleInMountingView(bar.envelope, sheet))
           (

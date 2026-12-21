@@ -208,11 +208,18 @@ Iterable<ReportData?> _projectRows(
       if (order != 0) return order;
     }
     if (field == ReportField.crossSection ||
+        field == ReportField.wireLength ||
         field == ReportField.diagramLength ||
         field == ReportField.pack ||
         field == ReportField.unitPrice) {
-      final first = double.tryParse(x.replaceAll(',', '.'));
-      final second = double.tryParse(y.replaceAll(',', '.'));
+      double? number(String cell) {
+        final value =
+            field == ReportField.wireLength ? cell.split(' ').first : cell;
+        return double.tryParse(value.replaceAll(',', '.'));
+      }
+
+      final first = number(x);
+      final second = number(y);
       if (first != null && second != null) return first.compareTo(second);
       if (first != null) return -1;
       if (second != null) return 1;

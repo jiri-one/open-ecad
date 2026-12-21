@@ -1755,6 +1755,7 @@ class EcadProject {
         'keepoutsMm',
         'openings',
         'busbars',
+        'ducts',
         'measures',
       ]) {
         placements +=

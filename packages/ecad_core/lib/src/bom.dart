@@ -3,6 +3,8 @@ import 'dart:convert';
 
 import 'article_relations.dart';
 import 'batched_sort.dart';
+import 'cabinet_analysis.dart';
+import 'cabinet_routing.dart';
 import 'catalog.dart';
 import 'model.dart';
 import 'potentials.dart';
@@ -458,7 +460,7 @@ Iterable<Null> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
 
 Iterable<void> _prepareBom(EcadProject project) sync* {
   if (_projections[project] != null) return;
-  yield* validateProjectStructure(project);
+  yield* validateProjectStructure(project, forPrinting: true);
   final resolver = ProjectResolver(project);
   yield* resolver.prepareAddresses();
   final articles = resolver.articles;
@@ -513,6 +515,9 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
         RectUnits(x: 0, y: 0, width: layout.widthMm, height: layout.heightMm),
         support: true,
       );
+    }
+    for (final d in CabinetAnalysis(resolver, layout).ducts) {
+      include(d.duct.materialComponentId, d.bounds);
     }
     for (final b in layout.busbars) {
       if (b.materialComponentId case final id?) include(id, b.bounds);

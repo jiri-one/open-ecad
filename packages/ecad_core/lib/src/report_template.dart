@@ -41,6 +41,7 @@ enum ReportField {
   origin(Msg.reportOrigin),
   wireNumber(Msg.reportWireNumber),
   wireNumberKind(Msg.reportWireNumberKind),
+  wireLength(Msg.reportWireLength),
   diagramLength(Msg.reportDiagramLength),
   position(Msg.reportPosition),
   tier(Msg.reportTier),
@@ -340,6 +341,7 @@ extension ReportColumns on BomTableSpec {
       ReportField.origin: 11,
       ReportField.wireNumber: 12,
       ReportField.wireNumberKind: 12,
+      ReportField.wireLength: 14,
       ReportField.diagramLength: 12,
     },
     BomReportKind.terminals => const {

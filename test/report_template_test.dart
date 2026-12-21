@@ -90,13 +90,21 @@ void main() {
       ),
       isTrue,
     );
-    expect(buildReport(app.project, app.sheet).columns, hasLength(8));
+    final saved = buildReport(app.project, app.sheet);
+    expect(saved.columns, hasLength(9));
+    expect(saved.layout.last.field, ReportField.wireLength);
     await _tap(tester, find.text('Sheet'));
     await _tap(tester, find.text(l10n.reportTemplateEdit));
     await _tap(tester, find.text(l10n.reportTemplateReset));
     await _tap(tester, find.text(l10n.applyToDraft));
     await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
-    expect(buildReport(app.project, app.sheet).columns, hasLength(10));
+    final reset = buildReport(app.project, app.sheet);
+    expect(reset.columns, hasLength(11));
+    expect(reset.layout.skip(8).map((c) => c.field), [
+      ReportField.wireNumber,
+      ReportField.wireNumberKind,
+      ReportField.wireLength,
+    ]);
   });
 
   testWidgets('edit and preview a report in one undoable change', (

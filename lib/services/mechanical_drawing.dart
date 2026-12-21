@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_guides.dart';
 
-enum _NoteKind { measure, opening, busbar }
+enum _NoteKind { measure, opening, busbar, duct }
 
 class _MechanicalNote {
   _MechanicalNote(
@@ -92,7 +92,9 @@ class _NoteTile extends _MechanicalInk {
 
 class _FixedMechanics extends _MechanicalInk {
   _FixedMechanics(CabinetGuides drawing)
-    : layout = drawing.layout,
+    : wired =
+          drawing._print.wiring.isNotEmpty || drawing._print.ducts.isNotEmpty,
+      layout = drawing.layout,
       view = drawing._view.view,
       language = drawing._resolver.project.documentLanguage,
       stroke = drawing._lineWidth,
@@ -100,6 +102,7 @@ class _FixedMechanics extends _MechanicalInk {
       strokes = _CalloutSpace(drawing._clip);
 
   static final cache = Expando<_FixedMechanics>();
+  final bool wired;
   final MountingLayout layout;
   final MountingView view;
   final String language;
@@ -122,6 +125,9 @@ class _FixedMechanics extends _MechanicalInk {
   }
 
   bool matches(CabinetGuides drawing) =>
+      !wired &&
+      drawing._print.wiring.isEmpty &&
+      drawing._print.ducts.isEmpty &&
       identical(view, drawing._view.view) &&
       identical(fonts, drawing._fonts) &&
       stroke == drawing._lineWidth &&
@@ -286,6 +292,26 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final projection = view.projection;
     final layout = drawing.layout;
     if (!projection.holesOnly) {
+      for (final d in drawing._print.ducts) {
+        yield null;
+        final item = d.fill.item;
+        final area = drawing._box(item.bounds).intersect(clip);
+        if (area.isEmpty) continue;
+        final vertical = item.duct.vertical;
+        final point = vertical ? area.centerRight : area.topCenter;
+        layer.notes.add(
+          _MechanicalNote(
+            _NoteKind.duct,
+            item.duct.id,
+            'D${d.index}',
+            Rect.fromPoints(point, point),
+            d.label,
+            vertical: vertical,
+            normal: vertical ? const Offset(1, 0) : const Offset(0, -1),
+          ),
+        );
+        layer.strokes.reserve(drawing._box(item.bounds), owner: item.duct.id);
+      }
       for (final (i, b) in layout.busbars.indexed) {
         yield null;
         if (!_barVisible(b, i)) continue;
@@ -358,6 +384,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       _NoteKind.measure => Msg.mountMeasureAmbiguous,
       _NoteKind.opening => Msg.mountHoleKeyMissing,
       _NoteKind.busbar => Msg.mountBarKeyMissing,
+      _NoteKind.duct => Msg.mountDuctMissing,
     },
     mechanicalId: note.id,
     index: note.index,
@@ -522,6 +549,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final message = switch (note.kind) {
         _NoteKind.opening => Msg.mountHoleDetail(note.index),
         _NoteKind.busbar => Msg.mountBarDetail(note.index),
+        _NoteKind.duct => Msg.mountDuctDetail(note.index),
         _NoteKind.measure => Msg.mountMeasureDetail(note.index),
       };
       drawing._omit(note.warningCode, message, mechanicalId: note.id);

@@ -160,7 +160,19 @@ Iterable<AffectedObject> _changes(
   );
   Map<String, _Object> objects(EcadProject project) {
     final sheet = project.sheetById(sheetId)!;
+    final layout = project.mountingLayoutById(
+      sheet.mountingView?.layoutId ?? '',
+    );
     return {
+      if (layout != null) ...{
+        layout.id: (
+          type: 'cabinetWiring',
+          value: layout.wiring,
+          sheetId: sheetId,
+        ),
+        for (final d in layout.ducts)
+          d.id: (type: 'duct', value: d, sheetId: sheetId),
+      },
       if (sheet.report case final spec?)
         sheet.id: (type: 'report', value: spec, sheetId: sheet.id),
       for (final a in project.articles)

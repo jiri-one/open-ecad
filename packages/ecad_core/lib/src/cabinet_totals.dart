@@ -3,7 +3,7 @@ import 'article_relations.dart';
 import 'model.dart';
 import 'resolver.dart';
 
-enum CabinetItemKind { enclosure, surface, rail, device, busbar }
+enum CabinetItemKind { enclosure, surface, rail, device, busbar, duct }
 
 final class CabinetItem {
   const CabinetItem(
@@ -160,6 +160,13 @@ final class CabinetTotals {
           r.id,
           r.materialComponentId,
           length: r.lengthMm,
+        );
+      for (final d in l.ducts)
+        include(
+          CabinetItemKind.duct,
+          d.id,
+          d.materialComponentId,
+          length: d.lengthMm,
         );
       for (final b in l.busbars)
         include(

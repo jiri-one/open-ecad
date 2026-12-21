@@ -44,12 +44,17 @@ Iterable<WiringTable?> prepareWiringTable(
     yield cached;
     return;
   }
-  for (final _ in validateProjectStructure(project)) {
+  for (final _ in validateProjectStructure(project, forPrinting: true)) {
     yield null;
   }
   final builder = _WiringTableBuilder(project);
   if (kind != BomReportKind.mountingMaterials) {
     for (final _ in builder.reports.prepareConnections()) {
+      yield null;
+    }
+  }
+  if (kind == BomReportKind.wiring) {
+    for (final _ in builder.routing.prepare()) {
       yield null;
     }
   }
@@ -66,8 +71,10 @@ Iterable<WiringTable?> prepareWiringTable(
   }
   final lengths =
       kind == BomReportKind.wiring && builder.reports.hasGroupedWires;
-  if (lengths) {
-    for (final _ in builder.reports.prepareDiagramLengths()) {
+  if (kind == BomReportKind.wiring) {
+    for (final _ in builder.reports.prepareDiagramLengths(
+      skip: lengths ? null : builder.routing.routes.keys.toSet(),
+    )) {
       yield null;
     }
   }
@@ -121,6 +128,7 @@ final class _WiringTableBuilder {
   final EcadProject project;
   late final resolver = ProjectResolver(project);
   late final reports = WiringReports(project);
+  late final routing = CabinetRouting(project);
   String get language => project.documentLanguage;
 
   String _text(CoreText value) => value.render(language);
@@ -313,6 +321,14 @@ final class _WiringTableBuilder {
     }
   }
 
+  String _length(WiringConnection wire) {
+    String mm(double length) =>
+        Languages.decimal(length.toStringAsFixed(1), language);
+    if (routing.routes[wire.id] case final route?) return mm(route.lengthMm);
+    final estimate = wire.diagramLengthMm;
+    return estimate == null ? '' : _text(Msg.reportEstimate(mm(estimate)));
+  }
+
   Iterable<ReportRow> _wiring() sync* {
     for (final row in reports.connections) {
       final origin =
@@ -340,6 +356,7 @@ final class _WiringTableBuilder {
             else
               '',
           ],
+          _length(row),
           if (reports.hasGroupedWires)
             switch (row.diagramLengthMm) {
               final length? => Languages.decimal(

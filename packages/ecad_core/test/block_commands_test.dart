@@ -117,6 +117,9 @@ void main() {
               'template' => <String, Object>{},
               'priority' => 'multiLine',
               'x' || 'y' => 100,
+              'xMm' || 'yMm' || 'lengthMm' || 'reserveMm' || 'loopMm' => 100,
+              'axis' => 'horizontal',
+              'hinge' => 'none',
               'cores' => [
                 {'position': 1, 'name': 'BN'},
               ],

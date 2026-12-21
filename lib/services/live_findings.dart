@@ -163,9 +163,10 @@ class LiveFindings extends ChangeNotifier {
           final resolver = ProjectResolver(snapshot);
           for (final sheet in snapshot.pages) {
             if (sheet.mountingView != null) {
-              diagnostics.addAll(
-                CabinetGuides.forSheet(resolver, sheet).warnings,
-              );
+              for (final guides in CabinetGuides.prepare(resolver, sheet)) {
+                if (guides != null) diagnostics.addAll(guides.warnings);
+                yield null;
+              }
             } else if (sheet.devices.isNotEmpty ||
                 sheet.continuations.isNotEmpty) {
               for (final layout in SchematicLayout.prepare(resolver, sheet)) {
