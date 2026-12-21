@@ -40,6 +40,35 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test(
+    'PDF frame choices follow the interface while new names follow the document',
+    () {
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      Languages.current = 'cs';
+      final source = syntheticPdfProject().copyWith(
+        documentLanguage: 'en',
+        defaultFrame: const FrameChoice.none(),
+      );
+      final draft = PdfFrameImportDraft(
+        source,
+        reusableTemplates: [
+          FrameTemplates.builtin,
+          FrameTemplates.builtin.copyWith(id: 'own', name: 'Generic'),
+        ],
+      );
+      expect(draft.templates.first.label, l10n.labelImport('Základní rámeček'));
+      expect(draft.templates[1].label, l10n.currentProject('Základní rámeček'));
+      expect(draft.templates[1].definition.name, 'Basic frame');
+      expect(draft.templates[2].label, l10n.currentProject('Generic'));
+      expect(draft.templates.last.label, 'Základní rámeček');
+      expect(draft.templates.last.definition.name, 'Basic frame');
+      Languages.current = 'en';
+      expect(draft.templates.first.label, l10n.labelImport('Basic frame'));
+      expect(draft.templates.last.label, 'Basic frame');
+    },
+  );
+
+  test(
     'preserve keeps original graphics, page properties, order and explicit none',
     () {
       final original = syntheticPdfProject(pages: 2);

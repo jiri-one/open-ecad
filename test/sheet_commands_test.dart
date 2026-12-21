@@ -167,7 +167,13 @@ void main() {
     () {
       final demo = DemoProject.create();
       final original = demo.pages.first.copyWith(
-        wires: [demo.pages.first.wires.single.copyWith(crossSectionMm2: 1.5)],
+        wires: [
+          demo.pages.first.wires.single.copyWith(
+            crossSectionMm2: 1.5,
+            colorCode: 'BK',
+            wireClass: 'Control',
+          ),
+        ],
         drawingLayers: const [
           DrawingLayer(id: 'notes', name: 'Notes', locked: true),
         ],
@@ -223,7 +229,19 @@ void main() {
         page.continuations.last.referenceFormat,
         defaultContinuationFormat,
       );
-      expect(page.wires.single.crossSectionMm2, 1.5);
+      final copiedWire = page.wires.single;
+      expect(
+        (
+          copiedWire.crossSectionMm2,
+          copiedWire.colorCode,
+          copiedWire.wireClass,
+        ),
+        (1.5, 'BK', 'Control'),
+      );
+      expect(
+        WirePropertyIndex(app.project).ofWire(copiedWire.id).wireClass!.source,
+        (sheetId: page.id, wireId: copiedWire.id, value: 'Control'),
+      );
       final copiedLink = app.project.continuationLinkById(link)!;
       expect(copiedLink.scope, 'Control');
       expect(copiedLink.mode, ContinuationMode.pairs);

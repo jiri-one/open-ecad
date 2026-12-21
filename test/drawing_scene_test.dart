@@ -8,6 +8,38 @@ import 'package:open_ecad/editor/drawing_scene.dart';
 import 'package:open_ecad/editor/schematic_selection.dart';
 
 void main() {
+  test('changing the document language refreshes retained dimensions', () {
+    final scene = DrawingScene();
+    addTearDown(scene.dispose);
+    final sheet = Sheet(
+      id: 's',
+      name: 'S',
+      number: '1',
+      graphics: [
+        drawingFromPoints(
+          'dim',
+          DrawingGeometry(DrawingShape.horizontalDimension, const [
+            Vec2.zero,
+            Vec2(25.5, 0),
+            Vec2(0, 10),
+          ]),
+        ),
+        drawingFromPoints(
+          'edge',
+          DrawingGeometry(DrawingShape.line, const [Vec2.zero, Vec2(25.5, 0)]),
+        ),
+      ],
+    );
+    scene.update(sheet, language: 'en');
+    final dim = scene.graphics['dim'];
+    final edge = scene.graphics['edge'];
+    scene.update(sheet, language: 'en');
+    expect(scene.graphics['dim'], same(dim));
+    scene.update(sheet, language: 'cs');
+    expect(scene.graphics['dim'], isNot(same(dim)));
+    expect(scene.graphics['edge'], same(edge));
+  });
+
   test(
     'movement keeps a graphic between lower and higher fills and clears cancelled previews',
     () async {

@@ -227,6 +227,35 @@ void main() {
     }
   });
 
+  for (final (language, current, fault) in [
+    ('cs', '32,5', '7,50'),
+    ('en', '32.5', '7.50'),
+  ]) {
+    test('template ratings follow $language without altering user text', () {
+      final board = ProjectTemplates.builtins(language).last;
+      final project = ProjectTemplates.instantiate(
+        board.copyWith(description: r'${PART} · ${LENGTH}'),
+        'Panel',
+        values: const {
+          'VOLTAGE_V': 400,
+          'FREQUENCY_HZ': 50,
+          'CURRENT_A': 32.5,
+          'ICC_KA': '7,50',
+          'PART': 'A.12.5',
+          'LENGTH': 32.5,
+        },
+      );
+      expect(project.description, 'A.12.5 · $current');
+      expect(project.documentFields['CURRENT_A'], current);
+      expect(project.documentFields['ICC_KA'], fault);
+      final labels = project.pages
+          .expand((page) => page.graphics)
+          .map((g) => g.text);
+      expect(labels, contains(endsWith('   $current')));
+      expect(labels, contains(endsWith('   $fault')));
+    });
+  }
+
   test('built-in projects pass validation in both languages', () {
     for (final language in ['en', 'cs']) {
       for (final template in ProjectTemplates.builtins(language)) {

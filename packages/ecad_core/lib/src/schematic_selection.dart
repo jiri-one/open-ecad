@@ -95,17 +95,35 @@ class SchematicSelection {
         ))
           id,
     };
-    // A contact may also own another selected part's supply chain.
     final pending = full.toList();
+    // A previously visited symbol may need its whole supply chain as a cable end.
+    final cableItems = <String>{};
+    void includeCableItem(String? id) {
+      if (id != null && cableItems.add(id)) pending.add(id);
+    }
+
     for (var i = 0; i < pending.length; i++) {
-      final owner =
-          resolver.components[pending[i]]?.procurement.includedInComponentId;
-      if (owner != null &&
-          (includeSuppliers || ids.contains(owner)) &&
-          full.add(owner)) {
-        pending.add(owner);
+      final id = pending[i];
+      final c = resolver.components[id];
+      if (c == null) continue;
+      if (c.procurement.includedInComponentId case final owner?) {
+        if (cableItems.contains(id) ||
+            c.cable != null ||
+            resolver.components[owner]?.cable != null) {
+          includeCableItem(owner);
+        } else if ((includeSuppliers || ids.contains(owner)) &&
+            full.add(owner)) {
+          pending.add(owner);
+        }
+      }
+      if (c.cable case final cable?) {
+        for (final end in [cable.from, cable.to]) {
+          includeCableItem(end.componentId);
+          includeCableItem(end.glandComponentId);
+        }
       }
     }
+    full.addAll(cableItems);
     return [
       for (final c in project.components)
         if (full.contains(c.id))
@@ -229,6 +247,14 @@ class SchematicSelection {
                 .where((a) => articleIds.contains(a.id))
                 .map(_cleanArticle)
                 .toList(),
+        electricalLinks: project.electricalLinks.selected(
+          components,
+          terminals: {
+            for (final device in devices)
+              if (device.mode == OccurrenceMode.wiring)
+                ...boundTerminals(device),
+          },
+        ),
         terminalStrips:
             project.terminalStrips
                 .where((s) => stripIds.contains(s.id))
@@ -470,10 +496,12 @@ class SchematicSelection {
           f.id: newId('function'),
     };
     final names = LocalDesignationSequence(project);
+    late final cableNames = LocalDesignationSequence(project, cables: true);
+    LocalDesignationSequence namesFor(Component c) =>
+        c.cable == null ? names : cableNames;
     final preferred = <String, String>{};
-    void reserve(String local) => names.reserveIncoming(
-      ComponentReference(context: target.structure, localDesignation: local),
-    );
+    ComponentReference incoming(String local) =>
+        ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
       if (c.terminal != null) continue;
       final local =
@@ -481,10 +509,10 @@ class SchematicSelection {
           c.designation?.split('-').last.trim();
       if (local == null || !validReferenceSegment(local)) continue;
       preferred[c.id] = local;
-      reserve(local);
+      namesFor(c).reserveIncoming(incoming(local));
     }
     for (final strip in data.terminalStrips) {
-      reserve(strip.reference.localDesignation);
+      names.reserveIncoming(incoming(strip.reference.localDesignation));
     }
     String prefix(String? local, String fallback) {
       final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
@@ -576,13 +604,14 @@ class SchematicSelection {
         reference:
             terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
-                ? names.take(
+                ? namesFor(c).take(
                   target.structure,
                   prefix: prefix(preferred[c.id], fallback),
                   preferred: preferred[c.id],
                 )
                 : null,
         terminal: terminal,
+        cable: c.cable?.remap(componentIds),
         articleId: articleIds[c.articleId],
         procurement: Procurement(
           source: c.procurement.source,
@@ -611,6 +640,9 @@ class SchematicSelection {
       components.add(copy);
       commands.add(AddComponent(copy));
     }
+    final electricalLinks = data.electricalLinks.remap(componentIds, terminals);
+    commands.addAll(electricalLinks.bridges.map(AddTerminalBridge.new));
+    commands.addAll(electricalLinks.pairs.map(PairConnectors.new));
     MountingLayout? layout;
     if (view != null) {
       final original = data.mountingLayoutById(view.layoutId)!;
@@ -726,6 +758,7 @@ class SchematicSelection {
       name: Msg.clipboard.render(),
       components: components,
       articles: selected.values.toList(),
+      electricalLinks: electricalLinks,
       terminalStrips: targetStrips.values.toList(),
       continuationFormat: project.continuationFormat,
       continuationLinks: [
@@ -739,6 +772,7 @@ class SchematicSelection {
     _checkDependencies(
       project.copyWith(
         components: [...project.components, ...components],
+        electricalLinks: project.electricalLinks.plus(electricalLinks),
         terminalStrips: [...project.terminalStrips, ...strips],
         articles: [...project.articles, ...articles],
         continuationLinks: [...project.continuationLinks, ...links],

@@ -337,6 +337,8 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
           project.components.length +
           project.articles.length +
           project.frameTemplates.length +
+          project.electricalLinks.bridges.length +
+          project.electricalLinks.pairs.length +
           project.terminalStrips.length +
           project.mountingLayouts.length +
           project.continuationLinks.length) *
@@ -367,6 +369,14 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
       }
     }
     estimate.json(component.toJson());
+    if (estimate.large) return true;
+  }
+  for (final b in project.electricalLinks.bridges) {
+    estimate.json(b.toJson());
+    if (estimate.large) return true;
+  }
+  for (final pair in project.electricalLinks.pairs) {
+    estimate.json(pair.toJson());
     if (estimate.large) return true;
   }
   for (final strip in project.terminalStrips) {

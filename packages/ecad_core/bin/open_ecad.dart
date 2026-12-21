@@ -149,8 +149,11 @@ Future<int> _run(List<String> arguments) async {
       final project = EcadProject.fromJson(await _readJson(args.single));
       requireValidProject(project);
       final index = TerminalStripIndex(project);
+      final links = LinkReport(project);
       await _writeJson('-', {
         'revision': project.revision,
+        'bridges': links.bridges().toList(),
+        'connectorPins': links.pins().toList(),
         'strips': [
           for (final row in index.layouts)
             {...row.summary, 'rows': row.rows.toList()},

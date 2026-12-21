@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'model.dart';
 
@@ -240,8 +241,13 @@ class LocalDesignationSequence {
     Set<String> excluding = const {},
     this.start = 1,
     this.step = 1,
+    bool cables = false,
   }) : _reservations =
-           _occupiedFullDesignations(project, excluding: excluding).iterator {
+           _occupiedFullDesignations(
+             project,
+             excluding: excluding,
+             cables: cables,
+           ).iterator {
     if (start < 1 || start > 1000000 || step < 1 || step > 1000000) {
       throw const EcadException(
         Msg.invalidNumberingStep,
@@ -346,15 +352,19 @@ class LocalDesignationSequence {
 
 Iterable<String> _occupiedFullDesignations(
   EcadProject project, {
-  Set<String> excluding = const {},
+  required Set<String> excluding,
+  required bool cables,
 }) sync* {
   final strips = <String, TerminalStrip>{};
-  for (final strip in project.terminalStrips) {
-    strips[strip.id] = strip;
-    yield referenceKey(strip.reference.full);
+  if (!cables) {
+    for (final strip in project.terminalStrips) {
+      strips[strip.id] = strip;
+      yield referenceKey(strip.reference.full);
+    }
   }
   for (final component in project.components) {
-    if (excluding.contains(component.id)) continue;
+    final isCable = component.cable != null;
+    if (isCable != cables || excluding.contains(component.id)) continue;
     if (component.terminal case final terminal?) {
       final base = referenceKey(
         '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',

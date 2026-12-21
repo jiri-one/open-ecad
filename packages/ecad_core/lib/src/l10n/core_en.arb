@@ -1,5 +1,63 @@
 {
   "@@locale": "en",
+  "linkSupplyConflict": "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
+  "@linkSupplyConflict": {
+    "placeholders": {
+      "nameA": {
+        "type": "String"
+      },
+      "roleA": {
+        "type": "CoreText"
+      },
+      "linkA": {
+        "type": "String"
+      },
+      "markerA": {
+        "type": "String"
+      },
+      "nameB": {
+        "type": "String"
+      },
+      "roleB": {
+        "type": "CoreText"
+      },
+      "linkB": {
+        "type": "String"
+      },
+      "markerB": {
+        "type": "String"
+      }
+    }
+  },
+  "linkProtectiveSource": "protective source",
+  "linkOrdinarySource": "source",
+  "schemaBridgeEnd": "bridge endpoint",
+  "schemaTerminalBridge": "terminal bridge",
+  "schemaConnectorPair": "connector pair",
+  "schemaElectricalLinks": "bridges and connector pairs",
+  "invalidBridgeEnds": "Connect distinct terminal bodies on one strip. Check both levels.",
+  "repeatedBridge": "These levels are already bridged.",
+  "branchingBridge": "A bridge chain cannot branch.",
+  "bridgeCycle": "Bridge connections cannot form a loop.",
+  "invalidBypass": "Only an inner member with two bridges of the same kind can be bypassed.",
+  "invalidConnector": "Choose one plug and one socket with distinct pins. Each connector can have only one counterpart.",
+  "missingConnectorPin": "No matching contact for {name} on the counterpart.",
+  "@missingConnectorPin": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPotentialConflict": "Different potentials cannot be joined here. Check the supplies and protective contacts.",
+  "verifyProtectiveContact": "Check protective contact {name}, bonding and part compatibility.",
+  "@verifyProtectiveContact": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "terminalReserveLimit": "A strip can have at most 1000 installed reserves.",
   "invalidStripTerminal": "Each terminal level needs its own conductive node and function, a valid strip and number, and distinct connection point labels.",
   "invalidTerminalLevel": "A terminal level must be between 1 and 9 and belong to a strip terminal.",
@@ -42,7 +100,7 @@
   "linePaired": "Both views",
   "lineMultiOnly": "Multi-line only",
   "lineMismatch": "Different symbols or terminals",
-  "lineMissingMulti": "{a} – {b} is missing in the multi-line schematic.",
+  "lineMissingMulti": "{a} – {b} is missing in the multi-line diagram.",
   "@lineMissingMulti": {
     "placeholders": {
       "a": {
@@ -563,7 +621,7 @@
       }
     }
   },
-  "pathVerbRequiresPoints": "Path verb {code} requires {pointCount} points.",
+  "pathVerbRequiresPoints": "Path verb {code} requires this number of points: {pointCount}.",
   "@pathVerbRequiresPoints": {
     "placeholders": {
       "code": {
@@ -599,8 +657,8 @@
   "unknownEndpointKind": "Unknown endpoint kind.",
   "unknownCornerOrientation": "Unknown corner orientation.",
   "invalidEndpointKind": "Invalid endpoint kind.",
-  "multiLineSchematic": "Multi-line schematic",
-  "singleLineSchematic": "Single-line schematic",
+  "multiLineSchematic": "Multi-line diagram",
+  "singleLineSchematic": "Single-line diagram",
   "cabinetLayout": "Cabinet layout",
   "form": "Form",
   "unknownSheetType": "Unknown sheet type \"{name}\".",
@@ -641,7 +699,7 @@
       }
     }
   },
-  "stringExpected": "{key} must be a string of at most {max} characters without NUL.",
+  "stringExpected": "{key} must be a string without NUL. Maximum length in characters: {max}.",
   "@stringExpected": {
     "placeholders": {
       "key": {
@@ -682,7 +740,7 @@
       }
     }
   },
-  "listExpected": "{key} must be a list of at most {max} items.",
+  "listExpected": "{key} must be a list. Maximum number of items: {max}.",
   "@listExpected": {
     "placeholders": {
       "key": {
@@ -1451,7 +1509,7 @@
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
   "newSchematic": "New schematic",
-  "newSingleLineSchematic": "New single-line schematic",
+  "newSingleLineSchematic": "New single-line diagram",
   "newCabinetLayout": "New cabinet layout",
   "newForm": "New form",
   "firstSchematic": "First schematic",
@@ -1577,6 +1635,8 @@
   "continuationNoLaterSheet": "No later sheet has a counterpart for this outgoing marker.",
   "continuationMissingIncoming": "The next sheet in the chain has no incoming marker.",
   "continuationMissingOutgoing": "The previous sheet in the chain has no outgoing marker.",
+  "invalidWireColor": "Enter a wire colour of up to 32 characters on one line, without surrounding spaces or control characters.",
+  "invalidWireClass": "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
   "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits.",
   "lockedSheetEdit": "Unlock the sheet before editing or deleting it.",
   "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first.",
@@ -1686,5 +1746,37 @@
   "partRole": "Role",
   "partRequiredAccessory": "Required accessory",
   "partAssemblyMember": "Assembly member",
-  "partCount": "Required pieces"
+  "partCount": "Required pieces",
+  "schemaCable": "cable",
+  "schemaCableEnd": "cable end",
+  "invalidCableMaterial": "A cable must be installed material measured in metres.",
+  "invalidCableDesignation": "Enter a valid cable designation without spaces.",
+  "duplicateCableDesignation": "A cable with designation “{designation}” already exists.",
+  "@duplicateCableDesignation": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidCableType": "Enter a cable type between 1 and 200 characters.",
+  "invalidCoreCount": "Enter a positive whole number of cores.",
+  "invalidCableEnd": "Select a device or enter an external destination of up to 200 characters for the cable end.",
+  "invalidCableTarget": "The cable end must refer to an installed device. Check item “{id}”.",
+  "@invalidCableTarget": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidCableGland": "The gland must refer to one installed piece of material. Check item “{id}”.",
+  "@invalidCableGland": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "pc": "pc"
 }

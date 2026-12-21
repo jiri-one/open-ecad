@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:math' as math;
 
 import 'catalog.dart';
@@ -7,6 +8,7 @@ import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'wire_properties.dart';
 
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
@@ -476,7 +478,10 @@ class ProjectResolver {
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
       components.values.any(
-        (c) => c.procurement.includedInComponentId == componentId,
+        (c) =>
+            c.procurement.includedInComponentId == componentId ||
+            (c.cable?.from.references(componentId) ?? false) ||
+            (c.cable?.to.references(componentId) ?? false),
       );
 
   DeviceOccurrence? schematicOccurrence(
@@ -661,34 +666,10 @@ class ConnectivityIndex {
 
   String? netId(ElectricalNode? node) => _netIds[_roots[node]];
 
-  late final _sections = () {
-    if (!wires.any((w) => w.crossSectionMm2 != null))
-      return const <String, double>{};
-    // A feed-through terminal connects two runs electrically but their wire sizes can differ.
-    final runs = ConnectivityIndex.fromWiring(resolver, {
-      for (final entry in portNodes.entries)
-        entry.key: switch (entry.key) {
-          TerminalRef(:final deviceId, :final portId) =>
-            ElectricalNode.terminal(deviceId, portId),
-          _ => entry.value,
-        },
-    }, wires);
-    final sections = <ElectricalNode?, Set<double>>{};
-    ElectricalNode? run(Wire w) => runs._roots[runs.portNodes[w.from]];
-    for (final wire in wires) {
-      if (wire.crossSectionMm2 case final section?) {
-        (sections[run(wire)] ??= {}).add(section);
-      }
-    }
-    return {
-      for (final wire in wires)
-        if (sections[run(wire)]?.singleOrNull case final section?)
-          wire.id: section,
-    };
-  }();
-
   double? crossSectionMm2(Wire wire) =>
-      wire.crossSectionMm2 ?? _sections[wire.id];
+      WirePropertyIndex(
+        resolver.project,
+      ).ofWire(wire.id).crossSectionMm2?.value;
 
   bool connected(ElectricalNode a, ElectricalNode b) =>
       _roots.containsKey(a) && _roots[a] == _roots[b];

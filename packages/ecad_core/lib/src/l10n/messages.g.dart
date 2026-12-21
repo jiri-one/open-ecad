@@ -3,6 +3,42 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText linkSupplyConflict(
+    String nameA,
+    CoreText roleA,
+    String linkA,
+    String markerA,
+    String nameB,
+    CoreText roleB,
+    String linkB,
+    String markerB,
+  ) => CoreText._('linkSupplyConflict', {
+    'nameA': nameA,
+    'roleA': roleA,
+    'linkA': linkA,
+    'markerA': markerA,
+    'nameB': nameB,
+    'roleB': roleB,
+    'linkB': linkB,
+    'markerB': markerB,
+  });
+  static const linkProtectiveSource = CoreText._('linkProtectiveSource');
+  static const linkOrdinarySource = CoreText._('linkOrdinarySource');
+  static const schemaBridgeEnd = CoreText._('schemaBridgeEnd');
+  static const schemaTerminalBridge = CoreText._('schemaTerminalBridge');
+  static const schemaConnectorPair = CoreText._('schemaConnectorPair');
+  static const schemaElectricalLinks = CoreText._('schemaElectricalLinks');
+  static const invalidBridgeEnds = CoreText._('invalidBridgeEnds');
+  static const repeatedBridge = CoreText._('repeatedBridge');
+  static const branchingBridge = CoreText._('branchingBridge');
+  static const bridgeCycle = CoreText._('bridgeCycle');
+  static const invalidBypass = CoreText._('invalidBypass');
+  static const invalidConnector = CoreText._('invalidConnector');
+  static CoreText missingConnectorPin(String name) =>
+      CoreText._('missingConnectorPin', {'name': name});
+  static const linkPotentialConflict = CoreText._('linkPotentialConflict');
+  static CoreText verifyProtectiveContact(String name) =>
+      CoreText._('verifyProtectiveContact', {'name': name});
   static const terminalReserveLimit = CoreText._('terminalReserveLimit');
   static const invalidStripTerminal = CoreText._('invalidStripTerminal');
   static const invalidTerminalLevel = CoreText._('invalidTerminalLevel');
@@ -1154,6 +1190,8 @@ abstract final class Msg {
   static const continuationMissingOutgoing = CoreText._(
     'continuationMissingOutgoing',
   );
+  static const invalidWireColor = CoreText._('invalidWireColor');
+  static const invalidWireClass = CoreText._('invalidWireClass');
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
   static const lockedSheetEdit = CoreText._('lockedSheetEdit');
   static const pageNumberTooLong = CoreText._('pageNumberTooLong');
@@ -1246,10 +1284,47 @@ abstract final class Msg {
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
   static const partCount = CoreText._('partCount');
+  static const schemaCable = CoreText._('schemaCable');
+  static const schemaCableEnd = CoreText._('schemaCableEnd');
+  static const invalidCableMaterial = CoreText._('invalidCableMaterial');
+  static const invalidCableDesignation = CoreText._('invalidCableDesignation');
+  static CoreText duplicateCableDesignation(String designation) =>
+      CoreText._('duplicateCableDesignation', {'designation': designation});
+  static const invalidCableType = CoreText._('invalidCableType');
+  static const invalidCoreCount = CoreText._('invalidCoreCount');
+  static const invalidCableEnd = CoreText._('invalidCableEnd');
+  static CoreText invalidCableTarget(String id) =>
+      CoreText._('invalidCableTarget', {'id': id});
+  static CoreText invalidCableGland(String id) =>
+      CoreText._('invalidCableGland', {'id': id});
+  static const pc = CoreText._('pc');
 }
 
 const _messages = {
   'cs': {
+    'linkSupplyConflict':
+        "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
+    'linkProtectiveSource': "ochranný zdroj",
+    'linkOrdinarySource': "zdroj",
+    'schemaBridgeEnd': "konec můstku",
+    'schemaTerminalBridge': "můstek svorek",
+    'schemaConnectorPair': "pár konektorů",
+    'schemaElectricalLinks': "můstky a páry konektorů",
+    'invalidBridgeEnds':
+        "Spojte různá tělesa na jedné svorkovnici. Zkontrolujte obě patra.",
+    'repeatedBridge': "Tato patra už spojuje můstek.",
+    'branchingBridge': "Řetězec můstků nelze rozvětvit.",
+    'bridgeCycle': "Můstky nesmějí vytvořit uzavřenou smyčku.",
+    'invalidBypass':
+        "Vynechat lze pouze vnitřní člen se dvěma můstky stejného typu.",
+    'invalidConnector':
+        "Vyberte vidlici a zásuvku s jednoznačnými kontakty. Každý konektor smí mít jediný protikus.",
+    'missingConnectorPin':
+        "Na protikusu chybí kontakt odpovídající vývodu {name}.",
+    'linkPotentialConflict':
+        "Zde nelze spojit různé potenciály. Zkontrolujte napájení a ochranné kontakty.",
+    'verifyProtectiveContact':
+        "Ověřte ochranný kontakt {name}, pospojení a kompatibilitu dílů.",
     'terminalReserveLimit':
         "Svorkovnice smí mít nejvýše 1000 osazených rezerv.",
     'invalidStripTerminal':
@@ -1288,7 +1363,7 @@ const _messages = {
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
     'invalidDrawingShape': "Zkontrolujte počet bodů, délky, úhly a měřítko.",
-    'invalidFrameLogo': "Logo razítka musí být platný obrázek PNG.",
+    'invalidFrameLogo': "Logo popisového pole musí být platný obrázek PNG.",
     'invalidLanguage': "Nepodporovaný jazyk.",
     'unspecified': "neurčeno",
     'partiallySpecified': "{known} + neurčeno",
@@ -1394,8 +1469,9 @@ const _messages = {
         "Neplatné rozměry v šabloně rámečku „{id}“.",
     'invalidZonesInFrameTemplate': "Neplatné zóny v šabloně rámečku „{id}“.",
     'tooManyTitleBlockItemsIn':
-        "Příliš mnoho položek razítka v šabloně „{id}“.",
-    'invalidTitleBlockLineIn': "Neplatná čára razítka v šabloně „{id}“.",
+        "Příliš mnoho položek popisového pole v šabloně „{id}“.",
+    'invalidTitleBlockLineIn':
+        "Neplatná čára popisového pole v šabloně „{id}“.",
     'invalidFrameFieldId':
         "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
     'invalidFrameFieldGeometry':
@@ -1416,7 +1492,7 @@ const _messages = {
     'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
     'frameDoesNotFitThePaperMargins':
         "Rámeček „{id}“ se nevejde mezi okraje papíru.",
-    'titleBlockDoesNotFitThePaper': "Razítko „{id}“ se nevejde na papír.",
+    'titleBlockDoesNotFitThePaper': "Popisové pole „{id}“ se nevejde na papír.",
     'frameLeavesNoUsableContentRectangle':
         "Rámeček „{id}“ nezanechává místo pro obsah.",
     'frameCoordinateZonesAreTooSmall':
@@ -1513,7 +1589,7 @@ const _messages = {
     'invalidEndpointKind': "Neplatný druh koncového bodu.",
     'multiLineSchematic': "Vícepólové schéma",
     'singleLineSchematic': "Jednopólové schéma",
-    'cabinetLayout': "Výstavba rozvaděče",
+    'cabinetLayout': "Výstavba rozváděče",
     'form': "Formulář",
     'unknownSheetType': "Neznámý typ listu „{name}“.",
     'sheetWidthAndHeightMustBePositive': "Šířka i výška listu musí být kladné.",
@@ -1537,11 +1613,12 @@ const _messages = {
     'objectExpected': "Položka „{context}“ musí být objekt.",
     'unknownFields': "Neznámá pole v objektu „{context}“: {fields}.",
     'stringExpected':
-        "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
+        "Položka {key} musí být text bez NUL. Nejvyšší počet znaků: {max}.",
     'numberExpected': "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
     'booleanExpected': "Položka {key} musí být logická hodnota.",
     'integerExpected': "Položka {key} musí být celé číslo od 0 do {max}.",
-    'listExpected': "Položka {key} musí být seznam s nejvýše {max} položkami.",
+    'listExpected':
+        "Položka {key} musí být seznam. Nejvyšší počet položek: {max}.",
     'noRoute':
         "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body v okolí bodu (x = {x}, y = {y}).",
     'no': "Č.",
@@ -1886,7 +1963,7 @@ const _messages = {
     'schemaFrameLine': "čára rámečku",
     'schemaFrameZones': "zóny rámečku",
     'schemaFrameField': "pole rámečku",
-    'schemaTitleBlock': "rohové razítko",
+    'schemaTitleBlock': "popisové pole",
     'schemaFrameTemplate': "šablona rámečku",
     'schemaFrameTemplateEnvelope': "obal šablony rámečku",
     'schemaDocumentFields': "údaje dokumentace",
@@ -1914,7 +1991,7 @@ const _messages = {
     'schemaPositions': "polohy",
     'newSchematic': "Nové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
-    'newCabinetLayout': "Nová výstavba rozvaděče",
+    'newCabinetLayout': "Nová výstavba rozváděče",
     'newForm': "Nový formulář",
     'firstSchematic': "První schéma",
     'newProject': "Nový projekt",
@@ -2017,6 +2094,10 @@ const _messages = {
         "Na následujícím listu řetězu chybí příchozí značka.",
     'continuationMissingOutgoing':
         "Na předchozím listu řetězu chybí odchozí značka.",
+    'invalidWireColor':
+        "Zadejte barvu na jednom řádku, nejvýše 32 znaků bez okrajových mezer a řídicích znaků.",
+    'invalidWireClass':
+        "Zadejte třídu vodiče na jednom řádku, nejvýše 100 znaků bez okrajových mezer a řídicích znaků.",
     'invalidWireCrossSection':
         "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
     'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
@@ -2113,8 +2194,46 @@ const _messages = {
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
     'partCount': "Potřeba v kusech",
+    'schemaCable': "kabel",
+    'schemaCableEnd': "konec kabelu",
+    'invalidCableMaterial':
+        "Kabel musí být instalovaný materiál vedený v metrech.",
+    'invalidCableDesignation': "Zadejte platné označení kabelu bez mezer.",
+    'duplicateCableDesignation':
+        "Kabel s označením „{designation}“ už existuje.",
+    'invalidCableType': "Zadejte typ kabelu v délce 1 až 200 znaků.",
+    'invalidCoreCount': "Zadejte počet žil jako kladné celé číslo.",
+    'invalidCableEnd':
+        "Na konci kabelu vyberte přístroj nebo zadejte vnější cíl do 200 znaků.",
+    'invalidCableTarget':
+        "Konec kabelu musí odkazovat na instalovaný přístroj. Zkontrolujte položku „{id}“.",
+    'invalidCableGland':
+        "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
+    'pc': "ks",
   },
   'en': {
+    'linkSupplyConflict':
+        "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
+    'linkProtectiveSource': "protective source",
+    'linkOrdinarySource': "source",
+    'schemaBridgeEnd': "bridge endpoint",
+    'schemaTerminalBridge': "terminal bridge",
+    'schemaConnectorPair': "connector pair",
+    'schemaElectricalLinks': "bridges and connector pairs",
+    'invalidBridgeEnds':
+        "Connect distinct terminal bodies on one strip. Check both levels.",
+    'repeatedBridge': "These levels are already bridged.",
+    'branchingBridge': "A bridge chain cannot branch.",
+    'bridgeCycle': "Bridge connections cannot form a loop.",
+    'invalidBypass':
+        "Only an inner member with two bridges of the same kind can be bypassed.",
+    'invalidConnector':
+        "Choose one plug and one socket with distinct pins. Each connector can have only one counterpart.",
+    'missingConnectorPin': "No matching contact for {name} on the counterpart.",
+    'linkPotentialConflict':
+        "Different potentials cannot be joined here. Check the supplies and protective contacts.",
+    'verifyProtectiveContact':
+        "Check protective contact {name}, bonding and part compatibility.",
     'terminalReserveLimit': "A strip can have at most 1000 installed reserves.",
     'invalidStripTerminal':
         "Each terminal level needs its own conductive node and function, a valid strip and number, and distinct connection point labels.",
@@ -2136,7 +2255,7 @@ const _messages = {
     'linePaired': "Both views",
     'lineMultiOnly': "Multi-line only",
     'lineMismatch': "Different symbols or terminals",
-    'lineMissingMulti': "{a} – {b} is missing in the multi-line schematic.",
+    'lineMissingMulti': "{a} – {b} is missing in the multi-line diagram.",
     'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
@@ -2351,7 +2470,8 @@ const _messages = {
     'graphicTransformMustBeFiniteWithPositive':
         "Graphic transform must be finite with positive scale.",
     'unknownPathVerb': "Unknown path verb \"{code}\".",
-    'pathVerbRequiresPoints': "Path verb {code} requires {pointCount} points.",
+    'pathVerbRequiresPoints':
+        "Path verb {code} requires this number of points: {pointCount}.",
     'unknownDrawingKind': "Unknown drawing kind \"{kindName}\".",
     'drawingPositionRotationOrBoundsAreInvalid':
         "Drawing position, rotation, or bounds are invalid.",
@@ -2383,8 +2503,8 @@ const _messages = {
     'unknownEndpointKind': "Unknown endpoint kind.",
     'unknownCornerOrientation': "Unknown corner orientation.",
     'invalidEndpointKind': "Invalid endpoint kind.",
-    'multiLineSchematic': "Multi-line schematic",
-    'singleLineSchematic': "Single-line schematic",
+    'multiLineSchematic': "Multi-line diagram",
+    'singleLineSchematic': "Single-line diagram",
     'cabinetLayout': "Cabinet layout",
     'form': "Form",
     'unknownSheetType': "Unknown sheet type \"{name}\".",
@@ -2409,11 +2529,11 @@ const _messages = {
     'objectExpected': "Expected an object for “{context}”.",
     'unknownFields': "Unknown fields in “{context}”: {fields}.",
     'stringExpected':
-        "{key} must be a string of at most {max} characters without NUL.",
+        "{key} must be a string without NUL. Maximum length in characters: {max}.",
     'numberExpected': "{key} must be finite and within ±{max}.",
     'booleanExpected': "{key} must be a boolean.",
     'integerExpected': "{key} must be an integer between 0 and {max}.",
-    'listExpected': "{key} must be a list of at most {max} items.",
+    'listExpected': "{key} must be a list. Maximum number of items: {max}.",
     'noRoute':
         "No clear route for the wire. Move the device or adjust the waypoints near (x = {x}, y = {y}).",
     'no': "No.",
@@ -2779,7 +2899,7 @@ const _messages = {
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
     'newSchematic': "New schematic",
-    'newSingleLineSchematic': "New single-line schematic",
+    'newSingleLineSchematic': "New single-line diagram",
     'newCabinetLayout': "New cabinet layout",
     'newForm': "New form",
     'firstSchematic': "First schematic",
@@ -2883,6 +3003,10 @@ const _messages = {
         "The next sheet in the chain has no incoming marker.",
     'continuationMissingOutgoing':
         "The previous sheet in the chain has no outgoing marker.",
+    'invalidWireColor':
+        "Enter a wire colour of up to 32 characters on one line, without surrounding spaces or control characters.",
+    'invalidWireClass':
+        "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
     'invalidWireCrossSection':
         "Wire cross-section must be a positive, finite value within the document limits.",
     'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",
@@ -2979,6 +3103,23 @@ const _messages = {
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",
     'partCount': "Required pieces",
+    'schemaCable': "cable",
+    'schemaCableEnd': "cable end",
+    'invalidCableMaterial':
+        "A cable must be installed material measured in metres.",
+    'invalidCableDesignation':
+        "Enter a valid cable designation without spaces.",
+    'duplicateCableDesignation':
+        "A cable with designation “{designation}” already exists.",
+    'invalidCableType': "Enter a cable type between 1 and 200 characters.",
+    'invalidCoreCount': "Enter a positive whole number of cores.",
+    'invalidCableEnd':
+        "Select a device or enter an external destination of up to 200 characters for the cable end.",
+    'invalidCableTarget':
+        "The cable end must refer to an installed device. Check item “{id}”.",
+    'invalidCableGland':
+        "The gland must refer to one installed piece of material. Check item “{id}”.",
+    'pc': "pc",
   },
 };
 const _symbols = {

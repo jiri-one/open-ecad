@@ -70,6 +70,7 @@ class FrameTemplateFiles {
 
   Future<FrameTemplate?> importTemplate({
     required bool Function() canCommit,
+    String? documentLanguage,
   }) async {
     final source = await read();
     _check(canCommit);
@@ -78,7 +79,7 @@ class FrameTemplateFiles {
       throw FormatException(l10n.templateExceeds1Mib);
     }
     final template = FrameTemplateCodec.decode(source);
-    return template.copyWith(id: newId('frame'));
+    return copyFrameDefinition(template, documentLanguage ?? Languages.current);
   }
 
   Future<String?> exportTemplate(
@@ -87,10 +88,9 @@ class FrameTemplateFiles {
   }) async {
     final source = FrameTemplateCodec.encode(template);
     _check(canCommit);
-    final name = template.name.replaceAll(
-      RegExp(r'[^\p{L}\p{N}_-]+', unicode: true),
-      '_',
-    );
+    final name = frameTemplateName(
+      template,
+    ).replaceAll(RegExp(r'[^\p{L}\p{N}_-]+', unicode: true), '_');
     return write(
       source,
       '${name.isEmpty ? l10n.frameFile : name}.oecadframe',

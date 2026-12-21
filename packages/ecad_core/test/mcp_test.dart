@@ -7,11 +7,13 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
+import 'wire_property_scene.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -26,6 +28,8 @@ const _component = {'componentId': 'component_relay'};
 const _net = {'netId': 'link_signal'};
 const _reads = <String, Json>{
   'list_findings': {},
+  'list_terminal_bridges': {},
+  'list_connector_pins': {},
   'list_terminal_strips': {},
   'list_terminal_levels': {},
   'list_components': {},
@@ -180,6 +184,40 @@ void main() {
     });
     return _Client(process);
   }
+
+  test(
+    'cable reads distinguish a namesake and return both end references',
+    () async {
+      final snapshot = cableProject().copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final selected = await client.pages('list_components', {'cable': true});
+      expect(selected.single['componentId'], 'run');
+      expect(selected.single['cable'], testCable.cable!.toJson());
+      expect(selected.single['quantity'], testCable.quantity.toJson());
+      expect(selected.single['articleId'], 'flex');
+      final namesakes = await client.pages('list_components', {
+        'designation': '-W1',
+      });
+      expect(namesakes, hasLength(2));
+      expect(
+        (await client.pages('list_components', {
+          'cable': false,
+          'designation': '-W1',
+        })).single['componentId'],
+        'component_W1',
+      );
+      expect(
+        await client.pages('list_components', {
+          'rowKey': selected.single['rowKey'],
+        }),
+        selected,
+      );
+      await client.call('list_components', {'cable': 'true'}, 'invalid_schema');
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
 
   test('line view queries and previews share the read-only snapshot', () async {
     final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);
@@ -409,7 +447,12 @@ void main() {
         final rows = await client.pages(name, _reads[name]!);
         expect(
           rows,
-          const {'list_terminal_strips', 'list_terminal_levels'}.contains(name)
+          const {
+                'list_terminal_strips',
+                'list_terminal_levels',
+                'list_terminal_bridges',
+                'list_connector_pins',
+              }.contains(name)
               ? isEmpty
               : isNotEmpty,
           reason: name,
@@ -1000,6 +1043,81 @@ void main() {
     },
   );
 
+  test(
+    'sheet, net and physical pages agree on wire sources and conflicts',
+    () async {
+      final snapshot = propertyRun(
+        otherColor: 'RD',
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final list = await client.send('tools/list');
+      final physical = await client.pages('list_physical_connections', {
+        'wireId': 'middle',
+      });
+      final sheet = await client.pages('get_sheet', {'sheetId': 'sheet'});
+      final net = await client.pages('list_net_wires', {
+        'netId': physical.first['netId'],
+      });
+      expect(physical, hasLength(3));
+      expect(net, hasLength(3));
+      for (final (name, rows) in [
+        ('get_sheet', sheet),
+        ('list_physical_connections', physical),
+        ('list_net_wires', net),
+      ]) {
+        final tool = (list['tools'] as List).singleWhere(
+          (v) => v['name'] == name,
+        );
+        final item =
+            tool['outputSchema']['oneOf'][0]['properties']['items']['items'];
+        final schema =
+            name == 'get_sheet'
+                ? (item['oneOf'] as List).singleWhere(
+                  (v) => v['properties']['type']['const'] == 'wire',
+                )
+                : item;
+        final fields = schema['properties'] as Map;
+        final sources = fields['propertySources'];
+        expect(sources['additionalProperties'], isFalse);
+        final color = sources['properties']['colorCode'];
+        expect(color['additionalProperties'], isFalse);
+        expect(color['properties']['origin']['enum'], [
+          'local',
+          'connected',
+          'conflict',
+        ]);
+        expect(color['properties']['source']['additionalProperties'], isFalse);
+        expect(
+          color['properties']['source']['properties']['value']['maxLength'],
+          ProjectLimits.maxWireColor,
+        );
+        final id = name == 'get_sheet' ? 'id' : 'wireId';
+        final middle = rows.singleWhere((r) => r[id] == 'middle');
+        expect(fields.keys, containsAll(middle.keys));
+        expect(middle['effectiveCrossSectionMm2'], 2.5);
+        expect(middle['effectiveWireClass'], 'Lighting');
+        expect(middle, isNot(contains('effectiveColorCode')));
+        expect(middle['propertySources']['colorCode'], {
+          'origin': 'conflict',
+          'source': {'sheetId': 'sheet', 'wireId': 'left', 'value': 'BN'},
+          'conflict': {'sheetId': 'sheet', 'wireId': 'right', 'value': 'RD'},
+        });
+        expect(middle['propertySources']['wireClass']['origin'], 'connected');
+        final left = rows.singleWhere((r) => r[id] == 'left');
+        expect(left['propertySources']['colorCode']['origin'], 'local');
+        expect(left['effectiveColorCode'], 'BN');
+        if (name == 'get_sheet') {
+          expect(left['colorCode'], 'BN');
+          expect(left['wireClass'], 'Lighting');
+          expect(middle, isNot(contains('wireClass')));
+        }
+      }
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
+
   test('get_sheet marks a wire whose route could not be verified', () async {
     final page = Sheet(
       id: 'sheet',
@@ -1323,6 +1441,39 @@ void main() {
   });
 
   test(
+    'bridge ends and connector counterparts have stable identities',
+    () async {
+      final p = contactProject(
+        linked: true,
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final edge =
+          (await client.pages('list_terminal_bridges', {
+            'stripId': 'strip',
+          })).single;
+      expect(edge['chain'], 1);
+      expect(edge['a']['componentId'], 'component_a');
+      expect(
+        edge['b']['terminalId'],
+        p.components[1].electrical!.terminals.single.id,
+      );
+      final pins = await client.pages('list_connector_pins', {});
+      expect(pins.map((row) => row['counterpartId']), ['F', 'M']);
+      final socket =
+          (await client.pages('list_connector_pins', {
+            'componentId': 'F',
+          })).single;
+      expect(socket['counterpartTerminalId'], pins.first['terminalId']);
+      expect(socket['wiringOccurrences'], 1);
+      await client.call('list_connector_pins', {
+        'componentId': 'missing',
+      }, 'missing_component');
+      await client.close();
+    },
+  );
+
+  test(
     'through terminals expose two wiring ports and automatic wires',
     () async {
       final strip = terminalProject(const {
@@ -1338,6 +1489,14 @@ void main() {
       final levels = await client.pages('list_terminal_levels', {
         'stripId': 'strip',
       });
+      final paths = await client.pages('list_physical_connections', {
+        'terminalId': levels.first['terminalId'],
+      });
+      expect(paths, hasLength(1));
+      expect([
+        paths.single['fromNode']['terminalId'],
+        paths.single['toNode']['terminalId'],
+      ], contains(levels.first['terminalId']));
       expect(levels.map((l) => l['level']), [1, 1, 1]);
       expect(levels.map((l) => l['occupied']), [1, 2, 1]);
       await client.call('list_terminal_levels', {

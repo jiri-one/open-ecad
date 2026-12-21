@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../assistant_actions.dart';
 import '../input_fields.dart';
 import '../model.dart';
@@ -6,6 +7,7 @@ import '../physical_connections.dart';
 import '../single_line.dart';
 import '../validation.dart';
 import '../wire_numbering.dart';
+import '../wire_properties.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -110,6 +112,11 @@ final _symbol = _object(
   {'poles': _integer, 'overcurrentPoles': _integer, 'switchedNeutral': _bool},
 );
 
+final _bridgeEnd = _object({
+  'componentId': _id,
+  'terminalId': _id,
+  'designation': _string,
+});
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
 final _endpoint = {
@@ -152,6 +159,27 @@ final _potential = _object(
   {'source': _source, 'distance': _integer},
   {'name': _string, 'conflict': _source},
 );
+
+Json _wireSource(Json type) {
+  final entry = _object({'sheetId': _id, 'wireId': _id, 'value': type});
+  return _object(
+    {'origin': _enum(WireOrigin.values), 'source': entry},
+    {'conflict': entry},
+  );
+}
+
+const _colorCode = {'type': 'string', 'maxLength': ProjectLimits.maxWireColor};
+const _wireClass = {'type': 'string', 'maxLength': ProjectLimits.maxWireClass};
+final _wireProperties = {
+  'effectiveCrossSectionMm2': _number,
+  'effectiveColorCode': _colorCode,
+  'effectiveWireClass': _wireClass,
+  'propertySources': _object({}, {
+    'crossSectionMm2': _wireSource(_number),
+    'colorCode': _wireSource(_colorCode),
+    'wireClass': _wireSource(_wireClass),
+  }),
+};
 
 final _sheetItem = {
   'oneOf': [
@@ -217,7 +245,9 @@ final _sheetItem = {
       },
       {
         'crossSectionMm2': _number,
-        'effectiveCrossSectionMm2': _number,
+        'colorCode': _colorCode,
+        'wireClass': _wireClass,
+        ..._wireProperties,
         'potential': _potential,
         'conflict': _point,
         'unverified': _bool,
@@ -371,6 +401,11 @@ final _terminal = _object(
   {'componentId': _id, 'terminalId': _id, 'designation': _string},
   {'netId': _id},
 );
+final _cableEnd = _object(const {}, {
+  'componentId': _id,
+  'externalTarget': _string,
+  'glandComponentId': _id,
+});
 final _component = _object(
   {
     'componentId': _id,
@@ -392,6 +427,12 @@ final _component = _object(
   },
   {
     'articleId': _id,
+    'cable': _object({
+      'type': _string,
+      'coreCount': {..._integer, 'minimum': 1},
+      'from': _cableEnd,
+      'to': _cableEnd,
+    }),
     'rowKey': _string,
     'auxiliaryOnly': _bool,
     'stripId': _id,
@@ -504,7 +545,7 @@ final tools = {
     ),
     Tool(
       'get_sheet',
-      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Coordinates are in sheet units.',
+      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.',
       required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
@@ -535,6 +576,48 @@ final tools = {
         'severity': _severity,
       },
       item: _finding,
+    ),
+    Tool(
+      'list_terminal_bridges',
+      'List actual bridge edges in chain order with their two isolated levels. Protective contacts require a manual check.',
+      optional: {'stripId': _lookupId},
+      item: _object(
+        {
+          'stripId': _id,
+          'chain': _integer,
+          'position': _integer,
+          'kind': _string,
+          'a': _bridgeEnd,
+          'b': _bridgeEnd,
+          'protective': _bool,
+        },
+        {'potential': _string},
+      ),
+    ),
+    Tool(
+      'list_connector_pins',
+      'List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.',
+      optional: {'componentId': _lookupId},
+      item: _object(
+        {
+          'componentId': _id,
+          'designation': _string,
+          'kind': _string,
+          'functionId': _id,
+          'terminalId': _id,
+          'pin': _string,
+          'position': _integer,
+          'wiringOccurrences': _integer,
+          'referenceOccurrences': _integer,
+          'wireEnds': _integer,
+          'protective': _bool,
+        },
+        {
+          'counterpartId': _id,
+          'counterpartTerminalId': _id,
+          'potential': _string,
+        },
+      ),
     ),
     Tool(
       'list_terminal_strips',
@@ -585,10 +668,11 @@ final tools = {
     ),
     Tool(
       'list_components',
-      'Find components by full designation, strip and terminal number, article or BOM row. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
+      'Find components by full designation, strip and terminal number, article or BOM row. Set cable to true to list cables with their type, core count and ends. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.',
       optional: {
         'componentId': _lookupId,
         'designation': _designation,
+        'cable': _flag,
         'stripId': _lookupId,
         'terminalNumber': InputField.text(64, forbidden: RegExp(r'\u0000')),
         'articleId': _lookupId,
@@ -751,7 +835,7 @@ final tools = {
     ),
     Tool(
       'list_net_wires',
-      'List manual and automatic wires on a net with endpoints and electrical nodes. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
+      'List manual and automatic wires on a net with endpoints, nodes and property sources. Local values override connected values per field. Unresolved conflicts omit the effective value. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
       required: {'netId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object(
@@ -765,13 +849,18 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {'effectiveCrossSectionMm2': _number, 'potential': _potential},
+        {..._wireProperties, 'potential': _potential},
       ),
     ),
     Tool(
       'list_physical_connections',
-      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints.',
-      optional: {'sheetId': _lookupId, 'netId': _lookupId, 'wireId': _wireId},
+      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. A terminalId selects paths ending at that contact, without crossing a bridge or connector pair. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.',
+      optional: {
+        'sheetId': _lookupId,
+        'netId': _lookupId,
+        'wireId': _wireId,
+        'terminalId': _lookupId,
+      },
       item: _object(
         {
           'netId': _id,
@@ -787,6 +876,7 @@ final tools = {
           'closed': _bool,
         },
         {
+          ..._wireProperties,
           'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,

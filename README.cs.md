@@ -218,15 +218,18 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
+| Které kontakty jsou propojené? | `list_terminal_bridges` vrátí oba konce každého můstku a `list_connector_pins` odpovídající kontakty konektoru. Pro zapojení na vybrané straně předejte její `terminalId` nástroji `list_physical_connections`. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
+| Odkud pochází vlastnost vedení? | Ve výstupu `get_sheet`, `list_net_wires` a `list_physical_connections` najdete u každého údaje v `propertySources` zdrojový list, vodič a hodnotu. Při nevyřešeném rozporu výpis uvede dva zdroje a výslednou hodnotu vynechá. Nástroj `get_sheet` vrátí i místní nastavení. |
 | Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
+| Jak najdu kabel a jeho konce? | V `list_components` použijte filtr `cable: true`. Pole `cable.from` a `cable.to` obsahují ID přístroje nebo vnější cíl a případně ID průchodky. Přístroj i průchodku vyhledejte podle jejich `componentId`. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
 | Co potřebuji k jednomu kusu artiklu? | Nástroji `list_article_parts` předejte `articleId`. Dostanete povinné příslušenství a díly sestavy včetně vnořených počtů. |
 | Kolik dílů vyžaduje celý projekt? | Rozpis sestav vrátí `list_bom_parts`. Množství k nákupu, počet balení a přebytek vrátí `list_bom_items`. Oba dotazy vynechávají ceny. |
@@ -323,6 +326,18 @@ kusy evidujte odděleně. Obsazenost míst se počítá ze zapojovacích značek
 na analyzovaných listech. Součet známých šířek vynechává neznámé rozměry
 i příslušenství.
 
+V nabídce **Přístroje → Můstky a konektory** spojíte dvě patra různých těles
+jedné svorkovnice. Rozpojením můstku rozdělíte řetězec. Volbou vynechání
+vnitřního členu výslovně spojíte jeho sousedy. Do kopie se přenesou jen
+můstky, u kterých jste vybrali obě patra.
+
+Spárováním vidlice a zásuvky se propojí shodně označené kontakty a uvolní
+dřívější protikusy. Kontakty bez protějšku zůstanou rozpojené. Můstky
+i spárované kontakty přenášejí potenciál. Vodiče na každé straně si zachovají
+vlastní průřez. Zvlášť ověřte kompatibilitu a jmenovité hodnoty dílů, u PE
+také ochranné kontakty a pospojení. Příkaz `terminal-strips` vypíše také
+můstky a vývody konektorů.
+
 U průchozích svorek s volitelnými směry se označení svorkovnice zobrazí jednou
 na začátku souvislé řady, a to i v PDF a SVG. Chcete-li ho skrýt, dvojklikem
 otevřete první svorku, zvolte **Skrýt označení svorkovnice** a potvrďte tlačítkem
@@ -389,6 +404,23 @@ vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstano
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
 
+### Vlastnosti vedení
+
+Vyberte vodič a v panelu **Vlastnosti** zvolte **Vlastnosti vedení**.
+U ručního úseku můžete zadat průřez v mm², kód barvy nebo třídu vodiče.
+Kód barvy popisuje izolaci a nemění vzhled výkresu. Automatický spoj před
+úpravou převeďte na ruční vodič.
+
+Každý místní údaj má přednost. Vymazáním pole převezmete shodnou hodnotu
+z ostatních úseků téhož vodiče. Dialog uvádí zdrojový list a úsek.
+Při rozporu ukáže oba zdroje a převzatou hodnotu ponechá prázdnou.
+Žádné výchozí hodnoty se nedoplňují automaticky.
+
+Na analyzovaných listech se údaje přenášejí přes ohyby a jednoznačné dvojice
+šipek pokračování. U odboček a vývodů přenos končí. Po řezu ručního vodiče
+zůstanou místní údaje na zachovaných částech. Po přesunu nebo přepojení
+se převzaté hodnoty přepočítají.
+
 ### Náhled čísel vodičů
 
 Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
@@ -438,6 +470,23 @@ Náhled sečte i vnořené díly. Tento rozpis je samostatný. Kusovník a náku
 vycházejí ze zapsaných komponent. Výměna zachová množství, vývody a spoje
 všech výskytů a odmítne nevyhovující šablony. Nepoužité šablony můžete
 při potvrzení doplnit jako volné funkce. Celou změnu vrátíte jedním krokem.
+
+## Kabely
+
+Na kartě **Přístroje** zvolte **Nový kabel**. Zadejte označení, typ a počet
+žil. Vyberte artikl vedený v metrech. Délku můžete nechat prázdnou, dokud ji
+nezjistíte. V kusovníku se počítá délka celého kabelu jednou.
+
+Pro každý konec můžete vybrat instalovaný přístroj nebo popsat vnější cíl.
+Chcete-li přiřadit průchodku, založte ji jako jeden instalovaný kus materiálu
+a vyberte ji u příslušného konce. V kusovníku zůstane tento kus jednou.
+Před smazáním přístroje nebo průchodky nejprve zrušte vazbu v kabelu.
+
+Označení musí být jedinečné mezi kabely. Při shodě s přístrojem poznáte
+kabel podle slova **Kabel** před označením. Změny označení a artiklu se
+týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
+počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
+konců nezmění zapojení vodičů.
 
 ## Nákupní seznam
 

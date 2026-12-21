@@ -174,20 +174,24 @@ void main() {
             precision: 2,
           ),
         );
-        expect(dim.dimensionLabel!.text, entry.value);
+        expect(dim.dimensionLabel('en')!.text, entry.value);
+        expect(
+          dim.presentation('cs').decorations.single.text,
+          entry.value.replaceFirst('.', ','),
+        );
         expect(handles(dim), hasLength(3));
         final moved = dim.pullGrip(handles(dim).last, const Vec2(4, 7));
-        expect(moved.dimensionLabel!.text, entry.value);
+        expect(moved.dimensionLabel('en')!.text, entry.value);
         expect(
-          moved.dimensionLabel!.position,
-          isNot(dim.dimensionLabel!.position),
+          moved.dimensionLabel('en')!.position,
+          isNot(dim.dimensionLabel('en')!.position),
         );
         expect(
           dim
-              .copyWith(geometry: dim.geometry!.copyWith(label: 'Ø 9'))
-              .dimensionLabel!
+              .copyWith(geometry: dim.geometry!.copyWith(label: 'Ø 9.5'))
+              .dimensionLabel('cs')!
               .text,
-          'Ø 9',
+          'Ø 9.5',
         );
       }
     },
@@ -243,22 +247,25 @@ void main() {
       ),
     );
     final long = DrawingElement.fromJson(jsonDecode(jsonEncode(shaft(80))));
-    final result = long.presentation;
+    final result = long.presentation('en');
     expect(result.decorations, hasLength(2));
     expect(result.decorations.first.fill, long.stroke);
     expect(result.decorations.last.fill, isNull);
     near(result.body.path.first.points.single, const Vec2(8, 0));
     near(result.body.path.last.points.single, const Vec2(72, 0));
     final short = shaft(12);
-    expect(short.presentation.body.path, same(short.path));
-    expect(short.presentation.decorations, hasLength(2));
-    expect(shaft(0).presentation.decorations, isEmpty);
+    expect(short.presentation('en').body.path, same(short.path));
+    expect(short.presentation('en').decorations, hasLength(2));
+    expect(shaft(0).presentation('en').decorations, isEmpty);
     final wide = const DrawingLayer(
       id: 'pen',
       name: 'Pen',
       lineWidth: 2,
     ).resolve(long);
-    near(wide.presentation.body.path.first.points.single, const Vec2(16, 0));
+    near(
+      wide.presentation('en').body.path.first.points.single,
+      const Vec2(16, 0),
+    );
     expect(
       () => DrawingGeometry(DrawingShape.sector, [
         a,
@@ -277,7 +284,7 @@ void main() {
         const Vec2(12, -15),
       ], endArrow: DrawingArrow.filled),
     ).copyWith(dash: [3, 2]);
-    final result = arc.presentation;
+    final result = arc.presentation('en');
     final head = result.decorations.single;
     final tip = head.path[1].points.single;
     final base = (head.path[0].points.single + head.path[2].points.single) / 2;

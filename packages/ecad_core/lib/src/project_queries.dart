@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'article_catalog.dart';
 import 'article_relations.dart';
 import 'bom.dart';
@@ -8,6 +9,7 @@ import 'physical_connections.dart';
 import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
+import 'wire_properties.dart';
 
 final class QueryWindow {
   const QueryWindow({this.offset = 0, this.limit = 50});
@@ -63,6 +65,7 @@ typedef ComponentUse =
       ComponentUsage usage,
       Quantity quantity,
       Procurement procurement,
+      CableSpec? cable,
       int occurrences,
       int mountingViews,
       String? placementId,
@@ -141,7 +144,7 @@ typedef NetWire =
       String netId,
       String sheetId,
       String wireId,
-      double? effectiveCrossSectionMm2,
+      WireProperties properties,
       NetPotential? potential,
       WireEndpoint from,
       WireEndpoint to,
@@ -149,6 +152,10 @@ typedef NetWire =
       ElectricalNode toNode,
       bool automatic,
     });
+
+extension NetWireValues on NetWire {
+  double? get effectiveCrossSectionMm2 => properties.crossSectionMm2?.value;
+}
 
 typedef PhysicalWire =
     ({
@@ -159,6 +166,7 @@ typedef PhysicalWire =
       int stepIndex,
       int stepCount,
       PhysicalStep step,
+      WireProperties properties,
       bool closed,
       WireEndpoint? from,
       WireEndpoint? to,
@@ -235,6 +243,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
+  late final _wireProperties = WirePropertyIndex(_project);
   late final _resolver = ProjectResolver(_project);
   late final _devices = {
     for (final s in _project.pages)
@@ -270,6 +279,7 @@ class ProjectQueries {
     String? terminalNumber,
     String? articleId,
     String? rowKey,
+    bool? cable,
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
@@ -283,6 +293,7 @@ class ProjectQueries {
     final rows = _components.values.where((row) {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
+          (cable == null || (c.cable != null) == cable) &&
           (key == null || referenceKey(_resolver.fullDesignation(c)) == key) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
@@ -307,6 +318,7 @@ class ProjectQueries {
           usage: c.usage,
           quantity: c.quantity,
           procurement: c.procurement,
+          cable: c.cable,
           occurrences: row.occurrences.length,
           mountingViews: row.mountingSheetIds.length,
           placementId: row.placementId,
@@ -598,7 +610,7 @@ class ProjectQueries {
           netId: netId,
           sheetId: _ownerSheets[w.from.ownerId]!,
           wireId: w.id,
-          effectiveCrossSectionMm2: _index.crossSectionMm2(w),
+          properties: _wireProperties.ofWire(w.id),
           potential: _potentials.forNet(netId),
           from: w.from,
           to: w.to,
@@ -621,6 +633,7 @@ class ProjectQueries {
   QueryPage<PhysicalWire> physicalConnections({
     String? sheetId,
     String? netId,
+    String? terminalId,
     String? wireId,
     QueryWindow window = const QueryWindow(),
   }) {
@@ -658,6 +671,10 @@ class ProjectQueries {
         if (netId != null && id != netId) continue;
         final fromNode = _index.portNodes[path.from],
             toNode = _index.portNodes[path.to];
+        if (terminalId != null &&
+            fromNode?.terminalId != terminalId &&
+            toNode?.terminalId != terminalId)
+          continue;
         for (final (i, step) in path.steps.indexed) {
           yield (
             netId: id,
@@ -667,6 +684,7 @@ class ProjectQueries {
             stepIndex: i,
             stepCount: path.steps.length,
             step: step,
+            properties: _wireProperties.ofWire(step.wire.id, sheetId: sheet.id),
             closed: path.closed,
             from: path.from,
             to: path.to,

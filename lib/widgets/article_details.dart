@@ -6,7 +6,7 @@ import '../app/controller.dart';
 import '../l10n/language.dart';
 import 'article_search.dart';
 import 'inventory.dart'
-    show decimal, editorDialog, showDocumentEditorDialog, unitLabel;
+    show editorDialog, showDocumentEditorDialog, quantityText;
 
 String _role(ArticlePartRole role) => switch (role) {
   ArticlePartRole.requiredAccessory => l10n.articleRequiredAccessory,
@@ -351,7 +351,7 @@ class ArticleCompositionEditor extends StatelessWidget {
         ),
         for (final p in value.parts)
           row(
-            '${articles[p.articleId]?.name ?? p.articleId} · ${l10n.articleRoleEntry(_role(p.role), p.count.toString())}',
+            '${articles[p.articleId]?.name ?? p.articleId} · ${l10n.articleRoleEntry(_role(p.role), p.count)}',
             () => _part(context, p),
             () => onChanged(
               ArticleComposition(
@@ -432,6 +432,7 @@ Future<bool> assignArticle(
         final replacing = old != null && old.id != article?.id;
         String name(Component item) {
           final designation = resolver.fullDesignation(item);
+          if (item.cable != null) return l10n.cableName(designation);
           return designation.isNotEmpty
               ? designation
               : item.description.isNotEmpty
@@ -480,9 +481,7 @@ Future<bool> assignArticle(
                     ? '${_label(old)} → ${article == null ? l10n.unassignedArticle : _label(article)}'
                     : _label(article!),
               ),
-              Text(
-                '${l10n.quantity} · ${c.quantity.amount == null ? l10n.unspecifiedLabel : decimal(c.quantity.amount)} ${unitLabel(c.quantity.unit)}',
-              ),
+              Text('${l10n.quantity} · ${quantityText(c.quantity)}'),
               Text(l10n.articleChangeHint),
               if (plan.fit.unused.isNotEmpty) ...[
                 Text(
@@ -576,10 +575,9 @@ class ArticleBreakdown extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               title: Text(_label(resolver.articles[row.articleId]!)),
               subtitle: Text(
-                l10n.articleRoleEntry(
-                  _role(row.role),
-                  row.count?.toString() ?? l10n.unspecifiedLabel,
-                ),
+                row.count == null
+                    ? '${_role(row.role)} · ${l10n.unspecifiedLabel}'
+                    : l10n.articleRoleEntry(_role(row.role), row.count!),
               ),
             );
           },

@@ -261,13 +261,14 @@ class DrawingGeometry {
     return (start: a + shift, end: b + shift);
   }
 
-  String get dimensionText {
+  String dimensionText(String language) {
     if (label.isNotEmpty) return label;
     final line = dimensionLine;
     final value = (line.start.distanceTo(line.end) * scale).toStringAsFixed(
       precision,
     );
-    return unit.isEmpty ? value : '$value $unit';
+    final text = Languages.decimal(value, language);
+    return unit.isEmpty ? text : '$text $unit';
   }
 
   Iterable<PathSegment> _segments() sync* {
@@ -369,14 +370,14 @@ extension ShapeEditing on DrawingElement {
     );
   }
 
-  DrawingElement? get dimensionLabel {
+  DrawingElement? dimensionLabel(String language) {
     final g = geometry;
     if (g == null || !g.shape.isDimension) return null;
     final line = g.dimensionLine;
     final delta = line.end - line.start;
     final angle = math.atan2(delta.y, delta.x) * 180 / math.pi;
     final orientation = (angle + 90) % 180 - 90;
-    final caption = g.dimensionText;
+    final caption = g.dimensionText(language);
     final w = math.max(1, caption.runes.length) * fontSize * .6;
     final h = fontSize * 1.25;
     final origin =

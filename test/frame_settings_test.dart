@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/frame_template_files.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/widgets/frame_settings.dart';
@@ -129,6 +130,25 @@ void main() {
   }
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  test(
+    'a template copy uses the pending document language and preserves custom names',
+    () {
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      Languages.current = 'cs';
+      final draft = FrameSettingsDraft(sample())..documentLanguage = 'en';
+      final frame = FrameTemplates.builtin;
+      expect(frameTemplateName(frame), 'Základní rámeček');
+      expect(draft.copyForSelection(frame).name, 'Basic frame – copy');
+      final custom = frame.copyWith(id: 'own', name: 'Zkušební');
+      expect(draft.copyName(custom), 'Zkušební – copy');
+      Languages.current = 'en';
+      draft.documentLanguage = 'cs';
+      expect(draft.copyName(frame), 'Základní rámeček – kopie');
+      expect(draft.copyName(custom), 'Zkušební – kopie');
+    },
+  );
 
   test(
     'draft shared changes and independent copies commit in one undo step',

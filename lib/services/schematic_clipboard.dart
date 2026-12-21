@@ -103,6 +103,8 @@ class SchematicFragment extends SchematicSelection {
       'wires': sheet.wires.map((v) => v.toJson()).toList(),
       'components': data.components.map((v) => v.toJson()).toList(),
       'articles': data.articles.map((v) => v.toJson()).toList(),
+      if (!data.electricalLinks.isEmpty)
+        'electricalLinks': data.electricalLinks.toJson(),
       'strips': data.terminalStrips.map((v) => v.toJson()).toList(),
       if (sheet.continuations.isNotEmpty &&
           data.continuationFormat != defaultContinuationFormat)
@@ -166,6 +168,7 @@ class SchematicFragment extends SchematicSelection {
         'wires',
         'components',
         'articles',
+        'electricalLinks',
         'strips',
         'continuationFormat',
         'links',
@@ -191,6 +194,10 @@ class SchematicFragment extends SchematicSelection {
             max: ProjectLimits.maxArticles,
           ).map(Article.fromJson).toList(),
       components: read('components', Component.fromJson),
+      electricalLinks:
+          map.containsKey('electricalLinks')
+              ? ElectricalLinks.fromJson(map['electricalLinks'])
+              : const ElectricalLinks.empty(),
       terminalStrips: read('strips', TerminalStrip.fromJson),
       continuationFormat: jsonString(
         map,
@@ -295,12 +302,14 @@ class SchematicFragment extends SchematicSelection {
           sheet.drawingLayers.map((l) => l.id),
           sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
         ) ||
-        !exact(data.components.map((v) => v.id), [
-          for (final d in sheet.devices) d.componentId,
-          if (cut)
-            for (final c in data.components)
-              c.procurement.includedInComponentId,
-        ]) ||
+        !exact(
+          data.components.map((v) => v.id),
+          SchematicSelection.selectedComponents(
+            data,
+            sheet.devices,
+            includeSuppliers: cut,
+          ).map((c) => c.id),
+        ) ||
         !exact(
           data.articles.map((v) => v.id),
           ArticleRelations(data).usedBy(data.components),
@@ -413,6 +422,9 @@ class SchematicFragment extends SchematicSelection {
     }
     ids.addAll(copy.selectedIds);
     allocation = allocation.copyWith(
+      electricalLinks: allocation.electricalLinks.plus(
+        copy.preview.electricalLinks,
+      ),
       components: [...allocation.components, ...copy.preview.components],
       continuationLinks: [
         ...allocation.continuationLinks,

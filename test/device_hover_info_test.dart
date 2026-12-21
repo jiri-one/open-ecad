@@ -26,7 +26,7 @@ void main() {
       expect(info.label, '=TEST+BOX-Q1');
       expect(
         info.detail,
-        'Popis: Zkušební ochrana\nSymbol: Jistič\nFunkce: Ochrana motoru\n'
+        'Popis: Zkušební ochrana\nZnačka: Jistič\nFunkce: Ochrana motoru\n'
         'Artikl: Zkušební jistič\nVýrobce: Test výrobce\nModel: TEST-42\n'
         'Rozměry: š 60 × v 80 × h 30 mm',
       );
@@ -37,7 +37,7 @@ void main() {
       expect(mounting.label, info.label);
       expect(mounting.detail, contains('Funkce: Ochrana motoru'));
       expect(mounting.detail, contains('Rozměry: š 60 × v 80 × h 30 mm'));
-      expect(mounting.detail, isNot(contains('Symbol:')));
+      expect(mounting.detail, isNot(contains('Značka:')));
     },
   );
 
@@ -58,7 +58,7 @@ void main() {
       );
       expect(
         schematicInfo(missing)!.tooltip,
-        'Přístroj bez označení\nSymbol: Jistič\nRozměry: h 21,5 mm',
+        'Přístroj bez označení\nZnačka: Jistič\nRozměry: h 21,5 mm',
       );
       expect(
         mountingInfo(missing)!.tooltip,
@@ -114,7 +114,7 @@ void main() {
       );
       final info = schematicInfo(terminal)!;
       expect(info.label, '+CAB-X5:7');
-      expect(info.detail, contains('Symbol: Svorka'));
+      expect(info.detail, contains('Značka: Svorka'));
       expect(info.detail, contains('bez elektrického připojení'));
       expect(info.tooltip, isNot(contains('opaque')));
     },

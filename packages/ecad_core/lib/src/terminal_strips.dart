@@ -190,6 +190,12 @@ final class TerminalStripIndex {
     final appearances = <String, List<DeviceOccurrence>>{};
     final ends = <TerminalRef, int>{};
     final used = <String>{};
+    final bridged = {
+      for (final b in project.electricalLinks.bridges) ...[
+        b.a.terminalId,
+        b.b.terminalId,
+      ],
+    };
     for (final sheet in project.pages) {
       final analysed = project.analyses(sheet);
       var wired = false;
@@ -229,7 +235,7 @@ final class TerminalStripIndex {
         contacts.values.toList()
           ..sort((a, b) => naturalCompare(a.label, b.label)),
         occurrences,
-        used.contains(f.id),
+        used.contains(f.id) || bridged.contains(f.terminalIds.single),
       );
     }
 

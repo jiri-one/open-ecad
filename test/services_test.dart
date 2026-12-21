@@ -621,6 +621,85 @@ void main() {
   });
 
   group('optional Ollama', () {
+    test('instructions and symbol names use the requested language', () async {
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      for (final language in ['cs', 'en']) {
+        Languages.current = language;
+        late List messages;
+        final client = MockClient((request) async {
+          messages = jsonDecode(request.body)['messages'] as List;
+          return http.Response('', 503);
+        });
+        addTearDown(client.close);
+        final result = await AssistantService(
+          httpClient: client,
+        ).proposeWithOllama(
+          'Q1',
+          project: project,
+          sheetId: 'sheet_power',
+          settings: const AiProviderSettings(),
+        );
+        expect(messages.first['content'], contains('language code $language'));
+        expect(jsonDecode(messages.last['content'])['symbols'], {
+          for (final d in SymbolCatalog.definitions)
+            d.kind.name: d.labelFor(language),
+        });
+        expect(result.supported, isFalse);
+        expect(result.message, contains('HTTP 503'));
+        Languages.current = 'en';
+        expect(result.message, contains('server address'));
+        Languages.current = 'cs';
+        expect(result.message, contains('adresu serveru'));
+      }
+    });
+
+    test('transport and decoding errors use translated messages', () async {
+      final previous = Languages.current;
+      addTearDown(() => Languages.current = previous);
+      for (final (response, en, cs) in [
+        (
+          http.Response('invalid JSON', 200),
+          'invalid response',
+          'neplatnou odpověď',
+        ),
+        (
+          http.Response.bytes([255], 200),
+          'invalid response',
+          'neplatnou odpověď',
+        ),
+        (
+          http.Response('{"message":{}}', 200),
+          'does not contain',
+          'chybí návrh',
+        ),
+        (
+          http.Response('{"message":{"content":"{}"}}', 200),
+          'required schema',
+          'požadovanému schématu',
+        ),
+        (null, 'could not connect', 'nepodařilo připojit'),
+      ]) {
+        final client = MockClient(
+          (_) async => response ?? (throw http.ClientException('detail')),
+        );
+        addTearDown(client.close);
+        final proposal = await AssistantService(
+          httpClient: client,
+        ).proposeWithOllama(
+          'Q1',
+          project: project,
+          sheetId: 'sheet_power',
+          settings: const AiProviderSettings(),
+        );
+        expect(proposal.supported, isFalse);
+        Languages.current = 'en';
+        expect(proposal.message.toLowerCase(), contains(en));
+        Languages.current = 'cs';
+        expect(proposal.message.toLowerCase(), contains(cs));
+      }
+    });
+
     test(
       'requests JSON schema only on explicit model call and validates output',
       () async {
@@ -786,7 +865,7 @@ void main() {
         );
         expect(proposal.supported, isFalse);
         expect(proposal.commands, isEmpty);
-        expect(proposal.message, contains('64 kB'));
+        expect(proposal.message, contains('64 KiB'));
         client.close();
       },
     );

@@ -300,7 +300,12 @@ class _GraphicInspectorState extends State<GraphicInspector> {
           field(_Field.textTool, lines: 4),
         ],
         if (isDimension) ...[
-          field(_Field.caption, hint: geometry!.dimensionText),
+          field(
+            _Field.caption,
+            hint: geometry!.dimensionText(
+              widget.controller.project.documentLanguage,
+            ),
+          ),
           field(_Field.scale),
           field(_Field.unit),
           choice(l10n.dimensionPrecision, precision, [

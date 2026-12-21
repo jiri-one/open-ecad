@@ -94,8 +94,9 @@ void checkSchematicChanges(
 
 bool _preservesWiring(EcadCommand command) => switch (command) {
   ReorderSheets() => true,
-  AddSheet(:final sheet) =>
-    sheet.wires.isEmpty &&
+  AddSheet(:final sheet, :final electricalLinks) =>
+    electricalLinks.isEmpty &&
+        sheet.wires.isEmpty &&
         sheet.corners.isEmpty &&
         sheet.continuations.isEmpty &&
         sheet.devices.every(

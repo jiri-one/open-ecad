@@ -65,16 +65,33 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering,
-properties, terminal numbering, port blocks, function queries, article
-catalogue, assignments, materials, purchasing, potential, wire numbering, drawing
-and export test scenarios are
+properties, terminal numbering, bridges, connectors, port blocks, function
+queries, article catalogue, assignments, materials, purchasing, cables,
+potential, wire numbering, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
-under the MIT license. The Dart tests use synthetic data. Core file
-paths are relative to `packages/ecad_core/`. Widget tests are relative to
-the repository root.
+under the MIT license. The Dart tests use synthetic data. Paths in each
+row start relative to `packages/ecad_core/` unless that prefix is explicit.
+App and Widget mark paths relative to the repository root for the rest
+of the row.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/electrical_links.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `new`, `touches`, `other`, `copied`, `remapped` | Identify both ends by component and terminal, remap only complete selected edges |
+| `lib/src/engine.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `bridge` | Explicitly bypass an internal member of a linear chain |
+| `lib/src/link_index.dart` | `crates/openecraft-design/src/strips.rs` · `chains_of`, `jumper_numbers` | Order paths by strip position and keep isolated levels separate |
+| `lib/src/link_index.dart` | `crates/openecraft-design/src/plugs.rs` · `pins`, `sort_pins`, `move_pin`, `sort`, `problems` | Contact order, pin movement and unmatched contacts |
+| `lib/src/engine.dart` | `crates/openecraft-design/src/plugs.rs` · `couple`, `uncouple` | Replace both former counterparts in a single transaction |
+| `lib/src/link_report.dart` | `crates/openecraft-design/src/plugs.rs` · `rows`, `crates/openecraft-design/src/strips.rs` · `strip_jumpers` | List pins, unused contacts and numbered bridge edges |
+| `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/netlist_queries.rs` · `a_jumper_on_an_upper_level_of_a_block_joins_as_in_a_whole_build`, `crates/openecraft-api/src/builtin/terminals/tests.rs` · `a_jumper_follows_its_terminal_to_another_level` | Reassign a level and copy the linked upper terminals |
+| `test/electrical_links_test.dart`, `test/mcp_test.dart` | `crates/openecraft-analysis/src/reports/diagrams/tests.rs` · `pin_connections_follow_the_plug_sides` | Query the physical wiring of one side only |
+| `test/electrical_links_test.dart` | `crates/openecraft-model/src/model/jumper_links/tests.rs` · `a_terminal_taken_out_of_the_middle_of_a_chain_leaves_its_neighbours_linked`, `links_are_written_with_their_ends_and_read_back`, `a_copy_keeps_the_links_between_copied_terminals_joined_over_the_others` | Explicit bypass, round trips and copies with gaps left open |
+| `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/strips.rs` · `jumpers_join_potentials`, `jumpers_know_the_level_of_their_terminals`, `jumpers_are_numbered_in_strip_order`, `removing_a_middle_link_splits_a_chain_into_two_numbers`, `a_cycle_a_deleted_end_and_a_refused_kind_are_reported` | Trace potentials across levels, split chains and reject invalid links |
+| `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/plugs.rs` · `pin_pairs_pass_the_potential_and_separate_the_connections`, `a_plug_coupled_to_its_counterpart_joins_the_potential_pin_by_pin`, `coupling_to_another_plug_uncouples_the_former_counterpart`, `a_plug_is_not_coupled_to_a_strip_or_itself_and_a_one_way_coupling_is_reported`, `deleting_a_coupled_plug_is_reported_once_and_uncoupling_clears_both_rows` | Match, replace, disconnect and delete connector pairs |
+| `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/plugs.rs` · `rows_show_both_sides_order_and_spare_pins`, `a_pin_moves_before_another_or_to_the_end_and_a_new_one_takes_its_place_by_designation`, `a_new_pin_of_a_kind_not_listed_goes_last`, `a_coupled_plug_is_saved_in_format_11_and_read_back` | Preserve pin identities during insertion, reordering and serialization |
+| `test/electrical_links_test.dart`, `test/mcp_test.dart`, `test/cli_test.dart` | `crates/openecraft-api/src/builtin/plugs/tests.rs` · `plugs_are_listed_with_their_pins`, `moving_and_sorting_pins_are_typed_steps_that_undo`, `coupling_and_uncoupling_are_typed_steps_that_undo` | Read pin identities, move pins and undo pairing |
+| Widget `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/plugs.rs` · `placement_numbers_pins_per_plug`, `crates/openecraft-api/src/builtin/plugs/tests.rs` · `plugs_are_coupled_and_uncoupled_by_commands` | Per-component numbering and reversible pairing in the editor |
+| `test/cable_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (34, 99, 112, 143, 215, 231, 256, 265, 293, 997), `crates/openecraft-analysis/tests/it/model_crate/model_device_ref.rs` (428, 455, 517, 643) | Independent cable and device identities, material changes, atomic renames, dependency copies, snapshot and undo |
+| Widget `test/cable_test.dart` | `openecraft/src/app/cable_rename/tests.rs` (187, 211, 326, 344), `openecraft/src/app/cables_ui/tests.rs` (45, 69, 105) | Cancelled and stale edits, separate identities, material and end selection in one history step |
 | `lib/src/terminal_strips.dart` | `crates/openecraft-model/src/model.rs` · `manual_rank`, `crates/openecraft-model/src/model/terminal_order.rs` · `sort`, `keys_after_move` | Insert new labels into a manual order and assign sparse positions to whole bodies |
 | `lib/src/terminal_strips.dart`, `lib/src/structure.dart` | `crates/openecraft-design/src/strips.rs` · `terminals_where`, `add_spare`, `renumber`, `crates/openecraft-model/src/model.rs` · `terminal_key`, `MAX_TERMINAL_LEVEL` | Analysed occurrences, installed reserves, level labels and numbering |
 | `test/terminal_strips_test.dart` | `crates/openecraft-model/src/model/terminal_order/tests.rs` · `keyed_items_go_by_key_and_the_others_by_designation_among_them`, `a_move_changes_the_moved_keys_alone`, `a_move_keys_the_items_without_a_key_where_they_are_and_rekeys_a_broken_list` | Natural insertion, moves and dense positions |
@@ -158,11 +175,13 @@ the repository root.
 | Widget `test/clipboard_transfer_test.dart`, `test/sheet_context_menu_test.dart` | `crates/openecraft-core/src/transfer/tests.rs` (53, 106–244), `openecraft/src/app/transfer_ui/tests.rs` (31, 63, 197, 223) | Copying sheets between open projects, isolated IDs, locked layers and destination history |
 | Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1058, 1939–2154), `openecraft/src/app/commands_ui/tests.rs` (43) | Pointer and click placement, positions across sheets and projects, detached contacts and moving main functions |
 | Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (315–475, 873), `crates/openecraft-core/src/arrange/tests.rs` (57–87), `openecraft/src/app/arrange_ui/tests.rs` (297) | Free designations, procurement links, grouped copies, quantities and identity across undo and redo |
+| `lib/src/iec_builder.dart`, `lib/src/iec_symbols.dart`, `lib/src/iec_switches.dart`, `lib/src/iec_power.dart` | `crates/openecraft-model/src/symbols.rs`, `crates/openecraft-model/src/symbols/iec.rs` | IEC symbol construction, graphics and connection points |
+| `lib/src/l10n/messages.g.dart` | `crates/openecraft-model/src/symbols.rs`, `crates/openecraft-model/src/symbols/iec.rs` | English symbol names in the generated catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
 | `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
 | `lib/src/symbol_replacement.dart`, `lib/src/routing.dart` | `crates/openecraft-design/src/ops.rs` · `replace_symbol`, `refuse_replace`, `replacements` | Common choices and connections following their port order |
-| `lib/src/commands.dart`, `lib/src/engine.dart`, `lib/src/symbol_replacement.dart` | `crates/openecraft-design/src/placement_ops.rs` · `replace_symbol`, `crates/openecraft-api/src/builtin/drawing.rs` · `replace_symbol` | Require the same port count when changing a placed symbol |
+| `lib/src/commands.dart`, `lib/src/engine.dart`, `lib/src/symbol_replacement.dart` | `crates/openecraft-design/src/placement_ops.rs` · `replace_symbol`, `crates/openecraft-api/src/builtin/drawing.rs` · `replace_symbol` | Select placements and a replacement symbol, then require the same port count |
 | `lib/src/read_tools.dart`, `lib/src/mcp/schemas.dart` | `crates/openecraft-api/src/builtin/drawing.rs` · `list_symbol_replacements` | Query the choices shared by the selected devices |
 | Widget `lib/widgets/project_panel.dart` | `crates/openecraft-panes/src/app/symbol_editor.rs` · `list_groups`, `builtin_def` | Show used symbols and their counts |
 | Widget `lib/widgets/symbol_replacement.dart`, `lib/widgets/properties_panel.dart` | `crates/openecraft-panes/src/app/replace_symbol.rs` · `targets`, `Picker::shown`, `replace_step` | Filter choices and replace a selection in one step |
@@ -210,13 +229,13 @@ the repository root.
 | Widget `test/drawing_text_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs`, `crates/openecraft-canvas/src/editor/text_frame/tests.rs` | Repeated text placement, confirmation, cancellation, editing without a redundant undo step |
 | Dart `packages/ecad_core/test/frame_grid_test.dart`, widget `test/frame_grid_test.dart` | `crates/openecraft-model/src/frame/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Reference strips, paper margins and orientation, target columns, project and structure numbering, and mixed frames |
 | Dart `packages/ecad_core/test/title_block_test.dart`, widget `test/title_block_test.dart` | `crates/openecraft-core/src/forms/tests.rs`, `crates/openecraft-core/src/render/tests.rs` | Live project, page and grid fields, neighbouring sheets, property overrides, line breaks, width fitting, per-type title blocks, shared references, centred PNG logos, moving images in previews, default image slots and embedded exports |
-| `lib/src/domain.dart`, `lib/src/model.dart` | `crates/openecraft-model/src/model.rs` | Scoped link keys and placement rules from `interruption_key`, `set_text_side` and `set_text_along` |
+| `lib/src/domain.dart` | `crates/openecraft-model/src/model.rs` | Scoped link keys and placement rules from `interruption_key`, `set_text_side` and `set_text_along` |
 | `lib/src/continuations.dart`, `lib/src/project_queries.dart` | `crates/openecraft-design/src/index.rs` | Drawing order, stars, pairs and adjacent sheets from `interruption_targets`, `chain_targets` and `outgoing` |
 | `lib/src/validation.dart`, `lib/src/continuations.dart` | `crates/openecraft-analysis/src/checks.rs` | Chain warnings from `check_interruption_directions` |
-| `lib/src/continuation_text.dart` | `crates/openecraft-design/src/references.rs` | Project and marker formats from `interruption_pattern` and `interruption_text` |
+| `lib/src/model.dart`, `lib/src/continuation_text.dart` | `crates/openecraft-model/src/model.rs`, `crates/openecraft-design/src/references.rs` | Project and marker formats from `interruption_pattern` and `interruption_text` |
 | `lib/src/continuation_text.dart` | `crates/openecraft-design/src/netlist/landing.rs` | Local wire destinations from `landings` |
 | `lib/src/continuation_text.dart` | `crates/openecraft-model/src/frame.rs` | Frame columns and outside positions from `column_at` |
-| `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Wire section inheritance through markers from `runs` and `net_values` |
+| `lib/src/resolver.dart`, `lib/src/model.dart` | `crates/openecraft-design/src/potentials.rs` | Explicit wire cross-sections and inheritance through markers from `runs` and `net_values` |
 | `lib/src/continuations.dart`, app `lib/widgets/continuation_editor.dart` | `crates/openecraft-api/src/builtin/drawing.rs` | Selection edits and placement validation from `place_interruption_texts` |
 | App `lib/services/continuation_layout.dart`, `lib/services/schematic_annotations.dart` | `crates/openecraft-core/src/render/interruption.rs` | Side and vertical placement from `side_places`, `turned_places` and `interruption_places` |
 | App `lib/editor/schematic_canvas.dart`, `lib/services/project_export.dart` | `crates/openecraft-core/src/render/interruption.rs` | Per-target links, rotated text and hit areas from `draw_xref`, `put_text` and `interruption_text_bounds` |
@@ -235,6 +254,7 @@ the repository root.
 | Widget `test/project_export_navigation_test.dart`, `test/continuation_layout_test.dart` | `crates/openecraft-core/src/render/tests.rs` | Placed and rotated text with matching link rectangles |
 | `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (73, 196, 309, 325, 342, 364, 381, 399) | Names across feed-through terminals and main poles, independent poles, renamed pins, auxiliary contacts, protective conductors and conflicting names |
 | Widget `test/potentials_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (292), `crates/openecraft-core/src/render/potential/tests.rs` (60, 100, 117) | Showing the source, keeping names clear of rotated glyphs, the frame and neighbouring conductors |
+| `test/wire_properties_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/potentials.rs` (84, 466, 488), `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` (200), `crates/openecraft-design/src/conndef/tests.rs` (41) | Local values by field, branch isolation, source agreement and order-independent conflicts |
 | `test/wire_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/wirenum.rs` (34, 69, 123, 176, 207, 240), `crates/openecraft-analysis/tests/it/design_crate/conndef.rs` (216, 249, 517, 558, 570), `crates/openecraft-analysis/src/reports/tests.rs` (291) | Fixed and reserved numbers, collisions, reversed routes, cuts, continuations and changed pins |
 | `test/physical_connections_test.dart` | `cli/src/session/tests.rs` (276), `crates/openecraft-session/src/session/tests.rs` (1325) | Comparing a sequence of edits and undo with a fresh analysis |
 | `test/physical_connections_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/netlist.rs` (109, 298, 309, 320), `crates/openecraft-design/src/netlist/contacts/tests.rs` (59, 78, 161), `crates/openecraft-design/src/netlist/paths/contacts/tests.rs` (23) | Separate crossings, reference symbols and explicit pins on a through line |

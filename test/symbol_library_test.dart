@@ -168,7 +168,7 @@ Future<(EditorController, Finder)> _openLibrary(WidgetTester tester) async {
   await tester.pumpAndSettle();
   final search = find.byWidgetPredicate(
     (widget) =>
-        widget is TextField && widget.decoration?.hintText == 'Najít symbol…',
+        widget is TextField && widget.decoration?.hintText == 'Najít značku…',
   );
   return (app, search);
 }
@@ -308,7 +308,7 @@ void main() {
     expect(app.placingKind, DeviceKind.rcd2);
     await tester.enterText(search, 'civka');
     await tester.pumpAndSettle();
-    expect(find.text('Žádný odpovídající symbol.'), findsOneWidget);
+    expect(find.text('Žádná odpovídající značka.'), findsOneWidget);
   });
 
   testWidgets('library terminal opens the strip and port chooser', (

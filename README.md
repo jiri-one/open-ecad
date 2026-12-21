@@ -215,15 +215,18 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
+| Which contacts are linked? | Use `list_terminal_bridges` for both ends of each bridge and `list_connector_pins` for matching contacts. Pass either `terminalId` to `list_physical_connections` to trace wiring on that side. |
 | How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
+| Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
+| How do I find a cable and its ends? | Set `cable: true` in `list_components`. The `cable.from` and `cable.to` fields can hold a device ID or external destination and a gland ID. Look up each device or gland by its `componentId`. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 | What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
 | How many parts does the project require? | Use `list_bom_parts` for the assembly breakdown. Use `list_bom_items` for purchase quantities, whole packs and surplus. Neither query returns prices. |
@@ -316,6 +319,18 @@ An installed reserve counts in the BOM even without a drawing symbol. Mark
 loose purchase spares separately. Contact counts use wiring symbols on
 analysed sheets. Known widths exclude missing dimensions and accessories.
 
+Open **Devices → Bridges and connectors** to join two levels on separate
+bodies of one strip. Disconnect an edge to split a chain. Bypass an inner
+member to connect its neighbours explicitly. A copy keeps only bridges
+whose two levels you selected.
+
+Pair a plug with a socket to connect contacts with matching designations.
+Pairing releases former counterparts. Missing contacts remain open. Bridges
+and paired contacts carry potential while each wiring run keeps its own
+cross-section. Check part compatibility and ratings separately. For PE,
+also verify protective contacts and bonding. The `terminal-strips` CLI
+report includes both bridges and connector pins.
+
 For adjustable feed-through terminals, the strip designation appears once at
 the start of each continuous row, including in PDF and SVG. To hide it,
 double-click the first terminal, select **Hide terminal strip designation** and
@@ -388,6 +403,23 @@ passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
 
+### Wire properties
+
+Select a wire and choose **Wire properties** in **Properties**. Enter the
+cross-section in mm², colour code or wire class for a manual segment. The
+colour code records the insulation colour and leaves the drawing unchanged.
+To edit an automatic connection, convert it to a manual wire first.
+
+Each local value takes precedence. Clear a field to use the value shared by
+the other segments of the same wire. The dialog identifies the source sheet
+and segment. If the sources disagree, it shows both and leaves the inherited
+value unset. There are no automatic defaults.
+
+On analysed sheets, values pass through bends and unambiguous pairs of
+continuation arrows. Branches and terminals stop them. Cutting a manual wire
+preserves local settings on the retained parts. Moving or reconnecting a
+segment recalculates inherited values.
+
 ### Previewing wire numbers
 
 Select a wire and choose **Preview wire numbers** in **Properties**. The
@@ -440,6 +472,23 @@ BOM and purchase totals, which use recorded components. Replacement preserves
 quantities, terminals and connections across all views and rejects incompatible
 templates. You can add unused templates as free functions when confirming.
 Undo restores the whole change in one step.
+
+## Cables
+
+In **Devices**, choose **New cable**. Enter a designation, type and core
+count. Select an article measured in metres. Leave the length blank if it
+is unknown. The bill of materials counts the length of the whole cable once.
+
+For each end, you can select an installed device or describe an external
+destination. To assign a gland, add it to the inventory as one installed
+piece of material and select it at that end. Its quantity stays at one.
+Clear the link in the cable before deleting the device or gland.
+
+Cable designations must be unique among cables. When a device has the
+same designation, look for **Cable** before the designation. Renaming or
+replacing the article affects only the selected item. **New cable of this
+type** copies the type, core count and article. Enter the new length and
+ends separately. Recording cable ends leaves the wiring unchanged.
 
 ## Purchase lists
 

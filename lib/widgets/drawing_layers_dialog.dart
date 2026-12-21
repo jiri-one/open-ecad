@@ -66,6 +66,7 @@ Future<void> showDrawingLayers(
   EditorController controller,
 ) async {
   final sheet = controller.sheet;
+  final prefix = translations(controller.project.documentLanguage).drawingLayer;
   final layers = [...sheet.drawingLayers];
   var active = sheet.activeLayerId;
   final accepted = await showDialog<bool>(
@@ -74,10 +75,13 @@ Future<void> showDrawingLayers(
         (context) => StatefulBuilder(
           builder: (context, refresh) {
             Future<void> edit([DrawingLayer? old]) async {
+              final names = {
+                for (final l in layers)
+                  if (l != old) l.name.toLowerCase(),
+                l10n.baseDrawingLayer.toLowerCase(),
+              };
               var serial = 1;
-              while (layers.any(
-                (l) => l.name == '${l10n.drawingLayer} $serial',
-              )) {
+              while (names.contains('$prefix $serial'.toLowerCase())) {
                 serial++;
               }
               final layer = await showDialog<DrawingLayer>(
@@ -88,13 +92,9 @@ Future<void> showDrawingLayers(
                           old ??
                           DrawingLayer(
                             id: newId('layer'),
-                            name: '${l10n.drawingLayer} $serial',
+                            name: '$prefix $serial',
                           ),
-                      names: {
-                        for (final l in layers)
-                          if (l != old) l.name.toLowerCase(),
-                        l10n.baseDrawingLayer.toLowerCase(),
-                      },
+                      names: names,
                       creating: old == null,
                     ),
               );

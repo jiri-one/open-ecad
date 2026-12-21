@@ -127,12 +127,13 @@ abstract final class ProjectTemplates {
       final v = entry.value;
       if (v is! String && v is! bool && !(v is num && v.isFinite))
         throw _invalid;
-      final text = v.toString().trim();
+      final text = '$v'.trim();
       if (text.isEmpty ||
           text.length > FrameLimits.text ||
           text.contains('\u0000'))
         throw _invalid;
-      if (ratings.containsKey(entry.key)) {
+      final rating = ratings.containsKey(entry.key);
+      if (rating) {
         final n = double.tryParse(text.replaceAll(',', '.'));
         if (n == null || !n.isFinite || n <= 0) {
           throw const EcadException(
@@ -141,7 +142,13 @@ abstract final class ProjectTemplates {
           );
         }
       }
-      replacements[entry.key] = text;
+      replacements[entry.key] =
+          v is num || rating
+              ? Languages.decimal(
+                text.replaceAll(',', '.'),
+                template.documentLanguage,
+              )
+              : text;
     }
     var budget = ProjectLimits.maxFileBytes;
     String fill(String value) {

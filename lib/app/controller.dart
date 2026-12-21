@@ -2098,13 +2098,17 @@ class EditorController extends ChangeNotifier {
           return frame.id;
         }
         if (identical(existing, frame)) return existing.id;
-        final definition = jsonEncode(frame);
+        final resolved = copyFrameDefinition(frame, project.documentLanguage);
+        final definitions = {
+          jsonEncode(frame),
+          if (resolved.name != frame.name)
+            jsonEncode(resolved.copyWith(id: frame.id)),
+        };
         for (final item in project.frameTemplates) {
-          if (jsonEncode(item.copyWith(id: frame.id)) == definition) {
+          if (definitions.contains(jsonEncode(item.copyWith(id: frame.id)))) {
             return item.id;
           }
         }
-        final resolved = frame.copyWith(id: newId('frame'));
         commands.add(AddFrameTemplate(resolved));
         return resolved.id;
       }
@@ -2305,32 +2309,37 @@ class EditorController extends ChangeNotifier {
           position: position ?? Vec2.zero,
         );
         functionId = seed.device.functionId;
-        final occupied =
-            electrical.terminals
-                .map((t) => referenceKey(t.designation))
-                .toSet();
-        final terminals =
-            seed.component.electrical!.terminals.map((t) {
-              var label = t.designation;
-              for (var n = 2; occupied.contains(referenceKey(label)); n++) {
-                label = '${t.designation}.$n';
-              }
-              occupied.add(referenceKey(label));
-              return t.copyWith(designation: label);
-            }).toList();
-        commands.add(
-          UpdateComponent(
-            component.copyWith(
-              electrical: electrical.copyWith(
-                terminals: [...electrical.terminals, ...terminals],
-                functions: [
-                  ...electrical.functions,
-                  ...seed.component.electrical!.functions,
-                ],
+        final connector = Connector.of(component);
+        if (connector != null && connector.kind == kind) {
+          commands.add(connector.insertPin(seed.component.electrical!));
+        } else {
+          final occupied =
+              electrical.terminals
+                  .map((t) => referenceKey(t.designation))
+                  .toSet();
+          final terminals =
+              seed.component.electrical!.terminals.map((t) {
+                var label = t.designation;
+                for (var n = 2; occupied.contains(referenceKey(label)); n++) {
+                  label = '${t.designation}.$n';
+                }
+                occupied.add(referenceKey(label));
+                return t.copyWith(designation: label);
+              }).toList();
+          commands.add(
+            UpdateComponent(
+              component.copyWith(
+                electrical: electrical.copyWith(
+                  terminals: [...electrical.terminals, ...terminals],
+                  functions: [
+                    ...electrical.functions,
+                    ...seed.component.electrical!.functions,
+                  ],
+                ),
               ),
             ),
-          ),
-        );
+          );
+        }
         symbol = seed.device.symbol;
       }
     } else {

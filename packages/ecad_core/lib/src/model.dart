@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:collection';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -9,6 +10,8 @@ import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
 import 'structure.dart';
+import 'electrical_links.dart';
+export 'electrical_links.dart';
 import 'sheet_document.dart';
 export 'sheet_document.dart';
 export 'device_kind.dart';
@@ -45,6 +48,8 @@ abstract final class ProjectLimits {
   static const maxSourcePage = 1000000;
   static const maxDevices = 20000;
   static const maxWires = 40000;
+  static const maxWireColor = 32;
+  static const maxWireClass = 100;
   static const maxWaypoints = 256;
   static const maxGraphics = 500000;
   static const maxPathSegments = 10000;
@@ -406,6 +411,8 @@ class Wire {
     required this.to,
     List<Vec2> waypoints = const [],
     this.crossSectionMm2,
+    this.colorCode,
+    this.wireClass,
     this.fromLeadLimit,
     this.toLeadLimit,
   }) : waypoints = List.unmodifiable(waypoints);
@@ -414,6 +421,16 @@ class Wire {
   final WireEndpoint to;
   final List<Vec2> waypoints;
   final double? crossSectionMm2;
+  final String? colorCode;
+  final String? wireClass;
+  static final _controls = RegExp(r'[\x00-\x1f\x7f-\x9f\u2028\u2029]');
+  static bool validLabel(String? value, int limit) =>
+      value == null ||
+      value.isNotEmpty &&
+          value.length <= limit &&
+          value.trim() == value &&
+          !_controls.hasMatch(value);
+
   // A fixed bend can land on the moving lead's axis and look attached after reload.
   final int? fromLeadLimit, toLeadLimit;
   bool get isAutomatic => false;
@@ -441,6 +458,8 @@ class Wire {
     WireEndpoint? to,
     List<Vec2>? waypoints,
     Object? crossSectionMm2 = unchanged,
+    Object? colorCode = unchanged,
+    Object? wireClass = unchanged,
     int? fromLeadLimit,
     int? toLeadLimit,
   }) => Wire(
@@ -452,6 +471,10 @@ class Wire {
         identical(crossSectionMm2, unchanged)
             ? this.crossSectionMm2
             : (crossSectionMm2 as num?)?.toDouble(),
+    colorCode:
+        identical(colorCode, unchanged) ? this.colorCode : colorCode as String?,
+    wireClass:
+        identical(wireClass, unchanged) ? this.wireClass : wireClass as String?,
     fromLeadLimit:
         fromLeadLimit ?? (waypoints == null ? this.fromLeadLimit : null),
     toLeadLimit: toLeadLimit ?? (waypoints == null ? this.toLeadLimit : null),
@@ -463,6 +486,8 @@ class Wire {
     'to': to.toJson(),
     'waypoints': waypoints.map((p) => p.toJson()).toList(),
     if (crossSectionMm2 != null) 'crossSectionMm2': crossSectionMm2,
+    if (colorCode != null) 'colorCode': colorCode,
+    if (wireClass != null) 'wireClass': wireClass,
     if (fromLeadLimit != null) 'fromLeadLimit': fromLeadLimit,
     if (toLeadLimit != null) 'toLeadLimit': toLeadLimit,
   };
@@ -476,6 +501,8 @@ class Wire {
         'to',
         'waypoints',
         'crossSectionMm2',
+        'colorCode',
+        'wireClass',
         'fromLeadLimit',
         'toLeadLimit',
       },
@@ -499,6 +526,14 @@ class Wire {
       crossSectionMm2:
           map.containsKey('crossSectionMm2')
               ? jsonNumber(map, 'crossSectionMm2')
+              : null,
+      colorCode:
+          map.containsKey('colorCode')
+              ? jsonString(map, 'colorCode', max: ProjectLimits.maxWireColor)
+              : null,
+      wireClass:
+          map.containsKey('wireClass')
+              ? jsonString(map, 'wireClass', max: ProjectLimits.maxWireClass)
               : null,
       fromLeadLimit: limit('fromLeadLimit'),
       toLeadLimit: limit('toLeadLimit'),
@@ -1105,6 +1140,7 @@ class EcadProject {
     List<Component> components = const [],
     this.continuationFormat = defaultContinuationFormat,
     List<ContinuationLink> continuationLinks = const [],
+    this.electricalLinks = const ElectricalLinks.empty(),
     List<TerminalStrip> terminalStrips = const [],
     List<MountingLayout> mountingLayouts = const [],
   }) : documentLanguage = documentLanguage ?? Languages.current,
@@ -1183,6 +1219,7 @@ class EcadProject {
        components = source.components,
        continuationFormat = source.continuationFormat,
        continuationLinks = source.continuationLinks,
+       electricalLinks = source.electricalLinks,
        terminalStrips = source.terminalStrips,
        mountingLayouts = source.mountingLayouts,
        pages =
@@ -1227,6 +1264,7 @@ class EcadProject {
   final List<Component> components;
   final String continuationFormat;
   final List<ContinuationLink> continuationLinks;
+  final ElectricalLinks electricalLinks;
   final List<TerminalStrip> terminalStrips;
   TerminalStrip? terminalStripById(String id) =>
       findById(terminalStrips, id, (s) => s.id);
@@ -1263,6 +1301,7 @@ class EcadProject {
     List<Component>? components,
     String? continuationFormat,
     List<ContinuationLink>? continuationLinks,
+    ElectricalLinks? electricalLinks,
     List<TerminalStrip>? terminalStrips,
     List<MountingLayout>? mountingLayouts,
   }) => EcadProject(
@@ -1284,6 +1323,7 @@ class EcadProject {
     components: components ?? this.components,
     continuationFormat: continuationFormat ?? this.continuationFormat,
     continuationLinks: continuationLinks ?? this.continuationLinks,
+    electricalLinks: electricalLinks ?? this.electricalLinks,
     terminalStrips: terminalStrips ?? this.terminalStrips,
     mountingLayouts: mountingLayouts ?? this.mountingLayouts,
   );
@@ -1308,6 +1348,16 @@ class EcadProject {
           continuationLinks,
           other.continuationLinks,
           (l) => l.toJson(),
+        ) &&
+        _sameItems(
+          electricalLinks.bridges,
+          other.electricalLinks.bridges,
+          (b) => b.toJson(),
+        ) &&
+        _sameItems(
+          electricalLinks.pairs,
+          other.electricalLinks.pairs,
+          (p) => p.toJson(),
         ) &&
         _sameItems(terminalStrips, other.terminalStrips, (s) => s.toJson()) &&
         _sameItems(mountingLayouts, other.mountingLayouts, (l) => l.toJson());
@@ -1340,6 +1390,8 @@ class EcadProject {
     'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
+    if (!electricalLinks.isEmpty)
+      'electricalLinks': electricalLinks.toJson(records: items),
     if (terminalStrips.isNotEmpty)
       'terminalStrips': items(terminalStrips, (v) => v.toJson()),
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
@@ -1381,6 +1433,7 @@ class EcadProject {
         'components',
         'continuationFormat',
         'continuationLinks',
+        'electricalLinks',
         'terminalStrips',
         'mountingLayouts',
       },
@@ -1637,6 +1690,10 @@ class EcadProject {
         max: 200,
       ),
       continuationLinks: rawLinks.map(ContinuationLink.fromJson).toList(),
+      electricalLinks:
+          map.containsKey('electricalLinks')
+              ? ElectricalLinks.fromJson(map['electricalLinks'])
+              : const ElectricalLinks.empty(),
       terminalStrips:
           jsonList(
             map,

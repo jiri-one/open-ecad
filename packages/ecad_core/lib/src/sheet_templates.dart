@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 import 'article_relations.dart';
 import 'commands.dart';
+import 'resolver.dart';
 import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
@@ -79,6 +80,17 @@ abstract final class SheetTemplates {
             if (articles.contains(article.id))
               article.copyWith(unitPrice: null),
         ],
+        electricalLinks: project.electricalLinks.selected(
+          components,
+          terminals:
+              layout == null
+                  ? {
+                    for (final device in sheet.devices)
+                      if (device.mode == OccurrenceMode.wiring)
+                        ...boundTerminals(device),
+                  }
+                  : null,
+        ),
         terminalStrips:
             project.terminalStrips.where((s) => strips.contains(s.id)).toList(),
         continuationLinks:
@@ -196,6 +208,7 @@ abstract final class SheetTemplates {
         articles: copy.dependencies.whereType<AddArticles>().expand(
           (c) => c.articles,
         ),
+        electricalLinks: copy.preview.electricalLinks,
         components: copy.preview.components,
         terminalStrips: copy.dependencies.whereType<AddTerminalStrip>().map(
           (c) => c.strip,
