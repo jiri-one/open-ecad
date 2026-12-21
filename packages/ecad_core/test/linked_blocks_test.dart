@@ -86,6 +86,64 @@ ProjectEngine _setup(BlockDefinition d) {
 }
 
 void main() {
+  test('local edits enforce hidden pins and reserve linked identities', () {
+    final original = _definition();
+    final d = original.revise(pins: {});
+    final e = _setup(d);
+    final b = e.project.pages.last.blocks.single;
+    final outside = createBuiltinComponent(
+      componentId: 'external',
+      deviceId: 'feed',
+      kind: DeviceKind.coil,
+      designation: '-K99',
+      position: const Vec2(200, 100),
+    );
+    e.execute([
+      AddComponent(outside.component),
+      AddDevice('t', outside.device),
+    ]);
+    final before = e.project;
+    expect(
+      () => e.execute([
+        AddWire(
+          't',
+          Wire(
+            id: 'wire',
+            from: const TerminalRef(deviceId: 'feed', portId: 'a2'),
+            to: b.interface(original)['P1']!,
+          ),
+        ),
+      ]),
+      fails('block_pin'),
+    );
+    expect(
+      () => e.execute([
+        AddDevice(
+          't',
+          outside.device.copyWith(
+            id: b.id,
+            position: const Vec2(700, 300),
+            isMainFunction: false,
+          ),
+        ),
+      ]),
+      fails('duplicate_id'),
+    );
+    expect(e.project, same(before));
+    e.execute([
+      DeleteDevices('t', {b.ids['d1']!}),
+    ]);
+    expect(
+      () => e.execute([
+        AddDevice(
+          's',
+          outside.device.copyWith(id: b.ids['d1']!, isMainFunction: false),
+        ),
+      ]),
+      fails('invalid_block'),
+    );
+  });
+
   test(
     'portable revisions, free designations, immutable pins, typed values and automatic edges',
     () {

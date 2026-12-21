@@ -852,12 +852,16 @@ class Sheet {
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
       _sameItems(corners, other.corners, (c) => c.toJson());
 
-  bool sameDrawingAndMetadata(Sheet other) =>
+  bool sameDrawingAndMetadata(Sheet other, {bool allowBlockMotion = false}) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
       _sameJson(_metadata(), other._metadata()) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
-      _sameItems(blocks, other.blocks, (b) => b.toJson()) &&
+      _sameItems(
+        blocks,
+        other.blocks,
+        (b) => b.toJson(includeTransform: !allowBlockMotion),
+      ) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
   Map<String, Object?> _metadata({bool expand = true}) => {

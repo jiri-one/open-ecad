@@ -531,15 +531,17 @@ final class BlockInstance {
         ),
       );
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeTransform = true}) => {
     'id': id,
     'revisionId': revisionId,
     'ids': ids,
     'values': values,
     'language': language,
-    'position': transform.origin.toJson(),
-    'rotation': transform.rotation,
-    'mirrored': transform.mirrored,
+    if (includeTransform) ...{
+      'position': transform.origin.toJson(),
+      'rotation': transform.rotation,
+      'mirrored': transform.mirrored,
+    },
   };
   factory BlockInstance.fromJson(Object? value) {
     final m = jsonObject(
@@ -645,12 +647,11 @@ void validateBlocks(EcadProject project) {
     return;
   final names = <(String, String)>{};
   final families = <String, String>{};
-  final revisions = <String, BlockDefinition>{};
+  final revisions = <String>{};
   for (final d in project.blockDefinitions) {
     if (families.putIfAbsent(d.variantId, () => d.familyId) != d.familyId ||
-        revisions.containsKey(d.revisionId))
+        !revisions.add(d.revisionId))
       throw invalidBlock;
-    revisions[d.revisionId] = d;
   }
   final allIds = projectIds(project).toSet();
   final groups = families.values.toSet();
@@ -663,42 +664,85 @@ void validateBlocks(EcadProject project) {
     if (!names.add((d.name.toLowerCase(), d.variant.toLowerCase())))
       throw invalidBlock;
   }
-  final owned = <String>{};
+  final index = BlockEditIndex(project);
+  // Local deletion must survive until the next merge or save.
+  for (final e in index.slots.entries) {
+    if (allIds.contains(e.key) && members[e.key] != e.value) throw invalidBlock;
+  }
   for (final page in project.pages) {
-    if (page.blocks.isEmpty) continue;
-    final owner = <String, String>{};
-    final exposed = <TerminalRef>{};
-    for (final instance in page.blocks) {
-      final d = revisions[instance.revisionId] ?? (throw invalidBlock);
-      if (instance.ids.length != d._types.length ||
-          !instance.ids.values.every(owned.add))
-        throw invalidBlock;
-      d.resolve(instance.values);
-      String actual(String id) =>
-          instance.ids[d.key(id)] ?? (throw invalidBlock);
-      for (final e in d._types.entries) {
-        final value = actual(e.key);
-        final (type, parent) = e.value;
-        final onSheet = parent == d.source.sheet.id;
-        final container =
-            onSheet
-                ? page.id
-                : parent == null
-                ? null
-                : actual(parent);
-        // Local deletion must survive until the next merge or save.
-        if (allIds.contains(value) && members[value] != (type, container))
-          throw invalidBlock;
-        if (onSheet) owner[value] = instance.id;
+    index.checkWires(page);
+  }
+}
+
+final class BlockEditIndex {
+  final slots = <String, (Type, String?)>{};
+  final _owner = <String, String>{};
+  final _exposed = <TerminalRef>{};
+
+  BlockEditIndex(EcadProject project) {
+    if (project.blockDefinitions.isEmpty &&
+        project.pages.every((page) => page.blocks.isEmpty))
+      return;
+    final revisions = {
+      for (final d in project.blockDefinitions) d.revisionId: d,
+    };
+    for (final page in project.pages) {
+      if (page.blocks.isEmpty) continue;
+      for (final instance in page.blocks) {
+        final d = revisions[instance.revisionId] ?? (throw invalidBlock);
+        if (instance.ids.length != d._types.length) throw invalidBlock;
+        d.resolve(instance.values);
+        String actual(String id) =>
+            instance.ids[d.key(id)] ?? (throw invalidBlock);
+        for (final e in d._types.entries) {
+          final value = actual(e.key);
+          final (type, parent) = e.value;
+          final onSheet = parent == d.source.sheet.id;
+          final container =
+              onSheet
+                  ? page.id
+                  : parent == null
+                  ? null
+                  : actual(parent);
+          if (slots.containsKey(value)) throw invalidBlock;
+          slots[value] = (type, container);
+          if (onSheet) _owner[value] = instance.id;
+        }
+        _exposed.addAll(instance.interface(d).values);
       }
-      exposed.addAll(instance.interface(d).values);
     }
+  }
+
+  void checkEdit(Sheet page) {
+    if (slots.isEmpty) return;
+    void check(String id, Type type) {
+      final slot = slots[id];
+      if (slot != null && slot != (type, page.id)) throw invalidBlock;
+    }
+
+    for (final d in page.devices) {
+      check(d.id, Device);
+    }
+    for (final c in page.corners) {
+      check(c.id, ConnectionCorner);
+    }
+    for (final m in page.continuations) {
+      check(m.id, ContinuationMarker);
+    }
+    for (final w in page.wires) {
+      check(w.id, Wire);
+    }
+    checkWires(page);
+  }
+
+  void checkWires(Sheet page) {
+    if (page.blocks.isEmpty) return;
     for (final wire in AutoConnect.wires(page)) {
-      final a = owner[wire.from.ownerId], b = owner[wire.to.ownerId];
+      final a = _owner[wire.from.ownerId], b = _owner[wire.to.ownerId];
       if (a == b) continue;
       for (final ref in [wire.from, wire.to]) {
-        if (owner.containsKey(ref.ownerId) &&
-            (wire.isAutomatic || !exposed.contains(ref)))
+        if (_owner.containsKey(ref.ownerId) &&
+            (wire.isAutomatic || !_exposed.contains(ref)))
           throw blockPinConflict(ref.ownerId);
       }
     }

@@ -229,13 +229,14 @@ class ProjectEngine {
       );
       return;
     }
-    final local =
-        _project.blockDefinitions.isEmpty &&
-        switch (commands) {
-          [UpdateSheet(:final sheet)] =>
-            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
-          _ => commands.every(isSchematicEdit),
-        };
+    final local = switch (commands) {
+      [UpdateSheet(:final sheet)] =>
+        _project
+                .sheetById(sheet.id)
+                ?.sameDrawingAndMetadata(sheet, allowBlockMotion: true) ==
+            true,
+      _ => commands.every(isSchematicEdit),
+    };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);

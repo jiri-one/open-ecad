@@ -1727,6 +1727,7 @@ void requireValidEdit(EcadProject project, SchematicDelta? delta) {
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&
         delta.uniqueIds(validation.ids)) {
+      delta.checkBlocks();
       // Only a complete scan can cache diagnostics for the findings panel.
       _validEdits[project] = true;
       return;

@@ -29,7 +29,6 @@ bool isSchematicEdit(EcadCommand command) => switch (command) {
 
 Iterable<String> _ids(Sheet s) sync* {
   yield s.id;
-  yield* s.blocks.map((b) => b.id);
   for (final d in s.devices) {
     yield d.id;
   }
@@ -51,15 +50,18 @@ int _ports(Device d) => switch (d.symbol) {
 };
 
 class SchematicIndex {
-  SchematicIndex(EcadProject project) {
+  SchematicIndex(EcadProject project) : _blocks = BlockEditIndex(project) {
     for (final s in project.pages) {
       _track(s, true);
+      _known.addAll(s.blocks.map((b) => b.id));
       for (final g in s.graphics) {
         _known.add(g.id);
       }
     }
     _known.add(project.id);
-    _known.addAll(project.blockDefinitions.map((b) => b.revisionId));
+    for (final d in project.blockDefinitions) {
+      _known.addAll([d.revisionId, d.variantId, d.familyId]);
+    }
     _known.addAll(project.sections.map((s) => s.id));
     _known.addAll(project.sheetProfiles.map((p) => p.id));
     _known.addAll(project.sheetTemplates.map((t) => t.id));
@@ -91,6 +93,7 @@ class SchematicIndex {
     }
   }
 
+  final BlockEditIndex _blocks;
   final _known = <String>{};
   final _occurrences = <String, Set<Sheet>>{};
   int _portsTotal = 0, _devices = 0, _wires = 0, _corners = 0, _markers = 0;
@@ -263,6 +266,8 @@ class SchematicDelta {
             ProjectLimits.maxDevices &&
         total(_index._wires, (s) => s.wires.length) <= ProjectLimits.maxWires;
   }
+
+  void checkBlocks() => changed.forEach(_index._blocks.checkEdit);
 
   bool uniqueIds(Set<String> ids) {
     final replaced = previous.expand(_ids).toSet();

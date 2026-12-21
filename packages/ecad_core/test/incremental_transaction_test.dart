@@ -114,6 +114,55 @@ class _UnrelatedSheet extends Sheet {
 }
 
 void main() {
+  test('an unused block keeps device edits and history local', () {
+    final other = _UnrelatedSheet();
+    final coil = createBuiltinComponent(
+      componentId: 'c',
+      deviceId: 'd',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 100),
+    );
+    final sheet = Sheet(
+      id: 's',
+      name: 'S',
+      number: '1',
+      devices: [coil.device],
+    );
+    final base = EcadProject(
+      id: 'p',
+      name: 'P',
+      components: [coil.component],
+      pages: [sheet, other],
+    );
+    final d = BlockDefinition.capture(
+      base,
+      sheet,
+      {'d'},
+      name: 'Coil',
+      variant: 'A',
+    );
+    final engine = ProjectEngine(base.copyWith(blockDefinitions: [d]));
+    other.reads = 0;
+    engine.execute([
+      UpdateSheet(moveSchematicSelection(sheet, const {'d': Vec2(220, 100)})),
+    ]);
+    engine.execute([
+      MoveDevices('s', const {'d': Vec2(240, 100)}),
+    ]);
+    engine.undoSteps(2);
+    engine.redoSteps(2);
+    expect(other.reads, 0);
+    for (final id in [d.variantId, d.familyId, d.revisionId]) {
+      expect(
+        _attempt(engine, [
+          UpdateSheet(sheet.copyWith(devices: [coil.device.copyWith(id: id)])),
+        ]),
+        isNotNull,
+      );
+    }
+  });
+
   test('a rejected copy leaves the index ready for an explicit connection', () {
     final copy = block('copy', const Vec2(200, 300), PortSide.right);
     final peer = block('peer', const Vec2(800, 300), PortSide.left);
