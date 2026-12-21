@@ -1,5 +1,98 @@
 {
   "@@locale": "en",
+  "mcpTitle": "External assistant via MCP",
+  "mcpDocument": "Document {name} · {id}",
+  "@mcpDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDesktop": "Live MCP connections are available in the Linux and Windows desktop editor.",
+  "mcpAccess": "A paired client can read this document, including unsaved edits, and submit proposals. You decide on each change separately.",
+  "mcpPair": "Create pairing code",
+  "mcpCode": "Start open_ecad mcp with the code in its OPEN_ECAD_PAIR_CODE environment variable. The code works once for two minutes. Keep it out of prompts and configuration files.",
+  "mcpConnect": "Allow this client",
+  "mcpClient": "Client name supplied by the requester • {client} · PID {pid}",
+  "@mcpClient": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "pid": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpWait": "Connected. You can close this dialog and continue drawing.",
+  "mcpDisconnect": "Disconnect and revoke pairing",
+  "mcpUnavailable": "Could not open a private local channel.",
+  "mcpReview": "Review MCP proposal",
+  "mcpReviewFirst": "Review or reject the pending MCP proposal first.",
+  "mcpReject": "Reject proposal",
+  "mcpEdit": "Apply MCP proposal",
+  "mcpStale": "This proposal is no longer available.",
+  "mcpRevision": "Sheet {sheet} · revision {revision} · request {request}",
+  "@mcpRevision": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "revision": {
+        "type": "int"
+      },
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpTotals": "Affected objects {count} · deletions {deleted} · connection changes {wires}",
+  "@mcpTotals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "deleted": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpFindings": "New findings {added} · resolved {resolved} · unchanged {same}",
+  "@mcpFindings": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "resolved": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpUncompared": "Findings cannot be compared.",
+  "mcpNew": "New finding",
+  "mcpResolved": "Resolved finding",
+  "mcpCreated": "Create",
+  "mcpUpdated": "Change",
+  "mcpDeleted": "Delete",
+  "mcpStrip": "Terminal strip",
+  "mcpLink": "Continuation link",
+  "mcpFunction": "Function",
+  "mcpDevice": "Symbol",
+  "mcpMarker": "Continuation marker",
+  "mcpAutomatic": "Automatic wire",
+  "mcpBefore": "Before",
+  "mcpAfter": "After",
+  "mcpBusy": "Finish the current operation to review the change.",
   "electricalLinksTitle": "Bridges and connectors",
   "terminalBridges": "Terminal bridges",
   "connectorPairs": "Connectors",

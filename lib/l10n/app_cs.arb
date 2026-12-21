@@ -1,5 +1,98 @@
 {
   "@@locale": "cs",
+  "mcpTitle": "Externí asistent přes MCP",
+  "mcpDocument": "Dokument {name} · {id}",
+  "@mcpDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDesktop": "Živé připojení MCP je dostupné v desktopovém editoru pro Linux a Windows.",
+  "mcpAccess": "Spárovaný klient smí číst tento dokument včetně neuložených úprav a předkládat návrhy. O každé změně rozhodujete zvlášť.",
+  "mcpPair": "Vytvořit párovací kód",
+  "mcpCode": "Příkazu open_ecad mcp předejte kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
+  "mcpConnect": "Povolit tohoto klienta",
+  "mcpClient": "Jméno klienta uvedené žadatelem • {client} · PID {pid}",
+  "@mcpClient": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "pid": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpWait": "Připojeno. Můžete zavřít dialog a pokračovat v kreslení.",
+  "mcpDisconnect": "Odpojit a zrušit spárování",
+  "mcpUnavailable": "Soukromý místní kanál se nepodařilo otevřít.",
+  "mcpReview": "Prohlédnout návrh MCP",
+  "mcpReviewFirst": "Nejprve posuďte nebo zamítněte čekající návrh MCP.",
+  "mcpReject": "Zamítnout návrh",
+  "mcpEdit": "Použít návrh MCP",
+  "mcpStale": "Tento návrh už není k dispozici.",
+  "mcpRevision": "List {sheet} · revize {revision} · požadavek {request}",
+  "@mcpRevision": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "revision": {
+        "type": "int"
+      },
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpTotals": "Dotčeno objektů {count} · smazání {deleted} · změn spojů {wires}",
+  "@mcpTotals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "deleted": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpFindings": "Nové závady {added} · vyřešené {resolved} · beze změny {same}",
+  "@mcpFindings": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "resolved": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpUncompared": "Závady nelze porovnat.",
+  "mcpNew": "Nová závada",
+  "mcpResolved": "Vyřešená závada",
+  "mcpCreated": "Vytvořit",
+  "mcpUpdated": "Změnit",
+  "mcpDeleted": "Smazat",
+  "mcpStrip": "Svorkovnice",
+  "mcpLink": "Spoj pokračování",
+  "mcpFunction": "Funkce",
+  "mcpDevice": "Značka",
+  "mcpMarker": "Značka pokračování",
+  "mcpAutomatic": "Automatický vodič",
+  "mcpBefore": "Před úpravou",
+  "mcpAfter": "Po úpravě",
+  "mcpBusy": "Pro posouzení změny dokončete probíhající operaci.",
   "electricalLinksTitle": "Můstky a konektory",
   "terminalBridges": "Můstky svorek",
   "connectorPairs": "Konektory",
