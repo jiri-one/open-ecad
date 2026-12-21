@@ -6,12 +6,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart' show CanvasMode;
-import 'package:open_ecad/services/mounting_annotations.dart';
+import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/report_view.dart';
 import 'package:open_ecad/widgets/component_operations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../packages/ecad_core/test/cabinet_fixture.dart';
 
 class _Persistence extends ProjectPersistence {
   @override
@@ -177,10 +179,10 @@ Offset placementPoint(
   final placement = app.activeLayout!.placements.singleWhere((p) => p.id == id);
   final point =
       label
-          ? layoutMountingAnnotations(
+          ? CabinetGuides.forSheet(
             app.resolver,
             sheet,
-          ).singleWhere((a) => a.placementId == id).bounds.center
+          ).annotations.singleWhere((a) => a.placementId == id).bounds.center
           : (() {
             final point = MountingTransform(
               sheet,
@@ -532,6 +534,74 @@ void main() {
       await finish(tester);
     },
   );
+  testWidgets(
+    'dragging a free part of an occupied rail moves the entire row once',
+    (tester) async {
+      final project = cabinetProject();
+      final app = await mount(tester, project: project, sheetId: 'front');
+      final surface = tester.renderObject<RenderBox>(
+        find.byKey(const ValueKey('mounting-surface')),
+      );
+      final point = MountingTransform(
+        app.sheet,
+        app.sheet.mountingView!,
+      ).toSheet(const Vec2(150, 50));
+      final start = surface.localToGlobal(
+        Offset(point.x, point.y) * (surface.size.width / app.sheet.width),
+      );
+      final drag = await tester.startGesture(start);
+      await drag.moveBy(const Offset(6, 70));
+      await tester.pump();
+      expect(app.project, same(project));
+      final preview =
+          painter(tester, '_MountingPainter').layout as MountingLayout;
+      final delta = preview.rails.first.startMm - benchRail().startMm;
+      expect(delta.y, greaterThan(0));
+      expect(preview.placements.single.centerMm, benchItem.centerMm + delta);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(app.activeLayout!.toJson(), preview.toJson());
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.project.sameContent(project), isTrue);
+      final original = app.project;
+      await tester.dragFrom(start, const Offset(0, -150));
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      await finish(tester);
+    },
+  );
+
+  testWidgets('a drag follows its rail and rejects the reserved end', (
+    tester,
+  ) async {
+    final project = cabinetProject();
+    final app = await mount(tester, project: project, sheetId: 'front');
+    final start = placementPoint(tester, app, 'first');
+    await tester.dragFrom(start, const Offset(85, 55));
+    await tester.pumpAndSettle();
+    final moved = app.activeLayout!.placements.single;
+    expect(moved.centerMm.x, greaterThan(80));
+    expect(moved.centerMm.y, 50);
+    expect(moved.railId, 'upper');
+    expect(moved.requirements.toJson(), benchItem.requirements.toJson());
+    final accepted = app.project;
+    await tester.dragFrom(
+      placementPoint(tester, app, 'first'),
+      const Offset(-350, 20),
+    );
+    await tester.pumpAndSettle();
+    expect(app.project, same(accepted));
+    expect(app.status, contains(Msg.railSpaceInsufficient.render()));
+    app.setSheet('detail');
+    await tester.pumpAndSettle();
+    expect(app.activeLayout!.placements.single.centerMm, moved.centerMm);
+    app.undo();
+    await tester.pumpAndSettle();
+    expect(app.project.sameContent(project), isTrue);
+    await finish(tester);
+  });
+
   testWidgets('mounting hover clears on exit and after switching sheets', (
     tester,
   ) async {

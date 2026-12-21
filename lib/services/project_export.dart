@@ -6,27 +6,20 @@ import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:ecad_core/print_layout.dart' show PrintedRun;
-import 'package:flutter/painting.dart';
 import 'package:flutter/services.dart';
+import 'print_glyphs.dart';
+import 'drawing_text.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 
-import '../editor/drawing_graphics.dart';
-import '../editor/spatial_index.dart';
 import 'document_layout.dart';
 import 'export_images.dart';
 import 'export_pdf_objects.dart';
 import 'export_fonts.dart';
-import 'print_glyphs.dart';
-import 'drawing_text.dart';
 import 'export_options.dart';
-import 'frame_layout.dart';
 import 'project_persistence.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
-import 'wire_strokes.dart';
-import 'mounting_annotations.dart';
 
 part 'print_resources.dart';
 
@@ -45,7 +38,8 @@ class ProjectExportService {
     void Function(CoreText)? onWarning,
   }) {
     final ids = options.resolve(project, sheetId);
-    final document = layoutDocument(project)..requireExportable(sheetIds: ids);
+    final document = layoutDocument(project, options: options)
+      ..requireExportable(sheetIds: ids);
     final output = StringBuffer();
     for (final _ in _writeSvg(
       output,
@@ -78,7 +72,15 @@ class ProjectExportService {
       buffer.writeln(
         '<svg data-sheet="${_xml(page.sheet.id)}" data-page="${_xml(page.number)}" x="0" y="${_n(offset)}" width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" viewBox="0 0 ${_n(page.sizeMm.width)} ${_n(page.sizeMm.height)}">',
       );
-      _PageRenderer(resources, page).write(buffer.write);
+      page.drawing.replay(
+        buffer.write,
+        encodeImage: resources.svgImage,
+        renderText:
+            _VectorText(
+              null,
+              '${page.sheet.id}-${page.report?.index ?? 0}',
+            ).call,
+      );
       if (onWarning != null) page.captionWarnings.forEach(onWarning);
       buffer.writeln('</svg>');
       offset += page.sizeMm.height;
@@ -91,9 +93,14 @@ class ProjectExportService {
     EcadProject project,
     Stopwatch slice,
     Set<String>? sheetIds,
+    ExportOptions options,
   ) async {
     late DocumentLayout layout;
-    for (final step in prepareExportLayout(project, sheetIds: sheetIds)) {
+    for (final step in prepareExportLayout(
+      project,
+      sheetIds: sheetIds,
+      options: options,
+    )) {
       if (step != null) layout = step;
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -112,7 +119,7 @@ class ProjectExportService {
     final ids = options.resolve(project, sheetId);
     final fonts = await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice, ids);
+    final layout = await _prepare(project, slice, ids, options);
     final pages = _pages(layout, ids);
     final destinations = <String, Map<String, Vec2>>{};
     final targetIds = <String>{};
@@ -159,12 +166,29 @@ class ProjectExportService {
       }
       await resources.prepare(page);
       final layers = _PdfLayers(resources, format, pdfFonts);
-      _PageRenderer(
-        resources,
-        page,
-        layers: layers,
-        links: links,
-      ).write(layers.vectors);
+      page.drawing.replay(
+        layers.vectors,
+        renderText: _VectorText(pdfFonts).call,
+        encodeImage: resources.svgImage,
+        image:
+            (b) => layers.image(
+              b.data,
+              b.origin,
+              b.width,
+              b.height,
+              rotation: b.rotation,
+              opacity: b.opacity,
+            ),
+        link: (link) {
+          if (link.reference case final run?) {
+            links.addReference(link.target, run);
+          } else if (link.line case final l?) {
+            links.add(link.target, l.bounds);
+          } else {
+            links.add(link.target, link.bounds!);
+          }
+        },
+      );
       if (onWarning != null) page.captionWarnings.forEach(onWarning);
       // Document.save would render every deferred page in a single event.
       final output = pw.Page(
@@ -225,7 +249,7 @@ class ProjectExportService {
     final ids = options.resolve(project, sheetId);
     await ExportFonts.load();
     final slice = Stopwatch()..start();
-    final layout = await _prepare(project, slice, ids);
+    final layout = await _prepare(project, slice, ids, options);
     final output = StringBuffer();
     final bytes = BytesBuilder(copy: false);
     final pages = _pages(layout, ids);
@@ -296,601 +320,11 @@ class ProjectExportService {
         extension: 'csv',
       );
 
-  static String symbolSvg(DeviceKind kind) =>
-      _PageRenderer._graphicsSvg(definitionFor(kind).graphics, '#26374d');
-}
-
-class _PageRenderer {
-  _PageRenderer(this.resources, this.page, {this.layers, this.links});
-
-  final _PrintResources resources;
-  final DocumentPage page;
-  final _PdfLayers? layers;
-  late final _pageKey = '${page.sheet.id}-${page.report?.index ?? 0}';
-  late final _text = _VectorText(layers?.fonts, _pageKey);
-  final _PdfPageLinks? links;
-  late final _transform = SheetTransform(page.sheet);
-  late final _ink = resources.ink('#1e293b');
-  late final _symbol = resources.ink('#26374d');
-  late final _muted = resources.ink('#526276');
-  late final _minimum = resources.options.minimumWidthMm / _transform.mmPerUnit;
-
-  String _width(double value) => _n(math.max(value, _minimum));
-
-  void write(void Function(String) emit) {
-    final printed = page.printed;
-    final minimum = resources.options.minimumWidthMm;
-    final sheet = page.sheet;
-    final logo = page.frame.source.geometry.logo;
-    final separateLogo = layers != null && logo != null;
-    var frame =
-        '<rect width="${_n(page.sizeMm.width)}" height="${_n(page.sizeMm.height)}" fill="#ffffff"/>';
-    if (separateLogo) {
-      emit('$frame${frameStrokesSvg(page.frame, _ink, minimum)}');
-      final r = logo.rectMm;
-      layers!.image(logo.imageData, Vec2(r.x, r.y), r.width, r.height);
-      frame = '';
-    }
-    frame += frameLayoutSvg(
-      page.frame,
-      idPrefix: _pageKey,
-      textOnly: separateLogo,
-      ink: _ink,
-      minimumWidthMm: minimum,
-      encodeImage: resources.svgImage,
-      renderText:
-          (line) => _text(
-            line.text,
-            line.offset.dx,
-            line.baseline,
-            line.fontSize,
-            bold: line.bold,
-            width: line.width,
-            run: line.run,
-          ),
-    );
-    if (page.report case final report?) {
-      emit(_reportSvg(report, frame));
-      return;
-    }
-
-    final scale = _transform.mmPerUnit;
-    final offset = _transform.offsetMm;
-    final group =
-        '<g transform="translate(${_n(offset.x)} ${_n(offset.y)}) scale(${_n(scale)})"><g font-family="${ExportFonts.svgFamily}" fill="$_ink">';
-    final buffer = StringBuffer();
-    void flush() {
-      if (buffer.isNotEmpty) {
-        emit('$frame$group$buffer</g></g>');
-      } else if (frame.isNotEmpty) {
-        emit(frame);
-      }
-      frame = '';
-      buffer.clear();
-    }
-
-    final layout = SchematicLayout.printed(printed);
-    for (final graphic in sheet.visibleGraphics(printing: true)) {
-      if (layers != null && graphic.kind == DrawingKind.image) {
-        // A shared PDF image must stay between the same two vector runs.
-        flush();
-        layers!.image(
-          graphic.imageData,
-          _transform.toPaperMm(graphic.position),
-          graphic.width * scale,
-          graphic.height * scale,
-          rotation: graphic.rotation,
-          opacity: graphic.opacity,
-        );
-      } else {
-        final field = printed.graphic(graphic);
-        if (graphic.kind == DrawingKind.text && field == null) continue;
-        buffer.write(_graphicSvg(graphic, printed.language, field: field));
-      }
-    }
-
-    if (sheet.mountingView != null) {
-      buffer.write(_mountingSvg(printed.mounting));
-    }
-    for (final marker in sheet.continuations) {
-      buffer.write(_continuationSvg(marker, layout.markerLabels[marker.id]!));
-    }
-    for (final device in sheet.devices) {
-      buffer.write(_deviceSvg(printed.symbols[device.id]!, layout));
-    }
-    for (final corner in sheet.corners) {
-      for (final path in corner.paths) {
-        buffer.writeln(
-          '<polyline data-corner="${_xml(corner.id)}" points="${path.map((p) => '${_n(p.x)},${_n(p.y)}').join(' ')}" fill="none" stroke="$_symbol" stroke-width="${_width(1.8)}" stroke-linejoin="round"/>',
-        );
-      }
-      final radius = corner.dotRadius(sheet.teeDot);
-      if (radius > 0) {
-        buffer.writeln(
-          '<circle data-junction="${_xml(corner.id)}" cx="${_n(corner.position.x)}" cy="${_n(corner.position.y)}" r="${_n(radius)}" fill="$_symbol"/>',
-        );
-      }
-    }
-    final jumps = WireJumps.forSheet(sheet);
-    for (final entry in layout.routes.entries) {
-      final route = SheetRouting(sheet).route(entry.key);
-      final conflict = route.conflict;
-      final stroke = resources.ink(
-        route.unverified
-            ? '#bf6500'
-            : conflict == null
-            ? '#26374d'
-            : '#c62828',
-      );
-      for (final points in jumps[entry.key.id] ?? [entry.value]) {
-        if (points.length < 2) continue;
-        buffer.writeln(
-          '<polyline points="${points.map((point) => '${_n(point.x)},${_n(point.y)}').join(' ')}" '
-          'fill="none" stroke="$stroke" stroke-width="${_width(1.8)}" stroke-linejoin="round" stroke-linecap="round"/>',
-        );
-      }
-      if (conflict != null) {
-        buffer.writeln(
-          '<g data-${route.unverified ? 'route-unverified' : 'no-route'}="${_xml(entry.key.id)}" transform="translate(${_n(conflict.x)} ${_n(conflict.y)})">'
-          '<circle cx="0" cy="0" r="7" stroke="$stroke" stroke-width="${_width(2)}" fill="#ffffff"/>'
-          '<path d="M0 -4 L0 1 M0 3 L0 4" stroke="$stroke" stroke-width="${_width(2)}"/></g>',
-        );
-      }
-    }
-    flush();
-  }
-
-  String _labelSvg(SchematicTextLine line, {String? fill}) {
-    final text = _text(
-      line.text,
-      line.bounds.left,
-      line.baseline,
-      line.size,
-      bold: line.bold,
-      fill: fill,
-      width: line.bounds.width,
-    );
-    if (line.captionNumber case final n?) {
-      return '<g data-field="${line.field.name}" data-caption="$n">$text</g>';
-    }
-    return '<g data-field="${line.field.name}">$text</g>';
-  }
-
-  String _deviceSvg(PrintedSymbol symbol, SchematicLayout layout) {
-    final device = symbol.device;
-    final buffer =
-        StringBuffer()..writeln(
-          '<g data-device="${_xml(device.id)}" transform="translate(${_n(device.position.x)} ${_n(device.position.y)})" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" stroke-linecap="round" stroke-linejoin="round" fill="none">',
-        );
-    switch (device.symbol) {
-      case TerminalSymbolSpec(:final sides):
-        final terminal = TerminalSymbolGeometry(
-          sides: sides,
-          center: device.position,
-          quarterTurns: device.rotation ~/ 90,
-          mirrored: device.mirrored,
-        );
-        final texts =
-            [
-              ...layout.terminals[device.id]!,
-              ...layout.printableLines(device.id),
-            ].map(_labelSvg).join();
-        return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
-            '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
-            '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
-            '</g>$texts'
-            '${_deviceReferencesSvg(layout, device)}';
-      case BuiltinSymbolSpec():
-        buffer.write(
-          _graphicsSvg(
-            orientSymbol(symbol.graphics, device.transform),
-            _symbol,
-            _text,
-            symbol.address,
-          ),
-        );
-      case PortBlockSpec(:final width, :final height):
-        buffer.writeln(
-          '<rect transform="rotate(${_n(device.rotation)})" x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="#ffffff"/>',
-        );
-    }
-    buffer.writeln('</g>');
-    final labels = layout.ports[device.id]!;
-    for (final p in symbol.ports.map((port) => port.geometry.point).toSet()) {
-      buffer.writeln(
-        '<circle cx="${_n(p.x)}" cy="${_n(p.y)}" r="2.4" fill="#ffffff" stroke="$_symbol" stroke-width="${_width(1)}"/>',
-      );
-    }
-    for (final label in labels) {
-      final r = label.bounds;
-      buffer.write('<g data-pin="${_xml(label.port.ref.portId)}">');
-      final lines = label.text.split(drawingLineBreak);
-      for (var i = 0; i < lines.length; i++) {
-        buffer.writeln(
-          _text(
-            lines[i],
-            r.left,
-            label.baselines[i],
-            9,
-            fill: _symbol,
-            width: label.lines[i].width,
-          ),
-        );
-      }
-      buffer.writeln('</g>');
-    }
-    for (final line in layout.printableLines(device.id)) {
-      buffer.writeln(_labelSvg(line, fill: line.bold ? null : _muted));
-    }
-    buffer.write(_deviceReferencesSvg(layout, device));
-    return buffer.toString();
-  }
-
-  String _deviceReferencesSvg(SchematicLayout layout, Device device) {
-    final buffer = StringBuffer();
-    if (layout.contactImages[device.id] case final image?) {
-      buffer.writeln(
-        '<g data-contact-image="${_xml(device.id)}" transform="translate(${_n(image.bounds.left)} ${_n(image.bounds.top)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
-      );
-      buffer.writeln(_graphicsSvg(image.graphics, _symbol, _text));
-      buffer.writeln('</g>');
-      for (final label in image.labels) {
-        buffer.writeln(
-          _text(
-            label.text,
-            label.bounds.left,
-            label.baseline,
-            8.5,
-            fill: _symbol,
-            width: label.bounds.width,
-          ),
-        );
-      }
-    }
-    for (final reference
-        in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
-      links?.add(reference.target.device.id, reference.bounds);
-      buffer.writeln(
-        _text(
-          reference.text,
-          reference.bounds.left,
-          reference.baseline,
-          8.5,
-          data: ' data-cross-reference="${_xml(reference.target.device.id)}"',
-          width: reference.bounds.width,
-        ),
-      );
-    }
-    return buffer.toString();
-  }
-
-  String _continuationSvg(
-    ContinuationMarker marker,
-    ContinuationCrossReference annotation,
-  ) {
-    final origin = marker.symbolOrigin;
-    final buffer =
-        StringBuffer()
-          ..writeln(
-            '<g transform="translate(${_n(origin.x)} ${_n(origin.y)}) rotate(${_n(marker.rotation)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
-          )
-          ..writeln(_graphicsSvg(marker.definition.graphics, _symbol, _text))
-          ..writeln('</g>');
-    for (final run in annotation.names.followedBy(annotation.references)) {
-      final id = run.target?.marker.id;
-      if (id != null) links?.addReference(id, run);
-      final attribute = id == null ? '' : ' data-continuation="${_xml(id)}"';
-      buffer.writeln(
-        '<g transform="translate(${_n(run.center.dx)} ${_n(run.center.dy)}) rotate(${-run.angle})">'
-        '${_text(run.text, run.origin.dx, run.origin.dy + run.baseline, 10, data: attribute, width: run.size.width)}</g>',
-      );
-    }
-    return buffer.toString();
-  }
-
-  String _mountingSvg(PrintedMounting mounting) {
-    final sheet = mounting.sheet;
-    final view = mounting.view;
-    final layout = mounting.layout;
-    final transform = mounting.transform;
-    final scale = transform.unitsPerMm;
-    final origin = transform.toSheet(Vec2.zero);
-    final viewport = view.viewport;
-    final clipId = 'mounting_${sheet.id}';
-    final buffer =
-        StringBuffer()
-          ..writeln(
-            '<defs><clipPath id="$clipId"><rect x="${_n(viewport.x)}" y="${_n(viewport.y)}" width="${_n(viewport.width)}" height="${_n(viewport.height)}"/></clipPath></defs>',
-          )
-          ..writeln('<g clip-path="url(#$clipId)">')
-          ..writeln(
-            '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
-          );
-    for (final item in mounting.items.values) {
-      final placement = item.placement;
-      final center = transform.toSheet(placement.centerMm);
-      final width = item.width * scale, height = item.height * scale;
-      buffer.writeln(
-        '<g data-placement="${_xml(placement.id)}" transform="translate(${_n(center.x)} ${_n(center.y)}) rotate(${_n(placement.rotation)})">'
-        '<rect x="${_n(-width / 2)}" y="${_n(-height / 2)}" width="${_n(width)}" height="${_n(height)}" fill="${resources.fill('#edf1f5', background: true)}" stroke="$_symbol" stroke-width="${_width(1.2)}"/></g>',
-      );
-      if (item.dimensions case final dimensions?) {
-        final bounds = item.bounds;
-        final bottom = transform.toSheet(
-          Vec2(placement.centerMm.x, bounds.y + bounds.height),
-        );
-        buffer.writeln(
-          _text(
-            dimensions,
-            bottom.x,
-            bottom.y + 12,
-            9,
-            centered: true,
-            fill: _muted,
-          ),
-        );
-      }
-    }
-    final annotations = prepareMountingAnnotations(mounting);
-    for (final a in annotations) {
-      if (a.leaderStart case final start?) {
-        buffer.writeln(
-          '<path d="M ${_n(start.dx)} ${_n(start.dy)} L ${_n(a.leaderEnd!.dx)} ${_n(a.leaderEnd!.dy)}" fill="none" stroke="$_muted" stroke-width="${_width(0.7)}"/>',
-        );
-      }
-    }
-    for (final a in annotations) {
-      final target = mounting.items[a.placementId]!.target;
-      if (target != null) {
-        links?.add(
-          target.device.id,
-          a.bounds.intersect(
-            Rect.fromLTWH(
-              viewport.x,
-              viewport.y,
-              viewport.width,
-              viewport.height,
-            ),
-          ),
-        );
-      }
-      if (a.leaderStart != null) {
-        final b = a.bounds.inflate(1);
-        buffer.writeln(
-          '<rect x="${_n(b.left)}" y="${_n(b.top)}" width="${_n(b.width)}" height="${_n(b.height)}" fill="#ffffff"/>',
-        );
-      }
-      final at = a.textOrigin;
-      buffer.writeln(
-        '<g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0})">'
-        '${_text(a.text, 0, a.baseline, mountingLabelSize, bold: true, width: a.textSize.width, fit: true)}</g>',
-      );
-    }
-    buffer.writeln('</g>');
-    if (mounting.caption case final caption?) {
-      final painter = reportTextPainter(caption, mountingCaptionSize);
-      final baseline =
-          viewport.y +
-          viewport.height +
-          mountingCaptionGap +
-          painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-      buffer.writeln(
-        _text(
-          caption,
-          viewport.x,
-          baseline,
-          mountingCaptionSize,
-          width: painter.width,
-        ),
-      );
-      painter.dispose();
-    }
-    return buffer.toString();
-  }
-
-  String _reportSvg(ReportPage page, String frame) {
-    final buffer = StringBuffer(frame);
-    for (final box in page.boxes) {
-      buffer.writeln(
-        '<rect x="${_n(box.rect.left)}" y="${_n(box.rect.top)}" width="${_n(box.rect.width)}" height="${_n(box.rect.height)}" fill="${box.fill == null ? 'none' : resources.fill(_color(box.fill!), background: true)}" stroke="${resources.ink(_color(reportGrid))}" stroke-width="${_n(math.max(.18, resources.options.minimumWidthMm))}"/>',
-      );
-    }
-    for (final text in page.texts) {
-      buffer.writeln(
-        _text(
-          text.source,
-          text.x,
-          text.baseline,
-          text.fontSize,
-          bold: text.bold,
-          width: text.width,
-          fill: resources.ink(_color(text.color)),
-          run: text.run,
-        ),
-      );
-    }
-    return buffer.toString();
-  }
-
-  static String _color(Color color) =>
-      '#${color.toARGB32().toRadixString(16).substring(2)}';
-
-  late final _hasLabels = page.sheet.graphics.any(
-    (g) => g.kind == DrawingKind.text,
+  static String symbolSvg(DeviceKind kind) => symbolPrint(
+    definitionFor(kind).graphics,
+    '#26374d',
+    _VectorText(null).call,
   );
-  late final _panels =
-      SpatialIndex<({int order, DrawingVisual visual, String fill})>();
-
-  String _textInk(DrawingElement element) {
-    if (!resources.monochrome) {
-      return resources.ink(element.fill ?? element.stroke ?? '#000000');
-    }
-    final point =
-        element.position +
-        Vec2(element.width / 2, element.height / 2).rotated(element.rotation);
-    final center = Offset(point.x, point.y);
-    var order = -1;
-    var ink = '#000000';
-    for (final panel in _panels.query(
-      Rect.fromPoints(center, center),
-      inclusive: true,
-    )) {
-      if (panel.order > order && panel.visual.hitTest(center, 0)) {
-        order = panel.order;
-        ink = panel.fill == '#000000' ? '#ffffff' : '#000000';
-      }
-    }
-    return ink;
-  }
-
-  String _graphicSvg(
-    DrawingElement element,
-    String language, {
-    bool decoration = false,
-    PrintedField? field,
-  }) {
-    final opacity =
-        resources.monochrome &&
-                element.opacity > 0 &&
-                element.kind != DrawingKind.image
-            ? 1.0
-            : element.opacity;
-    final alphaValue =
-        opacity > 0 && opacity < 1e-6 ? opacity.toString() : _n(opacity);
-    // The editor composites fill and stroke separately at their shared edge.
-    final alpha =
-        element.kind == DrawingKind.path
-            ? 'fill-opacity="$alphaValue" stroke-opacity="$alphaValue"'
-            : 'opacity="$alphaValue"';
-    final buffer =
-        StringBuffer()..writeln(
-          '<g transform="translate(${_n(element.position.x)} ${_n(element.position.y)}) rotate(${_n(element.rotation)})" $alpha'
-          '${field == null ? '' : ' data-graphic="${_xml(field.memberId)}"'}>',
-        );
-    final appearance = element.presentation(language);
-    switch (element.kind) {
-      case DrawingKind.path:
-        final path = appearance.body.path
-            .map((segment) {
-              final command = switch (segment.verb) {
-                PathVerb.moveTo => 'M',
-                PathVerb.lineTo => 'L',
-                PathVerb.cubicTo => 'C',
-                PathVerb.close => 'Z',
-              };
-              return '$command${segment.points.map((point) => '${_n(point.x)} ${_n(point.y)}').join(' ')}';
-            })
-            .join(' ');
-        final fill = switch (element.fill) {
-          null => 'none',
-          final colour when decoration => resources.ink(colour),
-          final colour => resources.fill(
-            colour,
-            outlined: element.stroke != null,
-          ),
-        };
-        if (resources.monochrome &&
-            !decoration &&
-            fill != 'none' &&
-            opacity > 0 &&
-            _hasLabels) {
-          final visual = DrawingVisual(element);
-          _panels.insert((
-            order: _panels.length,
-            visual: visual,
-            fill: fill,
-          ), visual.searchBounds);
-        }
-        buffer.writeln(
-          '<path d="$path" fill="$fill" '
-          'stroke="${element.stroke == null ? 'none' : resources.ink(element.stroke!)}" ${_strokeWidth(math.max(element.strokeWidth, _minimum), pdf: layers != null)} '
-          'stroke-linecap="${['butt', 'round', 'square'][element.lineCap]}" '
-          'stroke-linejoin="${['miter', 'round', 'bevel'][element.lineJoin]}" '
-          'fill-rule="${element.evenOdd ? 'evenodd' : 'nonzero'}"'
-          '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
-        );
-      case DrawingKind.text:
-        final layout = GraphicTextLayout(element);
-        buffer
-          ..writeln(
-            '<g transform="scale(${_n(layout.scale.dx)} ${_n(layout.scale.dy)})">',
-          )
-          ..writeln(
-            _text(
-              element.text,
-              0,
-              layout.baseline,
-              element.fontSize,
-              fill: _textInk(element),
-              bold: element.bold,
-              width: layout.width,
-              fit: layout.width > 0,
-              graphic: layout,
-            ),
-          )
-          ..writeln('</g>');
-      case DrawingKind.image:
-        buffer.writeln(
-          '<image x="0" y="0" width="${_n(element.width)}" height="${_n(element.height)}" '
-          'preserveAspectRatio="none" href="data:image/png;base64,${resources.svgImage(element.imageData)}"/>',
-        );
-    }
-    buffer.writeln('</g>');
-    for (final part in appearance.decorations) {
-      buffer.write(_graphicSvg(part, language, decoration: true));
-    }
-    return buffer.toString();
-  }
-
-  static String _graphicsSvg(
-    List<SymbolPrimitive> graphics,
-    String ink, [
-    _VectorText? renderText,
-    PrintedField? field,
-  ]) {
-    renderText ??= _VectorText(null);
-    final buffer = StringBuffer();
-    for (final shape in graphics) {
-      switch (shape) {
-        case SymbolPath(:final points, :final closed, :final filled):
-          buffer.write('<path d="M${_n(points.first.x)} ${_n(points.first.y)}');
-          for (final p in points.skip(1)) {
-            buffer.write(' L${_n(p.x)} ${_n(p.y)}');
-          }
-          if (closed) buffer.write(' Z');
-          buffer.write('"${filled ? ' fill="$ink"' : ''}/>');
-        case SymbolCircle(:final center, :final radius, :final filled):
-          buffer.write(
-            '<circle cx="${_n(center.x)}" cy="${_n(center.y)}" r="${_n(radius)}"${filled ? ' fill="$ink"' : ''}/>',
-          );
-        case SymbolText(
-          :final position,
-          :final text,
-          :final size,
-          :final centered,
-        ):
-          buffer.write(
-            renderText(
-              text,
-              position.x,
-              shape.baseline,
-              size,
-              centered: centered,
-              fill: ink,
-              symbol: true,
-            ),
-          );
-      }
-    }
-    if (field != null) return '<g data-field="${field.kind.name}">$buffer</g>';
-    return buffer.toString();
-  }
-
-  // SVG drops zero-width paths while PDF draws them as hairlines.
-  static String _strokeWidth(double width, {required bool pdf}) =>
-      width == 0 && !pdf
-          ? 'stroke-width="1" vector-effect="non-scaling-stroke"'
-          : 'stroke-width="${_n(width)}"';
 }
 
 String _svgStart(double width, double height, {String unit = ''}) {

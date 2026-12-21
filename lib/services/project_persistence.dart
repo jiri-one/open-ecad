@@ -380,7 +380,11 @@ bool _largeProject(EcadProject project, [_ProjectEstimate? total]) {
     if (estimate.large) return true;
   }
   for (final layout in project.mountingLayouts) {
-    estimate.size += layout.placements.length * 128;
+    estimate.size +=
+        (layout.placements.length +
+            layout.rails.length +
+            layout.keepoutsMm.length) *
+        128;
     if (estimate.large) return true;
     estimate.json(layout.toJson());
     if (estimate.large) return true;

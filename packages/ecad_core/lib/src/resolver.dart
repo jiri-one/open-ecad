@@ -89,7 +89,7 @@ Iterable<String> lockedComponentIds(EcadProject project) sync* {
   }
   for (final layout in project.mountingLayouts) {
     if (!layouts.contains(layout.id)) continue;
-    if (layout.surfaceComponentId case final id?) yield id;
+    yield* layout.supportIds;
     for (final placement in layout.placements) {
       yield placement.componentId;
     }
@@ -162,11 +162,13 @@ enum PrintedFieldKind {
   address,
 }
 
+typedef PrintedMountingId = ({String sheetId, String placementId});
 typedef PrintedFieldId =
     ({
       PrintedFieldKind kind,
       String? deviceId,
       String? portId,
+      PrintedMountingId? mounting,
       int? captionNumber,
     });
 typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
@@ -177,6 +179,7 @@ final class PrintedField {
     this.memberId,
     this.text, {
     this.deviceId,
+    this.mounting,
     this.pin,
     this.caption,
     this.lines = const [],
@@ -186,12 +189,14 @@ final class PrintedField {
   final String memberId, text;
   final String? deviceId;
   final PrintedPin? pin;
+  final PrintedMountingId? mounting;
   final CaptionRow? caption;
 
   PrintedFieldId get id => (
     kind: kind,
     deviceId: deviceId,
     portId: pin?.port.ref.portId,
+    mounting: mounting,
     captionNumber: caption?.number,
   );
 }
@@ -244,6 +249,18 @@ final class SchematicPrint {
     return text == null
         ? null
         : PrintedField(PrintedFieldKind.graphic, g.id, text);
+  }
+
+  PrintedField? mounting(MountingPlacement p, {RectUnits? bounds}) {
+    if (sheet.mountingView == null) return null;
+    final box = bounds ?? resolver.mountingBounds(p);
+    if (box == null || !visibleInMountingView(box, sheet)) return null;
+    return PrintedField(
+      PrintedFieldKind.designation,
+      p.componentId,
+      resolver.fullDesignation(resolver.components[p.componentId]!),
+      mounting: (sheetId: sheet.id, placementId: p.id),
+    );
   }
 
   PrintedField? address(Device d) =>
@@ -901,7 +918,7 @@ class ProjectResolver {
       ) ||
       layouts.values.any(
         (layout) =>
-            layout.surfaceComponentId == componentId ||
+            layout.supportIds.contains(componentId) ||
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
       hasDependentComponents(componentId) ||
@@ -1045,6 +1062,25 @@ class ProjectResolver {
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>
       SheetRouting(sheet).route(wire).points;
 
+  late final _externalTerminals = <String>{
+    for (final c in project.components)
+      if (c.usage == ComponentUsage.installed && c.cable != null)
+        for (final (end, other) in [
+          (c.cable!.from, c.cable!.to),
+          (c.cable!.to, c.cable!.from),
+        ])
+          if (other.externalTarget != null &&
+              components[end.componentId]?.terminal != null)
+            end.componentId!,
+  };
+
+  bool requiresCableEntry(String? componentId) =>
+      _externalTerminals.contains(componentId);
+
+  CableEntry? mountingEntry(MountingPlacement placement) =>
+      placement.requirements.entry ??
+      (requiresCableEntry(placement.componentId) ? CableEntry.unknown : null);
+
   RectUnits? mountingBounds(MountingPlacement placement) {
     final component = components[placement.componentId];
     if (component == null) return null;
@@ -1065,6 +1101,16 @@ RectUnits rotatedBounds(
   double height,
   double rotation,
 ) {
+  if (rotation % 90 == 0) {
+    final swap = rotation % 180 != 0;
+    final w = swap ? height : width, h = swap ? width : height;
+    return RectUnits(
+      x: center.x - w / 2,
+      y: center.y - h / 2,
+      width: w,
+      height: h,
+    );
+  }
   final corners = [
     for (final x in [-width / 2, width / 2])
       for (final y in [-height / 2, height / 2])
@@ -1124,7 +1170,8 @@ bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
 }
 
 class MountingTransform {
-  MountingTransform(Sheet sheet, this.view) : paper = SheetTransform(sheet);
+  MountingTransform(this.sheet, this.view) : paper = SheetTransform(sheet);
+  final Sheet sheet;
   final SheetTransform paper;
   final MountingView view;
   double get unitsPerMm => 1 / (paper.mmPerUnit * view.scaleDenominator);

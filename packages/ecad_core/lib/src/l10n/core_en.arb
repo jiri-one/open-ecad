@@ -977,7 +977,7 @@
   "specifyFrameOrShowframeNotBoth": "Specify frame or showFrame, not both.",
   "unsupportedProjectFormatOrFormatversion": "Unsupported project format or formatVersion.",
   "tooManyElectricalTerminalsOrReferences": "Too many electrical terminals or references.",
-  "tooManyMountingPlacements": "Too many mounting placements.",
+  "tooManyMountingPlacements": "Too many mounting placements and rails.",
   "tooManySymbolBindings": "Too many symbol bindings.",
   "tooManySymbolPortsOrContinuationMarkers": "Too many symbol ports or continuation markers.",
   "projectExceedsTheDeviceWireOrDrawing": "Project exceeds the device, wire, or drawing element limit.",
@@ -2290,5 +2290,128 @@
         "type": "String"
       }
     }
-  }
+  },
+  "schemaDinRail": "DIN rail",
+  "schemaMountingMargins": "edge clearances",
+  "schemaMountingRequirements": "mounting requirements",
+  "invalidCabinetArea": "Enter a positive usable depth and non-negative margins that leave room on the surface.",
+  "invalidCabinetPart": "Choose an installed physical component for the enclosure.",
+  "cabinetSizeExceeded": "Check the surface dimensions against the assigned mounting plate.",
+  "invalidDinRail": "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
+  "railOutside": "Rail “{rail}” extends beyond the usable surface.",
+  "@railOutside": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railOverlap": "Rails on the same mounting surface overlap.",
+  "railStockInvalid": "Choose installed material measured in metres for the rail profile.",
+  "railStockMissing": "Rail “{rail}” has no material assigned in the bill of materials.",
+  "@railStockMissing": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railStockUnknown": "No stock length is specified for the DIN rails.",
+  "railStockShort": "The cuts total {cut} mm, more than the installed length of {installed} mm.",
+  "@railStockShort": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "installed": {
+        "type": "int"
+      }
+    }
+  },
+  "mountingNeedsInvalid": "Clearances and internal power loss must be non-negative.",
+  "railNotOnSurface": "The assigned rail must be on the same surface.",
+  "railPositionInvalid": "The component centre must be on the selected rail axis.",
+  "railSpaceInsufficient": "Not enough rail space. Check dimensions, clearances, depth and reserves.",
+  "mountingGapConflict": "Check the clearance from the next component or the edge of the usable surface.",
+  "mountDepthMissing": "Enter the depth of the component and its rail, if any, to check the available depth.",
+  "mountDepthExceeded": "The assembly depth including front clearance exceeds the usable depth.",
+  "mountEntryUnknown": "Confirm where the cable enters for this component.",
+  "mountEntryDistance": "The component is nearer the opposite edge. Check its position relative to the cable entry.",
+  "mountHeatRises": "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
+  "railDetachRequired": "Confirm that the components may be detached before removing an occupied rail.",
+  "railMoveConflict": "Keep all attached components at their relative positions when editing the rail.",
+  "railStockExcess": "The installed length of {installed} mm exceeds the total cuts of {cut} mm.",
+  "@railStockExcess": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "installed": {
+        "type": "int"
+      }
+    }
+  },
+  "railStockExact": "The cuts match the installed length.",
+  "cabinetZoneInvalid": "A restricted area must have positive dimensions and lie on the mounting surface.",
+  "cabinetZoneBlocked": "A component or its clearance extends into a restricted area.",
+  "cabinetFloorInvalid": "Enter a non-negative height above the floor for the bottom edge of the surface.",
+  "cabinetHeightInvalid": "Check the minimum and maximum heights of the component centre above the floor.",
+  "cabinetFloorUnknown": "Enter the height of the bottom edge above the floor to check the mounting height.",
+  "cabinetHeightExceeded": "The component centre is outside the specified height range above the floor.",
+  "railTypeInvalid": "Enter a non-empty rail type of up to 200 characters.",
+  "railTypeMismatch": "The profile does not match the required rail type.",
+  "railTypeUnspecified": "Enter the profile type to check it against the required rail type.",
+  "mountEntryPending": "Cable entry?",
+  "railRequired": "The device requires a specific profile. Assign a rail to check compatibility.",
+  "mountMissingLabel": "The component designation did not fit in the drawing.",
+  "mountMissingDimensions": "The component dimensions did not fit in the drawing.",
+  "mountMissingEntry": "The cable entry label did not fit in the drawing.",
+  "mountViewOmission": "{what} View of {layout} from X {x}, Y {y} mm at 1∶{scale}.",
+  "@mountViewOmission": {
+    "placeholders": {
+      "what": {
+        "type": "CoreText"
+      },
+      "layout": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      },
+      "scale": {
+        "type": "double"
+      }
+    }
+  },
+  "mountMissingEntryMark": "The cable entry mark did not fit inside the component.",
+  "mountMissingIndex": "The numbered mark did not fit inside the component.",
+  "mountMissingRailLabel": "The rail name {name} did not fit in the drawing.",
+  "@mountMissingRailLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mountNumberedOmission": "Mark {index} – {what}",
+  "@mountNumberedOmission": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      },
+      "what": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "automaticImageOmitted": "There is no room on the sheet for the full contact image.",
+  "automaticContinuationOmitted": "There is no room on the sheet for the full interruption point label.",
+  "automaticPlcAddressOmitted": "The PLC address does not fit inside the symbol and is omitted there.",
+  "automaticCaptionOmitted": "There is no room on this sheet for the complete device caption and description.",
+  "automaticPinOmitted": "There is no room on this sheet for the complete pin label.",
+  "automaticTerminalOmitted": "There is no room on this sheet for the complete terminal label.",
+  "mountBodyClipped": "Part of the component in the viewport lies outside the paper."
 }

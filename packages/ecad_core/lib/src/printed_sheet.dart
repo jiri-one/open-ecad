@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'bom.dart';
 import 'catalog.dart';
+import 'cabinet_analysis.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -570,17 +571,38 @@ final class PrintedMounting {
             Languages.decimal(layout.heightMm.toString(), _drawing.language),
           ).render(_drawing.language)
           : null;
+  late final _analysis = CabinetAnalysis(_drawing.resolver, layout);
   late final List<Object?> _parts = [
-    layout.toJson(),
-    caption,
-    for (final item in items.values)
-      (
-        item.width,
-        item.height,
-        item.label,
-        item.dimensions,
-        _target(item.target),
-      ),
+    (layout.widthMm, layout.heightMm, caption),
+    if (!layout.marginsMm.isEmpty) layout.usableArea.toJson(),
+    for (final zone in layout.keepoutsMm)
+      if (visibleInMountingView(zone, sheet)) zone.toJson(),
+    for (final rail in layout.rails)
+      if (visibleInMountingView(rail.bounds, sheet))
+        (
+          rail.startMm,
+          rail.axis,
+          rail.widthMm,
+          rail.lengthMm,
+          rail.reserveStartMm,
+          rail.reserveEndMm,
+          _analysis.printedRailLabel(rail, transform),
+        ),
+    for (final (i, item) in items.values.indexed) ...[
+      if (item.visible)
+        (
+          i,
+          item.placement.centerMm,
+          item.placement.rotation,
+          item.width,
+          item.height,
+          item.label,
+          item.dimensions,
+          item.entry,
+          _target(item.target),
+        ),
+      if (item.clearance case final box?) box.toJson(),
+    ],
   ];
 }
 
@@ -594,9 +616,16 @@ final class PrintedPlacement {
   double get width => _size.width!;
   double get height => _size.height!;
   late final bounds = _drawing.resolver.mountingBounds(placement)!;
-  late final visible = visibleInMountingView(bounds, _drawing.sheet);
-  late final label =
-      visible ? _drawing.resolver.fullDesignation(_component) : null;
+  late final field = _drawing.fields.mounting(placement, bounds: bounds);
+  bool get visible => field != null;
+  late final entry = _drawing.resolver.mountingEntry(placement);
+  RectUnits? get clearance {
+    if (placement.clearanceMm.isEmpty) return null;
+    final envelope = placement.clearanceMm.expand(bounds);
+    return visibleInMountingView(envelope, _drawing.sheet) ? envelope : null;
+  }
+
+  String? get label => field?.text;
   late final targets =
       visible
           ? _drawing.navigation(placement.componentId)

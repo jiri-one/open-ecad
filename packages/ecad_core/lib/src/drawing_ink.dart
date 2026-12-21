@@ -10,13 +10,36 @@ enum _Cap { butt, round, square }
 enum _Join { miter, round, bevel }
 
 final class DrawingInk {
-  DrawingInk(this.element, {String? language}) {
+  DrawingInk(
+    this.element, {
+    String? language,
+    double minimumStroke = 0,
+    bool includeText = true,
+  }) {
     final appearance = element.presentation(language ?? Languages.current);
-    _ink = element.kind == DrawingKind.path ? _PathInk(appearance.body) : null;
+    final body = appearance.body;
+    _ink =
+        element.kind == DrawingKind.path
+            ? _PathInk(
+              body.strokeWidth >= minimumStroke
+                  ? body
+                  : body.copyWith(strokeWidth: minimumStroke),
+            )
+            : null;
     decorations =
         appearance.decorations.isEmpty
             ? const []
-            : List.unmodifiable(appearance.decorations.map(DrawingInk.new));
+            : List.unmodifiable(
+              appearance.decorations
+                  .where((d) => includeText || d.kind != DrawingKind.text)
+                  .map(
+                    (d) => DrawingInk(
+                      d,
+                      language: language,
+                      minimumStroke: minimumStroke,
+                    ),
+                  ),
+            );
   }
 
   final DrawingElement element;

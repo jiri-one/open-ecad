@@ -14,6 +14,7 @@ export 'src/schematic_selection.dart'
         SchematicConnections,
         insertSchematicObjects,
         shiftSchematicObjects;
+export 'src/cabinet_analysis.dart';
 export 'src/catalog.dart';
 export 'src/block_transform.dart';
 export 'src/linked_blocks.dart' hide blockUpdateBatches;

@@ -234,6 +234,34 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+`addMountingLayout` and `updateMountingLayout` take a complete `layout`.
+Use `surfaceComponentId` for the plate, `enclosureComponentId` for the cabinet,
+`marginsMm` for the four reserved edges and `usableDepthMm` for room in front
+of the plate. A rail in `rails` has an `id`, `name`, `axis` (`horizontal` or
+`vertical`), `startMm` on the centre line, `lengthMm` and `widthMm`.
+`depthMm` measures projection from the plate. `reserveStartMm` and
+`reserveEndMm` stay clear. `materialComponentId` identifies installed stock
+measured in metres. A placement may reference a `railId` and specify
+`requirements` with `clearanceMm` before rotation, `frontMm`, `entry`
+(`top`, `bottom` or `unknown`), `heatSensitive` and `lossWatts`. Omit
+`entry` for an internal connection and `lossWatts` for an unknown loss.
+A terminal wired to a cable with an explicit external target defaults to
+an unconfirmed entry direction.
+
+`keepoutsMm` contains restricted rectangles measured from the surface's
+top left. `floorOffsetMm` gives the elevation of its bottom edge. A placement
+may require `minHeightMm` and `maxHeightMm` measured from floor to centre,
+or a `railType` matching the rail's `profileType`. `list_mounting_zones`
+takes a `layoutId`. `list_din_rails` compares cuts with installed stock,
+reporting `stockStatus` as `unassigned`, `unknown`, `exact`, `insufficient`
+or `excess`.
+
+Changing `startMm` translates the rail's placements in the same transaction.
+Leave their centres unchanged in the command or include the resolved centres.
+To remove an occupied rail, confirm the operation and set `detachRemovedRails`
+to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
+centres stay fixed and the command clears their rail references.
+
 For symbol library edits, symbol replacements and linked block operations,
 `apply` requires `--expected-revision` or `expectedRevision` in the transaction.
 

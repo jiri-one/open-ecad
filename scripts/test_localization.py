@@ -128,9 +128,10 @@ def technical(path, value, prefix, suffix, raw, visible):
                 or (prefix.rstrip().endswith('text:') and
                     re.fullmatch(r'(?:\{\{[a-zA-Z.]+\}\}|[ :·/])+', value)))
     if path in ('lib/services/project_export.dart', 'lib/services/frame_layout.dart',
-                'lib/services/print_resources.dart'):
+                'lib/services/print_resources.dart', 'lib/services/print_composition.dart',
+                'lib/services/print_drawing.dart'):
         return (not visible and not ACCENT.search(value)
-                and value.startswith(('<', 'font-family="Noto Sans"'))
+                and value.lstrip().startswith(('<', 'font-family="Noto Sans"'))
                 and not re.search(r'>[A-Za-z]{2}', value))
     return False
 

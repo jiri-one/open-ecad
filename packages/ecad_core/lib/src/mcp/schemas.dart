@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../assistant_actions.dart';
+import '../cabinet_analysis.dart';
 import '../input_fields.dart';
 import '../model.dart';
 import '../physical_connections.dart';
@@ -123,6 +124,13 @@ final _bridgeEnd = _object({
   'componentId': _id,
   'terminalId': _id,
   'designation': _string,
+});
+
+final _margins = _object({
+  'left': _number,
+  'top': _number,
+  'right': _number,
+  'bottom': _number,
 });
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
@@ -305,6 +313,7 @@ final _diagnostic = _object(
     'markerId': _string,
     'potential': _potential,
     'layoutId': _string,
+    'railId': _string,
   },
 );
 
@@ -881,13 +890,91 @@ final tools = {
       ),
     ),
     Tool(
+      'list_mounting_layouts',
+      'List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.',
+      item: _object(
+        {
+          'layoutId': _id,
+          'name': _string,
+          'widthMm': _number,
+          'heightMm': _number,
+          'marginsMm': _margins,
+          'rails': _integer,
+          'placements': _integer,
+          'zones': _integer,
+        },
+        {
+          'surfaceComponentId': _id,
+          'enclosureComponentId': _id,
+          'usableDepthMm': _number,
+          'floorOffsetMm': _number,
+        },
+      ),
+    ),
+    Tool(
+      'list_mounting_zones',
+      'List the restricted rectangles on a mounting surface in mm, from the top left.',
+      required: {'layoutId': _lookupId},
+      item: _object({
+        'x': _number,
+        'y': _number,
+        'width': _number,
+        'height': _number,
+      }),
+    ),
+    Tool(
+      'list_din_rails',
+      'List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.',
+      optional: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'layoutId': _id,
+          'railId': _id,
+          'name': _string,
+          'axis': _enum(RailAxis.values),
+          'startMm': _point,
+          'lengthMm': _number,
+          'widthMm': _number,
+          'reserveStartMm': _number,
+          'reserveEndMm': _number,
+          'stockStatus': _enum(RailStockStatus.values),
+          'freeMm': _number,
+          'longestMm': _number,
+        },
+        {
+          'depthMm': _number,
+          'profileType': _string,
+          'materialComponentId': _id,
+          'requiredStockMm': _number,
+          'stockMm': _integer,
+          'longestStartMm': _number,
+        },
+      ),
+    ),
+    Tool(
       'list_mounting',
-      'List mounting layouts and views for a component. A placement may have no visible sheet. Centers are in millimetres and rotations in degrees.',
+      'List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.',
       required: {'componentId': _lookupId},
       item: _object(
-        {'componentId': _id, 'layoutId': _id},
+        {'componentId': _id, 'layoutId': _id, 'designation': _string},
         {
+          'dimensionsMm': _object(
+            {'width': _number, 'height': _number},
+            {'depth': _number},
+          ),
+          'entry': _enum(CableEntry.values),
           'placementId': _id,
+          'railId': _id,
+          'requirements': _object({}, {
+            'clearanceMm': _margins,
+            'frontMm': _number,
+            'minHeightMm': _number,
+            'maxHeightMm': _number,
+            'railType': _string,
+            'lossWatts': _number,
+            'heatSensitive': _bool,
+            'entry': _enum(CableEntry.values),
+          }),
           'centerMm': _point,
           'rotation': _number,
           'sheetId': _id,

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
-import 'dart:ui' show FontFeature, Offset;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/painting.dart';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/print_layout.dart' show printMarks;
@@ -50,6 +51,20 @@ class ExportFonts {
     }
   }
 
+  bool inkAt(int rune, bool bold, double x, double y) {
+    final glyphs = face(rune, bold);
+    final font = glyphs.font;
+    final index = font.charToGlyphIndexMap[rune] ?? 0;
+    final path = glyphs.canvasPath(index);
+    final box = font.glyphInfoMap[index]!;
+    return path.contains(
+      Offset(
+        (box.left + x * (box.right - box.left)) * font.unitsPerEm,
+        (box.bottom - y * (box.bottom - box.top)) * font.unitsPerEm,
+      ),
+    );
+  }
+
   static final svgTextStyle =
       '<style>text{white-space:pre;font-kerning:none;font-variant-ligatures:none;'
       'font-feature-settings:${features.map((f) => '"${f.feature}" ${f.value}').join(',')}}</style>';
@@ -78,7 +93,26 @@ class ExportFonts {
         for (final entry in symbols.entries)
           (FontLoader(entry.key)..addFont(Future.value(entry.value))).load(),
       ]);
-      return _loaded = ExportFonts._(regular, bold, symbols);
+      final fonts = ExportFonts._(regular, bold, symbols);
+      if (kIsWeb) {
+        for (final weight in [FontWeight.w400, FontWeight.w600]) {
+          await Future<void>.delayed(Duration.zero);
+          final painter = TextPainter(
+            text: TextSpan(
+              text: '0123456789',
+              style: TextStyle(
+                fontFamily: 'NotoSans',
+                fontSize: 10,
+                fontWeight: weight,
+                fontFeatures: features,
+              ),
+            ),
+            textDirection: TextDirection.ltr,
+          )..layout();
+          painter.dispose();
+        }
+      }
+      return _loaded = fonts;
     } catch (_) {
       _pending = null;
       rethrow;

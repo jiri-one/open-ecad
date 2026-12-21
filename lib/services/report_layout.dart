@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
+import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/print_layout.dart' show PrintedRun, frameTextAscent;
@@ -30,6 +31,79 @@ DrawingTextPainter reportTextPainter(
     height: 1.25,
   ),
 )..layout();
+
+typedef LabelLine =
+    ({
+      String text,
+      Rect bounds,
+      double baseline,
+      double size,
+      bool bold,
+      PrintedFieldKind? field,
+      int? captionNumber,
+    });
+
+class LabelLayout {
+  LabelLayout(
+    this.text,
+    this.fontSize, {
+    bool bold = false,
+    PrintedFieldKind? field,
+  }) {
+    var top = 0.0, width = 0.0;
+    for (final row in text.split(_break)) {
+      final painter = reportTextPainter(row, fontSize, bold: bold);
+      lines.add((
+        text: row,
+        field: field,
+        captionNumber: null,
+        bounds: Offset(0, top) & painter.size,
+        baseline:
+            top +
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        size: fontSize,
+        bold: bold,
+      ));
+      top += painter.height;
+      width = math.max(width, painter.width);
+      painter.dispose();
+    }
+    size = Size(width, top);
+  }
+
+  static final _break = RegExp(r'\r\n|[\n\r\u0085\u2028\u2029]');
+  static bool multiline(String text) => _break.hasMatch(text);
+  final String text;
+  final double fontSize;
+  final lines = <LabelLine>[];
+  late final Size size;
+
+  Iterable<LabelLine> at(Offset origin) => lines.map(
+    (row) => (
+      text: row.text,
+      field: row.field,
+      captionNumber: row.captionNumber,
+      bounds: row.bounds.shift(origin),
+      baseline: origin.dy + row.baseline,
+      size: row.size,
+      bold: row.bold,
+    ),
+  );
+
+  void paint(Canvas canvas, Color color, {bool underline = false}) {
+    for (final row in lines) {
+      final painter = reportTextPainter(
+        row.text,
+        fontSize,
+        bold: row.bold,
+        color: color,
+        underline: underline,
+      );
+      painter.paint(canvas, row.bounds.topLeft);
+      painter.dispose();
+    }
+  }
+}
 
 class ReportText {
   const ReportText({

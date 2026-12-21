@@ -1356,7 +1356,13 @@ class _Draft {
       case AddMountingLayout():
         _add(_layouts, command.layout, command.layout.id);
       case UpdateMountingLayout():
-        _replace(_layouts, command.layout, command.layout.id);
+        final id = command.layout.id;
+        final previous = _layouts.last(id);
+        if (previous == null) {
+          throw EcadException(Msg.missingId(id), code: 'missing_reference');
+        }
+        final layout = command.resolve(previous);
+        _layouts.update([id], (_) => layout);
       case DeleteMountingLayout():
         _remove(_layouts, command.layoutId);
       case InsertJunction():

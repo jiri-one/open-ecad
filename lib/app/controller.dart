@@ -2838,14 +2838,17 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.mountingViewSaved);
   }
 
-  bool placeComponent(String componentId, Vec2 centerMm) {
-    final layout = activeLayout;
-    if (layout == null) return false;
-    final placement = MountingPlacement(
+  bool placeComponent(String componentId, Vec2 centerMm) => addPlacement(
+    MountingPlacement(
       id: newId('placement'),
       componentId: componentId,
       centerMm: centerMm,
-    );
+    ),
+  );
+
+  bool addPlacement(MountingPlacement placement) {
+    final layout = activeLayout;
+    if (layout == null) return false;
     if (!executeEdit([
       UpdateMountingLayout(
         layout.copyWith(placements: [...layout.placements, placement]),

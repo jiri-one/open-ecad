@@ -251,6 +251,8 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
 | Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
+| Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
+| Které části plochy musejí zůstat volné? | Předejte `layoutId` nástroji `list_mounting_zones`. Vrátí souřadnice a rozměry nepřístupných zón v mm. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Které kontakty jsou propojené? | `list_terminal_bridges` vrátí oba konce každého můstku a `list_connector_pins` odpovídající kontakty konektoru. Pro zapojení na vybrané straně předejte její `terminalId` nástroji `list_physical_connections`. |
 | Jak je svorkovnice obsazená? | `list_terminal_strips` vrátí počty těles, osazených rezerv a součet známých šířek. Předejte `stripId` nástroji `list_terminal_levels` pro přehled uzlů, připojovacích míst a konců vodičů na každém patře. |
@@ -529,6 +531,44 @@ kabel podle slova **Kabel** před označením. Změny označení a artiklu se
 týkají vybrané položky. Volba **Nový kabel stejného typu** převezme typ,
 počet žil a artikl. Délku a konce vyplníte pro nový kabel zvlášť. Zadání
 konců nezmění zapojení vodičů.
+
+## Osazení rozvaděče
+
+Na montážním listu nastavte rozměry plochy přes **Pohled a měřítko**.
+V dialogu **Skříň a DIN lišty** můžete přiřadit skříň a desku z inventáře.
+Desku, dveře a bok veďte jako pojmenované plochy. Mohou sdílet stejnou skříň.
+Jako desku ani skříň nelze přiřadit kus už osazený na libovolné ploše.
+V milimetrech zadejte využitelnou hloubku, volné okraje a nepřístupné zóny.
+Do přeškrtnutých obdélníků nesmí zasahovat přístroj ani jeho odstup. Zóna
+na liště zkrátí volný úsek.
+
+U každé lišty zadejte typ profilu a začátek osy. Vodorovná lišta vede doprava,
+svislá dolů. Délka řezu zahrnuje rezervy na koncích. Přiřaďte řezům instalovanou
+metráž. Kontrola odliší shodu, nedostatek, přebytek i neznámou délku. Nákupní
+přebytek z balení se počítá zvlášť. Pokud se z téže položky řeže i na jiných
+plochách, šablona listu přenese vybrané řezy a ponechá instalovanou délku
+prázdnou. Před nákupem doplňte délku pro novou plochu.
+
+Zvolte **Umístit komponentu** nebo u osazeného kusu otevřete **Lišta, vstup
+a odstupy**. Zadejte odstupy výrobce před otočením přístroje a případný
+požadovaný typ lišty. Pro kontrolu výšky vyplňte výšku dolní hrany plochy
+a přípustné meze výšky středu přístroje nad podlahou. U vnějších svorek
+vyberte hranu vstupu kabelu. Šipka míří od hrany dovnitř obrysu přístroje,
+kosočtverec uvnitř obrysu označuje nepotvrzený směr. Pokud se značka nevejde,
+vyhledejte v legendě stejné číslo v kružnici jako v obrysu přístroje.
+Kontrola projektu upozorní na přesah přístroje přes okraj papíru, chybějící
+značky i údaje, které se nevešly do legendy. Export všech listů pokračuje.
+Započtěte jen výkon, který se mění v teplo uvnitř skříně. Neznámé ztráty
+nechte prázdné.
+
+**Navrhnout místo na liště** prověří vybranou lištu, u volného umístění
+všechny lišty. Na vybrané liště lze kus také přichytit k nejbližšímu volnému
+místu podle zadaných souřadnic středu. Polohu zkontrolujte a potvrďte.
+Ostatní kusy zůstanou na místě. Při tažení se přístroj pohybuje po ose lišty.
+Tažením za volný úsek lišty nebo změnou jejího počátku přesunete celou řadu
+v jednom kroku. Kolize nebo nedostatečný odstup přesun zruší. Po potvrzení
+smazání osazené lišty zůstanou přístroje na místě bez vazby na lištu. Všechny
+pohledy sdílejí stejné polohy.
 
 ## Nákupní seznam
 
@@ -1027,10 +1067,16 @@ projektu. Výkaz se exportuje se všemi stránkami. Záložky PDF zachovají
 pořadí projektu a odkazy vedou jen na zahrnuté cíle. SVG řadí stránky
 pod sebe v jednom souboru.
 
-Můžete tisknout barevně, v odstínech šedi nebo černobíle a nastavit minimální
-tloušťku čar v milimetrech na papíře. Oba formáty zachovávají rozměry papíru,
-české texty a měřítko výstavby. Vynechají skryté vrstvy a vrstvy s vypnutým
-tiskem.
+Můžete tisknout barevně, v odstínech šedi nebo černobíle. Ponechte původní
+tloušťku čar nebo zvolte minimum 0,25, 0,35, 0,50 či 0,70 mm na papíře.
+Oba formáty zachovávají rozměry papíru, české texty a měřítko výstavby.
+Vynechají skryté vrstvy a vrstvy s vypnutým tiskem.
+
+Po dokončení kontroly lze export potvrdit. Kliknutím na ikonu upozornění
+vedle potvrzovacího tlačítka zjistíte, které popisky se mohou překrýt
+nebo vynechat. Pokud čára zasahuje do textu razítka či poznámky, najdete
+místo podle čísla listu a identifikátoru pole nebo poznámky. Zkuste tenčí
+čáru nebo text posuňte.
 
 Třída `ProjectExportService` v Dartu umí také
 exportovat sestavu kusovníku do CSV. V nabídce aplikace zatím export CSV chybí.
@@ -1209,8 +1255,11 @@ python3 -I scripts/check_publication.py
 
 Ověřovací skript spouští statickou analýzu a testy aplikace, jádra a linuxového
 spouštěče. Pro testy převodníku PDF nainstalujte prostředí Pythonu do
-`.venv-pdf` nebo v `ECAD_PDF_PYTHON` nastavte cestu k jeho Pythonu. Výkon
-kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
+`.venv-pdf` nebo v `ECAD_PDF_PYTHON` nastavte cestu k jeho Pythonu.
+Pro kontrolu vykreslených popisků SVG a PDF nastavte `ECAD_PDF_PYTHON`
+a nainstalujte `rsvg-convert` a písmo Noto Sans (balíčky `librsvg2-bin`
+a `fonts-noto-core` v Debianu a Ubuntu).
+Výkon kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
 Používá Xvfb a softwarové vykreslování.
 
 Pro otestování zavření okna v Linuxu nastavte `ECAD_LINUX_BINARY` na cestu

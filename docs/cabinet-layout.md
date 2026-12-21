@@ -108,6 +108,60 @@ a předpoklady o trasách. Ověřte skutečné rozměry včetně příslušenstv
 hloubku, přístup ke svorkám a konektorům a dostatečné návrhové délky vodičů.
 Po přesunu přístrojů aktualizujte všechny pohledy a navazující podklady.
 
-Open ECAD umožňuje ruční montážní návrh. Současný validátor ověřuje integritu
-dokumentu a konektivitu. Rozmístění, kompatibilitu příslušenství a teplotní
+V dialogu **Skříň a DIN lišty** se u každého profilu zobrazuje součet volných
+délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a konce
+úseků měřené od počátku její osy. Zkřížené čáry na koncích lišty označují
+rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Obdélníky
+s přerušovanými úhlopříčkami označují nepřístupné zóny.
+
+Šipka míří od hrany vstupu kabelů dovnitř obrysu přístroje.
+Kosočtverec uvnitř obrysu označuje nepotvrzený směr. Objeví se i u svorky s evidovaným
+kabelem k vnějšímu cíli, pokud směr chybí. Směr platí pro celé osazení,
+takže více kabelů na stejné svorce má společnou značku.
+
+Uvnitř obrysu se tisknou jen celé popisky a značky, které se vejdou
+do viditelné části přístroje s odstupem od tahů obrysu i sousedů.
+Víceřádkové označení zachovává řádky také v SVG a PDF.
+Vnější popisek zůstává celý čitelný, nepřekrývá kresbu jiných přístrojů
+a k vlastnímu obrysu ho přiřazuje nepřerušená odkazová čára.
+Pokud na ni není místo, hledejte označení v legendě podle číselného klíče.
+Když se značka vstupu nevejde, vyhledejte v legendě stejné číslo
+v kružnici jako v obrysu přístroje. Číslice bez kružnice patří k označení
+přístroje. Podle označení tam najdete také rozměry, které
+se nevešly do výřezu. Pokud chybí místo i pro číslo nebo legendu,
+export pokračuje. Na chybějící údaje i značky upozorní kontrola
+projektu. Uvede číslo listu, výřez, označení přístroje a druh údaje.
+Upozorní také na část přístroje přesahující okraj papíru. Hodnotu
+najdete ve vlastnostech osazení a ve výpisu `list_mounting`. Místo pro
+popisek můžete uvolnit zvětšením výřezu nebo změnou měřítka.
+
+Úsek lišty v nepřístupné zóně zůstává volný i při zásahu do samotného
+okraje profilu. Platí to pro návrh i ruční osazení. Vybraná instalovaná metráž se
+porovnává se součtem řezů na všech plochách. Kontrola hlásí kratší i delší
+zadanou metráž. Volné náhradní kusy a přebytek z balení se do ní
+nepočítají. Prořez a rozdělení řezů mezi jednotlivé tyče ověřte zvlášť.
+U metráže sdílené s další plochou zůstane délka v šabloně listu neznámá.
+Po vložení šablony doplňte v inventáři délku pro zkopírované řezy.
+
+Pro kontrolu montážní výšky zadejte výšku dolní hrany plochy nad podlahou.
+Přípustné výšky přístroje se měří od podlahy ke středu přístroje. Návrh
+vyžadující konkrétní typ lišty nebo výšku potřebuje vyplněné údaje. Ruční
+osazení při chybějících údajích provází upozornění.
+
+Tažením za volnou část lišty nebo úpravou počátku osy posunete i její osazení.
+Přesun celé řady se kontroluje a vrací společně. Při odebrání osazené lišty
+potvrďte odpojení přístrojů a uložte úpravy plochy. Přístroje zůstanou na místě.
+Pokud přístroj vyžaduje určitý profil, kontrola po odpojení upozorní na
+neověřenou kompatibilitu.
+
+Při návrhu místa se kontroluje obrys přístroje včetně odstupů, rezervované
+konce lišty a známá hloubka sestavy. Odstupy se otáčejí s přístrojem. Mezera
+mezi sousedy musí vyhovět oběma požadavkům. Do hloubky se započítává výška
+profilu nad deskou, hloubka přístroje a volné místo před ním.
+
+Návrh upřednostní hranu podle vstupu kabelu a u zdrojů tepla vyšší polohu.
+Přímý svislý průmět nad známým zdrojem tepla vynechá pro citlivé přístroje.
+Při ručním osazení upozorní na citlivý přístroj nad zdrojem, vzdálenější
+hranu nebo nepotvrzený směr vstupu. Polohy měňte vždy podle skutečných
+podmínek ve skříni. Kompatibilitu příslušenství, proudění vzduchu a tepelnou
 bilanci musí autor ověřit při návrhu a přejímce.

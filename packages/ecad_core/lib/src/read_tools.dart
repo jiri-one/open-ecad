@@ -81,6 +81,8 @@ class ProjectReadTools {
           );
         case 'articleId':
           require(id, _resolver.articles.containsKey(id), 'missing_article');
+        case 'layoutId':
+          require(id, _resolver.layouts.containsKey(id), 'missing_layout');
         case 'stripId':
           require(id, project.terminalStripById(id) != null, 'missing_strip');
         case 'rowKey':
@@ -583,6 +585,49 @@ class ProjectReadTools {
           _queries.crossReferences(args['deviceId'] as String, window: window),
           _occurrence,
         );
+      case 'list_mounting_layouts':
+        return page(
+          _queries.mountingLayouts(window: window),
+          (l) => {
+            'layoutId': l.id,
+            'name': l.name,
+            'widthMm': l.widthMm,
+            'heightMm': l.heightMm,
+            'marginsMm': l.marginsMm.toJson(),
+            'rails': l.rails.length,
+            'placements': l.placements.length,
+            'zones': l.keepoutsMm.length,
+            if (l.floorOffsetMm != null) 'floorOffsetMm': l.floorOffsetMm,
+            if (l.surfaceComponentId != null)
+              'surfaceComponentId': l.surfaceComponentId,
+            if (l.enclosureComponentId != null)
+              'enclosureComponentId': l.enclosureComponentId,
+            if (l.usableDepthMm != null) 'usableDepthMm': l.usableDepthMm,
+          },
+        );
+      case 'list_mounting_zones':
+        return page(
+          _queries.mountingZones(args['layoutId'] as String, window: window),
+          (r) => r.toJson(),
+        );
+      case 'list_din_rails':
+        return page(
+          _queries.dinRails(
+            layoutId: args['layoutId'] as String?,
+            window: window,
+          ),
+          (r) => {
+            'layoutId': r.layoutId,
+            'railId': r.rail.id,
+            ...(r.rail.toJson()..remove('id')),
+            'stockStatus': r.stockStatus.name,
+            'freeMm': r.space.freeMm,
+            'longestMm': r.space.longestMm,
+            if (r.space.longest case final span?) 'longestStartMm': span.start,
+            if (r.requiredStockMm != null) 'requiredStockMm': r.requiredStockMm,
+            if (r.stockMm != null) 'stockMm': r.stockMm,
+          },
+        );
       case 'list_reference_rows':
         rows = _queries.referenceRows(args['deviceId'] as String);
       case 'list_mounting':
@@ -591,7 +636,13 @@ class ProjectReadTools {
           (r) => {
             'componentId': r.componentId,
             'layoutId': r.layoutId,
+            'designation': r.designation,
+            if (r.dimensionsMm case final size?) 'dimensionsMm': size.toJson(),
+            if (r.entry case final entry?) 'entry': entry.name,
             if (r.placementId != null) 'placementId': r.placementId,
+            if (r.railId != null) 'railId': r.railId,
+            if (r.requirements != null && !r.requirements!.isEmpty)
+              'requirements': r.requirements!.toJson(),
             if (r.centerMm != null) 'centerMm': r.centerMm!.toJson(),
             if (r.rotation != null) 'rotation': r.rotation,
             if (r.sheetId != null) 'sheetId': r.sheetId,

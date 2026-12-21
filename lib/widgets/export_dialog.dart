@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../editor/layout_diagnostics.dart';
 import '../l10n/language.dart';
+import '../services/document_layout.dart';
+import '../services/export_fonts.dart';
 import '../services/export_options.dart';
 import 'sheet_organization.dart' show sectionTitle;
 
@@ -15,10 +19,37 @@ Future<void> showExportDialog(
 }) async {
   if (app.ioBusy) return;
   final source = app.project;
-  final options = await showDialog<ExportOptions>(
+  if (ExportFonts.loaded == null) await ExportFonts.load();
+  if (!context.mounted || !identical(source, app.project)) return;
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!navigator.mounted) return;
+  final sheet = app.sheet;
+  var cancelled = false;
+  final route = DialogRoute<ExportOptions>(
     context: context,
-    builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    builder:
+        (_) => ExportDialog(
+          project: source,
+          current: sheet,
+          pdf: pdf,
+          cancelled: () => cancelled || !identical(app.project, source),
+        ),
   );
+  void checkSource() {
+    if (identical(app.project, source) || cancelled) return;
+    cancelled = true;
+    if (route.isActive) navigator.removeRoute(route);
+  }
+
+  app.addListener(checkSource);
+  final ExportOptions? options;
+  try {
+    options = await navigator.push(route);
+  } finally {
+    cancelled = true;
+    app.removeListener(checkSource);
+  }
   if (options != null && context.mounted && identical(source, app.project)) {
     final warnings = await app.exportProject(pdf: pdf, options: options);
     if (context.mounted && warnings.isNotEmpty) {
@@ -37,17 +68,19 @@ class ExportDialog extends StatefulWidget {
     required this.project,
     required this.current,
     required this.pdf,
+    this.cancelled,
   });
   final EcadProject project;
   final Sheet current;
   final bool pdf;
+  final bool Function()? cancelled;
 
   @override
   State<ExportDialog> createState() => _ExportDialogState();
 }
 
 class _ExportDialogState extends State<ExportDialog> {
-  late final _sections = _sectionGroups(widget.project);
+  late var _sections = _sectionGroups(widget.project);
 
   List<({String title, List<String> ids})> _sectionGroups(EcadProject project) {
     if (project.sections.isEmpty) return const [];
@@ -73,6 +106,85 @@ class _ExportDialogState extends State<ExportDialog> {
   final range = TextEditingController();
   var selected = <String>{};
   String? error;
+  String? failure;
+  ExportPreview? preview;
+  int _request = 0;
+  bool _building = true;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.cancelled == null) {
+      _building = false;
+      _prepare();
+      return;
+    }
+    // Give the first frame and input a turn before laying out the choices.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(milliseconds: 16), () {
+        if (!mounted || widget.cancelled?.call() == true) return;
+        setState(() => _building = false);
+        _prepare();
+      });
+    });
+  }
+
+  @override
+  void didUpdateWidget(ExportDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.project, oldWidget.project) ||
+        widget.current.id != oldWidget.current.id ||
+        widget.pdf != oldWidget.pdf) {
+      _sections = _sectionGroups(widget.project);
+      scope = widget.pdf ? _Scope.all : _Scope.current;
+      selected.clear();
+      range.clear();
+      error = null;
+      _prepare();
+    }
+  }
+
+  void _change(VoidCallback update) {
+    setState(() {
+      update();
+      _prepare();
+    });
+  }
+
+  void _prepare() {
+    final request = ++_request;
+    failure = null;
+    preview = null;
+    final ids = switch (scope) {
+      _Scope.all => null,
+      _Scope.current => {widget.current.id},
+      _Scope.selection => Set<String>.unmodifiable(selected),
+    };
+    if (ids != null && ids.isEmpty) return;
+    final options = ExportOptions(
+      sheetIds: ids,
+      mode: mode,
+      minimumWidthMm: width,
+    );
+    unawaited(_finish(request, options));
+  }
+
+  Future<void> _finish(int request, ExportOptions options) async {
+    bool cancelled() =>
+        !mounted || request != _request || widget.cancelled?.call() == true;
+    try {
+      final result = await ExportPreview.prepare(
+        widget.project,
+        options,
+        cancelled: cancelled,
+      );
+      if (!cancelled()) setState(() => preview = result);
+    } catch (e) {
+      if (!cancelled()) {
+        setState(() => failure = l10n.exportFailed(errorText(e)));
+      }
+    }
+  }
 
   Widget _check(String title, List<String> ids, {bool section = false}) {
     final all = selected.containsAll(ids);
@@ -85,7 +197,7 @@ class _ExportDialogState extends State<ExportDialog> {
       value: partial ? null : all,
       tristate: section,
       onChanged:
-          (_) => setState(() {
+          (_) => _change(() {
             range.clear();
             error = null;
             if (all) {
@@ -104,7 +216,7 @@ class _ExportDialogState extends State<ExportDialog> {
   }
 
   void _selectRange(String expression) {
-    setState(() {
+    _change(() {
       error = null;
       selected = {};
       if (expression.trim().isEmpty) return;
@@ -119,11 +231,39 @@ class _ExportDialogState extends State<ExportDialog> {
   @override
   Widget build(BuildContext context) {
     final sheets = widget.project.pages;
-    final ids = switch (scope) {
-      _Scope.all => null,
-      _Scope.current => {widget.current.id},
-      _Scope.selection => selected,
-    };
+    final ready = preview;
+    final warnings = ready?.warnings ?? const <String>[];
+    final pending =
+        ready == null &&
+        failure == null &&
+        (scope != _Scope.selection || selected.isNotEmpty);
+    final cancel = TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: Text(l10n.cancel),
+    );
+    final confirm = FilledButton(
+      onPressed: ready == null ? null : () => Navigator.pop(context, ready),
+      child: Text(l10n.exportConfirm),
+    );
+    if (_building) {
+      return Dialog(
+        elevation: 0,
+        child: SizedBox(
+          width: 508,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              children: [
+                Expanded(child: Text(l10n.checkingProject)),
+                cancel,
+                const SizedBox(width: 8),
+                confirm,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AlertDialog(
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
@@ -184,7 +324,7 @@ class _ExportDialogState extends State<ExportDialog> {
               }, (value) => mode = value),
               _choice(l10n.exportMinWidth, width, {
                 0.0: l10n.exportOriginalWidth,
-                for (final mm in [.18, .25, .35, .50])
+                for (final mm in ExportOptions.minimumWidthsMm)
                   mm: l10n.exportWidthMm(localDecimal(mm.toStringAsFixed(2))),
               }, (value) => width = value),
             ],
@@ -192,24 +332,29 @@ class _ExportDialogState extends State<ExportDialog> {
         ),
       ),
       actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed:
-              ids != null && ids.isEmpty
-                  ? null
-                  : () => Navigator.pop(
-                    context,
-                    ExportOptions(
-                      sheetIds: ids,
-                      mode: mode,
-                      minimumWidthMm: width,
-                    ),
-                  ),
-          child: Text(l10n.exportConfirm),
-        ),
+        if (pending)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Text(l10n.checkingProject),
+            ],
+          ),
+        if (failure case final message?) Text(message),
+        if (warnings.isNotEmpty)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              LayoutDiagnostics(warnings),
+              Text('${l10n.layoutWarnings} (${warnings.length})'),
+            ],
+          ),
+        cancel,
+        confirm,
       ],
     );
   }
@@ -233,7 +378,7 @@ class _ExportDialogState extends State<ExportDialog> {
           ),
       ],
       onChanged: (next) {
-        if (next != null) setState(() => change(next));
+        if (next != null) _change(() => change(next));
       },
     ),
   );

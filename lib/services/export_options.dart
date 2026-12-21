@@ -14,13 +14,17 @@ class ExportOptions {
     this.minimumWidthMm = 0,
   });
 
+  static const maximumWidthMm = .70;
+  static const minimumWidthsMm = [.25, .35, .50, maximumWidthMm];
   final Set<String>? sheetIds;
   final PrintMode mode;
   final double minimumWidthMm;
 
   Set<String>? resolve(EcadProject project, String? sheetId) {
     final ids = sheetIds;
-    if (!minimumWidthMm.isFinite || minimumWidthMm < 0) {
+    if (!minimumWidthMm.isFinite ||
+        minimumWidthMm < 0 ||
+        minimumWidthMm > maximumWidthMm) {
       throw LocalizedFormatException(() => l10n.enterValidNumbers);
     }
     if (ids != null &&

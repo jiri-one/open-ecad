@@ -9,6 +9,7 @@ import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 
+import '../packages/ecad_core/test/cabinet_fixture.dart';
 import '../packages/ecad_core/test/contact_image_fixture.dart';
 import '../packages/ecad_core/test/print_edits.dart';
 import '../packages/ecad_core/test/support.dart' show terminalProject;
@@ -473,6 +474,71 @@ void main() {
     },
   );
 
+  test('a locked mounting view protects only printed changes', () async {
+    final seed = wiredTerminalProject(external: false);
+    final sheet = seed.pages.first.copyWith(locked: true);
+    final cable = wiredTerminalProject().componentById('cable')!;
+    final layout = seed.mountingLayouts.single;
+    final rail = layout.rails.first;
+    for (final cropped in [false, true]) {
+      final page =
+          cropped
+              ? sheet.copyWith(
+                mountingView: sheet.mountingView!.copyWith(
+                  originMm: const Vec2(0, 120),
+                ),
+              )
+              : sheet;
+      final p = seed.copyWith(pages: [page]);
+      for (final (edit, visible) in <(EcadCommand, bool)>[
+        (UpdateComponent(cable), !cropped),
+        (UpdateMountingLayout(layout.copyWith(usableDepthMm: 64)), false),
+        (
+          UpdateMountingLayout(
+            layout.copyWith(
+              rails: [
+                DinRail.fromJson({...rail.toJson(), 'name': 'Bar'}),
+                layout.rails.last,
+              ],
+            ),
+          ),
+          !cropped,
+        ),
+        (
+          UpdateMountingLayout(
+            layout.copyWith(
+              rails: [rail.copyWith(profileType: 'Other'), layout.rails.last],
+            ),
+          ),
+          false,
+        ),
+        (
+          UpdateMountingLayout(
+            layout.copyWith(
+              keepoutsMm: const [
+                RectUnits(x: 40, y: 80, width: 20, height: 12),
+              ],
+            ),
+          ),
+          !cropped,
+        ),
+      ]) {
+        final unlocked = ProjectEngine(
+          _replace(p, page.copyWith(locked: false)),
+        )..execute([edit]);
+        final after = _replace(unlocked.project, page);
+        await _compare(p, after, page.id, changed: visible);
+        _checkEngine(
+          p,
+          after,
+          [edit],
+          visible ? [fullPageDesignation(page)] : [],
+          edit.toString(),
+        );
+      }
+    }
+  });
+
   test('the mounting label and link use the same clipping tolerance', () async {
     final seed = DemoProject.create(language: 'en');
     final page = seed.sheetById('sheet_mounting')!;
@@ -550,7 +616,7 @@ void main() {
       final seed = DemoProject.create(language: 'en');
       final template = FrameTemplates.builtin;
       FrameLogo logo(int channel) => FrameLogo(
-        rectMm: const RectMm(x: 2, y: 2, width: 5, height: 5),
+        rectMm: const RectMm(x: 166, y: 2, width: 5, height: 5),
         imageData: base64Encode(
           img.encodePng(
             img.Image(width: 2, height: 2, numChannels: 4)

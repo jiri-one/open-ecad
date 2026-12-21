@@ -2,6 +2,7 @@
 import 'model.dart';
 export 'article_composition.dart';
 export 'article_price.dart';
+export 'cabinet.dart';
 export 'cable.dart';
 
 const unchanged = Object();
@@ -1655,39 +1656,65 @@ class MountingPlacement {
     required this.componentId,
     required this.centerMm,
     this.rotation = 0,
+    this.railId,
+    this.requirements = const MountingRequirements(),
   });
   final String id;
   final String componentId;
   final Vec2 centerMm;
   final double rotation;
+  final String? railId;
+  final MountingRequirements requirements;
+  MountingMargins get clearanceMm => requirements.clearanceMm.rotated(rotation);
   MountingPlacement copyWith({
     String? id,
     String? componentId,
     Vec2? centerMm,
     double? rotation,
+    Object? railId = unchanged,
+    MountingRequirements? requirements,
   }) => MountingPlacement(
     id: id ?? this.id,
     componentId: componentId ?? this.componentId,
     centerMm: centerMm ?? this.centerMm,
     rotation: rotation ?? this.rotation,
+    railId: identical(railId, unchanged) ? this.railId : railId as String?,
+    requirements: requirements ?? this.requirements,
   );
   Map<String, Object?> toJson() => {
     'id': id,
     'componentId': componentId,
     'centerMm': centerMm.toJson(),
     'rotation': rotation,
+    if (railId != null) 'railId': railId,
+    if (!requirements.isEmpty) 'requirements': requirements.toJson(),
   };
   factory MountingPlacement.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaMountingPlacement,
-      allowed: const {'id', 'componentId', 'centerMm', 'rotation'},
+      allowed: const {
+        'id',
+        'componentId',
+        'centerMm',
+        'rotation',
+        'railId',
+        'requirements',
+      },
     );
     return MountingPlacement(
       id: jsonString(map, 'id', max: 128),
       componentId: jsonString(map, 'componentId', max: 128),
       centerMm: Vec2.fromJson(map['centerMm']),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
+      railId:
+          map.containsKey('railId')
+              ? jsonString(map, 'railId', max: 128)
+              : null,
+      requirements:
+          map.containsKey('requirements')
+              ? MountingRequirements.fromJson(map['requirements'])
+              : const MountingRequirements(),
     );
   }
 }
@@ -1697,13 +1724,46 @@ class MountingLayout {
     required this.id,
     required this.name,
     this.surfaceComponentId,
+    this.enclosureComponentId,
+    this.usableDepthMm,
+    this.floorOffsetMm,
+    List<RectUnits> keepoutsMm = const [],
+    this.marginsMm = const MountingMargins(),
+    List<DinRail> rails = const [],
     required this.widthMm,
     required this.heightMm,
     List<MountingPlacement> placements = const [],
-  }) : placements = List.unmodifiable(placements);
+  }) : keepoutsMm = List.unmodifiable(keepoutsMm),
+       rails = List.unmodifiable(rails),
+       placements = List.unmodifiable(placements);
   final String id;
   final String name;
-  final String? surfaceComponentId;
+  final String? surfaceComponentId, enclosureComponentId;
+  final double? usableDepthMm, floorOffsetMm;
+  final List<RectUnits> keepoutsMm;
+  double? heightAboveFloor(Vec2 point) =>
+      floorOffsetMm == null ? null : floorOffsetMm! + heightMm - point.y;
+  final MountingMargins marginsMm;
+  final List<DinRail> rails;
+
+  Iterable<String> get supportIds sync* {
+    if (surfaceComponentId case final id?) yield id;
+    if (enclosureComponentId case final id?) yield id;
+    yield* stockIds;
+  }
+
+  Iterable<String> get stockIds sync* {
+    for (final rail in rails) {
+      if (rail.materialComponentId case final id?) yield id;
+    }
+  }
+
+  RectUnits get usableArea => RectUnits(
+    x: marginsMm.left,
+    y: marginsMm.top,
+    width: widthMm - marginsMm.left - marginsMm.right,
+    height: heightMm - marginsMm.top - marginsMm.bottom,
+  );
   final double widthMm;
   final double heightMm;
   final List<MountingPlacement> placements;
@@ -1711,6 +1771,12 @@ class MountingLayout {
     String? id,
     String? name,
     Object? surfaceComponentId = unchanged,
+    Object? enclosureComponentId = unchanged,
+    Object? usableDepthMm = unchanged,
+    Object? floorOffsetMm = unchanged,
+    List<RectUnits>? keepoutsMm,
+    MountingMargins? marginsMm,
+    List<DinRail>? rails,
     double? widthMm,
     double? heightMm,
     List<MountingPlacement>? placements,
@@ -1721,6 +1787,21 @@ class MountingLayout {
         identical(surfaceComponentId, unchanged)
             ? this.surfaceComponentId
             : surfaceComponentId as String?,
+    enclosureComponentId:
+        identical(enclosureComponentId, unchanged)
+            ? this.enclosureComponentId
+            : enclosureComponentId as String?,
+    usableDepthMm:
+        identical(usableDepthMm, unchanged)
+            ? this.usableDepthMm
+            : (usableDepthMm as num?)?.toDouble(),
+    floorOffsetMm:
+        identical(floorOffsetMm, unchanged)
+            ? this.floorOffsetMm
+            : (floorOffsetMm as num?)?.toDouble(),
+    keepoutsMm: keepoutsMm ?? this.keepoutsMm,
+    marginsMm: marginsMm ?? this.marginsMm,
+    rails: rails ?? this.rails,
     widthMm: widthMm ?? this.widthMm,
     heightMm: heightMm ?? this.heightMm,
     placements: placements ?? this.placements,
@@ -1729,6 +1810,14 @@ class MountingLayout {
     'id': id,
     'name': name,
     if (surfaceComponentId != null) 'surfaceComponentId': surfaceComponentId,
+    if (enclosureComponentId != null)
+      'enclosureComponentId': enclosureComponentId,
+    if (usableDepthMm != null) 'usableDepthMm': usableDepthMm,
+    if (floorOffsetMm != null) 'floorOffsetMm': floorOffsetMm,
+    if (keepoutsMm.isNotEmpty)
+      'keepoutsMm': records(keepoutsMm, (z) => z.toJson()),
+    if (!marginsMm.isEmpty) 'marginsMm': marginsMm.toJson(),
+    if (rails.isNotEmpty) 'rails': records(rails, (r) => r.toJson()),
     'widthMm': widthMm,
     'heightMm': heightMm,
     'placements': records(placements, (v) => v.toJson()),
@@ -1741,6 +1830,12 @@ class MountingLayout {
         'id',
         'name',
         'surfaceComponentId',
+        'enclosureComponentId',
+        'usableDepthMm',
+        'floorOffsetMm',
+        'keepoutsMm',
+        'marginsMm',
+        'rails',
         'widthMm',
         'heightMm',
         'placements',
@@ -1753,13 +1848,43 @@ class MountingLayout {
           map['surfaceComponentId'] == null
               ? null
               : jsonString(map, 'surfaceComponentId', max: 128),
+      enclosureComponentId:
+          map.containsKey('enclosureComponentId')
+              ? jsonString(map, 'enclosureComponentId', max: 128)
+              : null,
+      floorOffsetMm:
+          map.containsKey('floorOffsetMm')
+              ? jsonNumber(map, 'floorOffsetMm')
+              : null,
+      keepoutsMm:
+          jsonList(
+            map,
+            'keepoutsMm',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(RectUnits.fromJson).toList(),
+      usableDepthMm:
+          map.containsKey('usableDepthMm')
+              ? jsonNumber(map, 'usableDepthMm')
+              : null,
+      marginsMm:
+          map.containsKey('marginsMm')
+              ? MountingMargins.fromJson(map['marginsMm'])
+              : const MountingMargins(),
+      rails:
+          jsonList(
+            map,
+            'rails',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(DinRail.fromJson).toList(),
       widthMm: jsonNumber(map, 'widthMm'),
       heightMm: jsonNumber(map, 'heightMm'),
       placements:
           jsonList(
             map,
             'placements',
-            max: 20000,
+            max: ProjectLimits.maxDevices,
           ).map(MountingPlacement.fromJson).toList(),
     );
   }

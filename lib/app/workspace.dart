@@ -34,7 +34,7 @@ import '../widgets/continuation_editor.dart';
 import '../widgets/continuation_picker.dart';
 import '../widgets/edit_history.dart';
 import '../widgets/occurrence_dialog.dart'
-    show electricalSheet, showMountPlacementDialog;
+    show electricalSheet, showCabinetSetup, showMountPlacementDialog;
 import 'continuation_context.dart';
 import 'workspace_controller.dart';
 import '../widgets/assistant_panel.dart';
@@ -1529,6 +1529,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               l10n.viewAndScale,
               () => editMountingView(context, app),
             ),
+            if (app.activeLayout != null)
+              _barButton(
+                Icons.straighten,
+                l10n.cabinetSetup,
+                () => showCabinetSetup(context, app),
+              ),
             _barButton(
               Icons.add_box_outlined,
               l10n.placeComponent,

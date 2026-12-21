@@ -1768,6 +1768,7 @@ Widget editorDialog(
   Key? errorKey,
   required VoidCallback? save,
   String? saveLabel,
+  Widget? secondaryAction,
 }) => AlertDialog(
   title: Text(title),
   content: SizedBox(
@@ -1790,6 +1791,7 @@ Widget editorDialog(
     ),
   ),
   actions: [
+    if (secondaryAction != null) secondaryAction,
     TextButton(
       onPressed: () => Navigator.pop(context),
       child: Text(l10n.cancel),

@@ -241,6 +241,11 @@ class PropertiesPanel extends StatelessWidget {
               onPressed: () => editMountingView(context, controller),
               child: Text(l10n.configureMountingView),
             ),
+            if (controller.activeLayout != null)
+              OutlinedButton(
+                onPressed: () => showCabinetSetup(context, controller),
+                child: Text(l10n.cabinetSetup),
+              ),
             OutlinedButton(
               onPressed: () => showMountPlacementDialog(context, controller),
               child: Text(l10n.placeComponent),
@@ -1162,6 +1167,10 @@ class _MountingInspectorState extends State<_MountingInspector>
         OutlinedButton(
           onPressed: app.rotateSelection,
           child: Text(l10n.rotate90),
+        ),
+        OutlinedButton(
+          onPressed: () => showMountPlacementDialog(context, app, placement: p),
+          child: Text(l10n.cabinetRequirements),
         ),
         OutlinedButton(
           onPressed: () => editComponent(context, app, component: c),
