@@ -230,10 +230,11 @@ final class ConnectionAddresses {
     }
     final scoped = {
       for (final link in project.continuationLinks)
-        if (link.scope.isNotEmpty) printedTextKey(link.label),
+        if (link.scope.isNotEmpty && link.label.trim().isNotEmpty)
+          printedTextKey(link.label),
     };
     for (final link in project.continuationLinks) {
-      if (link.label.isEmpty) continue;
+      if (link.label.trim().isEmpty) continue;
       final scope =
           link.scope.isEmpty && scoped.contains(printedTextKey(link.label))
               ? Msg.projectCaption.render(language)

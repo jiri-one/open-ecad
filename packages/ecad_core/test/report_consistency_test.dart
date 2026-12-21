@@ -532,13 +532,18 @@ void main() {
   );
   test('an unfinished marker stays unnamed until a label is entered', () {
     final base = addressScene(AddressCase.scope, 'en');
-    final draft = base.copyWith(
-      continuationLinks: [
-        const ContinuationLink(id: 'high', label: ''),
-        base.continuationLinks.last,
-      ],
-    );
-    expect(ProjectResolver(draft).addresses.continuation('high'), isNull);
+    for (final label in ['', ' \n ', '\u00a0', '\u200b']) {
+      final draft = base.copyWith(
+        continuationLinks: [
+          ContinuationLink(id: 'high', label: label),
+          base.continuationLinks.last,
+        ],
+      );
+      expect(
+        ProjectResolver(draft).addresses.continuation('high'),
+        label == '\u200b' ? '[1]' : isNull,
+      );
+    }
   });
   test('a printed name or another structure can reserve a short address', () {
     final base = relativeReference('en', collision: false);
