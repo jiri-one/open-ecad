@@ -1143,6 +1143,8 @@ abstract final class Msg {
   static const continuationMissingOutgoing = CoreText._(
     'continuationMissingOutgoing',
   );
+  static const invalidWireColor = CoreText._('invalidWireColor');
+  static const invalidWireClass = CoreText._('invalidWireClass');
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
   static const lockedSheetEdit = CoreText._('lockedSheetEdit');
   static const pageNumberTooLong = CoreText._('pageNumberTooLong');
@@ -1990,6 +1992,10 @@ const _messages = {
         "Na následujícím listu řetězu chybí příchozí značka.",
     'continuationMissingOutgoing':
         "Na předchozím listu řetězu chybí odchozí značka.",
+    'invalidWireColor':
+        "Zadejte barvu na jednom řádku, nejvýše 32 znaků bez okrajových mezer a řídicích znaků.",
+    'invalidWireClass':
+        "Zadejte třídu vodiče na jednom řádku, nejvýše 100 znaků bez okrajových mezer a řídicích znaků.",
     'invalidWireCrossSection':
         "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
     'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
@@ -2841,6 +2847,10 @@ const _messages = {
         "The next sheet in the chain has no incoming marker.",
     'continuationMissingOutgoing':
         "The previous sheet in the chain has no outgoing marker.",
+    'invalidWireColor':
+        "Enter a wire colour of up to 32 characters on one line, without surrounding spaces or control characters.",
+    'invalidWireClass':
+        "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
     'invalidWireCrossSection':
         "Wire cross-section must be a positive, finite value within the document limits.",
     'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",

@@ -1110,6 +1110,22 @@ class _Validation {
           wireId: w.id,
         );
       }
+      if (!Wire.validLabel(w.colorCode, ProjectLimits.maxWireColor)) {
+        add(
+          'invalid_wire_color',
+          Msg.invalidWireColor,
+          wireId: w.id,
+          sheetId: s.id,
+        );
+      }
+      if (!Wire.validLabel(w.wireClass, ProjectLimits.maxWireClass)) {
+        add(
+          'invalid_wire_class',
+          Msg.invalidWireClass,
+          wireId: w.id,
+          sheetId: s.id,
+        );
+      }
       if (!w.validRouteGeometry)
         add(
           'invalid_geometry',

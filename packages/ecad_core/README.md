@@ -197,10 +197,20 @@ The default `{ref}` shows the target sheet designation and its grid address.
 Outside the frame or with zones disabled it shows only the sheet designation
 and `{column}` is empty.
 
-A manual wire can specify `crossSectionMm2`. A unique value on a continuous
-run also applies across continuation links. Different ports on a feed-through
-terminal start separate runs. `list_net_wires` reports a resolved value as
-`effectiveCrossSectionMm2` when available.
+A manual wire can specify a positive `crossSectionMm2`, a `colorCode` of up
+to 32 characters and a `wireClass` of up to 100 characters. Omit a local field
+in the replacement wire passed to `updateWire` to clear it. Each local value
+takes precedence. On analysed sheets a shared value passes through bends
+and unambiguous pairs of continuation arrows. A branch or a terminal, even
+a feed-through terminal, ends the run.
+
+`WirePropertyIndex(project).ofWire(wireId)` resolves the fields separately.
+`get_sheet`, `list_net_wires` and `list_physical_connections` return available
+`effectiveCrossSectionMm2`, `effectiveColorCode` and `effectiveWireClass` values.
+Each entry in `propertySources` gives the origin (`local`, `connected` or
+`conflict`) and a source with `sheetId`, `wireId` and `value`. A different
+value appears as a second source in `conflict`. In that case only segments
+with their own local setting have an effective value for that field.
 
 `moveDevices`, `updateDevice` and `updateDevices` adjust manual waypoints near
 a moved or rotated terminal in the same revision. Each command adjusts a wire

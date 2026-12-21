@@ -20,6 +20,7 @@ import 'single_line.dart';
 import 'symbol_replacement.dart';
 import 'validation.dart';
 import 'wire_numbering.dart';
+import 'wire_properties.dart';
 
 class ProjectReadTools {
   ProjectReadTools(this.project, {this.maxPageBytes});
@@ -141,7 +142,11 @@ class ProjectReadTools {
     }
     final args = _arguments(tool, arguments);
     final numberWires = name == 'preview_wire_numbering';
-    if (numberWires) {
+    final readProperties =
+        name == 'get_sheet' ||
+        name == 'list_net_wires' ||
+        name == 'list_physical_connections';
+    if (numberWires || readProperties) {
       yield null;
       for (final _ in validateProjectStructure(project)) {
         yield null;
@@ -149,6 +154,11 @@ class ProjectReadTools {
     }
     final sheetId = args['sheetId'] as String?;
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    if (readProperties) {
+      for (final _ in WirePropertyIndex(project).prepare()) {
+        yield null;
+      }
+    }
     _checkIds(args);
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
@@ -506,8 +516,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'wireId': r.wireId,
             if (r.potential case final p?) 'potential': p.toJson(),
-            if (r.effectiveCrossSectionMm2 != null)
-              'effectiveCrossSectionMm2': r.effectiveCrossSectionMm2,
+            ...r.properties.toJson(),
             'from': r.from.toJson(),
             'to': r.to.toJson(),
             'fromNode': _node(r.fromNode),
@@ -528,6 +537,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            ...r.properties.toJson(),
             if (r.potential case final p?) 'potential': p.toJson(),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
@@ -821,9 +831,7 @@ class ProjectReadTools {
         'type': 'wire',
         ...w.toJson(),
         if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
-        if (ConnectivityIndex.build(_resolver.project).crossSectionMm2(w)
-            case final section?)
-          'effectiveCrossSectionMm2': section,
+        ...WirePropertyIndex(project).ofWire(w.id).toJson(),
         'automatic': w.isAutomatic,
         'route': [for (final p in route.points) p.toJson()],
         if (route.conflict case final conflict?) 'conflict': conflict.toJson(),

@@ -7,6 +7,7 @@ import 'autoconnect.dart';
 import 'model.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'wire_properties.dart';
 
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
@@ -619,34 +620,10 @@ class ConnectivityIndex {
 
   String? netId(ElectricalNode? node) => _netIds[_roots[node]];
 
-  late final _sections = () {
-    if (!wires.any((w) => w.crossSectionMm2 != null))
-      return const <String, double>{};
-    // A feed-through terminal connects two runs electrically but their wire sizes can differ.
-    final runs = ConnectivityIndex.fromWiring(resolver, {
-      for (final entry in portNodes.entries)
-        entry.key: switch (entry.key) {
-          TerminalRef(:final deviceId, :final portId) =>
-            ElectricalNode.terminal(deviceId, portId),
-          _ => entry.value,
-        },
-    }, wires);
-    final sections = <ElectricalNode?, Set<double>>{};
-    ElectricalNode? run(Wire w) => runs._roots[runs.portNodes[w.from]];
-    for (final wire in wires) {
-      if (wire.crossSectionMm2 case final section?) {
-        (sections[run(wire)] ??= {}).add(section);
-      }
-    }
-    return {
-      for (final wire in wires)
-        if (sections[run(wire)]?.singleOrNull case final section?)
-          wire.id: section,
-    };
-  }();
-
   double? crossSectionMm2(Wire wire) =>
-      wire.crossSectionMm2 ?? _sections[wire.id];
+      WirePropertyIndex(
+        resolver.project,
+      ).ofWire(wire.id).crossSectionMm2?.value;
 
   bool connected(ElectricalNode a, ElectricalNode b) =>
       _roots.containsKey(a) && _roots[a] == _roots[b];

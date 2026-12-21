@@ -6,6 +6,7 @@ import '../physical_connections.dart';
 import '../single_line.dart';
 import '../validation.dart';
 import '../wire_numbering.dart';
+import '../wire_properties.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -153,6 +154,27 @@ final _potential = _object(
   {'name': _string, 'conflict': _source},
 );
 
+Json _wireSource(Json type) {
+  final entry = _object({'sheetId': _id, 'wireId': _id, 'value': type});
+  return _object(
+    {'origin': _enum(WireOrigin.values), 'source': entry},
+    {'conflict': entry},
+  );
+}
+
+const _colorCode = {'type': 'string', 'maxLength': ProjectLimits.maxWireColor};
+const _wireClass = {'type': 'string', 'maxLength': ProjectLimits.maxWireClass};
+final _wireProperties = {
+  'effectiveCrossSectionMm2': _number,
+  'effectiveColorCode': _colorCode,
+  'effectiveWireClass': _wireClass,
+  'propertySources': _object({}, {
+    'crossSectionMm2': _wireSource(_number),
+    'colorCode': _wireSource(_colorCode),
+    'wireClass': _wireSource(_wireClass),
+  }),
+};
+
 final _sheetItem = {
   'oneOf': [
     _object({
@@ -217,7 +239,9 @@ final _sheetItem = {
       },
       {
         'crossSectionMm2': _number,
-        'effectiveCrossSectionMm2': _number,
+        'colorCode': _colorCode,
+        'wireClass': _wireClass,
+        ..._wireProperties,
         'potential': _potential,
         'conflict': _point,
         'unverified': _bool,
@@ -502,7 +526,7 @@ final tools = {
     ),
     Tool(
       'get_sheet',
-      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Coordinates are in sheet units.',
+      'Read devices, continuation markers, corners and wires in that order. Devices sort by full designation and markers by label, with ID as the tie-breaker. Corners and wires sort by ID. Routes include automatic connections. Wire fields give local values, effective values and their sources. Coordinates are in sheet units.',
       required: {'sheetId': _lookupId},
       result: {'sheetId': _id},
       item: _sheetItem,
@@ -698,7 +722,7 @@ final tools = {
     ),
     Tool(
       'list_net_wires',
-      'List manual and automatic wires on a net with endpoints and electrical nodes. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
+      'List manual and automatic wires on a net with endpoints, nodes and property sources. Local values override connected values per field. Unresolved conflicts omit the effective value. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
       required: {'netId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object(
@@ -712,12 +736,12 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {'effectiveCrossSectionMm2': _number, 'potential': _potential},
+        {..._wireProperties, 'potential': _potential},
       ),
     ),
     Tool(
       'list_physical_connections',
-      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints.',
+      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints. Each row includes available wire properties and their source IDs.',
       optional: {'sheetId': _lookupId, 'netId': _lookupId, 'wireId': _wireId},
       item: _object(
         {
@@ -734,6 +758,7 @@ final tools = {
           'closed': _bool,
         },
         {
+          ..._wireProperties,
           'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,

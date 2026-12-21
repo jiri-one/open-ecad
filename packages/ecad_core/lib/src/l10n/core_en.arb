@@ -1540,6 +1540,8 @@
   "continuationNoLaterSheet": "No later sheet has a counterpart for this outgoing marker.",
   "continuationMissingIncoming": "The next sheet in the chain has no incoming marker.",
   "continuationMissingOutgoing": "The previous sheet in the chain has no outgoing marker.",
+  "invalidWireColor": "Enter a wire colour of up to 32 characters on one line, without surrounding spaces or control characters.",
+  "invalidWireClass": "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
   "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits.",
   "lockedSheetEdit": "Unlock the sheet before editing or deleting it.",
   "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first.",
