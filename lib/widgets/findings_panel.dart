@@ -336,7 +336,7 @@ class _FindingsPanelState extends State<FindingsPanel> {
       final zoom = app.viewport.zoom;
       final item = marker ?? wire;
       app.select({if (item != null) item});
-      WidgetsBinding.instance.addPostFrameCallback((_) {
+      app.viewport.afterLayout(() {
         if (!mounted ||
             !identical(app.project, project) ||
             app.activeSheetId != sheet ||

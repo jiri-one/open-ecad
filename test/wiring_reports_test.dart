@@ -566,6 +566,33 @@ void main() {
     expect(await prepareCsvData(p, p.pages.last), same(result));
   });
 
+  testWidgets('a jump to a cold drawing waits for its first layout', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final p = _supply();
+    final project = p.copyWith(
+      pages: [
+        Sheet(id: 'blank', number: '0', name: 'Blank'),
+        ...p.pages.take(300),
+      ],
+    );
+    final workspace = await mount(tester, project: project);
+    final app = workspace.active;
+    app.navigateToDevice('s0', 'view0');
+    if (kIsWeb) {
+      await tester.pump();
+      for (var i = 0; i < 250 && !app.viewport.canInteract; i++) {
+        await tester.runAsync(nextReportBatch);
+        await tester.pump();
+      }
+    }
+    await tester.pumpAndSettle();
+    expect(app.sheet.id, 's0');
+    expect(app.selectedIds, {'view0'});
+    expect(app.viewport.deviceFocus, app.sheet.devices.first.position);
+  });
+
   testWidgets('back restores the page once the revised report is ready', (
     tester,
   ) async {

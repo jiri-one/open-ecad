@@ -555,7 +555,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         arrival.current &&
         owner.selectedIds.length == 1 &&
         owner.selectedIds.contains(destination.marker.id);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    owner.viewport.afterLayout(() {
       if (!current()) return;
       if (owner.viewport.revealContinuation(
         documentIdentity: owner,

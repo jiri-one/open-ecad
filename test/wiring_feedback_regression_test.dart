@@ -145,6 +145,7 @@ Future<EditorController> mountWiring(
       ),
     ),
   );
+  await tester.pumpAndSettle();
   app.viewport.reset();
   await tester.pump();
 

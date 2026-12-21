@@ -1490,7 +1490,7 @@ class EditorController extends ChangeNotifier {
     setSheet(sheetId, fitViewport: ref is! ContinuationRef);
     select({ref.ownerId});
     if (ref is! ContinuationRef) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    viewport.afterLayout(() {
       if (_disposed ||
           !identical(snapshot, project) ||
           activeSheetId != sheetId ||
@@ -1516,7 +1516,7 @@ class EditorController extends ChangeNotifier {
     final sameSheet = sheetId == activeSheetId;
     setSheet(sheetId, fitViewport: false);
     select({deviceId});
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    viewport.afterLayout(() {
       if (_disposed ||
           !isDocumentCurrent(generation) ||
           project.revision != revision ||

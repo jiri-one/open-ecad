@@ -134,8 +134,10 @@ final class ConnectionAddresses {
         }
       }
       for (final marker in sheet.continuations) {
-        if (_labelKey(_resolver.links[marker.linkId]!.label) == markerLabel ||
-            _labelKey(_links[marker.linkId]!.text) == markerLabel) {
+        final address = _links[marker.linkId];
+        if (address != null &&
+            (_labelKey(_resolver.links[marker.linkId]!.label) == markerLabel ||
+                _labelKey(address.text) == markerLabel)) {
           matches.add(ContinuationRef(markerId: marker.id));
         }
       }
@@ -180,6 +182,7 @@ final class ConnectionAddresses {
         if (link.scope.isNotEmpty) printedTextKey(link.label),
     };
     for (final link in project.continuationLinks) {
+      if (printedText(link.label).isEmpty) continue;
       final scope =
           link.scope.isEmpty && scoped.contains(printedTextKey(link.label))
               ? Msg.projectCaption.render(language)

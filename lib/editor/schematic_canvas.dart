@@ -239,9 +239,23 @@ class SchematicViewportController extends ChangeNotifier {
     }
   }
 
+  void afterLayout(VoidCallback callback) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_canvas?._scene.pending ?? false) {
+        afterLayout(callback);
+      } else {
+        callback();
+      }
+    });
+  }
+
   void _restorePending(int ticket) {
     final target = _pendingView;
     if (ticket != _request || target == null) return;
+    if (_canvas?._scene.pending ?? false) {
+      afterLayout(() => _restorePending(ticket));
+      return;
+    }
     final attached = _externalView?.call() ?? _canvas?._currentView;
     if (attached == null && _externalRestore != null) return;
     _pendingView = null;

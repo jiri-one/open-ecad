@@ -263,10 +263,11 @@ Future<void>? prepareDrawing(
 }) {
   final steps =
       SchematicLayout.prepare(ProjectResolver(project), sheet).iterator;
+  final batched = _needsBatches(project);
   bool advance() {
     final clock = Stopwatch()..start();
     while (steps.moveNext()) {
-      if (clock.elapsedMicroseconds >= _batchMicros) return false;
+      if (batched && clock.elapsedMicroseconds >= _batchMicros) return false;
     }
     return true;
   }
@@ -383,7 +384,6 @@ Future<_Tables> _prepareTables(EcadProject project) async {
 final _batchReports = Expando<bool>();
 
 bool _needsBatches(EcadProject project) {
-  if (!project.pages.any((s) => s.report != null)) return false;
   var size = project.components.length + project.pages.length;
   for (final sheet in project.pages) {
     size +=
@@ -397,7 +397,8 @@ bool _needsBatches(EcadProject project) {
 }
 
 bool needsReportBatches(EcadProject project) =>
-    _batchReports[project] ??= _needsBatches(project);
+    _batchReports[project] ??=
+        project.pages.any((s) => s.report != null) && _needsBatches(project);
 
 ReportData _csvData((EcadProject, String) source) =>
     buildReport(source.$1, source.$1.sheetById(source.$2)!, forCsv: true);
