@@ -7,7 +7,16 @@ Future<Map<String, String>?> mapProperties(
   BuildContext context,
   PropertyTransfer transfer,
 ) {
-  final choices = {for (final s in transfer.conflicts) s.id: ''};
+  final choices = {
+    for (final s in transfer.conflicts) s.id: '',
+    for (final layer in transfer.layerConflicts) transfer.layerKey(layer): '',
+  };
+  String layerLabel(DrawingLayer layer) => [
+    layer.name,
+    '${l10n.layerVisible} ${layer.visible ? "✓" : "×"}',
+    '${l10n.layerPrint} ${layer.printable ? "✓" : "×"}',
+    '${l10n.layerLocked} ${layer.locked ? "✓" : "×"}',
+  ].join(' · ');
   String? error;
   return showDialog(
     context: context,
@@ -43,6 +52,28 @@ Future<Map<String, String>?> mapProperties(
                             ],
                             onChanged: (v) => choices[s.id] = v ?? '',
                           ),
+                        for (final layer in transfer.layerConflicts) ...[
+                          Text(l10n.captionLayerConflict(layerLabel(layer))),
+                          DropdownButtonFormField<String>(
+                            initialValue: '',
+                            isExpanded: true,
+                            itemHeight: null,
+                            items: [
+                              DropdownMenuItem(
+                                value: '',
+                                child: Text(l10n.captionNewLayer),
+                              ),
+                              for (final other in transfer.layerChoices(layer))
+                                DropdownMenuItem(
+                                  value: other.id,
+                                  child: Text(layerLabel(other)),
+                                ),
+                            ],
+                            onChanged:
+                                (v) =>
+                                    choices[transfer.layerKey(layer)] = v ?? '',
+                          ),
+                        ],
                         if (error != null)
                           Text(
                             error!,

@@ -1347,6 +1347,10 @@ abstract final class Msg {
   static const invalidCaptionScheme = CoreText._('invalidCaptionScheme');
   static CoreText captionOutsidePaper(String device, String sheet) =>
       CoreText._('captionOutsidePaper', {'device': device, 'sheet': sheet});
+  static const listPropertiesHelp = CoreText._('listPropertiesHelp');
+  static const documentCharacters = CoreText._('documentCharacters');
+  static CoreText captionCharacters(String sheet, String device) =>
+      CoreText._('captionCharacters', {'sheet': sheet, 'device': device});
 }
 
 const _messages = {
@@ -2305,6 +2309,11 @@ const _messages = {
         "Zkontrolujte pole popisu, posun, měřítko, vrstvu a šířku zalomení.",
     'captionOutsidePaper':
         "Popis výskytu {device} na listu {sheet} přesahuje okraj papíru. Před tiskem upravte zalomení, velikost nebo polohu.",
+    'listPropertiesHelp':
+        "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
+    'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
+    'captionCharacters':
+        "Popis na listu {sheet} u výskytu {device} obsahuje znak, který nelze vytisknout.",
   },
   'en': {
     'mcpUnavailable':
@@ -3264,6 +3273,12 @@ const _messages = {
         "Check the caption fields, offsets, scale, layer and wrapping width.",
     'captionOutsidePaper':
         "The caption for {device} on sheet {sheet} extends beyond the paper. Adjust its wrapping, size or position before printing.",
+    'listPropertiesHelp':
+        "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+    'documentCharacters':
+        "The text contains a character that cannot be printed.",
+    'captionCharacters':
+        "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
   },
 };
 const _symbols = {

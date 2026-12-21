@@ -69,11 +69,24 @@ class OllamaProvider {
                       for (final id
                           in contextDevices.map((d) => d.componentId).toSet())
                         if (project?.componentById(id) case final c?)
-                          c.copyWith(note: '').toJson(),
+                          c
+                              .copyWith(
+                                note: '',
+                                properties: const PropertyBag.empty(),
+                              )
+                              .toJson(),
                     ],
                     'devices':
                         contextDevices
-                            .map((device) => device.toJson())
+                            .map(
+                              (device) =>
+                                  device
+                                      .copyWith(
+                                        properties: const PropertyBag.empty(),
+                                        captionOverride: null,
+                                      )
+                                      .toJson(),
+                            )
                             .toList(),
                     'deviceContextTruncated':
                         contextDevices.length < sheet.devices.length,
@@ -91,7 +104,7 @@ class OllamaProvider {
       if (content is! String) {
         throw LocalizedFormatException(() => l10n.ollamaMissingProposal);
       }
-      final proposal = jsonDecode(content);
+      final proposal = decodeEcadJson(content);
       if (proposal is! Map<String, dynamic> ||
           proposal['actions'] is! List ||
           proposal.keys.any(

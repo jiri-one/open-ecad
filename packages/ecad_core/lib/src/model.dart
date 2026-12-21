@@ -12,6 +12,7 @@ import 'domain.dart';
 import 'structure.dart';
 import 'custom_properties.dart';
 export 'custom_properties.dart';
+export 'property_input.dart';
 import 'electrical_links.dart';
 export 'electrical_links.dart';
 import 'sheet_document.dart';

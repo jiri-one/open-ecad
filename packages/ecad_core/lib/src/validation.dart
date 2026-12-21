@@ -820,7 +820,8 @@ class _Validation {
       }
     }
     final article = resolver.articles[c.articleId];
-    if (c.articleId != null && article == null)
+    if (c.valueArticleId != null &&
+        !resolver.articles.containsKey(c.valueArticleId))
       add(
         'missing_article',
         Msg.componentReferencesAnUnknownArticle,
@@ -842,8 +843,9 @@ class _Validation {
         }
       }
     }
-    if (c.auxiliaryOnly &&
-        (c.kind != ComponentKind.physical || c.articleId != null)) {
+    if (c.propertyArticleId != null && !c.auxiliaryOnly ||
+        c.auxiliaryOnly &&
+            (c.kind != ComponentKind.physical || c.articleId != null)) {
       add(
         'invalid_auxiliary_component',
         Msg.invalidAuxiliaryComponent,

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
@@ -477,7 +476,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           maxLength: 1048576,
         ),
       ],
-      () => table.importRows(jsonDecode(field.text)),
+      () => table.importJson(field.text),
       saveLabel: l10n.captionPreview,
     );
     if (mounted && changes != null) await _commit(changes, preview: true);
@@ -651,7 +650,7 @@ class _PropertyEditorState extends State<_PropertyEditor> {
                 title: Text(row.label),
                 subtitle: Text(
                   device.captionOverride == null
-                      ? book.schemes[device.kind]?.name ??
+                      ? book.schemes[device.captionKind]?.name ??
                           l10n.captionUseDefault
                       : l10n.captionLocal,
                 ),

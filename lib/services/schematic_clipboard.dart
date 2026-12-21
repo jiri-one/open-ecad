@@ -151,7 +151,7 @@ class SchematicFragment extends SchematicSelection {
       }
     }
     final map = jsonObject(
-      jsonDecode(json),
+      decodeEcadJson(json),
       Msg.schemaClipboard,
       allowed: const {
         'instance',
@@ -305,10 +305,13 @@ class SchematicFragment extends SchematicSelection {
     }
 
     if (sheet.protectedGraphics.isNotEmpty ||
-        !exact(
-          sheet.drawingLayers.map((l) => l.id),
-          sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
-        ) ||
+        !exact(sheet.drawingLayers.map((l) => l.id), {
+          ...sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
+          ...captionLayerIds(
+            data.propertyBook,
+            sheet.devices,
+          ).where((id) => sheet.drawingLayer(id) != null),
+        }) ||
         !exact(
           data.components.map((v) => v.id),
           SchematicSelection.selectedComponents(
@@ -519,7 +522,11 @@ ClipboardPlacement _prepare(
 }) {
   final copy =
       move
-          ? selection.prepareMove(project, target)
+          ? selection.prepareMove(
+            project,
+            target,
+            propertyMapping: propertyMapping,
+          )
           : selection.prepareCopy(
             project,
             target,

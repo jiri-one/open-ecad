@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:math';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/mcp.dart';
 import 'package:test/test.dart';
+import 'package:ecad_core/src/mcp/schemas.dart' as schemas;
+import 'support.dart' show syntheticProject, block;
 
 const part = PropertyTarget(PropertyScope.article, 'article_relay');
 const piece = PropertyTarget(PropertyScope.component, 'component_relay');
@@ -74,6 +77,127 @@ class _OtherSheet extends Sheet {
 }
 
 void main() {
+  test('raw integer tokens are checked before JSON can round them', () {
+    final t = table(project());
+    List<WriteProperty> read(String token) => t.importJson(
+      '[{"objectId":"dev_coil","scope":"occurrence","sheetId":"sheet_control","propertyId":"index","value":$token}]',
+    );
+    for (final n in [
+      '9007199254740990.9',
+      '-9007199254740991.1',
+      '1e-500',
+      '1.0',
+      '1e2',
+      '9007199254740992',
+    ]) {
+      expect(() => read(n), fails('invalid_property'), reason: n);
+      expect(
+        () => decodeEcadJson(
+          '{"actions":[{"op":"set_property","propertyId":"index","v\\u0061lue":$n}]}',
+        ),
+        fails('invalid_property'),
+      );
+      expect(
+        () => decodeEcadJson('{"properties":{"\\u0069ndex":$n}}'),
+        fails('invalid_property'),
+      );
+      expect(() => decodeEcadJson('{"default":$n}'), fails('invalid_property'));
+    }
+    expect(read('0').single.value, 0);
+    expect(read('-9007199254740991').single.value, -9007199254740991);
+    expect(read('9007199254740991').single.value, 9007199254740991);
+    expect(
+      decodeEcadJson(
+        r'{"x":0.1,"value":"\"value\": 4.1","properties":{"a":1},"width":12.5}',
+      ),
+      isA<Map<String, Object?>>(),
+    );
+  });
+
+  test('property text must survive XML and UTF encoding throughout', () {
+    final t = table(project());
+    for (final bad in [
+      '\u0000',
+      '\u000b',
+      '\u001f',
+      '\ufffe',
+      '\uffff',
+      '\ud800',
+      '\udfff',
+    ]) {
+      final text = 'left${bad}right';
+      expect(() => t.write('label', piece, text), fails('invalid_property'));
+      expect(
+        () => t.importJson(
+          jsonEncode([
+            {...piece.toJson(), 'propertyId': 'label', 'value': text},
+          ]),
+        ),
+        fails('invalid_property'),
+      );
+      expect(
+        () => PropertyBag.fromJson({'label': text}),
+        throwsA(isA<EcadException>()),
+      );
+      expect(
+        () => PropertySpec.fromJson({...label.toJson(), 'default': text}),
+        throwsA(isA<EcadException>()),
+      );
+      expect(
+        () => CaptionEntry('label', prefix: text),
+        fails('invalid_caption'),
+      );
+    }
+    expect(label.parse('🙂\t\nŽluťoučký'), '🙂\t\nŽluťoučký');
+  });
+  test('tool help follows the active language on each request', () {
+    final original = Languages.current;
+    addTearDown(() => Languages.current = original);
+    final tool = schemas.tools['list_properties']!;
+    Languages.current = 'cs';
+    expect(tool.toJson()['description'], contains('vlastnosti kusu'));
+    Languages.current = 'en';
+    expect(tool.toJson()['description'], contains('shared custom properties'));
+  });
+  test('port blocks share a scheme key for preview, reload and locks', () {
+    final p = syntheticProject(
+      id: 'block',
+      name: 'Block',
+      pages: [
+        for (final i in [1, 2])
+          Sheet(
+            id: 'p$i',
+            name: 'Field',
+            number: '$i',
+            locked: i == 2,
+            devices: [block('A$i', const Vec2(200, 300), PortSide.right)],
+          ),
+      ],
+    );
+    final changed = PropertyBook(
+      schemes: [
+        CaptionScheme(
+          id: 'block',
+          name: 'Fields',
+          kind: CaptionKind.portBlock,
+          layout: CaptionLayout([CaptionEntry('@designation')]),
+        ),
+      ],
+    );
+    expect(affectedCaptions(p, changed).map((e) => e.device.id), ['A1', 'A2']);
+    expect(
+      () => ProjectEngine(p).execute([SetPropertyBook(changed)]),
+      fails('locked_sheet'),
+    );
+    final saved = reload(p.copyWith(propertyBook: changed));
+    for (final s in saved.pages) {
+      expect(
+        saved.propertyBook.layoutFor(s.devices.single)!.entries.single.field,
+        '@designation',
+      );
+    }
+  });
+
   test('a property edit, a scheme and undo skip 500 unrelated sheets', () {
     final records = [
       for (var i = 0; i < 500; i++)
@@ -368,6 +492,218 @@ void main() {
       expect(engine.project.propertyBook.specs.length, 2);
       engine.undo();
       expect(engine.project.sameContent(destination), isTrue);
+    },
+  );
+  test(
+    'selected captions, sources, layers and live permissions survive transfers',
+    () {
+      final random = Random(72);
+      for (var i = 0; i < 32; i++) {
+        final base = project();
+        final original = base.pages[1];
+        final printable = random.nextBool();
+        final visible = random.nextInt(4) != 0;
+        final selected = {
+          for (final d in original.devices)
+            if (random.nextBool()) d.id,
+        };
+        if (selected.isEmpty) selected.add('dev_reference');
+        final layout = CaptionLayout([
+          CaptionEntry('label'),
+          CaptionEntry('checked', layerId: 'layer'),
+        ]);
+        final page = original.copyWith(
+          drawingLayers: [
+            DrawingLayer(
+              id: 'layer',
+              name: 'Custom',
+              printable: printable,
+              visible: visible,
+            ),
+          ],
+          devices: [
+            for (final d in original.devices)
+              d.copyWith(
+                captionOverride:
+                    d.kind == DeviceKind.coil && random.nextBool()
+                        ? null
+                        : layout,
+                properties:
+                    random.nextBool()
+                        ? PropertyBag({'label': 'local-$i'})
+                        : const PropertyBag.empty(),
+              ),
+          ],
+        );
+        final source = base.copyWith(
+          pages: [base.pages.first, page, ...base.pages.skip(2)],
+          propertyBook: book.withScheme(
+            'coil',
+            CaptionScheme(
+              id: 'coil',
+              name: 'Coil',
+              kind: DeviceKind.coil,
+              layout: layout,
+            ),
+          ),
+          articles: [
+            for (final a in base.articles)
+              if (a.id == part.objectId)
+                a.copyWith(
+                  properties: PropertyBag({
+                    'label': 'catalog-$i',
+                    'checked': i.isOdd,
+                  }),
+                )
+              else
+                a,
+          ],
+        );
+        final fragment = SchematicSelection.capture(source, page, selected);
+        final template = SheetTemplates.capture(source, page, 'Saved');
+        for (final conflict in [true, false]) {
+          final access =
+              i % 2 == 0 ? PropertyAccess.private : PropertyAccess.read;
+          final target = EcadProject(
+            id: 'destination',
+            name: 'Destination',
+            pages: [
+              Sheet(
+                id: 'destinationPage',
+                name: 'Destination',
+                number: '1',
+                drawingLayers: [
+                  if (conflict)
+                    DrawingLayer(
+                      id: 'layer',
+                      name: 'Other',
+                      visible: visible,
+                      printable: !printable,
+                    ),
+                ],
+              ),
+            ],
+            propertyBook: PropertyBook(
+              specs: [
+                if (conflict) ...[
+                  PropertySpec.fromJson({
+                    ...checked.toJson(),
+                    'access': access.name,
+                  }),
+                  PropertySpec.fromJson({...label.toJson(), 'id': 'other'}),
+                ],
+              ],
+            ),
+          );
+          final destination = target.pages.single;
+          final transfer = fragment.transferTo(
+            target,
+            destination,
+            sameDocument: false,
+          );
+          expect(transfer.requiresMapping, conflict);
+          if (conflict) {
+            expect(
+              () => fragment.prepareCopy(
+                target,
+                destination,
+                sameDocument: false,
+                propertyMapping: {'label': 'other'},
+              ),
+              fails('property_mapping'),
+            );
+          }
+          final copy = fragment.prepareCopy(
+            target,
+            destination,
+            sameDocument: false,
+            propertyMapping: {'label': 'other', '@layer:layer': ''},
+          );
+          final engine = ProjectEngine(target);
+          engine.execute([
+            ...copy.dependencies,
+            ...insertSchematicObjects(
+              copy.preview.pages.single,
+              Vec2.zero,
+              copy: true,
+            ),
+          ], expectedRevision: target.revision);
+          final actual = reload(engine.project);
+          expect(actual.components.single.articleId, isNull);
+          expect(
+            actual.components.single.valueArticleId,
+            actual.articles.single.id,
+          );
+          expect(buildBom(actual).articles, isEmpty);
+          final pasted = actual.pages.single;
+          final fields = table(actual);
+          expect(
+            fields.book.specs['checked']!.access,
+            conflict ? access : PropertyAccess.private,
+          );
+          for (final (n, d)
+              in page.devices.where((d) => selected.contains(d.id)).indexed) {
+            final inserted = pasted.devices[n];
+            final owner = PropertyTarget(
+              PropertyScope.occurrence,
+              inserted.id,
+              sheetId: pasted.id,
+            );
+            for (final id in ['checked', 'label']) {
+              final reading = fields.read(
+                conflict && id == 'label' ? 'other' : id,
+                owner,
+              );
+              final expected = table(source).read(
+                id,
+                PropertyTarget(
+                  PropertyScope.occurrence,
+                  d.id,
+                  sheetId: page.id,
+                ),
+              );
+              expect(reading.value, expected.value);
+              expect(reading.source?.scope, expected.source?.scope);
+            }
+            for (final printing in [true, false]) {
+              expect(
+                fields
+                    .captions(pasted, inserted, printing: printing)
+                    .map((r) => r.text),
+                table(
+                  source,
+                ).captions(page, d, printing: printing).map((r) => r.text),
+              );
+            }
+          }
+          engine.undo();
+          expect(engine.project.sameContent(target), isTrue);
+          if (conflict) continue;
+          final snapshot = reload(template.content);
+          final saved = snapshot.pages.single;
+          engine.execute(
+            SheetTemplates.copyContents(
+              engine.project,
+              saved,
+              saved.copyWith(id: 'inserted', number: '2'),
+              origin: snapshot,
+              sameDocument: true,
+            ),
+          );
+          final result = engine.project;
+          expect(
+            result.propertyBook.specs['checked']!.access,
+            PropertyAccess.private,
+          );
+          expect(table(result).shared(result.components.single.id), isEmpty);
+          expect(result.pages.last.drawingLayers.single.printable, printable);
+          expect(
+            result.components.single.valueArticleId,
+            result.articles.single.id,
+          );
+          expect(buildBom(result).articles, isEmpty);
+        }
+      }
     },
   );
   Map<String, Object?> proposal(String id, Object value) => {

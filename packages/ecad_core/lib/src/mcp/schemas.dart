@@ -458,7 +458,7 @@ const _counts = {
 class Tool {
   Tool(
     this.name,
-    this.description, {
+    this._description, {
     Map<String, InputField> required = const {},
     Map<String, InputField> optional = const {},
     this.live = false,
@@ -478,7 +478,11 @@ class Tool {
        );
 
   final String name;
-  final String description;
+  final Object _description;
+  String get description => switch (_description) {
+    CoreText text => text.render(),
+    final value => value as String,
+  };
   final InputObject input;
   final bool live;
   final Json result;
@@ -680,7 +684,7 @@ final tools = {
     ),
     Tool(
       'list_properties',
-      'Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.',
+      Msg.listPropertiesHelp,
       required: {'componentId': _lookupId},
       optional: {'sheetId': _lookupId, 'deviceId': _lookupId},
       item: _object(

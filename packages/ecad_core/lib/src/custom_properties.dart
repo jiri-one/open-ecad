@@ -48,7 +48,7 @@ const propertyConflict = EcadException(
   code: 'property_conflict',
 );
 bool _validText(String value, int limit) =>
-    value.length <= limit && !value.contains('\x00');
+    value.length <= limit && validDocumentText(value);
 
 // Integer millionths of the base unit keep the smallest supported step exact on web.
 final class PropertyAmount {
@@ -146,8 +146,7 @@ final class PropertySpec {
           _ => null,
         };
       case CustomType.integer:
-        if (s.length <= 17 && RegExp(r'^[+-]?\d+$').hasMatch(s))
-          value = int.tryParse(s);
+        value = exactPropertyInteger(s);
       case CustomType.quantity:
         if (s.length > 64) throw invalidProperty;
         final match = _decimal.firstMatch(s);
@@ -250,7 +249,7 @@ final class PropertyBag {
               !ProjectLimits.identifier.hasMatch(e.key) ||
               !(e.value is PropertyAmount ||
                   e.value is int ||
-                  e.value is String ||
+                  e.value is String && _validText(e.value as String, 4096) ||
                   e.value is bool),
         ))
       throw invalidProperty;
@@ -386,12 +385,16 @@ final class CaptionLayout {
       max: 32,
     ).map(CaptionEntry.fromJson),
   );
-  CaptionLayout remap(Map<String, String> ids) => CaptionLayout(
+  CaptionLayout remap(
+    Map<String, String> ids, [
+    Map<String, String> layers = const {},
+  ]) => CaptionLayout(
     entries.map(
-      (e) =>
-          ids.containsKey(e.field)
-              ? CaptionEntry.fromJson({...e.toJson(), 'field': ids[e.field]})
-              : e,
+      (e) => CaptionEntry.fromJson({
+        ...e.toJson(),
+        'field': ids[e.field] ?? e.field,
+        'layerId': layers[e.layerId] ?? e.layerId,
+      }),
     ),
   );
 }
@@ -409,7 +412,7 @@ final class CaptionScheme {
       throw invalidCaption;
   }
   final String id, name;
-  final DeviceKind kind;
+  final CaptionKind kind;
   final CaptionLayout layout;
   Map<String, Object?> toJson() => {
     'id': id,
@@ -426,7 +429,7 @@ final class CaptionScheme {
     return CaptionScheme(
       id: jsonString(m, 'id', max: 128),
       name: jsonString(m, 'name', max: 128),
-      kind: jsonEnum(m, 'kind', DeviceKind.values),
+      kind: jsonEnum(m, 'kind', CaptionKind.values),
       layout: CaptionLayout.fromJson(m['layout']),
     );
   }
@@ -438,9 +441,9 @@ final class PropertyBook {
     Iterable<PropertySpec> specs = const [],
     Iterable<CaptionScheme> schemes = const [],
   }) {
-    final ids = <String>{}, keys = <String>{}, types = <DeviceKind>{};
+    final ids = <String>{}, keys = <String>{}, types = <CaptionKind>{};
     final fields = <String, PropertySpec>{};
-    final layouts = <DeviceKind, CaptionScheme>{};
+    final layouts = <CaptionKind, CaptionScheme>{};
     for (final s in specs) {
       if (!ids.add(s.id) ||
           !keys.add(s.key.toLowerCase()) ||
@@ -465,7 +468,7 @@ final class PropertyBook {
   const PropertyBook._(this.specs, this.schemes);
   static const limit = 256;
   final Map<String, PropertySpec> specs;
-  final Map<DeviceKind, CaptionScheme> schemes;
+  final Map<CaptionKind, CaptionScheme> schemes;
   bool get isEmpty => specs.isEmpty && schemes.isEmpty;
   bool validLayout(CaptionLayout? layout) =>
       layout == null ||
@@ -484,7 +487,7 @@ final class PropertyBook {
   }
 
   CaptionLayout? layoutFor(Device device) =>
-      device.captionOverride ?? schemes[device.kind]?.layout;
+      device.captionOverride ?? schemes[device.captionKind]?.layout;
   PropertyBook withSpec(PropertySpec spec) => PropertyBook(
     specs: {...specs, spec.id: spec}.values,
     schemes: schemes.values,

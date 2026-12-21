@@ -3772,5 +3772,15 @@
   "propertyValue": "Value",
   "propertyExact": "Stored value",
   "propertyEdit": "Edit value",
-  "captionSubtitle": "Technical subtitle"
+  "captionSubtitle": "Technical subtitle",
+  "captionAdoptPosition": "Use the previous position for the first unanchored field",
+  "captionLayerConflict": "The destination layer has different settings. Source layer {layer}",
+  "@captionLayerConflict": {
+    "placeholders": {
+      "layer": {
+        "type": "String"
+      }
+    }
+  },
+  "captionNewLayer": "Create a layer with the original settings"
 }

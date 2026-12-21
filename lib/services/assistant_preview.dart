@@ -23,7 +23,7 @@ class AssistantPreview {
     }
     final Object? raw;
     try {
-      raw = jsonDecode(prompt.substring(_start));
+      raw = decodeEcadJson(prompt.substring(_start));
     } on FormatException {
       throw const EcadException(Msg.invalidJson, code: 'invalid_json');
     }

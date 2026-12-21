@@ -894,13 +894,17 @@ String _svgStart(double width, double height, {String unit = ''}) {
 
 String _n(num value) =>
     value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-String _xml(String value) => value
-    .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '')
-    .replaceAll('&', '&amp;')
-    .replaceAll('<', '&lt;')
-    .replaceAll('>', '&gt;')
-    .replaceAll('"', '&quot;')
-    .replaceAll("'", '&apos;');
+String _xml(String value) {
+  if (!validDocumentText(value)) {
+    throw const EcadException(Msg.documentCharacters, code: 'invalid_text');
+  }
+  return value
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;')
+      .replaceAll("'", '&apos;');
+}
 
 class _TextMeasure {
   const _TextMeasure(this.width, this.lineHeight, this.ascent);

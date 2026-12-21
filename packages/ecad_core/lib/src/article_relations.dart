@@ -112,7 +112,7 @@ final class ArticleRelations {
 
   Set<String> usedBy(Iterable<Component> components) {
     final selected =
-        components.map((c) => c.articleId).whereType<String>().toSet();
+        components.map((c) => c.valueArticleId).whereType<String>().toSet();
     final pending = selected.toList();
     while (pending.isNotEmpty) {
       final article = _byId[pending.removeLast()];

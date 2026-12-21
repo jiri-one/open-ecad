@@ -125,6 +125,16 @@ class SchematicSelection {
       }
     }
     full.addAll(cableItems);
+    final propertySources = {
+      for (final d in devices)
+        if (!full.contains(d.componentId))
+          if (resolver.articles[resolver
+                  .components[d.componentId]
+                  ?.valueArticleId]
+              case final article?)
+            if (needsPropertyArticle(project.propertyBook, d, article))
+              d.componentId,
+    };
     return [
       for (final c in project.components)
         if (full.contains(c.id))
@@ -132,6 +142,8 @@ class SchematicSelection {
         else if (ids.contains(c.id))
           c.copyWith(
             articleId: null,
+            propertyArticleId:
+                propertySources.contains(c.id) ? c.valueArticleId : null,
             auxiliaryOnly: true,
             procurement: const Procurement(),
             mountingSizeOverrideMm: null,
@@ -218,6 +230,10 @@ class SchematicSelection {
       for (final c in corners) c.position,
       for (final g in graphics) g.position,
     ];
+    final layers = {
+      ...captionLayerIds(project.propertyBook, devices),
+      for (final g in graphics) g.layerId,
+    };
     final fragment = Sheet(
       id: newId('clipboard-sheet'),
       name: Msg.clipboard.render(),
@@ -228,7 +244,7 @@ class SchematicSelection {
       graphics: graphics,
       drawingLayers: [
         for (final layer in sheet.drawingLayers)
-          if (graphics.any((g) => g.layerId == layer.id)) layer,
+          if (layers.contains(layer.id)) layer,
       ],
       wires:
           sheet.wires
@@ -241,6 +257,7 @@ class SchematicSelection {
     return SchematicSelection(
       EcadProject(
         id: newId('clipboard'),
+        documentLanguage: project.documentLanguage,
         propertyBook: selectedProperties(
           project,
           components,
@@ -371,6 +388,7 @@ class SchematicSelection {
           for (final page in project.pages)
             if (page.id == incoming.id)
               page.copyWith(
+                drawingLayers: incoming.drawingLayers,
                 devices: [...page.devices, ...incoming.devices],
                 continuations: [
                   ...page.continuations,
@@ -423,19 +441,53 @@ class SchematicSelection {
     );
   }
 
-  SchematicCopy prepareMove(EcadProject project, Sheet target) {
+  PropertyTransfer transferTo(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) => PropertyTransfer(
+    data.propertyBook,
+    project.propertyBook,
+    sameDocument: sameDocument,
+    sourceSheet: sheet,
+    targetSheet: target,
+  );
+
+  SchematicCopy prepareMove(
+    EcadProject project,
+    Sheet target, {
+    Map<String, String> propertyMapping = const {},
+  }) {
     _requireTarget(target);
-    final moved = target.copyWith(
-      devices: sheet.devices,
+    final transfer = transferTo(project, target, sameDocument: true);
+    final properties = transfer.resolve(propertyMapping);
+    final destination = properties.layers.apply(target);
+    final moved = destination.copyWith(
+      devices: [
+        for (final d in sheet.devices)
+          d.copyWith(
+            properties: d.properties.remap(properties.ids),
+            captionOverride: transfer.copiedLayout(
+              d,
+              properties.ids,
+              properties.layers.ids,
+            ),
+          ),
+      ],
       continuations: sheet.continuations,
       corners: sheet.corners,
       graphics: [for (final g in sheet.graphics) _graphicOn(g, target)],
       wires: sheet.wires,
     );
-    _checkDependencies(project, moved);
+    final next = project.copyWith(propertyBook: properties.book);
+    _checkDependencies(next, moved);
     return (
-      preview: project.copyWith(pages: [moved]),
-      dependencies: const <EcadCommand>[],
+      preview: next.copyWith(pages: [moved]),
+      dependencies: <EcadCommand>[
+        if (!identical(properties.book, project.propertyBook))
+          SetPropertyBook(properties.book),
+        if (!identical(target, destination)) UpdateSheet(destination),
+      ],
       selectedIds: objectIds,
     );
   }
@@ -450,13 +502,12 @@ class SchematicSelection {
   }) {
     final view = wholeSheet ? sheet.mountingView : null;
     _requireTarget(target, view: view);
-    final transfer = PropertyTransfer(
-      data.propertyBook,
-      project.propertyBook,
-      sameDocument: sameDocument,
-    );
+    final transfer = transferTo(project, target, sameDocument: sameDocument);
     final properties = transfer.resolve(propertyMapping);
+    final destination = properties.layers.apply(target);
     final commands = <EcadCommand>[
+      if (!wholeSheet && !identical(destination, target))
+        UpdateSheet(destination),
       if (!identical(properties.book, project.propertyBook))
         SetPropertyBook(properties.book),
     ];
@@ -635,6 +686,7 @@ class SchematicSelection {
         terminal: terminal,
         cable: c.cable?.remap(componentIds),
         articleId: articleIds[c.articleId],
+        propertyArticleId: articleIds[c.propertyArticleId],
         procurement: Procurement(
           source: c.procurement.source,
           includedInComponentId:
@@ -731,7 +783,11 @@ class SchematicSelection {
           d.copyWith(
             id: ids[d.id],
             properties: d.properties.remap(properties.ids),
-            captionOverride: transfer.copiedLayout(d, properties.ids),
+            captionOverride: transfer.copiedLayout(
+              d,
+              properties.ids,
+              properties.layers.ids,
+            ),
             componentId: componentIds[d.componentId],
             functionId: functions[d.functionId],
             symbol: switch (d.symbol) {
@@ -763,7 +819,7 @@ class SchematicSelection {
           ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
-      drawingLayers: target.drawingLayers,
+      drawingLayers: destination.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
           (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
@@ -779,6 +835,7 @@ class SchematicSelection {
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
+      documentLanguage: project.documentLanguage,
       propertyBook: properties.book,
       name: Msg.clipboard.render(),
       components: components,

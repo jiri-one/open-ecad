@@ -759,6 +759,7 @@ class Component {
     this.cable,
     this.description = '',
     this.articleId,
+    this.propertyArticleId,
     this.auxiliaryOnly = false,
     this.quantity = const Quantity.pieces(1),
     this.usage = ComponentUsage.installed,
@@ -781,6 +782,8 @@ class Component {
   final CableSpec? cable;
   final String description;
   final String? articleId;
+  final String? propertyArticleId;
+  String? get valueArticleId => articleId ?? propertyArticleId;
   final bool auxiliaryOnly;
   final Quantity quantity;
   final ComponentUsage usage;
@@ -801,6 +804,7 @@ class Component {
     Object? cable = unchanged,
     String? description,
     Object? articleId = unchanged,
+    Object? propertyArticleId = unchanged,
     bool? auxiliaryOnly,
     Quantity? quantity,
     ComponentUsage? usage,
@@ -834,6 +838,13 @@ class Component {
     description: description ?? this.description,
     articleId:
         identical(articleId, unchanged) ? this.articleId : articleId as String?,
+    propertyArticleId:
+        !identical(propertyArticleId, unchanged)
+            ? propertyArticleId as String?
+            : auxiliaryOnly == false ||
+                !identical(articleId, unchanged) && articleId != null
+            ? null
+            : this.propertyArticleId,
     auxiliaryOnly:
         auxiliaryOnly ??
         (this.auxiliaryOnly &&
@@ -864,6 +875,7 @@ class Component {
     if (cable != null) 'cable': cable!.toJson(),
     'description': description,
     if (articleId != null) 'articleId': articleId,
+    if (propertyArticleId != null) 'propertyArticleId': propertyArticleId,
     if (auxiliaryOnly) 'auxiliaryOnly': true,
     'quantity': quantity.toJson(),
     'usage': usage.name,
@@ -890,6 +902,7 @@ class Component {
         'cable',
         'description',
         'articleId',
+        'propertyArticleId',
         'auxiliaryOnly',
         'quantity',
         'usage',
@@ -936,6 +949,10 @@ class Component {
           map['articleId'] == null
               ? null
               : jsonString(map, 'articleId', max: 128),
+      propertyArticleId:
+          map.containsKey('propertyArticleId')
+              ? jsonString(map, 'propertyArticleId', max: 128)
+              : null,
       auxiliaryOnly: jsonBool(map, 'auxiliaryOnly', fallback: false),
       quantity: Quantity.fromJson(map['quantity']),
       usage: jsonEnum(map, 'usage', ComponentUsage.values),
@@ -2063,6 +2080,7 @@ class Device {
       isMainFunction: jsonBool(map, 'isMainFunction', fallback: false),
     );
   }
+  CaptionKind get captionKind => kind ?? CaptionKind.portBlock;
   DeviceKind? get kind => switch (symbol) {
     BuiltinSymbolSpec(:final resolvedKind) => resolvedKind,
     TerminalSymbolSpec() => DeviceKind.terminal,

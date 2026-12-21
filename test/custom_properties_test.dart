@@ -80,6 +80,60 @@ Future<void> _input(WidgetTester tester, String label, String value) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test('manual legacy offsets cannot displace anchored fields', () async {
+    await ExportFonts.load();
+    const anchor = Vec2(70, 50);
+    final p = _project([CaptionEntry('text', anchor: anchor)]);
+    final sheet = p.pages.first;
+    final d = sheet.devices.single.copyWith(
+      labels: DeviceLabels(caption: const Vec2(-70, -50)),
+    );
+    final edited = p.copyWith(
+      pages: [
+        sheet.copyWith(devices: [d]),
+        ...p.pages.skip(1),
+      ],
+    );
+    final line = _layout(edited, 0).printableLines(d.id).first;
+    final point = d.transform.toWorld(anchor);
+    expect(line.baseline, point.y);
+    expect(line.bounds.left, point.x);
+  });
+  test(
+    'a screen overlay changes neither printing nor reference placement',
+    () async {
+      await ExportFonts.load();
+      final p = _project([
+        CaptionEntry(
+          'text',
+          layerId: 'guide',
+          wrap: 1,
+          anchor: const Vec2(60, 40),
+        ),
+        CaptionEntry('@designation'),
+      ], value: 'A');
+      final engine = ProjectEngine(p)
+        ..execute([SetSheetLocked(p.pages.first.id, true)]);
+      final before = engine.project;
+      String svg(EcadProject project) =>
+          ProjectExportService().svg(project, sheetId: p.pages.first.id);
+      final output = svg(before);
+      engine.execute([
+        const WriteProperty(
+          'text',
+          PropertyTarget(PropertyScope.article, 'article_relay'),
+          'ABCD',
+        ),
+      ]);
+      final after = engine.project;
+      expect(_layout(after, 0).captionLines['dev_coil']!.length, 5);
+      expect(svg(after), output);
+      expect(
+        _layout(after, 0).printableLines('dev_coil'),
+        _layout(before, 0).printableLines('dev_coil'),
+      );
+    },
+  );
 
   test(
     'wrapped fields retain their text, local anchor and printable layers',

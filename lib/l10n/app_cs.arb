@@ -1900,5 +1900,8 @@
   "propertyValue": "Hodnota",
   "propertyExact": "Uložená hodnota",
   "propertyEdit": "Upravit hodnotu",
-  "captionSubtitle": "Technický podtitulek"
+  "captionSubtitle": "Technický podtitulek",
+  "captionAdoptPosition": "Použít původní polohu u prvního pole bez kotvy",
+  "captionLayerConflict": "Cílová vrstva má jiné nastavení. Zdrojová vrstva {layer}",
+  "captionNewLayer": "Vytvořit vrstvu s původním nastavením"
 }

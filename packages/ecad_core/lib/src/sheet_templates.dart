@@ -215,6 +215,7 @@ abstract final class SheetTemplates {
       AddSheet(
         target.copyWith(
           mountingView: drawing.mountingView,
+          drawingLayers: drawing.drawingLayers,
           devices: drawing.devices,
           continuations: drawing.continuations,
           corners: drawing.corners,

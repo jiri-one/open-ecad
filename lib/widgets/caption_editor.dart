@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'custom_properties.dart';
 
-String _kind(DeviceKind kind) =>
-    '${definitionFor(kind).labelFor(Languages.current)} · ${kind.key}';
+String _kind(CaptionKind kind) =>
+    kind is! DeviceKind
+        ? l10n.genericBlock
+        : '${definitionFor(kind).labelFor(Languages.current)} · ${kind.key}';
 
 String _captionField(PropertyBook book, String id) {
   if (!id.startsWith('@')) return book.specs[id]!.name;
@@ -100,12 +102,13 @@ Future<PropertyEdit?> _editCaption(
   final book = project.propertyBook;
   final inputs = _Inputs();
   final name = inputs.input(scheme?.name);
-  final kinds = {
-    for (final page in project.pages)
-      for (final d in page.devices)
-        if (d.kind != null) d.kind!,
+  final kinds = <CaptionKind>{
+    if (scheme != null) scheme.kind,
+    if (project.pages.firstOrNull?.devices.firstOrNull case final device?)
+      device.captionKind,
     for (final d in SymbolCatalog.definitions)
       if (!d.isLogical) d.kind,
+    CaptionKind.portBlock,
   };
   var kind =
       scheme?.kind ??
@@ -113,6 +116,10 @@ Future<PropertyEdit?> _editCaption(
       kinds.first;
   final initial =
       occurrence != null ? book.layoutFor(occurrence.device) : scheme?.layout;
+  final previous =
+      occurrence?.device.captionOverride == null
+          ? occurrence?.device.labels.caption
+          : null;
   final entries =
       initial?.entries.toList() ??
       [
@@ -158,6 +165,21 @@ Future<PropertyEdit?> _editCaption(
         ] else
           Text(
             '${fullPageDesignation(occurrence.sheet)} · ${occurrence.device.id}',
+          ),
+        if (previous != null &&
+            entries.any((e) => e.visible && e.anchor == null))
+          TextButton(
+            onPressed:
+                () => set(() {
+                  final i = entries.indexWhere(
+                    (e) => e.visible && e.anchor == null,
+                  );
+                  entries[i] = CaptionEntry.fromJson({
+                    ...entries[i].toJson(),
+                    'anchor': previous.toJson(),
+                  });
+                }),
+            child: Text(l10n.captionAdoptPosition),
           ),
         for (final (i, e) in entries.indexed)
           Builder(

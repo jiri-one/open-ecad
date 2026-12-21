@@ -1847,5 +1847,18 @@
         "type": "String"
       }
     }
+  },
+  "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
+  "documentCharacters": "The text contains a character that cannot be printed.",
+  "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
+  "@captionCharacters": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "device": {
+        "type": "String"
+      }
+    }
   }
 }

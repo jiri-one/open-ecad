@@ -52,7 +52,7 @@ final class PropertyTable {
       component =
           resolver.components[device?.componentId ?? target.objectId] ??
           (throw restrictedProperty);
-      article = resolver.articles[component.articleId];
+      article = resolver.articles[component.valueArticleId];
     } else {
       article =
           resolver.articles[target.objectId] ?? (throw restrictedProperty);
@@ -110,7 +110,7 @@ final class PropertyTable {
     for (final s in book.specs.values) {
       if (s.access == PropertyAccess.private ||
           s.scope == PropertyScope.occurrence && deviceId == null ||
-          s.scope == PropertyScope.article && c.articleId == null)
+          s.scope == PropertyScope.article && c.valueArticleId == null)
         continue;
       yield read(s.id, target);
     }
@@ -137,6 +137,9 @@ final class PropertyTable {
     );
   }
 
+  List<WriteProperty> importJson(String source) =>
+      importRows(decodeEcadJson(source));
+
   List<WriteProperty> importRows(Object? rows) {
     if (rows is! List ||
         rows.isEmpty ||
@@ -162,7 +165,7 @@ final class PropertyTable {
   String? captionValue(Sheet sheet, Device d, String field) {
     final component = resolver.components[d.componentId];
     if (component == null) return null;
-    final article = resolver.articles[component.articleId];
+    final article = resolver.articles[component.valueArticleId];
     final language = resolver.project.documentLanguage;
     if (!field.startsWith('@')) {
       final spec = book.specs[field];
@@ -207,6 +210,11 @@ final class PropertyTable {
       final value = captionValue(sheet, device, e.field);
       if (value == null) continue;
       final text = '${e.prefix}$value${e.suffix}';
+      if (!validDocumentText(text))
+        throw EcadException(
+          Msg.captionCharacters(sheet.number, device.id),
+          code: 'invalid_property',
+        );
       if (text.isNotEmpty) yield (entry: e, text: text);
     }
   }
@@ -224,13 +232,13 @@ final class _CaptionIndex {
   _CaptionIndex(Sheet sheet) {
     for (final d in sheet.devices) {
       (byComponent[d.componentId] ??= []).add(d);
-      if (d.captionOverride == null && d.kind != null) {
-        (byKind[d.kind!] ??= []).add(d);
+      if (d.captionOverride == null) {
+        (byKind[d.captionKind] ??= []).add(d);
       }
     }
   }
   final byComponent = <String, List<Device>>{};
-  final byKind = <DeviceKind, List<Device>>{};
+  final byKind = <CaptionKind, List<Device>>{};
 }
 
 final class CaptionChanges {
@@ -245,7 +253,7 @@ final class CaptionChanges {
     }
     if (_articles.isNotEmpty) {
       for (final c in after.components) {
-        final ids = _articles[c.articleId];
+        final ids = _articles[c.valueArticleId];
         if (ids == null) continue;
         for (final key in ids) {
           if (!c.properties.values.containsKey(key))
@@ -270,7 +278,7 @@ final class CaptionChanges {
     _indices[sheet] ??= _CaptionIndex(sheet);
   }
 
-  final _kinds = <DeviceKind>{};
+  final _kinds = <CaptionKind>{};
   final _definitions = <String>{};
   final _fields = <String, Set<String>>{};
   final _articles = <String, Set<String>>{};
@@ -290,7 +298,8 @@ final class CaptionChanges {
       final fields = _fields[id];
       if (fields == null && _definitions.isEmpty) continue;
       for (final d in index.byComponent[id] ?? const <Device>[]) {
-        if (d.captionOverride == null && _kinds.contains(d.kind)) continue;
+        if (d.captionOverride == null && _kinds.contains(d.captionKind))
+          continue;
         final layout = after.propertyBook.layoutFor(d);
         if (layout != null &&
             layout.entries.any(
@@ -341,7 +350,7 @@ Iterable<DeviceOccurrence?> captionPreviewSteps(
   var count = 0;
   for (final sheet in project.pages) {
     for (final d in sheet.devices) {
-      if (d.captionOverride == null && changed.contains(d.kind))
+      if (d.captionOverride == null && changed.contains(d.captionKind))
         yield (sheet: sheet, device: d);
       if (++count % 64 == 0) yield null;
     }

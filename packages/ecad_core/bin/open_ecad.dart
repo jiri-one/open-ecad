@@ -266,7 +266,7 @@ Future<Object?> _readJson(String path) async {
     }
     input.add(chunk);
   }
-  return jsonDecode(utf8.decode(input.takeBytes()));
+  return decodeEcadJson(utf8.decode(input.takeBytes()));
 }
 
 Future<void> _writeJson(String path, Object? data) async {

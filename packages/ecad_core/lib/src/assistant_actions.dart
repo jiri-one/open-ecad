@@ -166,15 +166,8 @@ abstract final class AssistantActions {
                 ],
               },
               (key, v) {
-                if (v is String && v.length <= 4096 && !v.contains('\x00') ||
-                    v is bool)
-                  return v!;
-                if (v is num &&
-                    v.isFinite &&
-                    v >= -9007199254740991 &&
-                    v <= 9007199254740991 &&
-                    v == v.truncate())
-                  return v.toInt();
+                if (v is String || v is bool || v is int)
+                  return decodePropertyValue(v);
                 throw invalidProperty;
               },
             ),

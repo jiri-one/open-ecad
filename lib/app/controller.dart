@@ -1765,13 +1765,9 @@ class EditorController extends ChangeNotifier {
         _clipboardInstanceId,
         generation,
       );
-      final transfer = PropertyTransfer(
-        fragment.data.propertyBook,
-        project.propertyBook,
-        sameDocument: local,
-      );
+      final transfer = fragment.transferTo(project, sheet, sameDocument: local);
       var mapping = const <String, String>{};
-      if (transfer.conflicts.isNotEmpty && resolveProperties != null) {
+      if (transfer.requiresMapping && resolveProperties != null) {
         final choice = await resolveProperties(transfer);
         if (!current() || choice == null) return;
         mapping = choice;

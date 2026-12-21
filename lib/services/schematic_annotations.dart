@@ -194,12 +194,10 @@ class SchematicLayout {
   final captions = <String, Rect>{};
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
-  final _screenOnly = <String, Set<int>>{};
-  Iterable<SchematicTextLine> printableLines(String id) sync* {
+  final _printCounts = <String, int>{};
+  Iterable<SchematicTextLine> printableLines(String id) {
     final lines = captionLines[id] ?? const <SchematicTextLine>[];
-    for (final (i, line) in lines.indexed) {
-      if (_screenOnly[id]?.contains(i) != true) yield line;
-    }
+    return _printCounts.containsKey(id) ? lines.take(_printCounts[id]!) : lines;
   }
 
   final references = <String, List<DeviceCrossReference>>{};
@@ -300,6 +298,54 @@ class SchematicLayout {
             : Rect.largest;
     final measure = _CaptionMetrics();
     final properties = PropertyTable(resolver);
+    Iterable<SchematicTextLine> measureField(
+      Device d,
+      ({CaptionEntry entry, String text}) row,
+      double x,
+      SchematicTextLine? previous,
+    ) sync* {
+      final e = row.entry;
+      final point = e.anchor == null ? null : d.transform.toWorld(e.anchor!);
+      for (final (textIndex, text) in _wrapProperty(row.text, e.wrap).indexed) {
+        final y =
+            previous == null
+                ? d.position.y - 5
+                : previous.baseline +
+                    math.max(previous.bounds.height + 2, previous.size + 4);
+        final line = measure.line(
+          text,
+          point?.x ?? x,
+          textIndex == 0 ? point?.y ?? y : y,
+          bold: e.bold,
+          scale: e.scale,
+        );
+        yield line;
+        previous = line;
+      }
+    }
+
+    void overlay(Device d) {
+      final rows = properties
+          .captions(sheet, d)
+          .where(
+            (r) => sheet.drawingLayer(r.entry.layerId)?.printable == false,
+          );
+      final overlay = <SchematicTextLine>[];
+      final lines = captionLines[d.id]!;
+      for (final row in rows) {
+        final x =
+            lines.firstOrNull?.bounds.left ??
+            captionX(bodies[d.id]!.single, ports[d.id] ?? const []);
+        overlay.addAll(
+          measureField(d, row, x, overlay.lastOrNull ?? lines.lastOrNull),
+        );
+      }
+      if (overlay.isNotEmpty) {
+        _printCounts[d.id] = lines.length;
+        captionLines[d.id] = [...lines, ...overlay];
+      }
+    }
+
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
@@ -310,28 +356,9 @@ class SchematicLayout {
       final layout = properties.book.layoutFor(d);
       var fixed = false;
       if (layout != null) {
-        var y = d.position.y - 5;
-        for (final row in properties.captions(sheet, d)) {
-          final e = row.entry;
-          final point =
-              e.anchor == null ? null : d.transform.toWorld(e.anchor!);
-          if (point != null) {
-            fixed = true;
-            y = point.y;
-          }
-          final screenOnly = sheet.drawingLayer(e.layerId)?.printable == false;
-          for (final text in _wrapProperty(row.text, e.wrap)) {
-            final line = measure.line(
-              text,
-              point?.x ?? x,
-              y,
-              bold: e.bold,
-              scale: e.scale,
-            );
-            if (screenOnly) (_screenOnly[d.id] ??= {}).add(lines.length);
-            lines.add(line);
-            y += math.max(line.bounds.height + 2, line.size + 4);
-          }
+        for (final row in properties.captions(sheet, d, printing: true)) {
+          if (row.entry.anchor != null) fixed = true;
+          lines.addAll(measureField(d, row, x, lines.lastOrNull));
         }
       } else if (!terminal) {
         final details =
@@ -383,7 +410,7 @@ class SchematicLayout {
         body.left - 16,
         (x, l) => math.min(x, l.bounds.left - 12),
       );
-      final anchor = terminal ? null : d.labels.caption;
+      final anchor = terminal || layout != null ? null : d.labels.caption;
       final offset =
           fixed && anchor == null
               ? Offset.zero
@@ -400,7 +427,7 @@ class SchematicLayout {
         occupied.insert(area.shift(offset), area.shift(offset));
       }
       if (lines.isNotEmpty) {
-        if (!terminal) {
+        if (!terminal && layout == null) {
           captions[d.id] = caption.shift(offset);
         }
         captionLines[d.id] = [
@@ -471,12 +498,11 @@ class SchematicLayout {
             manual: _center(d.transform, d.labels.number!),
           );
         }
-      } else if (d.labels.caption != null ||
-          properties.book
-                  .layoutFor(d)
-                  ?.entries
-                  .any((e) => e.visible && e.anchor != null) ==
-              true) {
+      } else if (properties.book.layoutFor(d) == null
+          ? d.labels.caption != null
+          : properties
+              .captions(sheet, d, printing: true)
+              .any((row) => row.entry.anchor != null)) {
         placeCaption(d);
       }
       if (d.labels.pins.values.any((p) => p.anchor != null)) {
@@ -565,6 +591,9 @@ class SchematicLayout {
         visual.dispose();
       }
       automaticImages.forEach(placeImage);
+    }
+    for (final d in devices.values) {
+      if (properties.book.layoutFor(d) != null) overlay(d);
     }
     for (final entry in contactImages.entries) {
       references[entry.key]!.addAll(entry.value.references);
