@@ -230,6 +230,7 @@ DocumentPage _documentPage(
           SchematicLayout(
             ProjectResolver(project),
             sheet,
+            printing: true,
           ).unplacedWireNumbers.isNotEmpty;
       return (
         frame: prepareFrameLayout(

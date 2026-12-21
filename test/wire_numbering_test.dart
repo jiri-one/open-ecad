@@ -18,6 +18,7 @@ import 'package:open_ecad/widgets/wire_numbering.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
+import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'localization_test.dart' show pdfText;
 import 'mirror_test.dart' show mountEditor, screenPoint, rightClick;
 
@@ -398,70 +399,191 @@ void main() {
     },
   );
 
-  for (final full in [false, true]) {
-    test('wire text stays on paper or stops export, full=$full', () async {
-      final p = junction.scene(crossing: false);
-      final sheet = p.pages.single.copyWith(showFrame: false);
-      final paper = schematicContent(p, sheet);
-      final width = full ? paper.width : 68.0;
-      final x = full ? paper.left : 266.0;
-      final bar = DrawingElement(
-        id: 'bar',
-        kind: DrawingKind.path,
-        position: Vec2(x, paper.top),
-        width: width,
-        height: paper.height,
-        fill: '#d8d8d8',
-        path: [
-          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
-          PathSegment(verb: PathVerb.lineTo, points: [Vec2(width, 0)]),
-          PathSegment(
-            verb: PathVerb.lineTo,
-            points: [Vec2(width, paper.height)],
-          ),
-          PathSegment(verb: PathVerb.lineTo, points: [Vec2(0, paper.height)]),
-          PathSegment(verb: PathVerb.close),
-        ],
-      );
-      final source = p.copyWith(
-        pages: [
-          sheet.copyWith(graphics: [bar]),
-        ],
-      );
-      final engine = ProjectEngine(source)..execute([
-        WireNumbering(
-          source,
-        ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
-      ]);
-      final project = engine.project;
-      final layout = SchematicLayout(
-        ProjectResolver(project),
-        project.pages.single,
-      );
-      final bounds = layout.wireNumbers.values.single.bounds;
-      expect(paper.intersect(bounds), bounds);
-      final exporter = ProjectExportService();
-      if (full) {
-        expect(layout.unplacedWireNumbers, contains('rail'));
-        expect(() => exporter.svg(project), throwsFormatException);
-        if (!kIsWeb) {
-          await expectLater(exporter.pdf(project), throwsFormatException);
-        }
-        return;
-      }
-      expect(layout.unplacedWireNumbers, isEmpty);
-      expect(bounds.right <= x || bounds.left >= x + width, isTrue);
-      expect(exporter.svg(project), contains('>TW09</text>'));
-      if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
-        expect(
-          await pdfText(
-            await exporter.pdf(project),
-            Platform.environment['ECAD_PDF_PYTHON']!,
-          ),
-          contains('TW09'),
+  test(
+    'wire text on a locked sheet stays put when two paired runs exchange order elsewhere',
+    () {
+      for (final moved in [0, 1]) {
+        final links = [
+          for (final n in [0, 1])
+            ContinuationLink(
+              id: 'l$n',
+              label: 'Line $n',
+              mode: ContinuationMode.pairs,
+            ),
+        ];
+        final p = syntheticProject(
+          id: 'twin',
+          name: 'Twin',
+          pages: [
+            for (final s in [0, 1])
+              Sheet(
+                id: 's$s',
+                name: 'Twin',
+                number: '$s',
+                showFrame: false,
+                devices: [
+                  for (final n in [0, 1])
+                    block(
+                      'd${s}_$n',
+                      Vec2(100, 150 + n * 250.0),
+                      PortSide.right,
+                    ),
+                ],
+                continuations: [
+                  for (final n in [0, 1])
+                    ContinuationMarker(
+                      id: 'm${s}_$n',
+                      linkId: links[n].id,
+                      pairGroup: 'ends',
+                      position: Vec2(520, 150 + n * 250.0),
+                      direction: PortSide.left,
+                    ),
+                ],
+                wires: [
+                  for (final n in [0, 1])
+                    Wire(
+                      id: 'w${s}_$n',
+                      from: TerminalRef(deviceId: 'd${s}_$n', portId: 'port'),
+                      to: ContinuationRef(markerId: 'm${s}_$n'),
+                    ),
+                ],
+              ),
+          ],
+        ).copyWith(continuationLinks: links);
+        final engine = ProjectEngine(p)
+          ..execute([WireNumbering(p).preview(prefix: 'TW').command]);
+        SchematicLayout scene() => SchematicLayout(
+          ProjectResolver(engine.project),
+          engine.project.pages.last,
         );
+        final layout = scene().wireNumbers;
+        final delta =
+            layout['w1_${1 - moved}']!.bounds.center -
+            layout['w1_$moved']!.bounds.center;
+        engine.execute([MoveWireNumber('w1_$moved', Vec2(delta.dx, delta.dy))]);
+        engine.execute([const SetSheetLocked('s1', true)]);
+        final locked = engine.project.pages.last;
+        final exporter = ProjectExportService();
+        String drawing() => exporter.svg(engine.project, sheetId: 's1');
+        final reference = drawing();
+        final original = scene().wireNumbers;
+        void check() {
+          expect(engine.project.pages.last, same(locked));
+          final next = scene().wireNumbers;
+          expect(next['w1_0']!.bounds.overlaps(next['w1_1']!.bounds), isFalse);
+          for (final key in original.keys) {
+            expect(next[key]!.text, original[key]!.text);
+            expect(next[key]!.bounds, original[key]!.bounds);
+          }
+          expect(drawing() == reference, isTrue);
+        }
+
+        check();
+        final peer = engine.project.pages.first;
+        engine.execute([
+          UpdateSheet(
+            peer.copyWith(
+              devices: [
+                peer.devices.first.copyWith(position: const Vec2(100, 620)),
+                peer.devices.last,
+              ],
+              continuations: [
+                peer.continuations.first.copyWith(
+                  position: const Vec2(520, 620),
+                ),
+                peer.continuations.last,
+              ],
+            ),
+          ),
+        ]);
+        check();
+        engine.undo();
+        check();
+        engine.redo();
+        check();
       }
-    });
+    },
+  );
+
+  for (final (full, printable) in [
+    (false, true),
+    (true, true),
+    (true, false),
+  ]) {
+    test(
+      'wire text stays on paper or stops export, full=$full printable=$printable',
+      () async {
+        final p = junction.scene(crossing: false);
+        final sheet = p.pages.single.copyWith(showFrame: false);
+        final paper = schematicContent(p, sheet);
+        final width = full ? paper.width : 68.0;
+        final x = full ? paper.left : 266.0;
+        final bar = DrawingElement(
+          id: 'bar',
+          layerId: 'notes',
+          kind: DrawingKind.path,
+          position: Vec2(x, paper.top),
+          width: width,
+          height: paper.height,
+          fill: '#d8d8d8',
+          path: [
+            PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+            PathSegment(verb: PathVerb.lineTo, points: [Vec2(width, 0)]),
+            PathSegment(
+              verb: PathVerb.lineTo,
+              points: [Vec2(width, paper.height)],
+            ),
+            PathSegment(verb: PathVerb.lineTo, points: [Vec2(0, paper.height)]),
+            PathSegment(verb: PathVerb.close),
+          ],
+        );
+        final source = p.copyWith(
+          pages: [
+            sheet.copyWith(
+              graphics: [bar],
+              drawingLayers: [
+                DrawingLayer(id: 'notes', name: 'Notes', printable: printable),
+              ],
+            ),
+          ],
+        );
+        final engine = ProjectEngine(source)..execute([
+          WireNumbering(
+            source,
+          ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
+        ]);
+        final project = engine.project;
+        final layout = SchematicLayout(
+          ProjectResolver(project),
+          project.pages.single,
+        );
+        final bounds = layout.wireNumbers.values.single.bounds;
+        expect(paper.intersect(bounds), bounds);
+        final exporter = ProjectExportService();
+        if (full) expect(layout.unplacedWireNumbers, contains('rail'));
+        if (full && printable) {
+          expect(() => exporter.svg(project), throwsFormatException);
+          if (!kIsWeb) {
+            await expectLater(exporter.pdf(project), throwsFormatException);
+          }
+          return;
+        }
+        if (!full) {
+          expect(layout.unplacedWireNumbers, isEmpty);
+          expect(bounds.right <= x || bounds.left >= x + width, isTrue);
+        }
+        expect(exporter.svg(project), contains('>TW09</text>'));
+        if (!kIsWeb && Platform.environment['ECAD_PDF_PYTHON'] != null) {
+          expect(
+            await pdfText(
+              await exporter.pdf(project),
+              Platform.environment['ECAD_PDF_PYTHON']!,
+            ),
+            contains('TW09'),
+          );
+        }
+      },
+    );
   }
   test(
     'paired wires print twice, move independently and hide together',

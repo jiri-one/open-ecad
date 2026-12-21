@@ -402,7 +402,7 @@ class _PageRenderer {
       }
     }
 
-    final layout = SchematicLayout(resolver, sheet);
+    final layout = SchematicLayout(resolver, sheet, printing: true);
     if (sheet.mountingView != null) {
       buffer.write(_mountingSvg(resolver, sheet));
     }

@@ -61,14 +61,18 @@ final class WireNumberPlan {
   }
 }
 
+String _localAnchor(WireRunPart part) {
+  final id = part.path.steps.first.wire.id;
+  return PhysicalConnections(part.sheet).ofWire(id)!.steps.first.wire.id;
+}
+
 final class _DrawingNumbers {
   final wires = <String, WireNumberBinding>{};
-  final sheets = <String, List<(String, bool)>>{};
+  final sheets = <String, List<String>>{};
 
   void add(WireNumberTarget target, WireNumberBinding binding) {
     for (final part in target.parts) {
-      final anchor = part.path.steps.first;
-      (sheets[part.sheet.id] ??= []).add((anchor.wire.id, anchor.reversed));
+      (sheets[part.sheet.id] ??= []).add(_localAnchor(part));
       for (final step in part.path.steps) {
         wires[step.wire.id] = binding;
       }
@@ -325,13 +329,8 @@ final class WireNumbering {
     if (entries == null) return;
     final sheet = project.sheetById(sheetId)!;
     final paths = PhysicalConnections(sheet);
-    for (final (id, reversed) in entries) {
-      final local = paths.ofWire(id)!;
-      final first = local.steps.first;
-      final path =
-          first.wire.id == id && first.reversed == reversed
-              ? local
-              : local.reversed;
+    for (final id in entries) {
+      final path = paths.ofWire(id)!;
       yield (part: (sheet: sheet, path: path), binding: drawing.wires[id]!);
     }
   }
@@ -588,7 +587,7 @@ final class WireNumbering {
           b.to != t.path.to)
         throw invalidWireBinding;
       if (b.offsets.isNotEmpty) {
-        final parts = {for (final p in t.parts) p.path.steps.first.wire.id};
+        final parts = {for (final p in t.parts) _localAnchor(p)};
         for (final e in b.offsets.entries) {
           final p = e.value;
           if (!parts.contains(e.key) ||
@@ -679,7 +678,7 @@ final class WireNumbering {
           (p) => p.path.steps.any((s) => s.wire.id == command.wireId),
         );
         if (part.sheet.locked) throw _numberLocked;
-        final key = part.path.steps.first.wire.id;
+        final key = _localAnchor(part);
         final offsets = {...b.offsets};
         if (command.offset == Vec2.zero) {
           offsets.remove(key);

@@ -183,21 +183,30 @@ Iterable<Rect> strokeAreas(List<Vec2> path, {double radius = 1}) sync* {
 }
 
 class SchematicLayout {
-  static final _cache = Expando<Map<String, SchematicLayout>>();
+  static final _cache = Expando<Map<(String, bool), SchematicLayout>>();
 
-  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) =>
-      prepare(resolver, sheet).last!;
+  factory SchematicLayout(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    bool printing = false,
+  }) => prepare(resolver, sheet, printing: printing).last!;
 
   static Iterable<SchematicLayout?> prepare(
     ProjectResolver resolver,
-    Sheet sheet,
-  ) sync* {
+    Sheet sheet, {
+    bool printing = false,
+  }) sync* {
+    final key = (
+      sheet.id,
+      printing &&
+          sheet.drawingLayers.any((layer) => layer.visible && !layer.printable),
+    );
     yield* resolver.prepareSheetIndex().map((_) => null);
     final cache =
         identical(resolver.sheets[sheet.id], sheet)
             ? _cache[resolver.project] ??= {}
             : null;
-    final cached = cache?[sheet.id];
+    final cached = cache?[key];
     if (cached != null && cached._fonts == ExportFonts.loaded) {
       yield cached;
       return;
@@ -208,8 +217,8 @@ class SchematicLayout {
     }
     yield null;
     final layout = SchematicLayout._empty();
-    yield* layout._build(resolver, sheet).map((_) => null);
-    cache?[sheet.id] = layout;
+    yield* layout._build(resolver, sheet, printing: printing).map((_) => null);
+    cache?[key] = layout;
     yield layout;
   }
 
@@ -295,6 +304,7 @@ class SchematicLayout {
     Sheet sheet, {
     bool symbolsOnly = false,
     ContinuationPreview? preview,
+    bool printing = false,
   }) sync* {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
@@ -585,7 +595,7 @@ class SchematicLayout {
         resolver.project.wireNumbers?.visible == true &&
         identical(resolver.sheets[sheet.id], sheet);
     if (automaticImages.isNotEmpty || numbers) {
-      for (final drawing in sheet.visibleGraphics()) {
+      for (final drawing in sheet.visibleGraphics(printing: printing)) {
         final visual = DrawingVisual(drawing);
         for (final area in visual.inkAreas) {
           occupied.insert(area, area);
@@ -610,9 +620,17 @@ class SchematicLayout {
         final area = Rect.fromLTRB(a.x, a.y, b.x, b.y);
         occupied.insert(area, area);
       }
-      for (final item in WireNumbering(
-        resolver.project,
-      ).labelsForSheet(sheet.id)) {
+      final labelsOnSheet =
+          WireNumbering(resolver.project).labelsForSheet(sheet.id).toList();
+      labelsOnSheet.sort((a, b) {
+        final left = a.part.path.steps.first.wire.id;
+        final right = b.part.path.steps.first.wire.id;
+        final manual = a.binding.offsets.containsKey(left);
+        if (manual != b.binding.offsets.containsKey(right))
+          return manual ? -1 : 1;
+        return left.compareTo(right);
+      });
+      for (final item in labelsOnSheet) {
         final part = item.part;
         final anchor = wireLabelAnchor(part);
         final id = part.path.steps.first.wire.id;
@@ -654,6 +672,7 @@ class SchematicLayout {
           SchematicLabel(id, LabelPart.wireNumber, bounds, wireOffset: offset),
           bounds,
         );
+        yield null;
       }
     }
     for (final entry in contactImages.entries) {

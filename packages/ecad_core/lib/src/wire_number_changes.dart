@@ -400,7 +400,7 @@ final class _WireChanges {
       return b;
     final offsets = <String, Vec2>{};
     for (final p in origin.target.parts) {
-      final offset = b.offsets[p.path.steps.first.wire.id];
+      final offset = b.offsets[_localAnchor(p)];
       if (offset == null) continue;
       final ids = {for (final s in p.path.steps) s.wire.id};
       final match =
@@ -409,7 +409,7 @@ final class _WireChanges {
               .singleOrNull ??
           target.parts.where((q) => q.sheet.id == p.sheet.id).singleOrNull ??
           target.parts.singleOrNull;
-      if (match != null) offsets[match.path.steps.first.wire.id] = offset;
+      if (match != null) offsets[_localAnchor(match)] = offset;
     }
     return WireNumberBinding(
       id: b.id,
