@@ -554,26 +554,27 @@ class _PageRenderer {
     final scale = transform.unitsPerMm;
     final origin = transform.toSheet(Vec2.zero);
     final viewport = view.viewport;
-    final clipId = 'mounting_${sheet.id}';
-    final buffer =
-        StringBuffer()
-          ..writeln(
-            '<defs><clipPath id="$clipId"><rect x="${_n(viewport.x)}" y="${_n(viewport.y)}" width="${_n(viewport.width)}" height="${_n(viewport.height)}"/></clipPath></defs>',
-          )
-          ..writeln('<g clip-path="url(#$clipId)">')
-          ..writeln(
-            '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
-          );
     final guides = CabinetGuides.forSheet(
       resolver,
       sheet,
       minimumStroke: _minimum,
     );
-    final clips = <String, String>{};
+    final window = guides.printWindow;
+    final clipId = 'mounting_${sheet.id}';
+    final buffer =
+        StringBuffer()
+          ..writeln(
+            '<defs><clipPath id="$clipId"><rect x="${_n(window.left)}" y="${_n(window.top)}" width="${_n(window.width)}" height="${_n(window.height)}"/></clipPath></defs>',
+          )
+          ..writeln('<g clip-path="url(#$clipId)">')
+          ..writeln(
+            '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
+          );
+    final clips = <Rect, String>{};
     String markClip(String kind, String id) {
       final r = guides.markClip(kind, id);
       if (r == null) return '';
-      final clipRef = clips.putIfAbsent(id, () {
+      final clipRef = clips.putIfAbsent(r, () {
         final key = '${clipId}_mark_${clips.length}';
         buffer.writeln(
           '<defs><clipPath id="$key"><rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}"/></clipPath></defs>',
@@ -598,6 +599,12 @@ class _PageRenderer {
           continue;
         }
         final ink = entries ? _symbol : _muted;
+        if (label.ring case final radius?) {
+          final center = label.bounds.center;
+          buffer.writeln(
+            '<circle data-${label.kind}-ring="${_xml(label.id)}"${markClip(label.kind, label.id)} cx="${_n(center.dx)}" cy="${_n(center.dy)}" r="${_n(radius)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"/>',
+          );
+        }
         final width = label.vertical ? label.bounds.height : label.bounds.width;
         final measured =
             measureText?.call(label.text, false, label.fontSize).width;
@@ -662,8 +669,8 @@ class _PageRenderer {
           measured == null || measured == 0 ? 1.0 : a.textSize.width / measured;
       final at = a.textOrigin;
       buffer.writeln(
-        '<g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0}) scale(${_n(correction)} 1)">'
-        '<text x="0" y="${_n(a.baseline)}" font-family="Noto Sans" font-size="${_n(mountingLabelSize)}" font-weight="600" textLength="${_n(a.textSize.width)}" lengthAdjust="spacingAndGlyphs">${_xml(a.text)}</text></g>',
+        '<g${markClip('mounting-label', a.placementId)}><g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0}) scale(${_n(correction)} 1)">'
+        '<text x="0" y="${_n(a.baseline)}" font-family="Noto Sans" font-size="${_n(mountingLabelSize)}" font-weight="600" textLength="${_n(a.textSize.width)}" lengthAdjust="spacingAndGlyphs">${_xml(a.text)}</text></g></g>',
       );
     }
     drawGuides(entries: true);

@@ -513,8 +513,9 @@ požadovaný typ lišty. Pro kontrolu výšky vyplňte výšku dolní hrany ploc
 a přípustné meze výšky středu přístroje nad podlahou. U vnějších svorek
 vyberte hranu vstupu kabelu. Šipka míří od hrany dovnitř obrysu přístroje,
 kosočtverec uvnitř obrysu označuje nepotvrzený směr. Pokud se značka nevejde,
-vyhledejte v legendě číslo z obrysu přístroje. Kontrola projektu upozorní na
-chybějící značky i údaje, které se nevešly do legendy. Export všech listů pokračuje.
+vyhledejte v legendě stejné číslo v kružnici jako v obrysu přístroje.
+Kontrola projektu upozorní na přesah přístroje přes okraj papíru, chybějící
+značky i údaje, které se nevešly do legendy. Export všech listů pokračuje.
 Započtěte jen výkon, který se mění v teplo uvnitř skříně. Neznámé ztráty
 nechte prázdné.
 

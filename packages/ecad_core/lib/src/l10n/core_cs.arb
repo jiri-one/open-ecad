@@ -697,5 +697,6 @@
   "mountMissingEntryMark": "Značka vstupu kabelu se nevešla dovnitř přístroje.",
   "mountMissingIndex": "Číslovaná značka se nevešla dovnitř přístroje.",
   "mountMissingRailLabel": "Název lišty {name} se nevešel do výkresu.",
-  "mountNumberedOmission": "Značka {index} – {what}"
+  "mountNumberedOmission": "Značka {index} – {what}",
+  "mountBodyClipped": "Část přístroje ve výřezu leží mimo papír."
 }

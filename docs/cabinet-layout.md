@@ -120,11 +120,13 @@ kabelem k vnějšímu cíli, pokud směr chybí. Směr platí pro celé osazení
 takže více kabelů na stejné svorce má společnou značku.
 
 Je-li ve výřezu místo, odkazová čára spojuje popisek s obrysem přístroje.
-Když se značka vstupu nevejde, vyhledejte v legendě číslo z obrysu
-přístroje. Podle označení přístroje tam najdete také rozměry, které
+Když se značka vstupu nevejde, vyhledejte v legendě stejné číslo
+v kružnici jako v obrysu přístroje. Číslice bez kružnice patří k označení
+přístroje. Podle označení tam najdete také rozměry, které
 se nevešly do výřezu. Pokud chybí místo i pro číslo nebo legendu,
 export pokračuje. Na chybějící údaje i značky upozorní kontrola
-projektu. Uvede číslo listu, výřez, označení přístroje a druh údaje. Hodnotu
+projektu. Uvede číslo listu, výřez, označení přístroje a druh údaje.
+Upozorní také na část přístroje přesahující okraj papíru. Hodnotu
 najdete ve vlastnostech osazení a ve výpisu `list_mounting`. Místo pro
 popisek můžete uvolnit zvětšením výřezu nebo změnou měřítka.
 

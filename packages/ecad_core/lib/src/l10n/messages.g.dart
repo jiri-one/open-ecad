@@ -1364,6 +1364,7 @@ abstract final class Msg {
       CoreText._('mountMissingRailLabel', {'name': name});
   static CoreText mountNumberedOmission(String index, CoreText what) =>
       CoreText._('mountNumberedOmission', {'index': index, 'what': what});
+  static const mountBodyClipped = CoreText._('mountBodyClipped');
 }
 
 const _messages = {
@@ -2347,6 +2348,7 @@ const _messages = {
     'mountMissingIndex': "Číslovaná značka se nevešla dovnitř přístroje.",
     'mountMissingRailLabel': "Název lišty {name} se nevešel do výkresu.",
     'mountNumberedOmission': "Značka {index} – {what}",
+    'mountBodyClipped': "Část přístroje ve výřezu leží mimo papír.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3333,6 +3335,8 @@ const _messages = {
     'mountMissingIndex': "The numbered mark did not fit inside the component.",
     'mountMissingRailLabel': "The rail name {name} did not fit in the drawing.",
     'mountNumberedOmission': "Mark {index} – {what}",
+    'mountBodyClipped':
+        "Part of the component in the viewport lies outside the paper.",
   },
 };
 const _symbols = {

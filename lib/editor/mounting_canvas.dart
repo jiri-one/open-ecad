@@ -861,7 +861,7 @@ class _MountingPainter extends CustomPainter {
 
     final vp = view.viewport;
     canvas.save();
-    canvas.clipRect(Rect.fromLTWH(vp.x, vp.y, vp.width, vp.height));
+    canvas.clipRect(guides.printWindow);
     final origin = point(Vec2.zero);
     canvas.drawRect(
       Rect.fromLTWH(

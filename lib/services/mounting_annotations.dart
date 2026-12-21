@@ -47,11 +47,13 @@ class MountingAnnotation {
     required this.textSize,
     required this.baseline,
     required this.rotated,
+    this.clip,
     this.leaderStart,
     this.leaderEnd,
   });
   final String placementId, text;
   final Rect bounds;
+  final Rect? clip;
   final Size textSize;
   final double baseline;
   final bool rotated;
@@ -82,6 +84,7 @@ void paintMountingAnnotations(
       canvas.drawRect(a.bounds.inflate(1), Paint()..color = paper);
     }
     canvas.save();
+    if (a.clip case final area?) canvas.clipRect(area);
     canvas.translate(a.textOrigin.dx, a.textOrigin.dy);
     if (a.rotated) canvas.rotate(-math.pi / 2);
     final painter = reportTextPainter(a.text, mountingLabelSize, bold: true);

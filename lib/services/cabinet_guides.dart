@@ -29,12 +29,19 @@ class GuideLabel {
     this.vertical = false,
     required this.bounds,
     this.outside = false,
+    this.ring,
   });
   final String kind, id, text;
   final Offset origin;
   final double baseline, fontSize;
   final bool vertical, outside;
   final Rect bounds;
+  final double? ring;
+
+  Rect ink(double stroke) =>
+      ring == null
+          ? bounds
+          : Rect.fromCircle(center: bounds.center, radius: ring! + stroke / 2);
 }
 
 class CabinetGuides {
@@ -90,11 +97,15 @@ class CabinetGuides {
     this.minimumStroke,
   ) {
     final viewport = _view.view.viewport;
-    _clip = Rect.fromLTWH(
+    final paper = _view.paper.paperBoundsUnits;
+    final window = Rect.fromLTWH(
       viewport.x,
       viewport.y,
       viewport.width,
       viewport.height,
+    );
+    _clip = window.intersect(
+      Rect.fromLTWH(paper.x, paper.y, paper.width, paper.height),
     );
     _window = RectUnits(
       x: _view.view.originMm.x,
@@ -123,7 +134,18 @@ class CabinetGuides {
       if (mountingOverlap(box, _window)) {
         visible.add(p);
         _indices[p.id] = (i + 1).toString();
-        _bodies[p.id] = _box(box).intersect(_clip);
+        final inView = _box(box).intersect(window);
+        final printed = inView.intersect(_clip);
+        _bodies[p.id] = printed;
+        if (original == null &&
+            (printed.width + 1e-6 < inView.width ||
+                printed.height + 1e-6 < inView.height)) {
+          _omit(
+            'mounting_body_clipped',
+            Msg.mountBodyClipped,
+            componentId: p.componentId,
+          );
+        }
       }
       if (!p.clearanceMm.isEmpty) {
         final envelope = p.clearanceMm.expand(box);
@@ -189,14 +211,11 @@ class CabinetGuides {
   final _bodies = <String, Rect>{};
   final _indices = <String, String>{};
 
-  Rect? markClip(String kind, String id) => switch (kind) {
-    'entry-top' ||
-    'entry-bottom' ||
-    'entry-unknown' ||
-    'component-index' ||
-    'component-marker' => _bodies[id],
-    _ => null,
-  };
+  final _clips = <(String, String), Rect>{};
+  Rect? markClip(String kind, String id) => _clips[(kind, id)];
+  double get _markStroke => math.max(.9, minimumStroke);
+  double get _border => math.max(1.5, minimumStroke) / 2 + .6;
+  Rect get printWindow => _clip.isEmpty ? Rect.zero : _clip;
 
   void _omit(
     String code,
@@ -364,6 +383,16 @@ class CabinetGuides {
       canvas.save();
       if (markClip(label.kind, label.id) case final crop?) {
         canvas.clipRect(crop);
+      }
+      if (label.ring case final radius?) {
+        canvas.drawCircle(
+          label.bounds.center,
+          radius,
+          Paint()
+            ..color = ink
+            ..strokeWidth = .9
+            ..style = PaintingStyle.stroke,
+        );
       }
       canvas.translate(label.origin.dx, label.origin.dy);
       if (label.vertical) canvas.rotate(-math.pi / 2);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
@@ -161,6 +162,14 @@ class _Drawing {
       _number(vp, 'width'),
       _number(vp, 'height'),
     );
+    final physical = SheetTransform(sheet).paperBoundsUnits;
+    paper = Rect.fromLTWH(
+      physical.x,
+      physical.y,
+      physical.width,
+      physical.height,
+    );
+    if (!clip.isEmpty) _insideOwner(clip, paper, 'paper');
     final clips = <String, Rect>{};
     for (final c in page.findAllElements('clipPath')) {
       final r = c.getElement('rect');
@@ -173,12 +182,17 @@ class _Drawing {
         );
       }
     }
-    void checkClip(String id, XmlElement node) {
+    void checkClip(String id, XmlElement node, Rect ink) {
       final r = clips[node.getAttribute('clip-path')];
       expect(r, isNotNull, reason: id);
-      final body = bodies[id]!;
-      expect((r!.topLeft - body.topLeft).distance, lessThan(.01));
-      expect((r.bottomRight - body.bottomRight).distance, lessThan(.01));
+      _insideOwner(ink, r!, 'missing ink $id');
+      _insideOwner(r, interiors[id]!, 'component clip $id');
+      markClips.add(r);
+      for (final other in exclusions.entries) {
+        if (other.key != id) {
+          expect(r.overlaps(other.value), isFalse, reason: '$id $r / $other');
+        }
+      }
     }
 
     for (final g in page.findAllElements('g')) {
@@ -192,6 +206,7 @@ class _Drawing {
           'entry-label',
           'component-dimensions',
           'component-index',
+          'component-legend-index',
           'component-legend',
           'rail-label',
         }.contains(kind)) {
@@ -208,9 +223,11 @@ class _Drawing {
             width: vertical ? h : w,
             height: vertical ? w : h,
           ).intersect(clip);
+          final margin = _number(r, 'stroke-width') / 2 + .55;
+          interiors[key.value] = bodies[key.value]!.deflate(margin);
+          exclusions[key.value] = bodies[key.value]!.inflate(margin);
           continue;
         }
-        if (kind == 'component-index') checkClip(key.value, g.parentElement!);
         final t = g.getElement('text')!;
         final painter = reportTextPainter(
           t.innerText,
@@ -237,12 +254,34 @@ class _Drawing {
                   painter.height,
                 );
         painter.dispose();
+        if (kind == 'component-index' ||
+            kind == 'mounting-label' && bodies[key.value]!.overlaps(bounds)) {
+          checkClip(key.value, g.parentElement!, bounds);
+        }
         texts.add((
           id: key.value,
           kind: kind,
           text: t.innerText,
           bounds: bounds,
         ));
+      }
+    }
+    for (final circle in page.findAllElements('circle')) {
+      for (final kind in ['component-index', 'component-legend-index']) {
+        final id = circle.getAttribute('data-$kind-ring');
+        if (id == null) continue;
+        final center = Offset(_number(circle, 'cx'), _number(circle, 'cy'));
+        final radius = _number(circle, 'r');
+        final width = _number(circle, 'stroke-width');
+        final ink = Rect.fromCircle(center: center, radius: radius + width / 2);
+        if (kind == 'component-index') checkClip(id, circle, ink);
+        final text = texts.singleWhere((t) => t.id == id && t.kind == kind);
+        expect((center - text.bounds.center).distance, lessThan(.01));
+        expect(
+          (center - text.bounds.topLeft).distance,
+          lessThan(radius - width / 2),
+        );
+        rings[(id, kind)] = (ink: ink, width: width);
       }
     }
     for (final p in page.findAllElements('path')) {
@@ -259,8 +298,17 @@ class _Drawing {
             }.contains(kind)) {
           continue;
         }
-        if (_isMark(kind)) checkClip(key.value, p);
         final d = _values(p.getAttribute('d')!);
+        if (_isMark(kind)) {
+          checkClip(
+            key.value,
+            p,
+            Rect.fromPoints(
+              Offset(d[0], d[1]),
+              Offset(d[2], d[3]),
+            ).inflate(_number(p, 'stroke-width') / 2),
+          );
+        }
         expect(d, hasLength(4));
         lines.add((
           id: key.value,
@@ -273,16 +321,38 @@ class _Drawing {
     }
   }
 
-  late final Rect clip;
+  late final Rect clip, paper;
   final bodies = <String, Rect>{};
+  final markClips = <Rect>{};
+  final interiors = <String, Rect>{};
+  final exclusions = <String, Rect>{};
+  final rings = <(String, String), ({Rect ink, double width})>{};
   final texts = <_Text>[];
   final lines = <_Stroke>[];
 
   void check(String reason) {
+    final keys = <String, String>{};
     for (final (i, t) in texts.indexed) {
+      final ring = rings[(t.id, t.kind)];
+      final ink = ring?.ink ?? t.bounds;
+      _insideOwner(ink, paper, reason);
+      if (t.kind == 'component-index' || t.kind == 'component-legend-index') {
+        expect(ring, isNotNull);
+        expect(keys.putIfAbsent(t.text, () => t.id), t.id);
+        if (t.kind == 'component-legend-index') {
+          final own = rings[(t.id, 'component-index')]!;
+          expect(own.ink.width, closeTo(ink.width, .01));
+          expect(
+            texts
+                .singleWhere((x) => x.id == t.id && x.kind == 'component-index')
+                .text,
+            t.text,
+          );
+        }
+      }
       for (final other in texts.skip(i + 1)) {
         expect(
-          t.bounds.overlaps(other.bounds),
+          ink.overlaps(rings[(other.id, other.kind)]?.ink ?? other.bounds),
           isFalse,
           reason: '$reason $t / $other',
         );
@@ -296,7 +366,7 @@ class _Drawing {
           }
         }
         expect(
-          t.bounds.overlaps(body.value),
+          ink.overlaps(exclusions[body.key]!),
           isFalse,
           reason: '$reason $t / $body',
         );
@@ -311,7 +381,11 @@ class _Drawing {
       ).inflate(line.width / 2).intersect(clip);
       if (ink.isEmpty && border) continue;
       for (final t in texts) {
-        expect(ink.overlaps(t.bounds), isFalse, reason: '$reason $line / $t');
+        expect(
+          ink.overlaps(rings[(t.id, t.kind)]?.ink ?? t.bounds),
+          isFalse,
+          reason: '$reason $line / $t',
+        );
       }
       if (border) continue;
       if (_isMark(line.kind)) {
@@ -337,7 +411,7 @@ class _Drawing {
       for (final body in bodies.entries) {
         if (body.key == line.id) continue;
         expect(
-          ink.overlaps(body.value),
+          ink.overlaps(exclusions[body.key]!),
           isFalse,
           reason: '$reason $line / $body',
         );
@@ -424,7 +498,10 @@ _Drawing _checkDrawing(
           labels.where((t) => t.kind == 'component-index').firstOrNull;
       present(index != null, 'mounting_marker_omitted');
       if (!marked && described && index != null) {
-        expect(legend, contains('[${index.text}]'));
+        expect(
+          labels.singleWhere((t) => t.kind == 'component-legend-index').text,
+          index.text,
+        );
       }
     }
   }
@@ -448,7 +525,10 @@ import json, sys, pymupdf
 doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
 page = doc[0]
 print(json.dumps({
-    "rects":[list(p["rect"]) for p in page.get_drawings() if p["color"]],
+    "rects":[[*p["rect"],p["width"]] for p in page.get_drawings() if p["color"]],
+    "clips":[list(p["scissor"]) for p in page.get_drawings(extended=True) if p["type"]=="clip"],
+    "rings":[[*p["rect"],p["width"]] for p in page.get_drawings() if p["color"] and
+             any(s[0]=="c" for s in p["items"])],
     "lines":[[*s[1],*s[2],path["width"] or 0] for path in page.get_drawings()
              for s in path["items"] if s[0]=="l"],
     "texts":[[s["text"], *s["bbox"]] for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT | pymupdf.TEXT_PRESERVE_SPANS | pymupdf.TEXT_INHIBIT_SPACES)["blocks"]
@@ -477,31 +557,54 @@ print(json.dumps({
       (data['rects'] as List)
           .cast<List<dynamic>>()
           .map(
-            (r) => Rect.fromLTRB(
-              r[0],
-              r[1],
-              r[2],
-              r[3],
-            ).intersect(box(drawing.clip)),
+            (r) => (
+              rect: Rect.fromLTRB(
+                r[0],
+                r[1],
+                r[2],
+                r[3],
+              ).intersect(box(drawing.clip)),
+              width: r[4] as double,
+            ),
           )
           .toList();
-  void checkMark(String id, Rect ink) {
+  final clips =
+      (data['clips'] as List)
+          .cast<List<dynamic>>()
+          .map((r) => Rect.fromLTRB(r[0], r[1], r[2], r[3]))
+          .toList();
+  for (final crop in drawing.markClips.map(box)) {
+    expect(
+      clips.any(
+        (r) =>
+            (r.topLeft - crop.topLeft).distance < .04 &&
+            (r.bottomRight - crop.bottomRight).distance < .04,
+      ),
+      isTrue,
+      reason: 'Missing PDF clip $crop',
+    );
+  }
+  final gap = paper.mmPerUnit * 72 / 25.4 * .52;
+  void checkMark(String? id, Rect ink) {
+    _insideOwner(ink, box(drawing.paper), 'PDF $id');
     for (final b in drawing.bodies.entries) {
+      if (b.value.isEmpty) continue;
       final expected = box(b.value);
       final printed =
           boxes
               .where(
                 (r) =>
-                    (expected.topLeft - r.topLeft).distance < .04 &&
-                    (expected.bottomRight - r.bottomRight).distance < .04,
+                    (expected.topLeft - r.rect.topLeft).distance < .04 &&
+                    (expected.bottomRight - r.rect.bottomRight).distance < .04,
               )
               .firstOrNull;
       expect(printed, isNotNull, reason: 'Missing PDF body $b');
+      final margin = printed!.width / 2 + gap;
       if (b.key == id) {
-        _insideOwner(ink, printed!, 'PDF $id');
+        _insideOwner(ink, printed.rect.deflate(margin), 'PDF $id');
       } else {
         expect(
-          printed!.overlaps(ink),
+          printed.rect.inflate(margin).overlaps(ink),
           isFalse,
           reason: 'PDF $id $ink / $b $printed',
         );
@@ -527,6 +630,8 @@ print(json.dumps({
     inks.add(ink);
     if (_isMark(l.kind)) checkMark(l.id, ink);
   }
+  final rings = (data['rings'] as List).cast<List<dynamic>>();
+  final indexes = <String, String>{};
   for (final t in drawing.texts) {
     final expected = box(t.bounds);
     final matches = spans
@@ -540,9 +645,34 @@ print(json.dumps({
     final actual = matches.firstWhere(
       (b) => (b.center - expected.center).distance < 2,
     );
-    if (t.kind == 'component-index') checkMark(t.id, actual);
+    var textInk = actual;
+    if (drawing.rings[(t.id, t.kind)] case final ring?) {
+      final target = box(ring.ink);
+      final stroke =
+          rings
+              .map(
+                (r) => (
+                  box: Rect.fromLTRB(r[0], r[1], r[2], r[3]),
+                  width: r[4] as double,
+                ),
+              )
+              .where((r) => (r.box.center - target.center).distance < .05)
+              .single;
+      textInk = stroke.box.inflate(stroke.width / 2);
+      expect((textInk.topLeft - target.topLeft).distance, lessThan(.05));
+      expect(
+        (textInk.bottomRight - target.bottomRight).distance,
+        lessThan(.05),
+      );
+      _insideOwner(actual, stroke.box.deflate(stroke.width / 2), 'PDF ring $t');
+      expect(indexes.putIfAbsent(t.text, () => t.id), t.id);
+    }
+    final inside =
+        t.kind == 'component-index' ||
+        t.kind == 'mounting-label' && drawing.bodies[t.id]!.overlaps(t.bounds);
+    checkMark(inside ? t.id : null, textInk);
     for (final ink in inks) {
-      expect(ink.overlaps(actual), isFalse, reason: '$ink $t $actual');
+      expect(ink.overlaps(textInk), isFalse, reason: '$ink $t $textInk');
     }
   }
 }
@@ -632,9 +762,228 @@ DrawingElement _block(String id, double x, double width) => DrawingElement(
   ],
 );
 
+EcadProject _printCase(
+  List<_Item> items,
+  Rect crop, {
+  double scale = 2,
+  Offset origin = const Offset(40, 40),
+  List<double> angles = const [],
+  bool numeric = false,
+  bool structured = false,
+  bool full = false,
+  bool dimensions = false,
+}) {
+  final p = _scene(
+    [
+      for (final (i, v) in items.indexed)
+        if (angles.isNotEmpty && angles[i] % 180 == 90)
+          (v.$1, v.$2, v.$4, v.$3, v.$5)
+        else
+          v,
+    ],
+    crop,
+    a4: true,
+    scale: scale,
+    dimensions: dimensions,
+  );
+  final sheet = p.pages.single;
+  final view = sheet.mountingView!;
+  final layout = p.mountingLayouts.single;
+  return p.copyWith(
+    components: [
+      for (final c in p.components)
+        if (numeric && c.id == 'one')
+          c.copyWith(designation: '2')
+        else if (structured && c.id == 'three')
+          c.copyWith(
+            designation: null,
+            reference: ComponentReference(
+              localDesignation: 'X7',
+              context: StructureContext(
+                functionPath: ['F2'],
+                locationPath: ['A4'],
+              ),
+            ),
+          )
+        else
+          c,
+    ],
+    pages: [
+      sheet.copyWith(
+        mountingView: view.copyWith(
+          viewport:
+              full
+                  ? defaultMountingViewport(p, sheet)
+                  : view.viewport.copyWith(x: origin.dx, y: origin.dy),
+        ),
+      ),
+    ],
+    mountingLayouts: [
+      layout.copyWith(
+        placements: [
+          for (final (i, part) in layout.placements.indexed)
+            part.copyWith(rotation: angles.isEmpty ? 0 : angles[i]),
+        ],
+      ),
+    ],
+  );
+}
+
+Future<_Drawing> _checkPrint(
+  EcadProject project,
+  String reason, {
+  double width = .5,
+}) async {
+  final options = ExportOptions(
+    minimumWidthMm: width,
+    mode: PrintMode.monochrome,
+  );
+  final svg = ProjectExportService().svg(project, options: options);
+  final drawing = _checkDrawing(project, reason, svg: svg);
+  await _checkPdf(project, drawing, options: options);
+  return drawing;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+
+  test('a tip cannot touch the ink of an overlapping neighbour', () async {
+    final p = _printCase(
+      [(50, 37.2, 20, 4.4, CableEntry.top), (50, 53.74, 20, 30, null)],
+      const Rect.fromLTWH(0, 0, 180, 120),
+      scale: 1,
+      full: true,
+    );
+    final drawing = await _checkPrint(p, 'overlapping outlines');
+    final arrow = drawing.lines.where((l) => l.kind == 'entry-top');
+    expect(arrow, hasLength(3));
+    final shaft = arrow.first;
+    expect((shaft.b - shaft.a).distance, closeTo(7, .01));
+    expect(
+      shaft.b.dy + shaft.width / 2,
+      lessThan(drawing.exclusions['part1']!.top),
+    );
+  });
+
+  test(
+    'the paper edge clips the part and reports it on the affected sheet',
+    () async {
+      for (final x in [930.0, 1050.0, 1140.0]) {
+        final p = _printCase(
+          [(94, 50, 24, 30, CableEntry.top)],
+          Rect.fromLTWH(60.25, 28.5, 100 * 210 / 780 * 2, 85 * 210 / 780 * 2),
+          origin: Offset(x, 120),
+          angles: [90],
+        );
+        final drawing = await _checkPrint(p, 'right edge $x');
+        final live = LiveFindings(p);
+        addTearDown(live.dispose);
+        await live.refresh();
+        final codes = live.current!.items
+            .where(
+              (w) => w.componentId == 'one' && w.sheetId == p.pages.single.id,
+            )
+            .map((w) => w.key.code);
+        expect(codes.contains('mounting_body_clipped'), x > 930);
+        if (x <= 1050) {
+          expect(
+            drawing.lines.where((l) => l.kind == 'entry-top'),
+            hasLength(3),
+          );
+          expect(drawing.texts.any((t) => t.kind == 'mounting-label'), isTrue);
+        } else {
+          expect(codes, contains('mounting_entry_mark_omitted'));
+          expect(codes, contains('mounting_marker_omitted'));
+        }
+      }
+    },
+  );
+
+  test('a numeric designation cannot be mistaken for a legend key', () async {
+    for (final width in [4.5, 14.0]) {
+      final p = _printCase(
+        [
+          (60, 50, 20, 24, null),
+          (70 + width / 2, 50, width, 24, CableEntry.top),
+        ],
+        Rect.fromLTWH(
+          50,
+          width == 4.5 ? 38 : 40,
+          20 + width,
+          width == 4.5 ? 24 : 20,
+        ),
+        angles: [0, 90],
+        numeric: true,
+        origin: const Offset(470, 335),
+      );
+      final drawing = await _checkPrint(p, 'number $width');
+      expect(
+        drawing.texts.any(
+          (t) => t.id == 'part0' && t.kind == 'mounting-label' && t.text == '2',
+        ),
+        isTrue,
+      );
+      final keys = drawing.texts.where((t) => t.text == '2' && t.id == 'part1');
+      if (width == 4.5) {
+        expect(keys, isEmpty);
+        final warnings =
+            CabinetGuides.forSheet(ProjectResolver(p), p.pages.single).warnings;
+        expect(
+          warnings.any(
+            (w) =>
+                w.componentId == 'two' && w.code == 'mounting_marker_omitted',
+          ),
+          isTrue,
+        );
+      } else {
+        expect(
+          keys.map((t) => t.kind),
+          unorderedEquals(['component-index', 'component-legend-index']),
+        );
+      }
+    }
+  });
+
+  for (final scale in [1.0, 2.0, 5.0]) {
+    test(
+      'random rotated and overlapping parts stay printable at 1:$scale',
+      () async {
+        final random = math.Random(910 + scale.toInt());
+        for (final (i, width)
+            in [0.0, ...ExportOptions.minimumWidthsMm].indexed) {
+          final items = <_Item>[];
+          var x = 26.0;
+          for (var k = 0; k < 4; k++) {
+            final w = 9 + random.nextDouble() * 25;
+            final h = 14 + random.nextDouble() * 28;
+            items.add((
+              x + w / 2,
+              40 + random.nextDouble() * 4,
+              w,
+              h,
+              [CableEntry.top, CableEntry.bottom, CableEntry.unknown, null][k],
+            ));
+            x += w - (k.isOdd ? random.nextDouble() * 8 : 0);
+          }
+          final p = _printCase(
+            items,
+            const Rect.fromLTWH(20, 20, 145, 48),
+            scale: scale,
+            origin:
+                i.isEven
+                    ? Offset(1100 - 165 / scale, 135)
+                    : const Offset(90, 85),
+            angles: [for (var k = 0; k < 4; k++) ((i + k) % 4) * 90.0],
+            numeric: true,
+            structured: true,
+            dimensions: true,
+          );
+          await _checkPrint(p, 'generated $scale $width', width: width);
+        }
+      },
+    );
+  }
 
   test(
     'each adjoining component clips its own mark at every print preset',
@@ -715,10 +1064,15 @@ void main() {
           );
           if (background || direction != null) {
             expect(
-              drawing.texts
-                  .where((t) => t.kind == 'component-index')
-                  .map((t) => t.text),
-              unorderedEquals(['1', '2', '3']),
+              drawing.texts.where((t) => t.kind == 'component-index'),
+              isEmpty,
+            );
+            final guides = CabinetGuides.forSheet(ProjectResolver(p), sheet);
+            expect(
+              guides.warnings
+                  .where((w) => w.code == 'mounting_marker_omitted')
+                  .map((w) => w.componentId),
+              unorderedEquals(['one', 'two', 'three']),
             );
           }
           if (background) {

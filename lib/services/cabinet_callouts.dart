@@ -19,6 +19,7 @@ class _Caption {
     String id,
     Offset origin, {
     bool outside = false,
+    double? ring,
   }) => GuideLabel(
     kind,
     id,
@@ -28,6 +29,7 @@ class _Caption {
     bounds: origin & size,
     fontSize: fontSize,
     outside: outside,
+    ring: ring,
   );
 }
 
@@ -81,7 +83,12 @@ class _DrawingObstacles {
         mountingCaptionSize,
       );
       outside.reserve(
-        Offset(drawing._clip.left, drawing._clip.bottom + mountingCaptionGap) &
+        Offset(
+              view.view.viewport.x,
+              view.view.viewport.y +
+                  view.view.viewport.height +
+                  mountingCaptionGap,
+            ) &
             caption.size,
       );
       caption.dispose();
@@ -116,6 +123,30 @@ class _DrawingObstacles {
 
 typedef _Leader = ({Offset start, Offset end});
 
+class _PrintableBody {
+  _PrintableBody(Rect visible, double border, this.id, this.space)
+    : bounds = visible.deflate(border) {
+    if (!visible.isEmpty) space.reserve(visible.inflate(border), owner: id);
+  }
+
+  final Rect bounds;
+  final String id;
+  final _CalloutSpace space;
+
+  // A body may overlap several neighbours, leaving a non-rectangular interior.
+  Rect? fit(Rect ink, {bool overBackground = false}) {
+    if (ink.left < bounds.left ||
+        ink.right > bounds.right ||
+        ink.top < bounds.top ||
+        ink.bottom > bounds.bottom) {
+      return null;
+    }
+    return space._blocker(ink, id, foregroundOnly: overBackground) == null
+        ? ink
+        : null;
+  }
+}
+
 class _CabinetCallouts {
   _CabinetCallouts(this.drawing)
     : underlay = _CalloutSpace(drawing._clip, base: drawing._background.inside);
@@ -125,7 +156,8 @@ class _CabinetCallouts {
   late final space = _CalloutSpace(clip, base: underlay);
   Map<String, Rect> get bodies => drawing._bodies;
   final fallback = <String, Map<_Omission, String>>{};
-  final entryNumbers = <String, String?>{};
+  final entryNumbers = <String, GuideLabel?>{};
+  final printable = <String, _PrintableBody>{};
   ProjectResolver get resolver => drawing._resolver;
   String get language => resolver.project.documentLanguage;
   Rect get clip => drawing._clip;
@@ -148,7 +180,12 @@ class _CabinetCallouts {
 
   void layout(CabinetGuides? original, List<RectUnits> changed) {
     for (final p in drawing.visible) {
-      space.reserve(bodies[p.id]!, owner: p.id);
+      printable[p.id] = _PrintableBody(
+        bodies[p.id]!,
+        drawing._border,
+        p.id,
+        space,
+      );
     }
     for (final line in drawing.lines) {
       if (line.kind == 'clearance') {
@@ -172,7 +209,7 @@ class _CabinetCallouts {
           'mounting_entry_mark_omitted',
           Msg.mountMissingEntryMark,
           componentId: p.componentId,
-          index: index,
+          index: index?.text,
         );
       }
       final t = translations(language);
@@ -260,10 +297,15 @@ class _CabinetCallouts {
       }
     }
     for (final l in original.labels) {
-      if (l.kind != 'rail-label' && !l.outside) touch(l.id, l.bounds);
+      if (l.kind != 'rail-label' && !l.outside) {
+        touch(l.id, l.ink(drawing._markStroke));
+      }
     }
     for (final l in original.lines) {
       if (foregroundGuide(l.kind)) touch(l.id, drawing._stroke(l.a, l.b));
+    }
+    for (final clip in original._clips.entries) {
+      if (keep.contains(clip.key.$2)) drawing._clips[clip.key] = clip.value;
     }
     for (final a in original.annotations) {
       if (!keep.contains(a.placementId)) continue;
@@ -276,7 +318,7 @@ class _CabinetCallouts {
     for (final l in original.labels) {
       if (!keep.contains(l.id)) continue;
       drawing.labels.add(l);
-      if (!l.outside) space.reserve(l.bounds);
+      if (!l.outside) space.reserve(l.ink(drawing._markStroke));
     }
     for (final l in original.lines) {
       if (!foregroundGuide(l.kind) || !keep.contains(l.id)) continue;
@@ -292,11 +334,12 @@ class _CabinetCallouts {
 
   bool _designation(MountingPlacement p, {required bool inside}) {
     final body = bodies[p.id]!;
+    if (body.isEmpty) return false;
     final name = _measure(_name(p), designation: true);
     final vertical = body.height > body.width;
     for (final rotated in inside ? [false, true] : [vertical, !vertical]) {
       final size = rotated ? name.size.flipped : name.size;
-      bool place(Rect box, _Leader? leader) {
+      bool place(Rect box, _Leader? leader, {Rect? area}) {
         drawing.annotations.add(
           MountingAnnotation(
             placementId: p.id,
@@ -305,6 +348,7 @@ class _CabinetCallouts {
             textSize: name.size,
             baseline: name.baseline,
             rotated: rotated,
+            clip: area,
             leaderStart: leader?.start,
             leaderEnd: leader?.end,
           ),
@@ -323,7 +367,11 @@ class _CabinetCallouts {
           width: size.width,
           height: size.height,
         );
-        if (space.free(box, owner: p.id)) return place(box, null);
+        final area = printable[p.id]!.fit(box.inflate(1));
+        if (area != null) {
+          drawing._clips[('mounting-label', p.id)] = area;
+          return place(box, null, area: area);
+        }
       } else {
         for (final box in space.candidates(
           body,
@@ -354,7 +402,7 @@ class _CabinetCallouts {
   );
 
   _Leader? _leader(String id, Rect slot) {
-    if (!space.free(slot)) return null;
+    if (bodies[id]!.isEmpty || !space.free(slot)) return null;
     final start = _nearest(bodies[id]!, slot.center);
     final end = _nearest(slot, start);
     // Reserve the entire corridor so later labels cannot cut the leader.
@@ -399,12 +447,15 @@ class _CabinetCallouts {
 
   Iterable<Rect> _insets(
     String id,
+    String kind,
     Size size, {
     bool? top,
     double inset = 2,
   }) sync* {
-    final body = bodies[id]!;
-    final room = body.deflate(math.max(inset, drawing.minimumStroke / 2 + .55));
+    final area = printable[id]!;
+    final room = area.bounds.deflate(
+      math.max(0, inset - drawing._border) + .05,
+    );
     if (room.width < size.width || room.height < size.height) return;
     for (final y in [
       if (top != false) room.top,
@@ -418,7 +469,10 @@ class _CabinetCallouts {
       ]) {
         final slot = Offset(x, y) & size;
         // The opaque component covers rails and printed graphics beneath it.
-        if (space._blocker(slot, id, foregroundOnly: true) == null) yield slot;
+        final crop = area.fit(slot.inflate(.04), overBackground: true);
+        if (crop == null) continue;
+        drawing._clips[(kind, id)] = crop;
+        yield slot;
       }
     }
   }
@@ -427,10 +481,10 @@ class _CabinetCallouts {
     final id = p.id;
     final body = bodies[id]!;
     final kind = 'entry-${entry.name}';
-    final stroke = math.max(.9, drawing.minimumStroke);
+    final stroke = drawing._markStroke;
     if (entry == CableEntry.unknown) {
       for (final side in [8.0, 6.0]) {
-        final slot = _insets(id, Size.square(side + stroke)).firstOrNull;
+        final slot = _insets(id, kind, Size.square(side + stroke)).firstOrNull;
         if (slot == null) continue;
         final mark = slot.deflate(stroke / 2);
         final corners = [
@@ -456,6 +510,7 @@ class _CabinetCallouts {
       final slot =
           _insets(
             id,
+            kind,
             Size(length * .6 + stroke, length + stroke),
             top: top,
           ).firstOrNull;
@@ -478,16 +533,32 @@ class _CabinetCallouts {
     return false;
   }
 
-  String? _marker(MountingPlacement p, {required bool preview}) {
+  GuideLabel? _marker(MountingPlacement p, {required bool preview}) {
     final id = p.id;
+    const kind = 'component-index';
     final text = drawing._indices[id]!;
     for (final size in [CabinetGuides.labelSize, 6.0]) {
       final caption = _measure(text, fontSize: size);
-      final slot = _insets(id, caption.size, inset: 1.15).firstOrNull;
+      final stroke = drawing._markStroke;
+      final radius =
+          caption.size.bottomRight(Offset.zero).distance / 2 + stroke / 2 + .5;
+      final slot =
+          _insets(
+            id,
+            kind,
+            Size.square(radius * 2 + stroke),
+            inset: 0,
+          ).firstOrNull;
       if (slot == null) continue;
-      drawing.labels.add(caption.label('component-index', id, slot.topLeft));
+      final key = caption.label(
+        kind,
+        id,
+        slot.center - caption.size.center(Offset.zero),
+        ring: radius,
+      );
+      drawing.labels.add(key);
       space.reserve(slot);
-      return text;
+      return key;
     }
     if (!preview) {
       drawing._omit(
@@ -497,9 +568,15 @@ class _CabinetCallouts {
       );
     }
     final side = math.min(6.0, bodies[id]!.shortestSide - 2.4);
-    final stroke = math.max(.9, drawing.minimumStroke);
+    final stroke = drawing._markStroke;
     if (side > stroke + 1) {
-      final slot = _insets(id, Size.square(side), inset: 1.15).firstOrNull;
+      final slot =
+          _insets(
+            id,
+            'component-marker',
+            Size.square(side),
+            inset: 1.15,
+          ).firstOrNull;
       if (slot != null) {
         final mark = slot.deflate(stroke / 2);
         _line('component-marker', id, mark.bottomLeft, mark.topRight);
@@ -516,40 +593,61 @@ class _CabinetCallouts {
     for (final p in fresh) {
       final parts = fallback[p.id];
       if (parts == null) continue;
-      var index = entryNumbers[p.id];
+      final key =
+          entryNumbers.containsKey(p.id)
+              ? entryNumbers[p.id]
+              : _marker(p, preview: preview);
+      if (preview) continue;
+      final diameter = key?.ink(drawing._markStroke).width ?? 0;
+      final gutter = key == null ? 0.0 : diameter + 3;
       bool place(Iterable<String> values) {
-        final caption = _measure(
-          [if (index != null) '[$index]', _name(p), ...values].join(' · '),
+        final caption = _measure([_name(p), ...values].join(' · '));
+        final size = Size(
+          caption.size.width + gutter,
+          math.max(diameter, caption.size.height),
         );
-        final external = outside.legendSlot(caption.size);
-        final slot = external ?? space.legendSlot(caption.size, limit: inner);
+        final external = outside.legendSlot(size);
+        final slot = external ?? space.legendSlot(size, limit: inner);
         if (slot == null) return false;
         (external != null ? outside : space).reserve(slot);
+        if (key != null) {
+          final number = _measure(key.text, fontSize: key.fontSize);
+          final centre = slot.centerLeft + Offset(diameter / 2, 0);
+          drawing.labels.add(
+            number.label(
+              'component-legend-index',
+              p.id,
+              centre - number.size.center(Offset.zero),
+              ring: key.ring,
+              outside: external != null,
+            ),
+          );
+        }
         drawing.labels.add(
           caption.label(
             'component-legend',
             p.id,
-            slot.topLeft,
+            slot.centerLeft + Offset(gutter, -caption.size.height / 2),
             outside: external != null,
           ),
         );
         return true;
       }
 
-      if (!preview && place(parts.values)) continue;
-      final omitted = [
-        for (final part in parts.entries)
-          if (preview || parts.length == 1 || !place([part.value])) part.key,
-      ];
-      if (omitted.isEmpty) continue;
-      if (!entryNumbers.containsKey(p.id)) index = _marker(p, preview: preview);
-      if (preview) continue;
-      for (final field in omitted) {
+      if (place(parts.values)) continue;
+      // A printed key identifies a single row even when only some fields fit.
+      final retained = parts.entries.toList();
+      while (retained.isNotEmpty) {
+        retained.removeLast();
+        if (retained.isNotEmpty && place(retained.map((e) => e.value))) break;
+      }
+      for (final field in parts.keys.skip(retained.length)) {
+        if (retained.isNotEmpty && field == _Omission.designation) continue;
         drawing._omit(
           field.code,
           field.message,
           componentId: p.componentId,
-          index: index,
+          index: key?.text,
         );
       }
     }

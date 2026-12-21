@@ -519,10 +519,11 @@ the elevation of the surface's bottom edge and the allowed height range
 of the component centre above the floor. For external terminals, select
 the cable entry edge. An arrow inside the device points inwards from
 that edge. A diamond inside the device marks a direction awaiting
-confirmation. If the mark does not fit, look up the number inside the
-device in the legend. The project check identifies missing marks and
-details that could not fit in the legend. All sheets still export. Use only the power dissipated inside the
-enclosure and leave unknown losses blank.
+confirmation. If the mark does not fit, match the circled number in
+the device to the same circled number in the legend. The project check
+identifies parts beyond the paper edge, missing marks and details that
+could not fit in the legend. All sheets still export. Use only the power
+dissipated inside the enclosure and leave unknown losses blank.
 
 **Suggest a rail position** checks the selected rail or searches all rails
 when the component is free on the surface. You can also snap to the nearest

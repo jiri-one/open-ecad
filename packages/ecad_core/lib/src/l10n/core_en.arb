@@ -1894,5 +1894,6 @@
         "type": "CoreText"
       }
     }
-  }
+  },
+  "mountBodyClipped": "Part of the component in the viewport lies outside the paper."
 }

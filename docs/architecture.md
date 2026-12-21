@@ -225,9 +225,12 @@ volné délky se obrysy a zóny řadí podle osy kolmé k liště.
 
 `CabinetGuides` sdílí výřez, měřítko i rozvržení popisků mezi editorem,
 kontrolou projektu, SVG a PDF. Rezerva pro nejširší nabízený tah zachová
-stejné popisky při změně tiskových voleb. Značky vstupu a náhradní čísla
-se ořezávají na viditelnou část obrysu příslušného přístroje. Na chybějící
-značky a texty upozorní kontrola projektu pro každý výřez zvlášť.
+stejné popisky při změně tiskových voleb. Tisknutelná část přístroje
+leží uvnitř obrysu, výřezu a papíru. Nezahrnuje překrývající se přístroje,
+jejich obrysové tahy ani mezeru mezi tahy. Podle ní se umístí a oříznou
+značky vstupu, vnitřní označení a čísla v kružnici. Stejná kružnice s číslem
+označuje odpovídající řádek legendy. Na chybějící značky, texty a přesah
+přes okraj papíru upozorní kontrola projektu pro každý výřez zvlášť.
 Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
 zasahovaly nebo nově zasahují přístroje s odstupy.
 
