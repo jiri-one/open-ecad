@@ -8,6 +8,7 @@ import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
+import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 
 import '../packages/ecad_core/test/potential_scene.dart';
@@ -32,6 +33,25 @@ void main() {
           autosaveEnabled: false,
         );
         addTearDown(editor.dispose);
+        final issue =
+            ProjectQueries(
+              project,
+            ).findings(code: 'potential_conflict').items.single;
+        final diagnostic = validateProject(
+          project,
+        ).singleWhere((d) => d.code == 'potential_conflict');
+        for (final text in [
+          findingLabel(editor.resolver, issue)(),
+          diagnosticText(project, diagnostic),
+        ]) {
+          for (final (marker, group) in [
+            ('start', 'input'),
+            ('end', 'output'),
+          ]) {
+            expect(text, contains(l10n.potentialSource('diagram', marker)));
+            expect(text, contains(l10n.net(group)));
+          }
+        }
         editor.select({'wire1'});
         await tester.pumpWidget(
           MaterialApp(
