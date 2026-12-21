@@ -19,7 +19,9 @@ enum DocumentIoResult {
 class DocumentSession {
   DocumentSession(EcadProject project, {required this.persistence})
     : _engine = ProjectEngine(project, allowMissingSymbols: true),
-      _savedRevision = project.revision;
+      _savedRevision = project.revision {
+    _warmRecords();
+  }
 
   final ProjectPersistence persistence;
   ProjectEngine _engine;
@@ -56,6 +58,14 @@ class DocumentSession {
 
   bool _isCurrent(int generation) => !_disposed && generation == _generation;
 
+  void _warmRecords() {
+    final snapshot = project;
+    persistence.warmRecords(
+      snapshot,
+      () => !_disposed && identical(snapshot, project),
+    );
+  }
+
   void replace(EcadProject project, {bool saved = false}) => _replace(
     LoadedProject(project),
     savedRevision: saved ? project.revision : null,
@@ -80,6 +90,7 @@ class DocumentSession {
     _checkpoint = checkpoint;
     checkpointWarning = null;
     _nativeSave = null;
+    _warmRecords();
   }
 
   Future<DocumentIoResult> initialize({

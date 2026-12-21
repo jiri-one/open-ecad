@@ -148,6 +148,7 @@ class _Validation {
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
   final _pairCounts = <(String, String), int>{};
+  final _preferred = <(String, String)>{};
   ArticleRelations? _articleRelations;
   final _fits = <String, ArticleFit?>{};
 
@@ -291,17 +292,8 @@ class _Validation {
       }
       final tree = SectionTree(project.sections, project.pageSeparator);
       for (final sheet in project.pages) {
-        if (sheet.sectionId.isEmpty) continue;
-        final prefix = tree.prefix(sheet.sectionId);
-        if (!sheet.locked &&
-            (!sheet.number.startsWith(prefix) ||
-                sheet.number.length == prefix.length)) {
-          add(
-            'invalid_section_number',
-            Msg.invalidSectionNumber,
-            sheetId: sheet.id,
-          );
-        }
+        // An issued number survives unlocking until the next numbering operation.
+        tree.fullNumber(sheet.sectionId);
       }
     } on EcadException catch (error) {
       add(error.code, error.text);
@@ -720,6 +712,10 @@ class _Validation {
     }
   }
 
+  bool validComponentText(Component c) =>
+      text(c.description, ProjectLimits.maxComponentDescription) &&
+      text(c.note, 8192);
+
   void validateComponent(Component c) {
     if (c.designationClass != null &&
         !DesignationProfile.classes.contains(c.designationClass)) {
@@ -752,8 +748,7 @@ class _Validation {
           64,
           required: c.kind == ComponentKind.physical,
         ) ||
-        !text(c.description, ProjectLimits.maxComponentDescription) ||
-        !text(c.note, 8192) ||
+        !validComponentText(c) ||
         !text(c.location, ProjectLimits.maxComponentLocation))
       add(
         'invalid_metadata',
@@ -1053,6 +1048,10 @@ class _Validation {
         d.isMainFunction &&
         resolver.mainOccurrence(d.componentId)?.device.id != d.id) {
       issue('duplicate_main_function', Msg.aComponentCanHaveOnlyOneMain);
+    } else if (checkMain &&
+        d.preferred &&
+        !_preferred.add((d.componentId, d.functionId))) {
+      issue('duplicate_preferred_occurrence', Msg.duplicatePreferredOccurrence);
     }
     if (!point(d.position) || !rotation(d.rotation))
       issue('invalid_geometry', Msg.occurrenceRequiresAFinitePositionAndA);
@@ -1179,9 +1178,10 @@ class _Validation {
     final labels = d.labels;
     final image = labels.contactImage;
     if (labels.caption != null && !point(labels.caption!) ||
-        image != null &&
-            (d.symbol is TerminalSymbolSpec ||
-                image.anchor != null && !point(image.anchor!)) ||
+        image != null && labels.automaticImageAnchor != null ||
+        (image != null || labels.automaticImageAnchor != null) &&
+            d.symbol is TerminalSymbolSpec ||
+        labels.imageAnchor != null && !point(labels.imageAnchor!) ||
         labels.number != null &&
             (d.symbol is! TerminalSymbolSpec || !point(labels.number!)) ||
         labels.pins.entries.any(
@@ -1801,7 +1801,46 @@ bool requiresSymbolRepair(EcadProject project) {
   }
 }
 
-void requireValidEdit(EcadProject project, SchematicDelta? delta) {
+bool _validAppend(EcadProject project, SchematicIndex index) {
+  final sheet = project.pages.last;
+  if (sheet.documentFields.isNotEmpty ||
+      sheet.drawingLayers.isNotEmpty ||
+      sheet.activeLayerId.isNotEmpty ||
+      sheet.sectionId.isNotEmpty ||
+      sheet.frame.mode == FrameMode.template ||
+      !index.available(sheet))
+    return false;
+  final check = _Validation(project, checkMain: false)..validateSheet(sheet);
+  if (check.diagnostics.isNotEmpty) return false;
+  try {
+    layoutFrameGeometry(
+      sheet.paperSizeMm,
+      resolveSheetFrame(project, sheet),
+      allowZoneOverflow: true,
+    );
+  } on EcadException {
+    return false;
+  }
+  return true;
+}
+
+void requireValidEdit(
+  EcadProject project,
+  SchematicDelta? delta, {
+  Component? textOnly,
+  SchematicIndex? append,
+}) {
+  if (textOnly != null && _Validation(project).validComponentText(textOnly) ||
+      append != null && _validAppend(project, append)) {
+    _validEdits[project] = true;
+    return;
+  }
+  if (delta != null && delta.fieldsOnly) {
+    requireValidProject(delta.before);
+    validateSharedFields(project);
+    _validEdits[project] = true;
+    return;
+  }
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
     delta.changed.forEach(validation.validateSheet);

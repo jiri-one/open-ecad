@@ -43,6 +43,40 @@ abstract final class Msg {
     'objectId': objectId,
     'codePoint': codePoint,
   });
+  static const reportColumnIsTooNarrow = CoreText._('reportColumnIsTooNarrow');
+  static const componentList = CoreText._('componentList');
+  static const theUsableFrameAreaIsTooSmall = CoreText._(
+    'theUsableFrameAreaIsTooSmall',
+  );
+  static const noItems = CoreText._('noItems');
+  static CoreText rowContinued(Object index) =>
+      CoreText._('rowContinued', {'index': index});
+  static CoreText rowContinuesOnTheNextPage(Object index) =>
+      CoreText._('rowContinuesOnTheNextPage', {'index': index});
+  static const purchaseReport = CoreText._('purchaseReport');
+  static const partsBreakdown = CoreText._('partsBreakdown');
+  static const purchasePackHint = CoreText._('purchasePackHint');
+  static const noTargetLabel = CoreText._('noTargetLabel');
+  static const seePrefix = CoreText._('seePrefix');
+  static CoreText surfaceMm(Object width, Object height) =>
+      CoreText._('surfaceMm', {'width': width, 'height': height});
+  static CoreText lockedSheetPrint(String sheets) =>
+      CoreText._('lockedSheetPrint', {'sheets': sheets});
+  static const printReference = CoreText._('printReference');
+  static const reportBreakdownHint = CoreText._('reportBreakdownHint');
+  static CoreText reportSummary(
+    int incomplete,
+    int withoutArticle,
+    int unknown,
+  ) => CoreText._('reportSummary', {
+    'incomplete': incomplete,
+    'withoutArticle': withoutArticle,
+    'unknown': unknown,
+  });
+  static const schemaReferenceSettings = CoreText._('schemaReferenceSettings');
+  static const duplicatePreferredOccurrence = CoreText._(
+    'duplicatePreferredOccurrence',
+  );
   static const mcpUnavailable = CoreText._('mcpUnavailable');
   static const mcpConfirm = CoreText._('mcpConfirm');
   static const mcpWrongSession = CoreText._('mcpWrongSession');
@@ -1440,6 +1474,30 @@ const _messages = {
         "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
     'invalidPrintCharacter':
         "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+    'reportColumnIsTooNarrow': "Sloupec výkazu je příliš úzký.",
+    'componentList': "Seznam komponent",
+    'theUsableFrameAreaIsTooSmall':
+        "Využitelná plocha rámečku je pro výkaz příliš malá.",
+    'noItems': "Žádné položky.",
+    'rowContinued': "Řádek {index} - pokračování",
+    'rowContinuesOnTheNextPage': "Řádek {index} pokračuje na další straně",
+    'purchaseReport': "Nákupní seznam",
+    'partsBreakdown': "Díly sestav a příslušenství",
+    'purchasePackHint':
+        "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+    'noTargetLabel': "bez cíle",
+    'seePrefix': "viz ",
+    'surfaceMm': "Plocha {width} × {height} mm",
+    'lockedSheetPrint':
+        "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+    'printReference': "Odkaz",
+    'reportBreakdownHint':
+        "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+    'reportSummary':
+        "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
+    'schemaReferenceSettings': "Nastavení křížových odkazů",
+    'duplicatePreferredOccurrence':
+        "Funkce může mít jen jeden přednostní výskyt.",
     'mcpUnavailable':
         "Editor je odpojený nebo vypršela platnost párovacího kódu.",
     'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
@@ -2028,7 +2086,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2416,6 +2474,30 @@ const _messages = {
         "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
     'invalidPrintCharacter':
         "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+    'reportColumnIsTooNarrow': "Report column is too narrow.",
+    'componentList': "Component list",
+    'theUsableFrameAreaIsTooSmall':
+        "The usable frame area is too small for the report.",
+    'noItems': "No items.",
+    'rowContinued': "Row {index} - continued",
+    'rowContinuesOnTheNextPage': "Row {index} continues on the next page",
+    'purchaseReport': "Purchase list",
+    'partsBreakdown': "Assembly parts and accessories",
+    'purchasePackHint':
+        "Only purchases are shown. Whole packs are calculated from the total for each article.",
+    'noTargetLabel': "no target",
+    'seePrefix': "see ",
+    'surfaceMm': "Surface {width} × {height} mm",
+    'lockedSheetPrint':
+        "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+    'printReference': "Reference",
+    'reportBreakdownHint':
+        "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+    'reportSummary':
+        "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+    'schemaReferenceSettings': "Cross-reference settings",
+    'duplicatePreferredOccurrence':
+        "A function can have only one preferred occurrence.",
     'mcpUnavailable':
         "The editor is disconnected or the pairing code has expired.",
     'mcpConfirm': "Confirm the connection in the editor first.",
@@ -3009,7 +3091,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",

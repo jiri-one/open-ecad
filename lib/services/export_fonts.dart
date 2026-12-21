@@ -74,6 +74,9 @@ class ExportFonts {
     }
   }
 
+  static final svgTextStyle =
+      '<style>text{font-kerning:none;font-variant-ligatures:none;'
+      'font-feature-settings:${features.map((f) => '"${f.feature}" ${f.value}').join(',')}}</style>';
   static Future<ExportFonts>? _pending;
   static ExportFonts? _loaded;
   static ExportFonts? get loaded => _loaded;
@@ -114,7 +117,7 @@ class ExportFonts {
       '<style>',
       face(svgFamily, regular, 400),
       face(svgFamily, bold, 600),
-      'text{font-family:"$svgFamily";font-kerning:none;font-variant-ligatures:none;font-feature-settings:"calt" 0}',
+      'text{font-family:"$svgFamily"}',
       '</style>',
     ].join();
   }

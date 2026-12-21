@@ -4,6 +4,7 @@ import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import 'pdf_glyphs.g.dart';
 
+final drawingLineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
 final _invalidXmlCharacter = RegExp(
   r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]',
   unicode: true,
@@ -26,7 +27,8 @@ final printWarnings = RegExp(
 bool _omit(Match match) =>
     _format.hasMatch(match[0]!) &&
     (!_variation.hasMatch(match[0]!) ||
-        match.start > 0 && !'\n\r'.contains(match.input[match.start - 1]));
+        match.start > 0 &&
+            !'\n\r\u2028\u2029'.contains(match.input[match.start - 1]));
 
 String visibleDrawingText(String text) =>
     text.replaceAllMapped(_unsafe, (match) => _omit(match) ? '' : '\ufffd');
@@ -69,6 +71,11 @@ Iterable<PrintCluster> printClusters(String text) sync* {
 }
 
 final _ascii = RegExp(r'^[\x20-\x7e]*$');
+
+String printBases(String text) =>
+    _ascii.hasMatch(text)
+        ? text
+        : printClusters(text).map((c) => c.base).join();
 
 String printedText(String text) =>
     _ascii.hasMatch(text)

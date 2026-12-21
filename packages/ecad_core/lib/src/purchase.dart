@@ -106,11 +106,10 @@ Iterable<ReportData?> _partsReport(
       ),
     );
   }
-  yield ReportData(
-    sourceRevision: bom.sourceRevision,
+  yield ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: sheet.report!,
-    bom: bom,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),
@@ -192,11 +191,10 @@ Iterable<ReportData?> _purchaseReport(
     yield null;
     items.add(item(line));
   }
-  yield ReportData(
-    sourceRevision: bom.sourceRevision,
+  yield ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: spec,
-    bom: bom,
     columns: [
       Msg.manufacturer.render(language),
       Msg.partNumber.render(language),

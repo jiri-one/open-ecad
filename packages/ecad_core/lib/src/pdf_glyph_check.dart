@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'bom.dart';
 import 'catalog.dart';
-import 'contact_image.dart';
 import 'continuation_text.dart';
 import 'graphics.dart';
 import 'model.dart';
@@ -27,7 +26,7 @@ void reuseDrawingChecks(EcadProject before, EcadProject after, String sheetId) {
   final old = before.sheetById(sheetId)!;
   final edited = after.sheetById(sheetId)!;
   if (!old.sameCircuitAndMetadata(edited)) return;
-  reuseReportRows(before, after);
+  reuseReportData(before, after, null);
   if (_warnings[before] case final cached?) {
     _warnings[after] = Map.of(cached)..remove(sheetId);
   }

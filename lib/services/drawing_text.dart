@@ -4,8 +4,6 @@ import 'package:flutter/painting.dart';
 
 import 'export_fonts.dart';
 
-final drawingLineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
-
 class DrawingTextPainter extends TextPainter {
   factory DrawingTextPainter(String text, TextStyle style) {
     final clusters =

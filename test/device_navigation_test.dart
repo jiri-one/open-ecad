@@ -112,6 +112,17 @@ Offset _link(WidgetTester tester, EditorController app, String targetId) {
   );
 }
 
+Future<void> _openPropertyLink(WidgetTester tester, Finder link) async {
+  final list = find.ancestor(
+    of: find.byKey(const ValueKey('device-function-role')),
+    matching: find.byType(Scrollable),
+  );
+  await tester.scrollUntilVisible(link, 120, scrollable: list.first);
+  await tester.pumpAndSettle();
+  await tester.tap(link);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _finish(WidgetTester tester) async {
   expect(tester.takeException(), isNull);
   await tester.pumpWidget(const SizedBox());
@@ -208,9 +219,7 @@ void main() {
       app.setPanel(SidePanel.properties);
       await tester.pumpAndSettle();
       final link = find.textContaining('Hlavní funkce: 1 · First · X');
-      await tester.ensureVisible(link);
-      await tester.tap(link);
-      await tester.pumpAndSettle();
+      await _openPropertyLink(tester, link);
       expect(app.sheet.id, first.id);
       expect(app.selectedIds, {outside.id});
       expect(app.viewport.deviceFocus, outside.position);
@@ -516,9 +525,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(app.resolver.mainOccurrence('supply')!.device.id, 'source');
     final link = find.textContaining('Hlavní funkce:');
-    await tester.ensureVisible(link);
-    await tester.tap(link);
-    await tester.pumpAndSettle();
+    await _openPropertyLink(tester, link);
     expect(app.sheet.id, 'first');
     expect(app.selectedIds, {'source'});
     expect(app.viewport.deviceFocus, const Vec2(1000, 750));

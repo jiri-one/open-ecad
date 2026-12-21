@@ -11,6 +11,7 @@ import 'package:ecad_core/src/mcp/windows_pipe.dart' show connectPipe;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'contact_image_fixture.dart';
 import 'single_line_fixture.dart';
 import 'support.dart' show syntheticDevice, syntheticProject;
 
@@ -119,6 +120,33 @@ void main() {
     addTearDown(session.close);
     status = await session.call('editor_status', {});
   });
+
+  test(
+    'a proposed insertion cannot change a locked component report',
+    () async {
+      final initial = _empty();
+      engine = ProjectEngine(
+        initial.copyWith(
+          pages: [
+            ...initial.pages,
+            Sheet(
+              id: 'report',
+              number: 'R1',
+              name: 'Report',
+              type: SheetType.billOfMaterials,
+              locked: true,
+              report: const BomTableSpec(kind: BomReportKind.components),
+            ),
+          ],
+        ),
+      );
+      final result = await session.call('propose_actions', _batch(status));
+      expect(result['code'], 'locked_sheet', reason: '$result');
+      expect(result['message'], contains('R1'));
+      expect(session.pending, isNull);
+      expect(engine.canUndo, isFalse);
+    },
+  );
 
   test(
     'requires an explicit target, current session, fresh time and an edit',
@@ -273,6 +301,52 @@ void main() {
         expect(read['revision'], i + 1);
         status = await session.call('editor_status', {});
       }
+    },
+  );
+
+  test(
+    'live reference rows follow contact settings and undo without proposals',
+    () async {
+      final seed = contactProject(image: null);
+      engine.execute([
+        AddComponent(seed.components.single),
+        for (final (i, sheet) in seed.pages.indexed)
+          AddSheet(sheet.copyWith(number: '${i + 2}')),
+      ], expectedRevision: 0);
+      Future<List<String>> kinds(int revision) async {
+        final result = await session.call('list_reference_rows', {
+          'deviceId': 'dev_coil',
+          'baseRevision': revision,
+        });
+        expect(result['sessionId'], status['sessionId']);
+        expect(result['revision'], revision);
+        final rows = (result['items'] as List).cast<Json>();
+        expect(
+          rows,
+          ProjectQueries(engine.project).referenceRows('dev_coil').toList(),
+        );
+        expect(session.pending, isNull);
+        return [for (final row in rows) row['kind'] as String];
+      }
+
+      expect(await kinds(1), List.filled(5, 'text'));
+      engine.execute(const [
+        SetReferenceSettings(
+          ReferenceSettings(
+            showReferences: false,
+            automaticContactImages: true,
+          ),
+        ),
+      ], expectedRevision: 1);
+      expect(await kinds(2), List.filled(5, 'mirror'));
+      final stale = await session.call('list_reference_rows', {
+        'deviceId': 'dev_coil',
+        'baseRevision': 1,
+      });
+      expect(stale['code'], 'stale_revision');
+      expect(engine.undo(), isTrue);
+      expect(await kinds(3), List.filled(5, 'text'));
+      expect(engine.undoHistory, hasLength(1));
     },
   );
 

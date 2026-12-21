@@ -102,6 +102,13 @@ class ComponentRow {
     required this.includedInDesignation,
   }) : occurrences = List.unmodifiable(occurrences),
        mountingSheetIds = List.unmodifiable(mountingSheetIds);
+  ComponentRow._withText(ComponentRow row, this.component)
+    : article = row.article,
+      occurrences = row.occurrences,
+      mountingSheetIds = row.mountingSheetIds,
+      layoutId = row.layoutId,
+      placementId = row.placementId,
+      includedInDesignation = row.includedInDesignation;
   final Component component;
   final Article? article;
   final List<({String sheetId, String deviceId})> occurrences;
@@ -120,12 +127,20 @@ class BomProjection {
     required List<ComponentRow> components,
   }) : articles = List.unmodifiable(articles),
        components = List.unmodifiable(components);
-  BomProjection._revision(this._project, BomProjection previous)
-    : articles = previous.articles,
-      components = previous.components,
-      _purchase = previous._purchase,
-      _breakdown = previous._breakdown;
-
+  BomProjection._reuse(this._project, BomProjection old, Component? edit)
+    : articles = old.articles,
+      _purchase = old._purchase,
+      _breakdown = old._breakdown,
+      components =
+          edit == null
+              ? old.components
+              : List.unmodifiable([
+                for (final row in old.components)
+                  if (row.component.id == edit.id)
+                    ComponentRow._withText(row, edit)
+                  else
+                    row,
+              ]);
   final EcadProject _project;
   int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
@@ -236,17 +251,60 @@ class _ArticleRow {
 
 final _projections = Expando<BomProjection>();
 
-void reuseReportRows(EcadProject before, EcadProject after) {
-  final previous = _projections[before];
-  if (previous == null) return;
-  final bom = _projections[after] = BomProjection._revision(after, previous);
-  if (_reportData[before] case final data?) {
-    _reportData[after] = {
-      for (final entry in data.entries)
-        if (after.sheetById(entry.value.sheetId) case final sheet?
-            when sheet.report != null)
-          entry.key: ReportData._forSheet(entry.value, sheet, bom),
-    };
+String _componentCell(
+  ProjectResolver resolver,
+  Component component, {
+  bool unassigned = false,
+}) {
+  final label = resolver.fullDesignation(component);
+  final designation = unassigned ? label.trim() : label;
+  return [
+    if (unassigned && designation.isEmpty) component.id else designation,
+    unassigned ? component.description.trim() : component.description,
+  ].where((s) => s.isNotEmpty).join(' · ');
+}
+
+void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
+  final old = _projections[before];
+  if (old == null) return;
+  final projection =
+      _projections[after] ??= BomProjection._reuse(after, old, edit);
+  final cached = _reportData[before];
+  if (cached == null) return;
+  final next = _reportData[after] ??= {};
+  final resolver = ProjectResolver(after);
+  for (final entry in cached.entries) {
+    final data = entry.value;
+    var rows = data.rows;
+    if (edit != null && !edit.auxiliaryOnly) {
+      final kind = data.spec.kind;
+      final parts = kind == BomReportKind.components;
+      if (parts ||
+          (kind != BomReportKind.breakdown && edit.articleId == null)) {
+        final key = parts ? edit.id : 'component:${edit.id}';
+        final index = rows.indexWhere((r) => r.sourceKey == key);
+        if (index >= 0) {
+          final row = rows[index];
+          final cells = [...row.cells];
+          cells[parts ? 0 : 2] = _componentCell(
+            resolver,
+            edit,
+            unassigned: !parts,
+          );
+          if (parts) cells.last = edit.note;
+          if (!sameJson(row.cells, cells)) {
+            final changed = [...rows];
+            changed[index] = ReportRow(
+              sourceKey: key,
+              componentIds: row.componentIds,
+              cells: cells,
+            );
+            rows = List.unmodifiable(changed);
+          }
+        }
+      }
+    }
+    next[entry.key] = ReportData._reuse(projection, data, rows);
   }
 }
 
@@ -471,29 +529,41 @@ class ReportRow {
 }
 
 class ReportData {
-  ReportData({
-    required this.sourceRevision,
+  ReportData._(
+    this._source, {
     required this.sheetId,
     required this.spec,
     required List<String> columns,
     required List<ReportRow> rows,
-    required BomProjection bom,
   }) : columns = List.unmodifiable(columns),
        rows = List.unmodifiable(rows),
-       _bom = bom;
-  ReportData._forSheet(ReportData data, Sheet sheet, this._bom)
+       sourceRevision = _source.sourceRevision;
+  ReportData._forSheet(ReportData data, Sheet sheet, this.sourceRevision)
     : sheetId = sheet.id,
       spec = sheet.report!,
-      sourceRevision = _bom.sourceRevision,
+      _source = data._source,
       columns = data.columns,
       rows = data.rows;
+  ReportData._reuse(this._source, ReportData old, this.rows)
+    : sheetId = old.sheetId,
+      spec = old.spec,
+      sourceRevision = _source.sourceRevision,
+      columns = old.columns;
+  final BomProjection _source;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
   final List<String> columns;
   final List<ReportRow> rows;
-  final BomProjection _bom;
-  List<Diagnostic> get diagnostics => _bom.diagnostics;
+  List<Diagnostic> get diagnostics => _source.diagnostics;
+
+  ReportData forRevision(EcadProject project, Sheet sheet) {
+    if (!identical(project.drawingKey, _source._project.drawingKey))
+      throw ArgumentError.value(project);
+    return sourceRevision == project.revision && sheet.id == sheetId
+        ? this
+        : ReportData._forSheet(this, sheet, project.revision);
+  }
 }
 
 // Titles and notes affect pagination only.
@@ -523,9 +593,7 @@ Iterable<ReportData?> prepareReport(
   final key = (spec.kind, spec.showPrices, forCsv);
   final reports = _reportData[project] ??= {};
   if (reports[key] case final data?) {
-    yield data.sheetId == sheet.id
-        ? data
-        : ReportData._forSheet(data, sheet, data._bom);
+    yield data.forRevision(project, sheet);
     return;
   }
   for (final _ in _prepareBom(project)) {
@@ -548,14 +616,8 @@ Iterable<ReportData?> prepareReport(
           : u == QuantityUnit.piece
           ? Msg.pcs.render(language)
           : 'm';
-  String unassignedName(String id) {
-    final component = resolver.components[id]!;
-    final designation = resolver.fullDesignation(component).trim();
-    return [
-      if (designation.isNotEmpty) designation else id,
-      component.description.trim(),
-    ].where((s) => s.isNotEmpty).join(' · ');
-  }
+  String unassignedName(String id) =>
+      _componentCell(resolver, resolver.components[id]!, unassigned: true);
 
   if (spec.kind == BomReportKind.breakdown) {
     for (final _ in bom._prepareBreakdown()) {
@@ -618,10 +680,7 @@ Iterable<ReportData?> prepareReport(
           sourceKey: r.component.id,
           componentIds: [r.component.id],
           cells: [
-            [
-              resolver.fullDesignation(r.component),
-              r.component.description,
-            ].where((s) => s.isNotEmpty).join(' · '),
+            _componentCell(resolver, r.component),
             r.article?.name ?? (forCsv ? '' : Msg.noArticle.render(language)),
             forCsv
                 ? r.component.quantity.amount ?? ''
@@ -656,11 +715,10 @@ Iterable<ReportData?> prepareReport(
       );
     }
   }
-  yield reports[key] = ReportData(
-    sourceRevision: project.revision,
+  yield reports[key] = ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: spec,
-    bom: bom,
     columns:
         articleReport
             ? [

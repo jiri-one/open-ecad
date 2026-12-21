@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:math' as math;
 
+import 'bom.dart' show naturalCompare;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'autoconnect.dart';
@@ -9,6 +10,8 @@ import 'model.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
 import 'wire_properties.dart';
+
+part 'contact_image.dart';
 
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
@@ -391,17 +394,22 @@ class ProjectResolver {
   List<Wire> wires(Sheet sheet) => AutoConnect.wires(sheet);
 
   static final _bySheet = Expando<List<DeviceOccurrence>>();
+  static int _drawingOrder(Device a, Device b) {
+    final row = a.position.y.compareTo(b.position.y);
+    if (row != 0) return row;
+    final column = a.position.x.compareTo(b.position.x);
+    return column != 0 ? column : a.id.compareTo(b.id);
+  }
+
   static List<DeviceOccurrence> _sortedOccurrences(Sheet sheet) {
-    final devices = [...sheet.devices]..sort((a, b) {
-      final row = a.position.y.compareTo(b.position.y);
-      if (row != 0) return row;
-      final column = a.position.x.compareTo(b.position.x);
-      return column != 0 ? column : a.id.compareTo(b.id);
-    });
+    final devices = [...sheet.devices]..sort(_drawingOrder);
     return [for (final device in devices) (sheet: sheet, device: device)];
   }
 
-  late final Map<String, List<DeviceOccurrence>> _occurrences = () {
+  static final _byProject = Expando<Map<String, List<DeviceOccurrence>>>();
+  late final _occurrences = _byProject[project] ??= _indexOccurrences();
+
+  Map<String, List<DeviceOccurrence>> _indexOccurrences() {
     final result = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
       final items = _bySheet[sheet] ??= _sortedOccurrences(sheet);
@@ -410,7 +418,7 @@ class ProjectResolver {
       }
     }
     return result;
-  }();
+  }
 
   final _mainOccurrences = <String, DeviceOccurrence>{};
 
@@ -424,31 +432,107 @@ class ProjectResolver {
     );
   }
 
-  static DeviceOccurrence chooseMainOccurrence(
+  int _wiringRank(DeviceOccurrence view) {
+    if (view.device.mode == OccurrenceMode.reference) return 2;
+    return project.analyses(view.sheet) ? 0 : 1;
+  }
+
+  DeviceOccurrence chooseMainOccurrence(
     Component? component,
     List<DeviceOccurrence> occurrences,
   ) {
     if (occurrences.length == 1) return occurrences.single;
     final functions = component?.electrical?.functions ?? const [];
     final order = {for (final (i, f) in functions.indexed) f.id: i};
-    int rank(Device device) {
-      if (device.isMainFunction) return 0;
-      return device.mode == OccurrenceMode.wiring ? 1 : 2;
-    }
+    int rank(DeviceOccurrence view) =>
+        view.device.isMainFunction ? -1 : _wiringRank(view);
 
-    int compare(Device a, Device b) {
+    int compare(DeviceOccurrence a, DeviceOccurrence b) {
       final priority = rank(a).compareTo(rank(b));
       if (priority != 0) return priority;
-      final function = (order[a.functionId] ?? functions.length).compareTo(
-        order[b.functionId] ?? functions.length,
+      return (order[a.device.functionId] ?? functions.length).compareTo(
+        order[b.device.functionId] ?? functions.length,
       );
-      return function != 0 ? function : a.id.compareTo(b.id);
     }
 
-    return occurrences.reduce(
-      (a, b) => compare(a.device, b.device) <= 0 ? a : b,
-    );
+    final primary = occurrences.reduce((a, b) => compare(a, b) <= 0 ? a : b);
+    if (primary.device.isMainFunction) return primary;
+    return occurrences
+        .where((o) => o.device.functionId == primary.device.functionId)
+        .reduce(_prefer);
   }
+
+  bool _included(DeviceOccurrence view) =>
+      view.sheet.type.electrical &&
+      (project.referenceSettings.includeDrafts || project.analyses(view.sheet));
+
+  DeviceOccurrence _prefer(DeviceOccurrence a, DeviceOccurrence b) {
+    final x = a.device, y = b.device;
+    if (x.isMainFunction != y.isMainFunction) return x.isMainFunction ? a : b;
+    if (x.preferred != y.preferred) return x.preferred ? a : b;
+    if (x.mode != y.mode) return x.mode == OccurrenceMode.wiring ? a : b;
+    // Sheet order is shared, but device storage order can differ from drawing order.
+    return a.sheet.id != b.sheet.id || _drawingOrder(x, y) <= 0 ? a : b;
+  }
+
+  Map<K, DeviceOccurrence> _targetsBy<K>(
+    Iterable<DeviceOccurrence> views,
+    K Function(DeviceOccurrence) key,
+  ) {
+    final targets = <K, DeviceOccurrence>{};
+    for (final o in views) {
+      final k = key(o);
+      final previous = targets[k];
+      targets[k] = previous == null ? o : _prefer(previous, o);
+    }
+    return targets;
+  }
+
+  final _preferences = <String, Map<String, DeviceOccurrence>>{};
+
+  Map<String, DeviceOccurrence> _targets(String id) =>
+      _preferences[id] ??= _targetsBy(
+        (_occurrences[id] ?? const <DeviceOccurrence>[]).where(_included),
+        (o) => o.device.functionId,
+      );
+
+  DeviceOccurrence? preferredOccurrence(
+    String componentId,
+    String functionId,
+  ) => _targets(componentId)[functionId];
+
+  DeviceOccurrence? mainTarget(String id) =>
+      _targets(id)[mainOccurrence(id)?.device.functionId];
+
+  List<DeviceOccurrence> navigationTargets(String id, {String? terminalId}) {
+    final main = mainOccurrence(id);
+    if (main == null || !components.containsKey(id)) return const [];
+    final targets =
+        terminalId == null
+            ? _targets(id)
+            : _targetsBy(
+              _occurrences[id]!.where(
+                (o) =>
+                    _included(o) &&
+                    boundTerminals(o.device).contains(terminalId),
+              ),
+              (o) => o.device.functionId,
+            );
+    if (main.device.isMainFunction) {
+      final target = targets[main.device.functionId];
+      if (target != null) return [target];
+    }
+    // A report identifies the component, so different wiring functions need a choice.
+    return [
+      for (final o in targets.values)
+        if (o.device.mode == OccurrenceMode.wiring || o.device.preferred) o,
+    ];
+  }
+
+  DeviceOccurrence? navigationTarget(String id, {String? terminalId}) =>
+      navigationTargets(id, terminalId: terminalId).singleOrNull;
+
+  bool canNavigateToComponent(String id) => navigationTargets(id).isNotEmpty;
 
   List<FunctionUse> functionsOf(String componentId) {
     final model = components[componentId]?.electrical;
@@ -498,73 +582,129 @@ class ProjectResolver {
         (c.cable?.to.references(componentId) ?? false),
   );
 
-  bool canNavigateToComponent(String id) =>
-      (_occurrences[id]?.length ?? 0) > 1 || schematicOccurrence(id) != null;
-
-  DeviceOccurrence? schematicOccurrence(
-    String componentId, {
-    String? terminalId,
-  }) {
-    if (!components.containsKey(componentId)) return null;
-    final all = _occurrences[componentId] ?? const <DeviceOccurrence>[];
-    bool eligible(DeviceOccurrence o) =>
-        (o.sheet.type == SheetType.multiLine ||
-            o.sheet.type == SheetType.singleLine) &&
-        (terminalId == null ||
-            ports(o.device).any((p) => p.node.terminalId == terminalId));
-    final explicit = all.where((o) => o.device.isMainFunction).toList();
-    if (explicit.isNotEmpty) {
-      return explicit.length == 1 && eligible(explicit.single)
-          ? explicit.single
-          : null;
-    }
-    final candidates =
-        all
-            .where(
-              (o) =>
-                  project.analyses(o.sheet) &&
-                  eligible(o) &&
-                  o.device.mode == OccurrenceMode.wiring,
-            )
-            .toList();
-    return candidates.length == 1 ? candidates.single : null;
-  }
-
   bool isMainFunction(Device device) =>
       mainOccurrence(device.componentId)?.device.id == device.id;
 
-  List<DeviceOccurrence> otherOccurrences(Device device) {
-    final mainId = mainOccurrence(device.componentId)?.device.id;
-    final others = (_occurrences[device.componentId] ??
-            const <DeviceOccurrence>[])
-        .where((o) => o.device.id != device.id);
-    return List.unmodifiable([
-      ...others.where((o) => o.device.id == mainId),
-      ...others.where((o) => o.device.id != mainId),
-    ]);
+  final _ordered = <String, List<DeviceOccurrence>>{};
+
+  List<DeviceOccurrence> _referenceOrder(String id) {
+    final all = _occurrences[id] ?? const <DeviceOccurrence>[];
+    if (all.length < 2) return all;
+    final main = mainOccurrence(id);
+    final order = project.referenceSettings.order;
+    final others = all.where((o) => o != main);
+    if (order == ReferenceOrder.drawing)
+      return [if (main != null) main, ...others];
+    final model = components[id]?.electrical;
+    final functions = model?.functions ?? const <ComponentFunction>[];
+    final indices = {for (final (i, f) in functions.indexed) f.id: i};
+    final names = <String, String>{};
+    if (order == ReferenceOrder.number) {
+      final pins = {
+        for (final pin in model?.terminals ?? const <ComponentTerminal>[])
+          pin.id: pin.designation,
+      };
+      for (final f in functions) {
+        names[f.id] =
+            pins[f.terminalIds.firstOrNull] ??
+            f.nameFor(project.documentLanguage);
+      }
+    }
+    final rows =
+        others.indexed.toList()..sort((a, b) {
+          final x = a.$2.device.functionId, y = b.$2.device.functionId;
+          final c =
+              order == ReferenceOrder.definition
+                  ? (indices[x] ?? functions.length).compareTo(
+                    indices[y] ?? functions.length,
+                  )
+                  : naturalCompare(names[x] ?? '', names[y] ?? '');
+          return c != 0 ? c : a.$1.compareTo(b.$1);
+        });
+    return [if (main != null) main, for (final row in rows) row.$2];
   }
+
+  List<DeviceOccurrence> otherOccurrences(Device device) {
+    final id = device.componentId;
+    final ordered = _ordered[id] ??= _referenceOrder(id);
+    return List.unmodifiable(ordered.where((o) => o.device.id != device.id));
+  }
+
+  late final _localPageNumbers = _shortenPageNumbers();
+  final _structures = <StructureContext, String>{};
+  String _structureKey(Sheet page) =>
+      _structures[page.structure] ??= page.structure.key;
+
+  Map<Sheet, String> _shortenPageNumbers() {
+    final tree = SectionTree(project.sections, project.pageSeparator);
+    final numbers = <Sheet, String>{};
+    final used = <(String, String, String, String)>{};
+    // A locked page can keep an old number that another page would shorten to.
+    final pages =
+        project.pages.where((s) => s.sectionId.isNotEmpty).toList()
+          ..sort((a, b) => a.number.length.compareTo(b.number.length));
+    for (final page in pages) {
+      final structure = _structureKey(page);
+      final code = referenceKey(page.documentCode);
+      bool reserve(String n) =>
+          used.add((page.sectionId, structure, code, referenceKey(n)));
+      final local = tree.localNumber(page);
+      if (local.trim().isNotEmpty && reserve(local)) {
+        numbers[page] = local;
+      } else {
+        reserve(page.number);
+      }
+    }
+    return numbers;
+  }
+
+  String _referencePage(Sheet target, Sheet? from) {
+    if (from == null ||
+        from.sectionId != target.sectionId ||
+        _structureKey(from) != _structureKey(target)) {
+      return fullPageDesignation(target);
+    }
+    final number =
+        target.sectionId.isEmpty
+            ? target.number
+            : _localPageNumbers[target] ?? target.number;
+    if (referenceKey(from.documentCode) == referenceKey(target.documentCode))
+      return number;
+    return target.documentCode.isEmpty
+        ? '/$number'
+        : '&${target.documentCode}/$number';
+  }
+
+  Sheet? sheetOf(Device source) =>
+      _occurrences[source.componentId]
+          ?.where((o) => o.device.id == source.id)
+          .firstOrNull
+          ?.sheet;
 
   FrameAddress? occurrenceZone(DeviceOccurrence target) =>
       frameAddress(project, target.sheet, target.device.position, clamp: false);
 
-  String referenceText(DeviceOccurrence target) {
+  final _locations = <DeviceOccurrence, String>{};
+
+  String referenceText(DeviceOccurrence target, {Sheet? from}) {
+    final location = _locations[target] ??= _location(target);
+    return '${_referencePage(target.sheet, from)}$location';
+  }
+
+  String _location(DeviceOccurrence target) {
     final language = project.documentLanguage;
     final suffix =
         isMainFunction(target.device)
             ? Msg.mainFunctionSuffix.render(language)
             : '';
-    final page = '${fullPageDesignation(target.sheet)}$suffix';
     final zone = occurrenceZone(target);
-    if (zone != null) return '$page · ${zone.label}';
-    if (resolveSheetFrame(project, target.sheet)?.zones == true) return page;
+    if (zone != null) return '$suffix · ${zone.label}';
+    if (resolveSheetFrame(project, target.sheet)?.zones == true) return suffix;
     final p = target.device.position;
     String coordinate(double value) =>
         Languages.decimal(value.toStringAsFixed(1), language);
-    return '$page · ${coordinate(p.x)}/${coordinate(p.y)}';
+    return '$suffix · ${coordinate(p.x)}/${coordinate(p.y)}';
   }
-
-  String crossReferences(Device device) =>
-      otherOccurrences(device).map(referenceText).join(', ');
 
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>
       SheetRouting(sheet).route(wire).points;

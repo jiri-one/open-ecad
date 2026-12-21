@@ -582,6 +582,7 @@ void main() {
             id: 'copy',
             name: 'Copy',
             number: '5',
+            frame: const FrameChoice.inherit(titleBlock: false),
             locked: true,
             devices: [reference],
           ),
