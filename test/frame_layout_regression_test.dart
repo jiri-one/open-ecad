@@ -103,9 +103,38 @@ void main() {
     },
   );
 
-  test('long device description warns even when geometry and ports fit', () {
-    final project = _schematic(
+  test('only the painted lines of a wrapped caption can exceed the frame', () {
+    final wrapped = _schematic(
       description: List.filled(50, 'description').join(' '),
+    );
+    final sheet = wrapped.pages.single;
+    final device = sheet.devices.single;
+    final layout = SchematicLayout(ProjectResolver(wrapped), sheet);
+    final bounds = layout.captions[device.id]!;
+    final content = schematicContent(wrapped, sheet);
+    expect(layout.captionLines[device.id]!.length, greaterThan(3));
+    expect(bounds.right, lessThan(content.right));
+    expect(layoutDocument(wrapped).pages.single.diagnostics, isEmpty);
+
+    final label = layout
+        .editableLabels(device.id)
+        .singleWhere((item) => item.part == LabelPart.caption);
+    final engine = ProjectEngine(wrapped)..execute([
+      label.move(
+        sheet,
+        bounds.center.translate(content.right - bounds.right + 5, 0),
+      ),
+    ]);
+    final project = engine.project;
+    final moved = SchematicLayout(
+      ProjectResolver(project),
+      project.pages.single,
+    );
+    final lines = moved.captionLines[device.id]!;
+    expect(lines.first.bounds.right, lessThan(content.right));
+    expect(
+      lines.skip(2).any((line) => line.bounds.right > content.right),
+      isTrue,
     );
     final page = layoutDocument(project).pages.single;
     final previous = Languages.current;
