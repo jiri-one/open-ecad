@@ -49,6 +49,43 @@ void main() {
   );
 
   test(
+    'moving sheets keeps conductor identities, the proposal and report rows in order',
+    () {
+      final p = DemoProject.create();
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p)
+            .preview(
+              prefix: 'W',
+              fixed: [(wireId: 'wire_contact', number: 'W02')],
+            )
+            .command,
+      ]);
+      final issued = engine.project;
+      engine.execute([
+        ReorderSheets(issued.pages.reversed.map((s) => s.id).toList()),
+      ]);
+      final moved = engine.project;
+      expect(jsonEncode(moved.wireNumbers), jsonEncode(issued.wireNumbers));
+      final proposal = WireNumbering(moved).preview().rowsFor(moved);
+      expect(proposal.map((r) => (r.target.firstWireId, r.number, r.fixed)), [
+        ('wire_coil', 'W1', false),
+        ('wire_contact', 'W02', true),
+      ]);
+      for (final kind in BomReportKind.wiringReports) {
+        final old = buildWiringTable(issued, kind).rows;
+        final next = buildWiringTable(moved, kind).rows;
+        expect(
+          next.map((r) => r.sourceKey),
+          old.map((r) => r.sourceKey),
+          reason: kind.name,
+        );
+      }
+      engine.undo();
+      expect(engine.project.sameContent(issued), isTrue);
+    },
+  );
+
+  test(
     'automatic connections stay automatic and can share an explicit number on the same net',
     () {
       final p = terminalProject(const {
