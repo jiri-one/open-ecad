@@ -64,6 +64,41 @@ class _Sequence {
       r'<text data-wire-number="([^"]+)"[^>]*>([^<]*)</text>',
     );
     final resolver = ProjectResolver(decoded);
+    final tools = ProjectReadTools(decoded);
+    void lookup(String wireId, String text) {
+      final editor = PropertySearch(text).preview(resolver, 'en');
+      expect(
+        [
+          for (final match in editor.matches)
+            if (match.property.wire case final wire?)
+              for (final step in wire.path.steps) step.wire.id,
+        ],
+        contains(wireId),
+        reason: text,
+      );
+      for (final field in ['designation', 'wireNumber']) {
+        final args = {field: text};
+        try {
+          final result = tools.call('get_net', args);
+          expect(
+            (result['wireMatch'] as Map)['wireIds'],
+            contains(wireId),
+            reason: text,
+          );
+        } on AmbiguousPort catch (error) {
+          final result = tools.failure('get_net', error);
+          expect(
+            [
+              for (final hit in result['wireCandidates'] as List)
+                ...hit['wireIds'] as List,
+            ],
+            contains(wireId),
+            reason: text,
+          );
+        }
+      }
+    }
+
     for (final s in decoded.pages) {
       final expected = <String, String>{};
       for (final path in PhysicalConnections(s).connections) {
@@ -88,10 +123,14 @@ class _Sequence {
         expect(label.bounds.intersect(paper), label.bounds, reason: s.id);
       }
       final svg = exporter.svg(decoded, sheetId: s.id);
+      final labels = svgLabel
+          .allMatches(svg)
+          .map((m) => (m[1]!.replaceAll('&gt;', '>'), m[2]!));
+      for (final (wireId, text) in labels) {
+        lookup(wireId, text);
+      }
       expect(
-        svgLabel
-            .allMatches(svg)
-            .map((m) => (m[1]!.replaceAll('&gt;', '>'), m[2]!)),
+        labels,
         unorderedEquals(expected.entries.map((e) => (e.key, e.value))),
         reason: s.id,
       );
@@ -107,13 +146,14 @@ class _Sequence {
       expect(row.cells[8], b.number);
       reported.add(b.number);
     }
-    expect(
-      RegExp(r'"(WN[^"]*|FX[0-9]+)"').allMatches(csv).map((m) => m[1]),
-      orderedEquals(reported),
-    );
-    final physical = ProjectReadTools(
-      decoded,
-    ).call('list_physical_connections');
+    final cells = RegExp(
+      r'"(WN[^"]*|FX[0-9]+)"',
+    ).allMatches(csv).map((m) => m[1]!);
+    expect(cells, orderedEquals(reported));
+    for (final (i, cell) in cells.indexed) {
+      lookup(table.rows[i].sourceKey.substring('wire:'.length), cell);
+    }
+    final physical = tools.call('list_physical_connections');
     final items = physical['items'] as List;
     expect(items.map((item) => item['wireId']), unorderedEquals(analysed));
     for (final item in items) {

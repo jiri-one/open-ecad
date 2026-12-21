@@ -93,6 +93,13 @@ const _storedNumber = {
   'storedNumber': _string,
   'storedFixed': _bool,
 };
+final _wireMatch = _object({
+  ..._storedNumber,
+  'wireId': _wireId.schema,
+  'wireIds': {'type': 'array', 'items': _wireId.schema},
+  'sheetId': _id,
+  'series': _string,
+});
 InputField _choice<T extends Enum>(List<T> values) =>
     InputField(_enum(values), (key, value) {
       for (final option in values) {
@@ -530,8 +537,10 @@ class Tool {
         _object(
           {..._identity, ...error, 'code': _string, 'message': _string},
           {
-            if (name == 'get_net')
+            if (name == 'get_net') ...{
               'candidates': {'type': 'array', 'items': _endpoint},
+              'wireCandidates': {'type': 'array', 'items': _wireMatch},
+            },
           },
         ),
         if (editor || live)
@@ -608,14 +617,17 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return candidate endpoints. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      'List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
         'stripId': _lookupId,
         'endpoint': _endpointInput,
         'designation': _designation,
+        'wireNumber': _designation,
+        'series': _designation,
       },
-      alternatives: ['endpoint', 'designation'],
+      alternatives: ['endpoint', 'designation', 'wireNumber'],
+      optionalResult: {'wireMatch': _wireMatch},
       item: _port,
     ),
     Tool(

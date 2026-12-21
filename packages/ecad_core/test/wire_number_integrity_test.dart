@@ -21,6 +21,51 @@ WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
 
 void main() {
   test(
+    'CSV quoting, shape keys and series find the same segment after reopening',
+    () {
+      final p = DemoProject.create();
+      final engine = ProjectEngine(p)..execute([
+        WireNumbering(p)
+            .preview(
+              scope: WireNumberScope.sheet,
+              fixed: [(wireId: 'wire_coil', number: '+Đ 17')],
+            )
+            .command,
+      ]);
+      final project = EcadProject.fromJson(
+        jsonDecode(jsonEncode(engine.project)),
+      );
+      final resolver = ProjectResolver(project);
+      final tools = ProjectReadTools(project);
+      for (final text in [csvCellText('+Đ 17'), '+Ð  017', '+Ɖ 17']) {
+        final match = tools.call('get_net', {
+          'wireNumber': text,
+          'series': 'sheet_control',
+        });
+        expect((match['wireMatch'] as Map)['wireId'], 'wire_coil');
+        expect((match['wireMatch'] as Map)['storedNumber'], '+Đ 17');
+        final search = PropertySearch(
+          text,
+          key: DeviceProperty.wireNumber,
+          series: 'sheet_control',
+        );
+        expect(
+          search.preview(resolver, 'en').matches.single.property.wire!.wireId,
+          'wire_coil',
+        );
+        expect(
+          PropertySearch(
+            text,
+            key: DeviceProperty.wireNumber,
+            wireSheetId: 'sheet_contact',
+          ).preview(resolver, 'en').matches,
+          isEmpty,
+        );
+      }
+    },
+  );
+
+  test(
     'a reused registry keeps contextual labels bound to the current revision',
     () {
       final p = printedForms('en');

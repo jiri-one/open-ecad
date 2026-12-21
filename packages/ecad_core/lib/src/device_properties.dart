@@ -6,6 +6,7 @@ import 'model.dart';
 import 'resolver.dart';
 import 'printed_text.dart';
 import 'search_text.dart';
+import 'wire_numbering.dart';
 
 enum DeviceProperty {
   designation,
@@ -20,7 +21,8 @@ enum DeviceProperty {
   height,
   depth,
   sheet,
-  rotation;
+  rotation,
+  wireNumber;
 
   int? get replacementLimit => switch (this) {
     description => ProjectLimits.maxComponentDescription,
@@ -45,6 +47,7 @@ final class DevicePropertyValue {
     this.occurrence,
     this.endpoint,
     this.endpointSheet,
+    this.wire,
   });
 
   final Component? component;
@@ -55,6 +58,7 @@ final class DevicePropertyValue {
   final DeviceOccurrence? occurrence;
   final WireEndpoint? endpoint;
   final Sheet? endpointSheet;
+  final WireNumberHit? wire;
 
   PropertyType get type => switch (unit) {
     null => PropertyType.text,
@@ -63,7 +67,7 @@ final class DevicePropertyValue {
   };
 
   PropertySource get source =>
-      occurrence != null || endpoint != null
+      occurrence != null || endpoint != null || wire != null
           ? PropertySource.occurrence
           : article != null
           ? PropertySource.article
@@ -217,6 +221,8 @@ final class PropertySearch {
     this.key,
     this.caseSensitive = false,
     this.wholeWord = false,
+    this.wireSheetId,
+    this.series,
     this.replacement,
   });
 
@@ -224,6 +230,7 @@ final class PropertySearch {
   final DeviceProperty? key;
   final bool caseSensitive;
   final bool wholeWord;
+  final String? wireSheetId, series;
   final String? replacement;
 
   PropertyPreview preview(ProjectResolver resolver, String language) =>
@@ -256,6 +263,30 @@ final class PropertySearch {
       for (final id in lockedComponentIds(resolver.project)) {
         locked.add(id);
         yield null;
+      }
+    }
+    if (key == null || key == DeviceProperty.wireNumber) {
+      for (final hit in WireNumbering(
+        resolver.project,
+      ).occurrences(text, sheetId: wireSheetId, series: series)) {
+        final number = hit.binding.number;
+        if (caseSensitive &&
+            number != printedIdentifier(text) &&
+            csvCellText(number) != printedIdentifier(text))
+          continue;
+        final property = DevicePropertyValue._(
+          null,
+          DeviceProperty.wireNumber,
+          number,
+          endpointSheet: hit.sheet,
+          wire: hit,
+        );
+        results.add(PropertyMatch._(property, false, null));
+        yield null;
+      }
+      if (key == DeviceProperty.wireNumber) {
+        yield PropertyPreview._(resolver.project, results);
+        return;
       }
     }
     if (key == null || key == DeviceProperty.designation) {

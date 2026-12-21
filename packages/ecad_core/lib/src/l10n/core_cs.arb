@@ -1,5 +1,7 @@
 {
   "@@locale": "cs",
+  "ambiguousWireLookup": "Zadaný text má více významů. Upřesněte vývod, číslo vodiče, řadu nebo list.",
+  "wireNumberNotFound": "Pro zadané číslo a rozsah se nenašel žádný vodič.",
   "reportUnassignedSide": "strana neurčena",
   "reportSideUnknown": "Neurčeno",
   "reportOtherSource": "Jiný zdroj uvádí",

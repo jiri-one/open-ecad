@@ -12,16 +12,25 @@ import 'model.dart';
 import 'printed_text.dart';
 import 'routing.dart';
 import 'sheet_routing.dart';
+import 'wire_numbering.dart';
 import 'wire_properties.dart';
 
 part 'connection_addresses.dart';
 
 final class AmbiguousPort extends EcadException {
-  AmbiguousPort(String text, Iterable<WireEndpoint> matches)
-    : candidates = List.unmodifiable(matches),
-      super(Msg.ambiguousPort(text), code: 'ambiguous_port');
+  AmbiguousPort(
+    String text,
+    Iterable<WireEndpoint> matches, {
+    List<WireNumberHit> wires = const [],
+  }) : candidates = List.unmodifiable(matches),
+       wireCandidates = List.unmodifiable(wires),
+       super(
+         wires.isEmpty ? Msg.ambiguousPort(text) : Msg.ambiguousWireLookup,
+         code: 'ambiguous_port',
+       );
 
   final List<WireEndpoint> candidates;
+  final List<WireNumberHit> wireCandidates;
 }
 
 class ElectricalNode {
@@ -391,6 +400,45 @@ class ProjectResolver {
       _pendingNames[project] = null;
       _addressJobs[project] = null;
     }
+  }
+
+  ({WireEndpoint endpoint, WireNumberHit? wire}) lookupNet(
+    String text, {
+    String? sheetId,
+    String? stripId,
+    String? series,
+    bool numberOnly = false,
+  }) {
+    if (sheetId != null) requireSheet(sheetId);
+    final wires =
+        stripId != null
+            ? const <WireNumberHit>[]
+            : WireNumbering(
+              project,
+            ).occurrences(text, sheetId: sheetId, series: series).toList();
+    if (wires.isEmpty) {
+      if (numberOnly) {
+        throw const EcadException(Msg.wireNumberNotFound, code: 'missing_wire');
+      }
+      return (
+        endpoint: endpointByDesignation(
+          sheetId,
+          text,
+          forNet: true,
+          stripId: stripId,
+        ),
+        wire: null,
+      );
+    }
+    final ports = <WireEndpoint>{
+      if (!numberOnly)
+        for (final hit in addresses._lookup(text, sheetId, forNet: true))
+          hit.ref,
+    };
+    if (wires.length != 1 || ports.isNotEmpty) {
+      throw AmbiguousPort(text, ports, wires: wires);
+    }
+    return (endpoint: wires.single.path.steps.first.from, wire: wires.single);
   }
 
   WireEndpoint endpointByDesignation(

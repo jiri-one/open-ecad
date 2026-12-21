@@ -68,7 +68,27 @@ String _localAnchor(WireRunPart part) {
 
 typedef _LabelEntry = ({int slot, String sheetId, String anchor, String key});
 
+final class WireNumberHit {
+  const WireNumberHit._(this.sheet, this.path, this.binding, this.series);
+  final Sheet sheet;
+  final PhysicalConnection path;
+  final WireNumberBinding binding;
+  final String series;
+  String get wireId => path.steps.first.wire.id;
+
+  Map<String, Object> toJson() => {
+    'sheetId': sheet.id,
+    'wireId': wireId,
+    'wireIds': [for (final step in path.steps) step.wire.id],
+    'conductorId': binding.id,
+    'storedNumber': binding.number,
+    'storedFixed': binding.fixed,
+    'series': series,
+  };
+}
+
 final class _DrawingNumbers {
+  final byKey = <String, List<_LabelEntry>>{};
   final wires = <String, _LabelEntry>{};
   final sheets = <String, List<_LabelEntry>>{};
   bool hasFixed = false;
@@ -84,6 +104,7 @@ final class _DrawingNumbers {
         key: key,
       );
       (sheets[item.sheetId] ??= []).add(item);
+      (byKey[key] ??= []).add(item);
       for (final step in part.path.steps) {
         wires[step.wire.id] = item;
       }
@@ -363,6 +384,34 @@ final class WireNumbering {
     if (book == null) return null;
     final entry = _ledger._drawingNumbers.wires[wireId];
     return entry == null ? null : book.bindings[entry.slot];
+  }
+
+  Iterable<WireNumberHit> occurrences(
+    String text, {
+    String? sheetId,
+    String? series,
+  }) sync* {
+    final book = project.wireNumbers;
+    if (book == null) return;
+    var number = printedIdentifier(text);
+    if (number.startsWith("'") && csvCellText(number.substring(1)) == number) {
+      number = number.substring(1);
+    }
+    if (number.isEmpty || !isPrintedIdentifier(number)) return;
+    final entries = _ledger._drawingNumbers.byKey[wireNumberKey(number)];
+    if (entries == null) return;
+    for (final item in entries) {
+      if (sheetId != null && item.sheetId != sheetId) continue;
+      final sheet = project.sheetById(item.sheetId)!;
+      final path = PhysicalConnections(sheet).ofWire(item.anchor)!;
+      final binding = book.bindings[item.slot];
+      final group = _ledger._group(
+        book.series.scope,
+        _ledger.targetFor(item.anchor)!,
+      );
+      if (series != null && series != group) continue;
+      yield WireNumberHit._(sheet, path, binding, group);
+    }
   }
 
   bool hasNumbersOnSheet(String sheetId) =>

@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "wireNumberSearch": "Wire number",
   "wireNumberSettings": "Numbering settings",
   "wireScope": "Numbering scope",
   "wireScopeProject": "Entire project",

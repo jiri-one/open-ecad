@@ -569,8 +569,13 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `list_sheets` vrátí pořadí a rozměry listů. `get_sheet` pro `sheetId`
   vypíše přístroje, pokračovací značky, rohy a vodiče včetně automatických.
   `waypoints` jsou uložené body, `route` je trasa z `SheetRouting` v jednotkách listu.
-- `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
-  z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
+- `list_ports` lze omezit na `sheetId`. Do `get_net` předejte `endpoint`
+  z připojitelného vývodu, `wireNumber` nebo `designation`, například `-Q1:2`.
+  Číslo vodiče lze omezit na list nebo řadu `series` (ID projektu, ID listu,
+  předpona struktury nebo druh potenciálu). Výsledek `wireMatch` obsahuje
+  ID úseku s popiskem a `wireIds` všech místních úseků. Při shodě obecného
+  označení s číslem i adresou vrací `ambiguous_port` s kandidáty obou druhů
+  (`wireCandidates` a `candidates`). Volitelný
   `sheetId` určuje list, ze kterého čtete odkaz. Přednost má místní vývod,
   včetně jeho ID. Pokud na tomto listu není, lze dohledat tištěný odkaz na
   protějším listu pokračování. Zkratka se tiskne jen při jednoznačném

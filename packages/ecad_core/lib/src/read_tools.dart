@@ -128,12 +128,18 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
-      if (name == 'get_net' && error is AmbiguousPort)
+      if (name == 'get_net' && error is AmbiguousPort) ...{
         'candidates': [for (final ref in error.candidates) ref.toJson()],
+        if (error.wireCandidates.isNotEmpty)
+          'wireCandidates': [
+            for (final wire in error.wireCandidates) wire.toJson(),
+          ],
+      },
     };
     if (maxPageBytes case final limit?) {
       if (utf8.encode(jsonEncode(data)).length > limit) {
         data.remove('candidates');
+        data.remove('wireCandidates');
         data['message'] = Msg.resultSizeLimit.render();
       }
     }
@@ -463,14 +469,31 @@ class ProjectReadTools {
         return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
         final stripId = args['stripId'] as String?;
-        final endpoint =
-            args['endpoint'] as WireEndpoint? ??
-            _resolver.endpointByDesignation(
-              sheet?.id,
-              args['designation'] as String,
-              forNet: true,
-              stripId: stripId,
-            );
+        final number = args['wireNumber'] as String?;
+        final series = args['series'] as String?;
+        if (series != null && number == null ||
+            number != null && stripId != null) {
+          throw EcadException(
+            Msg.invalidValueFor(
+              series != null && number == null ? 'series' : 'stripId',
+            ),
+            code: 'invalid_schema',
+          );
+        }
+        final WireEndpoint endpoint;
+        if (args['endpoint'] case final WireEndpoint ref) {
+          endpoint = ref;
+        } else {
+          final match = _resolver.lookupNet(
+            number ?? args['designation'] as String,
+            sheetId: sheet?.id,
+            stripId: stripId,
+            series: series,
+            numberOnly: number != null,
+          );
+          endpoint = match.endpoint;
+          if (match.wire case final wire?) result['wireMatch'] = wire.toJson();
+        }
         final index = ConnectivityIndex.build(_resolver.project);
         final node = index.portNodes[endpoint];
         if (node == null ||

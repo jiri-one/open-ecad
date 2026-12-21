@@ -11,6 +11,7 @@ import 'address_scene.dart';
 import 'cable_fixture.dart';
 import 'cli_support.dart';
 import 'mcp_outputs.dart';
+import 'numbered_scene.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
@@ -2604,6 +2605,66 @@ void main() {
         await client.close();
       }
       expect(await file.readAsBytes(), before);
+    },
+  );
+
+  test(
+    'printed numbers and unrelated continuations return all candidates over stdio',
+    () async {
+      final p = numberedCollision();
+      await file.writeAsString(jsonEncode(p));
+      final client = await start(revision: p.revision);
+      final ambiguous = await client.call('get_net', {
+        'designation': '1',
+      }, 'ambiguous_port');
+      expect(ambiguous['candidates'], [
+        const ContinuationRef(markerId: 'm2').toJson(),
+      ]);
+      expect(
+        (ambiguous['wireCandidates'] as List).map((w) => w['wireId']),
+        unorderedEquals(['w0', 'w1']),
+      );
+      final wires = await client.call('get_net', {
+        'wireNumber': '01',
+      }, 'ambiguous_port');
+      expect(wires['wireCandidates'], ambiguous['wireCandidates']);
+      expect(wires['candidates'], isEmpty);
+      for (final n in [0, 1]) {
+        final match = await client.call('get_net', {
+          'wireNumber': '1',
+          'sheetId': 'sheet$n',
+          'series': p.id,
+        });
+        expect(match['wireMatch']['wireId'], 'w$n');
+        expect(match['wireMatch']['wireIds'], ['w$n']);
+        expect(match['wireMatch']['storedNumber'], '1');
+        expect(match['items'], isNotEmpty);
+        expect(
+          match['items'],
+          (await client.call('get_net', {
+            'designation': '1',
+            'sheetId': 'sheet$n',
+          }))['items'],
+        );
+      }
+      await client.call('get_net', {
+        'wireNumber': '1',
+        'series': 'missing',
+      }, 'missing_wire');
+      await client.call('get_net', {
+        'wireNumber': '1',
+        'sheetId': 'sheet2',
+      }, 'missing_wire');
+      final other = await client.call('get_net', {'designation': '02'});
+      expect(other['wireMatch']['wireId'], 'w2');
+      expect(
+        other['items'],
+        (await client.call('get_net', {
+          'designation': '1',
+          'sheetId': 'sheet2',
+        }))['items'],
+      );
+      await client.close();
     },
   );
 

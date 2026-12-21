@@ -1,5 +1,7 @@
 {
   "@@locale": "en",
+  "ambiguousWireLookup": "This text has multiple matches. Specify the endpoint, wire number, series or sheet.",
+  "wireNumberNotFound": "No wire matches this number and scope.",
   "reportUnassignedSide": "side undetermined",
   "reportSideUnknown": "Undetermined",
   "reportOtherSource": "Another source reports",

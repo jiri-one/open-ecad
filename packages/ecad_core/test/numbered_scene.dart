@@ -3,6 +3,34 @@ import 'package:ecad_core/ecad_core.dart';
 
 import 'support.dart';
 
+EcadProject numberedCollision() {
+  final base = pairedBook();
+  final last = base.pages.last;
+  final p = base.copyWith(
+    id: 'project_demo',
+    continuationLinks: [
+      ...base.continuationLinks,
+      const ContinuationLink(id: 'single', label: '1'),
+    ],
+    pages: [
+      ...base.pages.take(2),
+      last.copyWith(
+        continuations: [
+          const ContinuationMarker(
+            id: 'm2',
+            linkId: 'single',
+            position: Vec2(520, 200),
+            direction: PortSide.left,
+          ),
+        ],
+      ),
+    ],
+  );
+  final engine = ProjectEngine(p)
+    ..execute([WireNumbering(p).preview().command]);
+  return engine.project;
+}
+
 EcadProject pairedBook({int? spareOn}) {
   const link = ContinuationLink(
     id: 'pairs',

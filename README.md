@@ -253,6 +253,7 @@ For a structurally valid project, use these additional tools.
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
+| Which wire carries a printed number? | Pass `wireNumber` to `get_net`. Narrow by `sheetId` or `series` (project ID, sheet ID, structure prefix or potential group). Check `wireMatch.wireId` and `wireMatch.wireIds`. A general `designation` matching both a port and a wire returns `ambiguous_port` with `candidates` and `wireCandidates`. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed`, `reserved`, `ranges`, `scope`, `fields` and `separator`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
@@ -464,8 +465,7 @@ full sheet designations, then frame column and position. Moving a sheet
 in the list keeps its place in the series. A bend keeps the number. A branch
 or pin ends the wire, so the two sides of a feed-through terminal get separate numbers.
 One number spans sheets only for an explicit pair of markers with one
-wire at each end. Its number occupies a slot in each sheet or structure it
-crosses. Locked sheets keep their numbers, positions and reservations.
+wire at each end. Locked sheets keep their numbers, positions and reservations.
 Excluding a sheet from analysis preserves the numbers already assigned to it.
 
 Set a prefix, first number, increment and minimum digit count. Enter fixed
@@ -473,13 +473,22 @@ numbers beside individual connections and separate reserved numbers with
 commas. With prefix `W`, three digits, start 10 and increment 10, fixing
 `W010` on a later connection and reserving `W020` makes `W030` the first
 automatic number. The check ignores case and leading zeroes in numeric
-parts and normalizes accents. Invisible characters are rejected. Only identical fixed labels on the same net
-can share a number within a series.
+parts. Use Latin letters, digits 0–9, spaces and the separators
+`. + - _ / = : ( ) [ ] # @ %`. Spaces are trimmed and collapsed. Numbers
+are stored and printed in NFC. Letters with identical printed outlines
+share a lookup key. Only identical fixed labels on the same net can
+share a number in the project.
 
 Open **Numbering settings** to restart the counter per structure, sheet
-or potential type. You can combine the counter with the sheet number and
-frame column, choose a separator and reserve counter ranges such as
+or potential type. Sheet series include the sheet number. Other separate
+series include the structure prefix (`S0` for no structure) or potential
+type (`P` supply, `PE` protective, `U` unknown, `X` conflict).
+Choose the field order and separator and reserve counter ranges such as
 `1–9, 20–29`. Column formats require a frame address.
+
+Use **Find properties** to look up a number from the drawing or wiring
+list. Choose **Wire number** to restrict matches to wires, optionally on
+one sheet. Select a result to open that sheet and select the wire.
 
 **Apply numbers** stores the series and assignments in one undo step.
 Closing without applying leaves them unchanged. New paths and copies get
@@ -488,8 +497,9 @@ even after saving and reopening it. When making several cuts, keep each
 clipboard entry so you can paste them in any order. **Release numbers of
 cut wires** in Settings ends all pending moves.
 Check the proposed assignment after a pin or continuation partner changes,
-an ambiguous split or a join of different fixed numbers. On deletion you
-can reserve the number. If another wire still uses it, the reservation
+an ambiguous split or a join. Choose which number to keep. Discarded
+numbers stay reserved unless you release them. If another wire still
+uses a number, the reservation
 takes effect when the last wire releases it.
 
 Drag a number to move it. Right-click it to restore automatic placement.

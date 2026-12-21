@@ -682,6 +682,10 @@ EcadProject? _followSheet(
   final checked = after._withBook(updated);
   final bindings = book.bindings.toList();
   final labels = _DrawingNumbers();
+  labels.byKey.addAll(drawing.byKey);
+  for (final item in drawing.sheets[sheet.id] ?? const <_LabelEntry>[]) {
+    labels.byKey.remove(item.key);
+  }
   labels.sheets.addAll(drawing.sheets);
   labels.sheets.remove(sheet.id);
   labels.wires.addAll(drawing.wires);

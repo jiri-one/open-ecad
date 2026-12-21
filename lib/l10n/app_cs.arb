@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "wireNumberSearch": "Číslo vodiče",
   "wireNumberSettings": "Nastavení číselné řady",
   "wireScope": "Rozsah řady",
   "wireScopeProject": "Celý projekt",
