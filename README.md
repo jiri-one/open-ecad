@@ -495,8 +495,9 @@ takes effect when the last wire releases it.
 Drag a number to move it. Right-click it to restore automatic placement.
 Each part of a paired path has its own position. Use **Show wire numbers
 in this project** in Settings to control the drawing and printout, even
-with locked sheets. If a number cannot fit in the printable area, make
-space or move the number before export. Wiring reports keep the numbers
+with locked sheets. If there is no clear space for a number, the drawing
+shows a warning and export keeps the label on the page. Only printable
+layers affect its position in SVG and PDF. Wiring reports keep the numbers
 and distinguish fixed and assigned values.
 
 The same example in the built-in assistant uses the MCP tool and its

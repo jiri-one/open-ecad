@@ -20,7 +20,14 @@
   "wireNumberDeleted": "Deleted wire",
   "wireEndMove": "Release numbers of cut wires",
   "wireNumberReserveLater": "Reserve when the last wire releases this number",
-  "wireNumberNoSpace": "There is no room for a wire number on the sheet. Move the label or make space on the drawing.",
+  "wireNumberNoSpace": "There is no clear space for wire number {number}. Check the label position.",
+  "@wireNumberNoSpace": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
   "wireNumberReserve": "Reserve number",
   "wireNumberRelease": "Release number",
   "wireNumberReconnect": "Keep this number after changing the endpoint?",

@@ -10,6 +10,7 @@ enum ReadabilityKind {
   outside,
   small,
   belowFloor,
+  wireNumber,
 }
 
 class ReadabilityIssue {
@@ -25,6 +26,7 @@ class ReadabilityIssue {
           : DiagnosticSeverity.warning;
 
   String get message => switch (kind) {
+    ReadabilityKind.wireNumber => l10n.wireNumberNoSpace(other!),
     ReadabilityKind.overlap => l10n.labelOverlap(item, other!),
     ReadabilityKind.near => l10n.labelTooClose(item, other!),
     ReadabilityKind.line => l10n.labelOnLine(item, other!),
@@ -104,7 +106,7 @@ List<ReadabilityIssue> checkReadability(
     ink.insert(_Ink(id, rect, kind, path: path), rect);
   }
 
-  final layout = SchematicLayout(resolver, sheet);
+  final layout = SchematicLayout(resolver, sheet, printing: true);
   for (final entry in layout.bodies.entries) {
     for (final rect in entry.value) {
       check(entry.key, rect);
@@ -174,7 +176,7 @@ List<ReadabilityIssue> checkReadability(
     }
   }
   _checkMountingBounds(resolver, sheet, check);
-  for (final g in sheet.visibleGraphics()) {
+  for (final g in sheet.visibleGraphics(printing: true)) {
     if (g.opacity == 0) continue;
     final visual = DrawingVisual(g);
     if (g.kind == DrawingKind.text) {
@@ -221,6 +223,12 @@ List<ReadabilityIssue> checkReadability(
     visual.dispose();
   }
   return List.unmodifiable([
+    for (final id in layout.unplacedWireNumbers)
+      ReadabilityIssue(
+        ReadabilityKind.wireNumber,
+        id,
+        other: layout.wireNumbers[id]!.text,
+      ),
     for (final id in outside.difference(inTitle))
       ReadabilityIssue(ReadabilityKind.outside, id),
     for (final id in inTitle) ReadabilityIssue(ReadabilityKind.titleBlock, id),

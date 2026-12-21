@@ -680,7 +680,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   do dokončení přesunu nebo uvolnění příkazem `EndWireMove`. Schránka
   nese pouze příznak číslované předlohy a vlastní kresbu bez čísel.
 - Automatická poloha čísla se hledá v ploše výkresu mimo razítko i překážky.
-  Pokud se popisek nevejde, příprava tiskové strany ohlásí chybu.
+  Při kontrole čitelnosti i exportu se počítá pouze s tisknutelnou grafikou.
+  Pokud se popisek nevejde, výkres zobrazí upozornění na překrytí. Export
+  ponechá popisek na stránce.
 - Čtecí dotazy na úseky a náhled uvádějí u číslovaného vodiče `conductorId`,
   `storedNumber` a `storedFixed`. Položky `fields` skládají číslo z čítače
   a volitelně listu a sloupce. `ranges` rezervuje uzavřené intervaly čítače.

@@ -669,7 +669,7 @@ void main() {
     (true, false),
   ]) {
     test(
-      'wire text stays on paper or stops export, full=$full printable=$printable',
+      'wire text stays on paper and warns about printable obstacles, full=$full printable=$printable',
       () async {
         final p = junction.scene(crossing: false);
         final sheet = p.pages.single.copyWith(showFrame: false);
@@ -719,12 +719,17 @@ void main() {
         expect(paper.intersect(bounds), bounds);
         final exporter = ProjectExportService();
         if (full) expect(layout.unplacedWireNumbers, contains('rail'));
+        final page = layoutDocument(project).pages.single;
+        expect(page.layoutError, isNull);
+        final warnings = page.readability.where(
+          (issue) => issue.kind == ReadabilityKind.wireNumber,
+        );
         if (full && printable) {
-          expect(() => exporter.svg(project), throwsFormatException);
-          if (!kIsWeb) {
-            await expectLater(exporter.pdf(project), throwsFormatException);
-          }
-          return;
+          expect(warnings.single.severity, DiagnosticSeverity.warning);
+          expect(warnings.single.item, 'rail');
+          expect(page.diagnostics, contains(l10n.wireNumberNoSpace('TW09')));
+        } else {
+          expect(warnings, isEmpty);
         }
         if (!full) {
           expect(layout.unplacedWireNumbers, isEmpty);

@@ -20,7 +20,7 @@
   "wireNumberDeleted": "Smazaný vodič",
   "wireEndMove": "Uvolnit čísla vyjmutých vodičů",
   "wireNumberReserveLater": "Rezervovat až po uvolnění posledním vodičem",
-  "wireNumberNoSpace": "Na listu není místo pro číslo vodiče. Posuňte popisek nebo uvolněte místo na výkrese.",
+  "wireNumberNoSpace": "Na výkresu není volné místo pro číslo vodiče {number}. Zkontrolujte polohu popisku.",
   "wireNumberReserve": "Rezervovat číslo",
   "wireNumberRelease": "Uvolnit číslo",
   "wireNumberReconnect": "Ponechat číslo po změně vývodu?",
