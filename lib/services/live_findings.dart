@@ -165,7 +165,10 @@ class LiveFindings extends ChangeNotifier {
               );
             } else if (sheet.devices.isNotEmpty ||
                 sheet.continuations.isNotEmpty) {
-              diagnostics.addAll(SchematicLayout(resolver, sheet).warnings);
+              for (final layout in SchematicLayout.prepare(resolver, sheet)) {
+                if (layout != null) diagnostics.addAll(layout.warnings);
+                yield null;
+              }
             } else {
               continue;
             }

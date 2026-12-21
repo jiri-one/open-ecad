@@ -164,13 +164,37 @@ class SchematicLayout {
     Sheet sheet, {
     double minimumWidthMm = 0,
   }) {
-    if (!identical(resolver.sheets[sheet.id], sheet) || minimumWidthMm != 0) {
+    if (minimumWidthMm != 0) {
       return SchematicLayout._(resolver, sheet, minimumWidthMm: minimumWidthMm);
+    }
+    return prepare(resolver, sheet).last!;
+  }
+
+  static Iterable<SchematicLayout?> prepare(
+    ProjectResolver resolver,
+    Sheet sheet,
+  ) sync* {
+    if (!identical(resolver.sheets[sheet.id], sheet)) {
+      yield SchematicLayout._(resolver, sheet);
+      return;
     }
     final layouts = _cache[resolver.project] ??= {};
     final cached = layouts[sheet.id];
-    if (cached != null && cached._fonts == ExportFonts.loaded) return cached;
-    return layouts[sheet.id] = SchematicLayout._(resolver, sheet);
+    if (cached != null && cached._fonts == ExportFonts.loaded) {
+      yield cached;
+      return;
+    }
+    final result = SchematicLayout._empty();
+    for (final _ in result._build(resolver, sheet)) {
+      yield null;
+      // The editor may have finished the same sheet between two slices.
+      if (layouts[sheet.id] != cached || result._fonts != ExportFonts.loaded) {
+        yield* prepare(resolver, sheet);
+        return;
+      }
+    }
+    layouts[sheet.id] = result;
+    yield result;
   }
 
   final _fonts = ExportFonts.loaded;
@@ -242,6 +266,7 @@ class SchematicLayout {
 
   SchematicLayout.symbols(ProjectResolver resolver, Sheet sheet)
     : this._(resolver, sheet, symbolsOnly: true);
+  SchematicLayout._empty();
   SchematicLayout._(
     ProjectResolver resolver,
     Sheet sheet, {
@@ -249,6 +274,22 @@ class SchematicLayout {
     double minimumWidthMm = 0,
     ContinuationPreview? preview,
   }) {
+    for (final _ in _build(
+      resolver,
+      sheet,
+      symbolsOnly: symbolsOnly,
+      minimumWidthMm: minimumWidthMm,
+      preview: preview,
+    )) {}
+  }
+
+  Iterable<void> _build(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    bool symbolsOnly = false,
+    double minimumWidthMm = 0,
+    ContinuationPreview? preview,
+  }) sync* {
     final language = resolver.project.documentLanguage;
     final devices = {for (final d in sheet.devices) d.id: d};
     final markers = {for (final m in sheet.continuations) m.id: m};
@@ -259,6 +300,7 @@ class SchematicLayout {
     final radius = math.max(SymbolDefinition.strokeWidth, minimumStroke) / 2;
     final wireRadius = math.max(1.0, minimumStroke / 2);
     for (final d in devices.values) {
+      yield null;
       final body = symbolBounds(d);
       bodies[d.id] = [body];
       occupied.reserve(body.inflate(radius), body: d.id);
@@ -275,6 +317,7 @@ class SchematicLayout {
       }
     }
     for (final marker in markers.values) {
+      yield null;
       final body = continuationBounds(marker).expandToInclude(
         Rect.fromCircle(
           center: Offset(marker.position.x, marker.position.y),
@@ -285,6 +328,7 @@ class SchematicLayout {
       occupied.reserve(body.inflate(wireRadius));
     }
     for (final corner in corners.values) {
+      yield null;
       final dot = corner.dotRadius(sheet.teeDot);
       bodies[corner.id] = [
         for (final path in corner.paths)
@@ -302,6 +346,7 @@ class SchematicLayout {
     if (!symbolsOnly) {
       final jumps = WireJumps.forSheet(sheet);
       for (final wire in resolver.wires(sheet)) {
+        yield null;
         final route = SheetRouting(sheet).route(wire);
         routes[wire] = route.points;
         for (final path in jumps[wire.id] ?? [route.points]) {
@@ -320,6 +365,7 @@ class SchematicLayout {
       }
     }
     for (final drawing in sheet.visibleGraphics(printing: true)) {
+      yield null;
       final visual = DrawingVisual(
         drawing,
         language: language,
@@ -478,6 +524,7 @@ class SchematicLayout {
     final pinned = <TerminalRef, PortAnnotation>{};
     final automaticImages = <Device>[];
     for (final d in devices.values) {
+      yield null;
       if (d.labels.contactImage case final settings?) {
         if (settings.anchor == null) {
           automaticImages.add(d);
@@ -530,6 +577,7 @@ class SchematicLayout {
 
     final placements = <_MarkerPlacement>[];
     for (final marker in markers.values) {
+      yield null;
       _TextBlock references() {
         final links = preview?._links ?? resolver.continuations;
         final targets = links.drawingTargets(marker);
@@ -559,6 +607,7 @@ class SchematicLayout {
       );
     }
     for (final d in devices.values) {
+      yield null;
       final address = resolver.embeddedAddress(d);
       if (address == null) continue;
       final shapes = orientSymbol(resolver.builtinGraphics(d), d.transform);
@@ -588,6 +637,7 @@ class SchematicLayout {
       ];
     }
     for (final d in devices.values) {
+      yield null;
       ports[d.id] = _placePorts(
         resolver,
         d,
@@ -600,6 +650,7 @@ class SchematicLayout {
       );
     }
     for (final placement in placements) {
+      yield null;
       final id = placement.marker.id;
       markerLabels[id] = placement.place(occupied, paper, () {
         warnings.add(
@@ -614,12 +665,14 @@ class SchematicLayout {
       });
     }
     for (final d in devices.values) {
+      yield null;
       if (!captions.containsKey(d.id)) placeCaption(d);
     }
     // Terminal numbers fit beside the actual pins inside the grid pitch.
     for (final d in devices.values.where(
       (d) => d.symbol is TerminalSymbolSpec,
     )) {
+      yield null;
       final body = bodies[d.id]!.single;
       occupied.removeBody(body.inflate(radius), d.id);
       final circle = Rect.fromCircle(
@@ -636,24 +689,28 @@ class SchematicLayout {
         occupied.reserve(arm);
       }
     }
-    terminals.addAll(
-      _layoutTerminals(
-        resolver,
-        sheet,
-        occupied,
-        paper,
-        (d) => omit(
-          d,
-          'schematic_terminal_label_omitted',
-          Msg.automaticTerminalOmitted,
-        ),
+    yield* _layoutTerminals(
+      terminals,
+      resolver,
+      sheet,
+      occupied,
+      paper,
+      (d) => omit(
+        d,
+        'schematic_terminal_label_omitted',
+        Msg.automaticTerminalOmitted,
       ),
     );
-    automaticImages.forEach(placeImage);
+    for (final device in automaticImages) {
+      yield null;
+      placeImage(device);
+    }
     for (final entry in contactImages.entries) {
+      yield null;
       references[entry.key]!.addAll(entry.value.references);
     }
     for (final id in [...devices.keys, ...markers.keys]) {
+      yield null;
       for (final label in editableLabels(id)) {
         labels.insert(label, label.bounds);
       }
@@ -927,13 +984,14 @@ Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   return SchematicLayout(resolver, sheet).terminals;
 }
 
-Map<String, List<SchematicTextLine>> _layoutTerminals(
+Iterable<void> _layoutTerminals(
+  Map<String, List<SchematicTextLine>> result,
   ProjectResolver resolver,
   Sheet sheet,
   _LabelObstacles occupied,
   Rect paper,
   void Function(Device) onOmitted,
-) {
+) sync* {
   final rows = <(bool, double), List<Device>>{};
   for (final device in sheet.devices) {
     if (device.symbol case TerminalSymbolSpec(:final sides)) {
@@ -945,8 +1003,6 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
       (rows[(vertical, line)] ??= []).add(device);
     }
   }
-  if (rows.isEmpty) return const {};
-  final result = <String, List<SchematicTextLine>>{};
   for (final entry in rows.entries) {
     final vertical = entry.key.$1;
     double along(Device d) => vertical ? d.position.y : d.position.x;
@@ -954,6 +1010,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
     String? lastStrip;
     var lastPosition = double.negativeInfinity;
     for (final device in row) {
+      yield null;
       final component = resolver.components[device.componentId];
       if (component == null) continue;
       final terminal = component.terminal!;
@@ -994,7 +1051,6 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
       ];
     }
   }
-  return result;
 }
 
 Iterable<SchematicTextLine> _placeTerminalLabel(

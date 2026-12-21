@@ -5,6 +5,7 @@ import 'dart:collection';
 import 'article_catalog.dart';
 import 'article_assignment.dart';
 import 'article_relations.dart';
+import 'autoconnect.dart';
 import 'cabinet_analysis.dart';
 import 'catalog.dart';
 import 'continuations.dart';
@@ -556,7 +557,7 @@ class _Validation {
     var segments = 0;
     for (final sheet in project.pages) {
       yield null;
-      validateSheet(sheet);
+      yield* validateSheet(sheet);
       if (sheet.document case final doc?) {
         imageChars += doc.encodedLength;
         if (sheet.type != SheetType.form ||
@@ -1107,7 +1108,7 @@ class _Validation {
     }
   }
 
-  void validateSheet(Sheet s) {
+  Iterable<void> validateSheet(Sheet s) sync* {
     final profile = project.profileOf(s);
     if ((s.profileId.isNotEmpty && profile == null) ||
         (profile != null &&
@@ -1199,6 +1200,7 @@ class _Validation {
         );
     }
     for (final d in s.devices) {
+      yield null;
       validateDevice(s, d);
     }
     for (final corner in s.corners) {
@@ -1265,6 +1267,7 @@ class _Validation {
     final markerMap = {for (final m in s.continuations) m.id: m};
     final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
+      yield null;
       id(w.id);
       if (w.crossSectionMm2 case final section? when !positive(section)) {
         add(
@@ -1379,7 +1382,12 @@ class _Validation {
     final sheets = <_SheetWiring>[];
     final analysed = project.pages.where(project.analyses);
     for (final sheet in analysed) {
-      final data = _SheetWiring.forSheet(sheet, resolver);
+      yield* AutoConnect.prepare(sheet);
+      late _SheetWiring data;
+      for (final step in _SheetWiring.prepare(sheet, resolver)) {
+        if (step != null) data = step;
+        yield null;
+      }
       sheets.add(data);
       wired.addAll(data.wired);
       for (final port in data.ports) {
@@ -1552,24 +1560,35 @@ class _Validation {
 class _SheetWiring {
   static final _cache = Expando<_SheetWiring>();
 
-  static _SheetWiring forSheet(Sheet sheet, ProjectResolver resolver) {
+  static Iterable<_SheetWiring?> prepare(
+    Sheet sheet,
+    ProjectResolver resolver,
+  ) sync* {
     final last = _cache[sheet];
     // Terminal names can change without replacing a sheet.
     if (last != null &&
         last.parts.entries.every(
           (e) => identical(resolver.components[e.key], e.value),
         )) {
-      return last;
+      yield last;
+      return;
     }
-    return _cache[sheet] = _SheetWiring(sheet, resolver);
+    final result = _SheetWiring();
+    yield* result._collect(sheet, resolver);
+    _cache[sheet] = result;
+    yield result;
   }
 
-  _SheetWiring(Sheet sheet, ProjectResolver resolver) {
+  Iterable<_SheetWiring?> _collect(
+    Sheet sheet,
+    ProjectResolver resolver,
+  ) sync* {
     for (final wire in resolver.wires(sheet)) {
       used.add(wire.from);
       used.add(wire.to);
     }
     for (final device in sheet.devices) {
+      yield null;
       if (device.mode != OccurrenceMode.wiring) continue;
       parts[device.componentId] = resolver.components[device.componentId]!;
       final nodes = <ElectricalNode>{};
@@ -1609,7 +1628,9 @@ bool requiresSymbolRepair(EcadProject project) {
 void requireValidEdit(EcadProject project, SchematicDelta? delta) {
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
-    delta.changed.forEach(validation.validateSheet);
+    for (final sheet in delta.changed) {
+      for (final _ in validation.validateSheet(sheet)) {}
+    }
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&

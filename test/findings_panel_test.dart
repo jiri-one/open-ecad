@@ -11,7 +11,9 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/live_findings.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/findings_panel.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -174,6 +176,100 @@ void main() {
     expect(state.current!.items, isEmpty);
     expect(state.current!.resolved, 0);
   });
+
+  test(
+    'live checks yield between groups of terminals after a dense sheet edit',
+    () async {
+      await ExportFonts.load();
+      final items = [
+        for (var i = 0; i < 1001; i++)
+          createTerminalComponent(
+            componentId: 'component-$i',
+            deviceId: 'terminal-$i',
+            stripId: 'strip-${i ~/ 100}',
+            number: '${i + 1}',
+            position: Vec2(25 + 26.0 * (i % 40), 23 + 29.0 * (i ~/ 40)),
+          ),
+      ];
+      final sheet = Sheet(
+        id: 'sheet',
+        name: 'Dense',
+        number: '1',
+        paperSizeMm: SizeMm.a4Landscape,
+        frame: const FrameChoice.none(),
+        devices: [for (final item in items) item.device],
+      );
+      final source = EcadProject(
+        id: 'dense',
+        name: 'Dense',
+        components: [for (final item in items) item.component],
+        terminalStrips: [
+          for (var i = 0; i <= 10; i++)
+            TerminalStrip(
+              id: 'strip-$i',
+              reference: ComponentReference(localDesignation: 'X${i + 1}'),
+            ),
+        ],
+        pages: [sheet],
+      );
+      final running =
+          SchematicLayout.prepare(ProjectResolver(source), sheet).iterator;
+      expect(running.moveNext(), isTrue);
+      expect(running.current, isNull);
+      final editor = SchematicLayout(ProjectResolver(source), sheet);
+      expect(running.moveNext(), isTrue);
+      expect(running.current, same(editor));
+      expect(running.moveNext(), isFalse);
+      expect(editor.terminals, hasLength(1001));
+      expect(
+        SchematicLayout.prepare(ProjectResolver(source), sheet).single,
+        same(editor),
+      );
+      final state = LiveFindings(source);
+      addTearDown(state.dispose);
+      await state.refresh();
+      final moved = sheet.copyWith(
+        devices: [
+          sheet.devices.first.copyWith(position: const Vec2(27, 23)),
+          ...sheet.devices.skip(1),
+        ],
+      );
+      final project = source.copyWith(pages: [moved], revision: 1);
+      state.update(project);
+      final intervals = <int>[];
+      final clock = Stopwatch()..start();
+      var last = 0;
+      void sample() {
+        final now = clock.elapsedMicroseconds;
+        intervals.add(now - last);
+        last = now;
+      }
+
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 4),
+        (_) => sample(),
+      );
+      try {
+        await state.refresh();
+        sample();
+      } finally {
+        timer.cancel();
+      }
+      expect(state.current!.findings.revision, 1);
+      expect(intervals.length, greaterThan(2));
+      intervals.sort();
+      debugPrint(
+        '1001 terminals, 4 ms timer, ${intervals.length} samples, '
+        'median ${intervals[intervals.length ~/ 2]} µs, max ${intervals.last} µs',
+      );
+      expect(intervals.last, lessThan(100000));
+      final completed =
+          SchematicLayout.prepare(ProjectResolver(project), moved).single!;
+      expect(completed, isNot(same(editor)));
+      expect(completed.terminals, hasLength(1001));
+      expect(SchematicLayout(ProjectResolver(project), moved), same(completed));
+    },
+  );
 
   test('large checks leave the event queue responsive', () async {
     final project = _empty().copyWith(
