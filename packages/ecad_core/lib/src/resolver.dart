@@ -199,14 +199,14 @@ class ProjectResolver {
             .singleOrNull;
     final strip = _strips[component.terminal?.stripId];
     if (t == null || strip == null) return terminalKey(component, functionId);
-    return addresses.terminalNumber(t);
+    return _printedNames.terminalNumber(t);
   }
 
   String fullDesignation(Component component, {String? functionId}) {
     if (component.terminal == null) {
       if (!identical(components[component.id], component))
         return sourceDesignation(component);
-      return addresses.componentName(component.id);
+      return _printedNames.componentName(component.id);
     }
     final model = component.electrical;
     final function =
@@ -217,14 +217,14 @@ class ProjectResolver {
     if (id == null || !identical(components[component.id], component)) {
       return sourceDesignation(component, functionId: functionId);
     }
-    return addresses.terminal(id);
+    return _printedNames.terminal(id);
   }
 
   String terminalStripLabel(Component component) {
     final strip = _strips[component.terminal?.stripId];
     return strip == null
         ? printedText(fullDesignation(component))
-        : addresses.stripLabel(strip);
+        : _printedNames.stripLabel(strip);
   }
 
   DimensionsMm dimensionsFor(Component component) {
@@ -340,6 +340,18 @@ class ProjectResolver {
 
   static final _addresses = Expando<ConnectionAddresses>();
   static final _addressJobs = Expando<Iterator<void>>();
+  static final _pendingNames = Expando<ConnectionAddresses>();
+
+  // Findings must identify a component even when its symbol cannot be loaded.
+  ConnectionAddresses get _printedNames {
+    final ready = _addresses[project] ?? _pendingNames[project];
+    if (ready != null) return ready;
+    for (final _ in prepareAddresses()) {
+      if (_pendingNames[project] case final names?) return names;
+    }
+    return _addresses[project]!;
+  }
+
   bool get addressesReady => _addresses[project] != null;
   ConnectionAddresses get addresses {
     if (_addresses[project] == null) {
@@ -363,9 +375,13 @@ class ProjectResolver {
       yield* _prepareIndex(project.continuationLinks, _links, (l) => l.id);
       final value = ConnectionAddresses._(this);
       yield null;
+      yield* value._allocateNames();
+      _pendingNames[project] = value;
+      yield null;
       yield* value._build();
       _addresses[project] = value;
     } finally {
+      _pendingNames[project] = null;
       _addressJobs[project] = null;
     }
   }

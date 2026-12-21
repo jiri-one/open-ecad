@@ -306,20 +306,12 @@ final class ConnectionAddresses {
     yield* _declareComponents();
     yield* _collectSites(occurrences, other);
     yield* _bindSites(occurrences);
-    yield* _allocateNames();
     yield* _allocateContacts(other);
     yield* _indexSites(occurrences);
   }
 
   Iterable<void> _declareComponents() sync* {
     for (final c in _resolver.project.components) {
-      if (c.terminal == null && (c.designation?.isNotEmpty ?? false)) {
-        _names[c.id] = _Address(
-          c.id,
-          _resolver.sourceDesignation(c),
-          secondary: c.kind == ComponentKind.material,
-        );
-      }
       final model = c.electrical;
       if (model == null) {
         yield null;
@@ -459,6 +451,16 @@ final class ConnectionAddresses {
 
   Iterable<void> _allocateNames() sync* {
     final project = _resolver.project;
+    for (final c in project.components) {
+      if (c.terminal == null && (c.designation?.trim().isNotEmpty ?? false)) {
+        _names[c.id] = _Address(
+          c.id,
+          _resolver.sourceDesignation(c),
+          secondary: c.kind == ComponentKind.material,
+        );
+      }
+      yield null;
+    }
     for (final strip in project.terminalStrips) {
       _strips[strip.id] = _Address(strip.id, strip.reference.full);
       yield null;
