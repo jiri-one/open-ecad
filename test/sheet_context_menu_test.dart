@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -158,6 +159,49 @@ void main() {
       expect(find.text('Otevřít list'), findsNothing);
       expectUnchanged();
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$entry copies into a different project with matching IDs', (
+      tester,
+    ) async {
+      final workspace = await _mount(tester);
+      final source = workspace.documents.last;
+      final target = workspace.active;
+      final before = source.project;
+      final oldTarget = target.project;
+      await _open(tester, rightClick: rightClick);
+      await tester.tap(find.text(l10n.copySheetToProject));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Foreground'));
+      await tester.pumpAndSettle();
+      expect(workspace.active, same(target));
+      expect(
+        workspace.activeTab,
+        SheetTab(target.documentSessionId, target.sheet.id),
+      );
+      expect(target.sheet.name, 'Background target', reason: target.status);
+      expect(target.sheet.number, '11');
+      expect(target.project.pages[1].id, target.sheet.id);
+      expect(target.sheet.id, isNot('target'));
+      expect(source.project, same(before));
+      expect(source.canUndo, isFalse);
+      expect(target.undoHistory.single.label, l10n.sheetCopiedToProject);
+      target.undo();
+      expect(target.project.sameContent(oldTarget), isTrue);
+    });
+
+    testWidgets('$entry refuses a changed destination', (tester) async {
+      final workspace = await _mount(tester);
+      final target = workspace.active;
+      await _open(tester, rightClick: rightClick);
+      await tester.tap(find.text(l10n.copySheetToProject));
+      await tester.pumpAndSettle();
+      target.renameSheet('Changed');
+      final before = target.project;
+      await tester.tap(find.text('Foreground'));
+      await tester.pumpAndSettle();
+      expect(target.project, same(before));
+      expect(workspace.documents.last.canUndo, isFalse);
     });
 
     testWidgets('$entry moves and duplicates the requested sheet', (

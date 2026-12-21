@@ -235,13 +235,15 @@ BomProjection buildBom(EcadProject project) {
   final rows = <ComponentRow>[];
   for (final c in project.components) {
     final article = articles[c.articleId];
-    final key =
-        article == null
-            ? 'component:${c.id}'
-            : 'article:${article.id}:${c.quantity.unit.name}';
-    grouped
-        .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-        .add(c, resolver.fullDesignation(c));
+    if (!c.auxiliaryOnly) {
+      final key =
+          article == null
+              ? 'component:${c.id}'
+              : 'article:${article.id}:${c.quantity.unit.name}';
+      grouped
+          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+          .add(c, resolver.fullDesignation(c));
+    }
     final placement = placements[c.id];
     rows.add(
       ComponentRow(
@@ -458,7 +460,9 @@ ReportData _buildReport(
                 ),
             ]
             : [
-              for (final r in bom.components)
+              for (final r in bom.components.where(
+                (r) => !r.component.auxiliaryOnly,
+              ))
                 ReportRow(
                   sourceKey: r.component.id,
                   componentIds: [r.component.id],

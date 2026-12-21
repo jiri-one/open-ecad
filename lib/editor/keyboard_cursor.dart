@@ -290,6 +290,10 @@ extension _CursorInput on _SchematicCanvasState {
         if (_mousePoint case final mouse?) _pickBaseAt(_offset(mouse));
         return true;
       }
+      if (_pastePosition case final position?) {
+        _placePoint(position, widget.onPlacePaste);
+        return true;
+      }
       return false;
     }
     final dir = _arrow(key);

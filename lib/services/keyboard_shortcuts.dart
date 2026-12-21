@@ -13,9 +13,12 @@ enum EditorCommand {
   focusAssistant(allowWhileEditingText: true),
   undo,
   redo,
+  cut,
   copy,
   paste,
+  pasteInPlace,
   duplicate,
+  multipleCopies,
   selectAll,
   cancelTool,
   selectTool,
@@ -47,9 +50,12 @@ enum EditorCommand {
     EditorCommand.focusAssistant => l10n.messageAssistant,
     EditorCommand.undo => l10n.undoChange,
     EditorCommand.redo => l10n.redoChangeLabel,
+    EditorCommand.cut => l10n.cutSelection,
     EditorCommand.copy => l10n.copySelection,
     EditorCommand.paste => l10n.pasteFromClipboardLabel,
+    EditorCommand.pasteInPlace => l10n.pasteInPlace,
     EditorCommand.duplicate => l10n.duplicateSelection,
+    EditorCommand.multipleCopies => l10n.multipleCopies,
     EditorCommand.selectAll => l10n.selectAll,
     EditorCommand.cancelTool => l10n.cancelCurrentAction,
     EditorCommand.selectTool => l10n.labelSelect,
@@ -79,9 +85,12 @@ enum EditorCommand {
     EditorCommand.focusAssistant => l10n.project,
     EditorCommand.undo ||
     EditorCommand.redo ||
+    EditorCommand.cut ||
     EditorCommand.copy ||
     EditorCommand.paste ||
+    EditorCommand.pasteInPlace ||
     EditorCommand.duplicate ||
+    EditorCommand.multipleCopies ||
     EditorCommand.selectAll ||
     EditorCommand.rotate ||
     EditorCommand.mirror ||
@@ -229,14 +238,23 @@ class KeyboardShortcuts {
       ShortcutBinding(key: LogicalKeyboardKey.keyY, control: true),
       ShortcutBinding(key: LogicalKeyboardKey.keyZ, control: true, shift: true),
     ],
+    EditorCommand.cut: [
+      ShortcutBinding(key: LogicalKeyboardKey.keyX, control: true),
+    ],
     EditorCommand.copy: [
       ShortcutBinding(key: LogicalKeyboardKey.keyC, control: true),
     ],
     EditorCommand.paste: [
       ShortcutBinding(key: LogicalKeyboardKey.keyV, control: true),
     ],
+    EditorCommand.pasteInPlace: [
+      ShortcutBinding(key: LogicalKeyboardKey.keyV, control: true, shift: true),
+    ],
     EditorCommand.duplicate: [
       ShortcutBinding(key: LogicalKeyboardKey.keyD, control: true),
+    ],
+    EditorCommand.multipleCopies: [
+      ShortcutBinding(key: LogicalKeyboardKey.keyD, control: true, shift: true),
     ],
     EditorCommand.selectAll: [
       ShortcutBinding(key: LogicalKeyboardKey.keyA, control: true),

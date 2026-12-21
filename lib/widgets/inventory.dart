@@ -171,7 +171,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               : app.resolver.fullDesignation(row.component),
                         ),
                         subtitle: Text(
-                          '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
+                          row.component.auxiliaryOnly
+                              ? l10n.auxiliaryFunction
+                              : '${row.article?.name ?? l10n.missingArticle}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} ${unitLabel(row.component.quantity.unit)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
                         ),
                         onTap:
                             () => editComponent(
@@ -994,6 +996,12 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         ),
         description: value(_Field.descriptionLabel),
         articleId: articleId,
+        auxiliaryOnly:
+            articleId == null &&
+            kind == ComponentKind.physical &&
+            (current?.auxiliaryOnly ??
+                widget.component?.auxiliaryOnly ??
+                false),
         quantity:
             kind == ComponentKind.physical
                 ? const Quantity.pieces(1)

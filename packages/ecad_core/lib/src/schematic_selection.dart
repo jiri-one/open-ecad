@@ -5,7 +5,11 @@ import 'dart:math' as math;
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
+import 'routing.dart';
+import 'sheet_routing.dart';
 import 'validation.dart';
 
 typedef SchematicCopy =
@@ -22,11 +26,53 @@ class SchematicSelection {
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
 
+  static List<Component> selectedComponents(
+    EcadProject project,
+    List<Device> devices, {
+    bool includeSuppliers = false,
+    Set<String> requiredComponents = const {},
+  }) {
+    if (devices.isEmpty && requiredComponents.isEmpty) return const [];
+    final resolver = ProjectResolver(project);
+    final ids = devices.map((d) => d.componentId).toSet();
+    final selected = devices.map((d) => d.id).toSet();
+    final full = {
+      ...requiredComponents,
+      for (final id in ids)
+        if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
+    };
+    // A contact may also own another selected part's supply chain.
+    final pending = full.toList();
+    for (var i = 0; i < pending.length; i++) {
+      final owner =
+          resolver.components[pending[i]]?.procurement.includedInComponentId;
+      if (owner != null &&
+          (includeSuppliers || ids.contains(owner)) &&
+          full.add(owner)) {
+        pending.add(owner);
+      }
+    }
+    return [
+      for (final c in project.components)
+        if (full.contains(c.id))
+          c
+        else if (ids.contains(c.id))
+          c.copyWith(
+            articleId: null,
+            auxiliaryOnly: true,
+            procurement: const Procurement(),
+            mountingSizeOverrideMm: null,
+            note: '',
+          ),
+    ];
+  }
+
   factory SchematicSelection.capture(
     EcadProject project,
     Sheet sheet,
-    Set<String> selectedIds,
-  ) {
+    Set<String> selectedIds, {
+    bool includeSuppliers = false,
+  }) {
     if (sheet.type == SheetType.cabinetLayout ||
         sheet.type == SheetType.billOfMaterials) {
       throw const EcadException(
@@ -71,9 +117,11 @@ class SchematicSelection {
         code: 'selection_required',
       );
     }
-    final componentIds = devices.map((d) => d.componentId).toSet();
-    final components =
-        project.components.where((c) => componentIds.contains(c.id)).toList();
+    final components = selectedComponents(
+      project,
+      devices,
+      includeSuppliers: includeSuppliers,
+    );
     final articleIds = components.map((c) => c.articleId).toSet();
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
@@ -180,13 +228,15 @@ class SchematicSelection {
     );
   }
 
-  SchematicCopy prepareCopy(
-    EcadProject project,
-    Sheet target, {
-    required bool sameDocument,
-    bool wholeSheet = false,
-  }) {
-    final view = wholeSheet ? sheet.mountingView : null;
+  Set<String> get objectIds => {
+    for (final d in sheet.devices) d.id,
+    for (final m in sheet.continuations) m.id,
+    for (final c in sheet.corners) c.id,
+    for (final g in sheet.graphics) g.id,
+    for (final w in sheet.wires) w.id,
+  };
+
+  void _requireTarget(Sheet target, {MountingView? view}) {
     if ((target.type == SheetType.cabinetLayout && view == null) ||
         target.type == SheetType.billOfMaterials ||
         (target.type == SheetType.form &&
@@ -198,16 +248,86 @@ class SchematicSelection {
         code: 'invalid_sheet_type',
       );
     }
+  }
+
+  DrawingElement _graphicOn(DrawingElement g, Sheet target) =>
+      target.canEditLayer(g.layerId)
+          ? g
+          : (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
+            layerId: target.activeLayerId,
+          );
+
+  static void _checkDependencies(EcadProject project, Sheet incoming) {
+    // The source anchor can still be occupied until the user picks a destination.
+    requireValidProject(
+      project.copyWith(
+        pages: [
+          for (final page in project.pages)
+            if (page.id == incoming.id)
+              page.copyWith(
+                devices: [...page.devices, ...incoming.devices],
+                continuations: [
+                  ...page.continuations,
+                  ...incoming.continuations,
+                ],
+                corners: [...page.corners, ...incoming.corners],
+                graphics: [...page.graphics, ...incoming.graphics],
+                wires: [...page.wires, ...incoming.wires],
+              )
+            else
+              page,
+        ],
+      ),
+    );
+  }
+
+  SchematicCopy prepareMove(EcadProject project, Sheet target) {
+    _requireTarget(target);
+    final moved = target.copyWith(
+      devices: sheet.devices,
+      continuations: sheet.continuations,
+      corners: sheet.corners,
+      graphics: [for (final g in sheet.graphics) _graphicOn(g, target)],
+      wires: sheet.wires,
+    );
+    _checkDependencies(project, moved);
+    return (
+      preview: project.copyWith(pages: [moved]),
+      dependencies: const <EcadCommand>[],
+      selectedIds: objectIds,
+    );
+  }
+
+  SchematicCopy prepareCopy(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    bool wholeSheet = false,
+    bool independentLinks = false,
+  }) {
+    final view = wholeSheet ? sheet.mountingView : null;
+    _requireTarget(target, view: view);
     final commands = <EcadCommand>[];
     final articles = <Article>[];
     final articleIds = <String, String>{};
+    String articleKey(Article a) =>
+        jsonEncode(_cleanArticle(a).copyWith(id: '').toJson());
+    final catalogue = <String, String>{};
+    if (!sameDocument && data.articles.isNotEmpty) {
+      for (final item in project.articles) {
+        catalogue.putIfAbsent(articleKey(item), () => item.id);
+      }
+    }
     for (final a in data.articles) {
       final existing = project.articleById(a.id);
-      if (sameDocument &&
-          existing != null &&
-          jsonEncode(_cleanArticle(existing).toJson()) ==
-              jsonEncode(_cleanArticle(a).toJson())) {
-        articleIds[a.id] = a.id;
+      final match =
+          sameDocument
+              ? (existing != null && articleKey(existing) == articleKey(a)
+                  ? existing.id
+                  : null)
+              : catalogue[articleKey(a)];
+      if (match != null) {
+        articleIds[a.id] = match;
       } else {
         final copy = a.copyWith(id: newId('article'));
         articles.add(copy);
@@ -217,10 +337,6 @@ class SchematicSelection {
     }
     final components = <Component>[];
     final strips = <TerminalStrip>[];
-    EcadProject allocation() => project.copyWith(
-      components: [...project.components, ...components],
-      terminalStrips: [...project.terminalStrips, ...strips],
-    );
     final componentIds = {
       for (final c in data.components) c.id: newId('component'),
     };
@@ -234,13 +350,38 @@ class SchematicSelection {
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: newId('function'),
     };
+    final names = LocalDesignationSequence(project);
+    final preferred = <String, String>{};
+    void reserve(String local) => names.reserveIncoming(
+      ComponentReference(context: target.structure, localDesignation: local),
+    );
+    for (final c in data.components) {
+      if (c.terminal != null) continue;
+      final local =
+          c.reference?.localDesignation ??
+          c.designation?.split('-').last.trim();
+      if (local == null || !validReferenceSegment(local)) continue;
+      preferred[c.id] = local;
+      reserve(local);
+    }
+    for (final strip in data.terminalStrips) {
+      reserve(strip.reference.localDesignation);
+    }
+    String prefix(String? local, String fallback) {
+      final letters = local?.replaceFirst(RegExp(r'[0-9]+$'), '');
+      return letters != null && letters.isNotEmpty && letters.length <= 58
+          ? letters
+          : fallback;
+    }
+
     final targetStrips = <String, TerminalStrip>{};
     if (data.terminalStrips.isNotEmpty) {
       final sourceIds = data.terminalStrips.map((s) => s.id).toSet();
       final byName = <String, TerminalStrip>{};
+      final scope = target.structure.key;
       // A renamed strip still belongs to its original ID, even if a name was reused.
       for (final strip in project.terminalStrips) {
-        if (strip.reference.context != target.structure) continue;
+        if (strip.reference.context.key != scope) continue;
         if (sameDocument && sourceIds.contains(strip.id)) {
           targetStrips[strip.id] = strip;
         } else {
@@ -254,19 +395,24 @@ class SchematicSelection {
         if (strip == null) {
           strip = TerminalStrip(
             id: newId('strip'),
-            reference: ComponentReference(
-              context: target.structure,
-              localDesignation: nextLocalDesignation(
-                allocation(),
-                target.structure,
-                'X',
-              ),
+            reference: names.take(
+              target.structure,
+              prefix: prefix(source.reference.localDesignation, 'X'),
+              preferred: source.reference.localDesignation,
             ),
           );
           strips.add(strip);
           commands.add(AddTerminalStrip(strip));
         }
         targetStrips[source.id] = strip;
+      }
+      for (final c in data.components) {
+        if (c.terminal case final t?) {
+          names.reserveIncoming(
+            targetStrips[t.stripId]!.reference,
+            terminalNumber: t.number,
+          );
+        }
       }
     }
     final firstDevices = <String, Device>{};
@@ -279,11 +425,11 @@ class SchematicSelection {
         final strip = targetStrips[source.stripId]!;
         terminal = source.copyWith(
           stripId: strip.id,
-          number: nextTerminalNumber(allocation(), strip),
+          number: names.takeTerminal(strip, preferred: source.number),
         );
       }
       final kind = firstDevices[c.id]?.kind;
-      final prefix =
+      final fallback =
           kind == null ? 'A' : SymbolCatalog.definitionFor(kind).prefix;
       final copy = c.copyWith(
         id: componentIds[c.id],
@@ -291,13 +437,10 @@ class SchematicSelection {
         reference:
             terminal == null &&
                     (c.kind == ComponentKind.physical || c.designation != null)
-                ? ComponentReference(
-                  context: target.structure,
-                  localDesignation: nextLocalDesignation(
-                    allocation(),
-                    target.structure,
-                    prefix,
-                  ),
+                ? names.take(
+                  target.structure,
+                  prefix: prefix(preferred[c.id], fallback),
+                  preferred: preferred[c.id],
                 )
                 : null,
         terminal: terminal,
@@ -349,8 +492,9 @@ class SchematicSelection {
     final linkIds = <String, String>{};
     final labels = project.continuationLinks.map((l) => l.key).toSet();
     for (final link in data.continuationLinks) {
-      // Reusing the link would wire the new sheet to the original circuit.
+      // Reusing the link would wire independent copies to the original circuit.
       if (!wholeSheet &&
+          !independentLinks &&
           sameDocument &&
           project.continuationLinkById(link.id) != null) {
         linkIds[link.id] = link.id;
@@ -419,13 +563,7 @@ class SchematicSelection {
       drawingLayers: target.drawingLayers,
       graphics: [
         for (final g in sheet.graphics)
-          if (wholeSheet || target.canEditLayer(g.layerId))
-            g.copyWith(id: ids[g.id])
-          else
-            (sheet.drawingLayer(g.layerId)?.resolve(g) ?? g).copyWith(
-              id: ids[g.id],
-              layerId: target.activeLayerId,
-            ),
+          (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
       ],
       wires: [
         for (final w in sheet.wires)
@@ -454,25 +592,14 @@ class SchematicSelection {
       mountingLayouts: [if (layout != null) layout],
       pages: [cloned],
     );
-    // The source anchor can still be occupied until the user picks a destination.
-    requireValidProject(
-      allocation().copyWith(
+    _checkDependencies(
+      project.copyWith(
+        components: [...project.components, ...components],
+        terminalStrips: [...project.terminalStrips, ...strips],
         articles: [...project.articles, ...articles],
         continuationLinks: [...project.continuationLinks, ...links],
-        pages: [
-          for (final page in project.pages)
-            if (page.id == target.id)
-              page.copyWith(
-                devices: [...page.devices, ...cloned.devices],
-                continuations: [...page.continuations, ...cloned.continuations],
-                corners: [...page.corners, ...cloned.corners],
-                graphics: [...page.graphics, ...cloned.graphics],
-                wires: [...page.wires, ...cloned.wires],
-              )
-            else
-              page,
-        ],
       ),
+      cloned,
     );
     return (
       preview: preview,
@@ -487,3 +614,244 @@ Article _cleanArticle(Article a) => a.copyWith(
   sourceUrl: null,
   attachments: const ArticleAttachments.empty(),
 );
+
+List<EcadCommand> insertSchematicObjects(
+  Sheet source,
+  Vec2 delta, {
+  bool copy = false,
+}) {
+  final group = copy ? newId('copy') : null;
+  return [
+    for (final d in source.devices)
+      AddDevice(
+        source.id,
+        d.copyWith(position: d.position + delta),
+        copyGroup: group,
+      ),
+    for (final m in source.continuations)
+      AddContinuationMarker(
+        source.id,
+        m.copyWith(position: m.position + delta),
+        copyGroup: group,
+      ),
+    for (final c in source.corners)
+      AddConnectionCorner(
+        source.id,
+        c.copyWith(position: c.position + delta),
+        copyGroup: group,
+      ),
+    if (source.graphics.isNotEmpty)
+      AddGraphics(source.id, [
+        for (final g in source.graphics)
+          g.copyWith(position: g.position + delta),
+      ]),
+    for (final w in source.wires)
+      AddWire(
+        source.id,
+        w.copyWith(
+          waypoints: w.waypoints.map((p) => p + delta).toList(),
+          fromLeadLimit: w.fromLeadLimit,
+          toLeadLimit: w.toLeadLimit,
+        ),
+      ),
+  ];
+}
+
+class SchematicConnections {
+  SchematicConnections(this.target, this.incoming);
+
+  final Sheet target, incoming;
+  late final _index = PasteWiringIndex(target);
+  late final _internal = {
+    for (final wire in AutoConnect.automaticWires(incoming)) wire.id,
+  };
+  late final _fixed = _WiringBounds(target);
+  late final _moving = _WiringBounds(incoming);
+  final _positions = <Vec2, bool>{};
+
+  static const _conflict = EcadException(
+    Msg.pasteWiringConflict,
+    code: 'paste_wiring_conflict',
+  );
+
+  static void validateCopies(
+    EcadProject candidate,
+    Iterable<EcadCommand> commands,
+  ) {
+    final sheets = <String, _CopiedSheet>{};
+    _CopiedSheet page(String id) => sheets[id] ??= _CopiedSheet();
+
+    // A later move must not redefine the wiring that the copy should preserve.
+    for (final command in commands) {
+      switch (command) {
+        case AddDevice(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).devices.add(command.device);
+        case AddContinuationMarker(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).markers.add(command.marker);
+        case AddConnectionCorner(:final copyGroup?):
+          page(command.sheetId).part(copyGroup).corners.add(command.corner);
+        case AddSheet(copied: true, :final sheet):
+          page(sheet.id).part(command)
+            ..devices.addAll(sheet.devices)
+            ..markers.addAll(sheet.continuations)
+            ..corners.addAll(sheet.corners)
+            ..wires.addAll(sheet.wires);
+        default:
+          break;
+      }
+    }
+    if (sheets.isEmpty) return;
+    for (final command in commands.whereType<AddWire>()) {
+      sheets[command.sheetId]?.addWire(command.wire);
+    }
+    for (final MapEntry(key: id, value: copies) in sheets.entries) {
+      final sheet = candidate.sheetById(id) ?? (throw _conflict);
+      if (!copies.matches(sheet)) throw _conflict;
+    }
+  }
+
+  bool allowsOffset(Vec2 delta) {
+    final cached = _positions[delta];
+    if (cached != null) return cached;
+    if (_positions.length >= 64) _positions.remove(_positions.keys.first);
+    return _positions[delta] =
+        _moving.separateFrom(_fixed, delta) ||
+        _index.allows(
+          incoming.copyWith(
+            devices: [
+              for (final d in incoming.devices)
+                d.copyWith(position: d.position + delta),
+            ],
+            continuations: [
+              for (final m in incoming.continuations)
+                m.copyWith(position: m.position + delta),
+            ],
+            corners: [
+              for (final c in incoming.corners)
+                c.copyWith(position: c.position + delta),
+            ],
+          ),
+          _internal,
+        );
+  }
+}
+
+class _CopiedSheet {
+  final _parts = <Object, _CopyPart>{};
+  _CopyPart part(Object group) => _parts[group] ??= _CopyPart();
+
+  late final _owners = {
+    for (final part in _parts.values)
+      for (final id in part.ids) id: part,
+  };
+  final _explicit = <Wire>[];
+
+  void addWire(Wire wire) {
+    final from = _owners[wire.from.ownerId];
+    final to = _owners[wire.to.ownerId];
+    if (from != to) {
+      _explicit.add(wire);
+    } else {
+      from?.wires.add(wire);
+    }
+  }
+
+  bool matches(Sheet result) {
+    // Untagged edits belong to the target, including other changes in this proposal.
+    final target = result.copyWith(
+      devices: result.devices.where((d) => !_owners.containsKey(d.id)).toList(),
+      continuations:
+          result.continuations
+              .where((m) => !_owners.containsKey(m.id))
+              .toList(),
+      corners: result.corners.where((c) => !_owners.containsKey(c.id)).toList(),
+      wires:
+          result.wires
+              .where(
+                (w) =>
+                    !_owners.containsKey(w.from.ownerId) &&
+                    !_owners.containsKey(w.to.ownerId),
+              )
+              .toList(),
+    );
+    (String, WireEndpoint, WireEndpoint) connection(Wire w) => (
+      w.id,
+      w.from,
+      w.to,
+    );
+    final expected = {
+      ...AutoConnect.wires(target).map(connection),
+      for (final part in _parts.values)
+        ...AutoConnect.wires(part.on(result)).map(connection),
+      ..._explicit.map(connection),
+    };
+    final wires = AutoConnect.wires(result);
+    return wires.length == expected.length &&
+        wires.every((w) => expected.contains(connection(w)));
+  }
+}
+
+class _CopyPart {
+  final devices = <Device>[];
+  final markers = <ContinuationMarker>[];
+  final corners = <ConnectionCorner>[];
+  final wires = <Wire>[];
+
+  Iterable<String> get ids => devices
+      .map((d) => d.id)
+      .followedBy(markers.map((m) => m.id))
+      .followedBy(corners.map((c) => c.id));
+
+  Sheet on(Sheet sheet) => Sheet(
+    id: sheet.id,
+    name: sheet.name,
+    number: sheet.number,
+    type: sheet.type,
+    devices: devices,
+    continuations: markers,
+    corners: corners,
+    wires: wires,
+  );
+}
+
+class _WiringBounds {
+  _WiringBounds(Sheet sheet) {
+    final routing = SheetRouting(sheet);
+    void include(double x, double y) {
+      left = math.min(left, x);
+      right = math.max(right, x);
+      top = math.min(top, y);
+      bottom = math.max(bottom, y);
+    }
+
+    for (final body in routing.bodies.values) {
+      include(body.left, body.top);
+      include(body.right, body.bottom);
+    }
+    for (final pin in routing.ports.values) {
+      include(pin.point.x, pin.point.y);
+      horizontal |= pin.direction.x != 0;
+      vertical |= pin.direction.y != 0;
+    }
+    for (final corner in sheet.corners) {
+      include(corner.position.x, corner.position.y);
+    }
+  }
+  double left = double.infinity, right = double.negativeInfinity;
+  double top = double.infinity, bottom = double.negativeInfinity;
+  bool horizontal = false, vertical = false;
+
+  bool separateFrom(_WiringBounds fixed, Vec2 delta) {
+    // Beyond both lead lengths only an automatic wire along the gap can cross it.
+    const gap = 2 * WireRouter.clearance + AutoConnect.tolerance;
+    final apartX =
+        left + delta.x > fixed.right + gap ||
+        right + delta.x < fixed.left - gap;
+    final apartY =
+        top + delta.y > fixed.bottom + gap ||
+        bottom + delta.y < fixed.top - gap;
+    return apartX && apartY ||
+        apartX && !horizontal && !fixed.horizontal ||
+        apartY && !vertical && !fixed.vertical;
+  }
+}
