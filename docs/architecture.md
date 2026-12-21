@@ -313,8 +313,12 @@ Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního zapojovac�
 výskytu, dále podle Y, X a ID kusu. Bez adres v rámečku se sloupec vynechá.
 `LocalDesignationSequence` přiřazuje čísla v každé struktuře podle písmen.
 Před výpočtem uvolní jen označení vybraných kusů, aby šlo dvě jména vyměnit.
-Samostatný příkaz `RenumberDevices` ověří ID projektu a revizi, zopakuje výpočet
-pro celý výběr a přepíše místní kódy v jediné transakci. Čítače se neukládají.
+Samostatný příkaz `RenumberDevices` nese ID projektu, revizi a pro každý
+vybraný kus původní úplný název a výsledný místní kód. Při načtení příkazu
+jádro zopakuje výpočet a odmítne rozdílný výsledek i u kopií téže revize.
+Editor připravuje náhled, validaci i kontrolu velikosti po částech. Ověřený
+výsledek smí použít jen stejný příkaz nad totožným snímkem. Všechny změny
+se zapíšou v jediné transakci. Čítače se neukládají.
 Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
 
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
@@ -447,8 +451,11 @@ v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má lim
 1 MiB. Překročení limitu vrátí chybu `limit_exceeded`. Snímek serveru se nemění
 a MCP nemůže návrh schválit.
 
-Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. Stránka se může
-zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.
+Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. U nástroje
+`preview_device_numbering` se do limitu požadavku nezapočítávají položky
+`componentIds`. Celá zpráva včetně výběru smí mít nejvýše 3 MiB. Pro každou
+stránku použijte stejný výběr, protože vynechané kusy rezervují svá čísla.
+Stránka se může zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.
 Nástroje běží postupně, nejvýše 100 volání za sekundu. Načtení projektu a
 zpracování každého požadavku mají samostatný limit 10 sekund. Po překročení
 limitu server ukončí pracovní izolát i spojení.

@@ -212,7 +212,8 @@ class LocalDesignationSequence {
     Set<String> excluding = const {},
     this.start = 1,
     this.step = 1,
-  }) : _occupied = _occupiedFullDesignations(project, excluding: excluding) {
+  }) : _reservations =
+           _occupiedFullDesignations(project, excluding: excluding).iterator {
     if (start < 1 || start > 1000000 || step < 1 || step > 1000000) {
       throw const EcadException(
         Msg.invalidNumberingStep,
@@ -222,10 +223,24 @@ class LocalDesignationSequence {
   }
 
   final int start, step;
-  final Set<String> _occupied;
+  final Iterator<String> _reservations;
+  final _occupied = <String>{};
+  bool _ready = false;
+
+  Iterable<void> prepare() sync* {
+    while (_reservations.moveNext()) {
+      _occupied.add(_reservations.current);
+      yield null;
+    }
+    _ready = true;
+  }
+
   final _next = <String, int>{};
 
   ComponentReference take(StructureContext context, String prefix) {
+    if (!_ready) {
+      for (final _ in prepare()) {}
+    }
     final series = referenceKey('${context.prefix}-$prefix');
     var number = _next[series] ?? start;
     while (true) {
@@ -233,12 +248,6 @@ class LocalDesignationSequence {
         context: context,
         localDesignation: '$prefix$number',
       );
-      if (!validReferenceSegment(reference.localDesignation)) {
-        throw const EcadException(
-          Msg.componentReferenceContainsAnInvalidSegment,
-          code: 'invalid_structure',
-        );
-      }
       number += step;
       if (_occupied.add(referenceKey(reference.full))) {
         _next[series] = number;
@@ -248,31 +257,29 @@ class LocalDesignationSequence {
   }
 }
 
-Set<String> _occupiedFullDesignations(
+Iterable<String> _occupiedFullDesignations(
   EcadProject project, {
   Set<String> excluding = const {},
-}) {
-  final strips = {for (final strip in project.terminalStrips) strip.id: strip};
-  final occupied = {
-    for (final strip in strips.values) referenceKey(strip.reference.full),
-  };
+}) sync* {
+  final strips = <String, TerminalStrip>{};
+  for (final strip in project.terminalStrips) {
+    strips[strip.id] = strip;
+    yield referenceKey(strip.reference.full);
+  }
   final simple = RegExp(r'^[\w.]+$');
   for (final component in project.components) {
     if (excluding.contains(component.id)) continue;
     if (component.terminal case final terminal?) {
-      occupied.add(
-        referenceKey(
-          '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
-        ),
+      yield referenceKey(
+        '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
       );
     } else if (component.designation case final designation?) {
       final key = referenceKey(designation);
-      occupied.add(key);
+      yield key;
       // A bare literal such as K1 also reserves the root reference -K1.
-      if (simple.hasMatch(key)) occupied.add('-$key');
+      if (simple.hasMatch(key)) yield '-$key';
     }
   }
-  return occupied;
 }
 
 String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
@@ -281,7 +288,7 @@ String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
       if (component.terminal?.stripId == strip.id)
         referenceKey(component.terminal!.number),
   };
-  final fullDesignations = _occupiedFullDesignations(project);
+  final fullDesignations = _occupiedFullDesignations(project).toSet();
   for (var i = 1; ; i++) {
     final number = '$i';
     if (!occupied.contains(referenceKey(number)) &&

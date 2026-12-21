@@ -95,7 +95,7 @@ class ProjectEngine {
     for (final command in commands) {
       draft.apply(command);
     }
-    final candidate = draft.build(_project.revision + 1);
+    final candidate = draft.renumbered ?? draft.build(_project.revision + 1);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -232,6 +232,7 @@ class _Draft {
   final explicitWires = <String, Wire>{};
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
+  EcadProject? renumbered;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -339,18 +340,7 @@ class _Draft {
           );
         }
         requireRevision(_project, command.baseRevision);
-        final changes =
-            DeviceNumbering(_project)
-                .preview(
-                  componentIds: command.componentIds,
-                  start: command.start,
-                  step: command.step,
-                )
-                .changes;
-        _components.update(
-          changes.keys,
-          (c) => c.copyWith(reference: changes[c.id]),
-        );
+        renumbered = DeviceNumberingPreview.resolve(_project, command);
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():

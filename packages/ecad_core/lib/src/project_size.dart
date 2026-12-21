@@ -23,6 +23,24 @@ void requireProjectFileSize(EcadProject project) {
   }
 }
 
+Iterable<void> prepareProjectFileSize(EcadProject project) sync* {
+  for (final measure in [_FileSize.estimate, _FileSize.exact]) {
+    // Renumbering can replace every component while keeping every sheet.
+    for (final component in project.components) {
+      measure._bytes[component] ??= measure._size(component.toJson());
+      yield null;
+    }
+    for (final sheet in project.pages) {
+      measure._bytes[sheet] ??= measure._measure(
+        (items) => sheet._json(items, expand: measure._exact),
+      );
+      yield null;
+    }
+    if (measure.project(project) <= ProjectLimits.maxFileBytes) return;
+  }
+  requireProjectFileSize(project);
+}
+
 class _FileSize {
   _FileSize(this._exact);
   static final estimate = _FileSize(false), exact = _FileSize(true);

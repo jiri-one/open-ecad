@@ -99,15 +99,26 @@ sealed class EcadCommand {
         fields({'component'});
         return AddComponent(Component.fromJson(map['component']));
       case 'renumberDevices':
-        fields({'projectId', 'baseRevision', 'componentIds', 'start', 'step'});
+        fields({'projectId', 'baseRevision', 'assignments', 'start', 'step'});
         return RenumberDevices(
           projectId: jsonString(map, 'projectId', max: 128),
           baseRevision: jsonInteger(map, 'baseRevision'),
-          componentIds: jsonList(
+          assignments: jsonList(
             map,
-            'componentIds',
+            'assignments',
             max: ProjectLimits.maxComponents,
-          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+          ).map((value) {
+            final row = jsonObject(
+              value,
+              Msg.schemaCommand,
+              allowed: const {'componentId', 'before', 'after'},
+            );
+            return (
+              componentId: jsonString(row, 'componentId', max: 128),
+              before: jsonString(row, 'before', max: 4096),
+              localDesignation: jsonString(row, 'after', max: 64),
+            );
+          }),
           start: jsonInteger(map, 'start'),
           step: jsonInteger(map, 'step'),
         );
@@ -1051,23 +1062,37 @@ class AddComponent extends EcadCommand {
   };
 }
 
-class RenumberDevices extends EcadCommand {
+typedef DeviceNumberAssignment =
+    ({String componentId, String before, String localDesignation});
+
+final class RenumberDevices extends EcadCommand {
   RenumberDevices({
     required this.projectId,
     required this.baseRevision,
-    required Iterable<String> componentIds,
+    required Iterable<DeviceNumberAssignment> assignments,
     required this.start,
     required this.step,
-  }) : componentIds = List.unmodifiable(componentIds);
+  }) : assignments = List.unmodifiable(assignments);
+
   final String projectId;
   final int baseRevision, start, step;
-  final List<String> componentIds;
+  final List<DeviceNumberAssignment> assignments;
+  Iterable<String> get componentIds =>
+      assignments.map((row) => row.componentId);
+
   @override
   Map<String, Object?> toJson() => {
     'type': 'renumberDevices',
     'projectId': projectId,
     'baseRevision': baseRevision,
-    'componentIds': componentIds,
+    'assignments': [
+      for (final row in assignments)
+        {
+          'componentId': row.componentId,
+          'before': row.before,
+          'after': row.localDesignation,
+        },
+    ],
     'start': start,
     'step': step,
   };

@@ -1087,6 +1087,8 @@ abstract final class Msg {
   static const invalidNumberingSelection = CoreText._(
     'invalidNumberingSelection',
   );
+  static const numberingMismatch = CoreText._('numberingMismatch');
+  static const numberingRequestLimit = CoreText._('numberingRequestLimit');
   static const invalidNumberingStep = CoreText._('invalidNumberingStep');
   static const schemaSheetSection = CoreText._('schemaSheetSection');
   static const schemaSheetPosition = CoreText._('schemaSheetPosition');
@@ -1844,6 +1846,10 @@ const _messages = {
         "Přečíslování potvrďte samostatně v projektu, kde vznikl náhled.",
     'invalidNumberingSelection':
         "Vyberte každý přístroj jen jednou a pouze z nabídky pro zvolený rozsah.",
+    'numberingMismatch':
+        "Označení se liší od náhledu. Přepočítejte přečíslování.",
+    'numberingRequestLimit':
+        "Požadavek překračuje limit 3 MiB včetně výběru přístrojů.",
     'invalidNumberingStep':
         "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
     'schemaSheetSection': "sekce listů",
@@ -2599,6 +2605,10 @@ const _messages = {
         "Apply renumbering as a separate edit in the project used for the preview.",
     'invalidNumberingSelection':
         "Select each device only once from the devices available in this scope.",
+    'numberingMismatch':
+        "The designations differ from the preview. Preview the numbering again.",
+    'numberingRequestLimit':
+        "Request exceeds 3 MiB including the device selection.",
     'invalidNumberingStep':
         "The starting number and increment must be positive integers up to 1,000,000.",
     'schemaSheetSection': "sheet section",

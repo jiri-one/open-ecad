@@ -1600,6 +1600,95 @@ void main() {
   });
 
   test(
+    'stdio allocates one shared series for a selection larger than 64 KiB',
+    () async {
+      final components = <Component>[];
+      final sheets = <Sheet>[];
+      final ids = <String>[];
+      for (var n = 0; n < 100; n++) {
+        final devices = <Device>[];
+        for (var i = 0; i < 21; i++) {
+          final id = newId('component');
+          final name = i == 20 ? 'K${n * 2 + 1}' : 'K${3000 + n * 20 + i}';
+          final part = createBuiltinComponent(
+            componentId: id,
+            deviceId: 'dev_${n}_$i',
+            kind: DeviceKind.coil,
+            designation: name,
+            position: Vec2(120 + (i ~/ 7) * 280, 100 + (i % 7) * 86),
+          );
+          components.add(
+            part.component.copyWith(
+              designation: null,
+              reference: ComponentReference(localDesignation: name),
+            ),
+          );
+          devices.add(part.device);
+          if (i != 20) ids.add(id);
+        }
+        sheets.add(
+          Sheet(
+            id: 'page$n',
+            name: 'Electrical',
+            number: '${n + 1}',
+            devices: devices,
+          ),
+        );
+      }
+      final book = EcadProject(
+        id: project.id,
+        name: 'Selection',
+        revision: project.revision,
+        pages: sheets,
+        components: components,
+      );
+      await file.writeAsString(jsonEncode(book));
+      final client = await start();
+      final args = {'componentIds': ids, 'baseRevision': 7, 'limit': 1};
+      expect(utf8.encode(jsonEncode(args)).length, greaterThan(64 * 1024));
+      for (final index in [0, 1, 1999]) {
+        final page = await client.call('preview_device_numbering', {
+          ...args,
+          'offset': index,
+        });
+        final row = (page['items'] as List).single;
+        expect(row['componentId'], ids[index]);
+        expect(row['after'], index == 1999 ? '-K2100' : '-K${(index + 1) * 2}');
+        expect(page['nextOffset'], index == 1999 ? null : index + 1);
+      }
+      final stream = client.process.stdin;
+      for (final request in [
+        {
+          'method': 'tools/call',
+          'params': {'name': 'list_sheets', 'arguments': args},
+        },
+        {
+          'method': 'tools/call',
+          'params': {
+            'name': 'preview_device_numbering',
+            'arguments': args,
+            'extra': 'a' * 65537,
+          },
+        },
+        {
+          'method': 'tools/call',
+          'params': {
+            'name': 'preview_device_numbering',
+            'arguments': args,
+            'extra': 'a' * (3 * 1024 * 1024),
+          },
+        },
+      ]) {
+        stream.writeln(jsonEncode({'jsonrpc': '2.0', 'id': 10, ...request}));
+        final response = await client.receive();
+        expect(response['error']['data']['code'], 'limit_exceeded');
+      }
+      expect((await client.call('project_info'))['revision'], 7);
+      await client.close();
+    },
+  );
+
+  test(
     'recover after malformed, oversized, unknown and out-of-scope requests',
     () async {
       final other = await File(

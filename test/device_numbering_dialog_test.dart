@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/device_numbering.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
 EcadProject _project() {
@@ -66,6 +67,119 @@ Future<EditorController> _open(
 }
 
 void main() {
+  testWidgets(
+    'copying a maximum length prefix reports the problem without an edit',
+    (tester) async {
+      final original = const Component(
+        id: 'long',
+      ).copyWith(designation: 'A' * 64);
+      final book = EcadProject(
+        id: 'book',
+        name: 'Control',
+        components: [original],
+        pages: [Sheet(id: 'first', name: 'Overview', number: '1')],
+      );
+      final app = EditorController(
+        initialProject: book,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await tester.tap(find.byType(PopupMenuButton<String>));
+      await tester.pumpAndSettle();
+      await _tap(tester, l10n.newPhysicalComponentBasedOnThis);
+      expect(tester.takeException(), isNull);
+      expect(
+        app.status,
+        contains(Msg.componentTextIsInvalidOrItsDesignation.render()),
+      );
+      expect(app.project, same(book));
+      expect(app.canUndo, isFalse);
+    },
+  );
+
+  testWidgets(
+    'large previews yield, discard obsolete results and allow cancellation during validation',
+    (tester) async {
+      final components = <Component>[];
+      final pages = <Sheet>[];
+      for (var n = 0; n < 60; n++) {
+        final devices = <Device>[];
+        for (var i = 0; i < 30; i++) {
+          final index = n * 30 + i;
+          final name = 'K${5000 + index}';
+          final part = createBuiltinComponent(
+            componentId: 'coil$index',
+            deviceId: 'symbol$index',
+            kind: DeviceKind.coil,
+            designation: name,
+            position: Vec2(150 + (i ~/ 10) * 260, 100 + (i % 10) * 64),
+          );
+          components.add(
+            part.component.copyWith(
+              designation: null,
+              reference: ComponentReference(localDesignation: name),
+            ),
+          );
+          devices.add(part.device);
+        }
+        pages.add(
+          Sheet(
+            id: 'page$n',
+            name: 'Output',
+            number: '${n + 1}',
+            devices: devices,
+          ),
+        );
+      }
+      final book = EcadProject(
+        id: 'book',
+        name: 'Control',
+        components: components,
+        pages: pages,
+      );
+      final app = EditorController(
+        initialProject: book,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(const MaterialApp(home: Scaffold()));
+      void open() =>
+          showDeviceNumbering(tester.element(find.byType(Scaffold)), app);
+      const tick = Duration(milliseconds: 1);
+      open();
+      await tester.pump();
+      await tester.pump(tick);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.changesOneHistoryStep(1800)), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '10');
+      await tester.pump(tick);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      await tester.enterText(find.byType(TextFormField).first, '16');
+      await tester.pumpAndSettle();
+      expect(find.text('-K5000 → -K16'), findsOneWidget);
+      await tester.tap(find.text(l10n.applyChanges));
+      await tester.pump(tick);
+      expect(find.byType(LinearProgressIndicator), findsOneWidget);
+      expect(app.canUndo, isFalse);
+      await _tap(tester, l10n.cancel);
+      expect(app.project, same(book));
+      expect(app.canUndo, isFalse);
+      open();
+      await tester.pumpAndSettle();
+      await _tap(tester, l10n.applyChanges);
+      expect(app.project.components.first.designation, '-K1');
+      expect(app.project.components.last.designation, '-K1800');
+      expect(app.project.revision, 1);
+      app.undo();
+      expect(app.canUndo, isFalse);
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
   for (final language in ['cs', 'en']) {
     testWidgets('preview, scope, reservation and one undo step ($language)', (
       tester,

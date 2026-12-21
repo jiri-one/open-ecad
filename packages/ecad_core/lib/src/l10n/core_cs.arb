@@ -523,6 +523,8 @@
   "invalidSectionNumber": "Číslo listu musí začínat předponou sekce a obsahovat místní číslo.",
   "invalidNumberingTarget": "Přečíslování potvrďte samostatně v projektu, kde vznikl náhled.",
   "invalidNumberingSelection": "Vyberte každý přístroj jen jednou a pouze z nabídky pro zvolený rozsah.",
+  "numberingMismatch": "Označení se liší od náhledu. Přepočítejte přečíslování.",
+  "numberingRequestLimit": "Požadavek překračuje limit 3 MiB včetně výběru přístrojů.",
   "invalidNumberingStep": "Počáteční číslo a krok musí být celá kladná čísla do 1 000 000.",
   "schemaSheetSection": "sekce listů",
   "schemaSheetPosition": "pořadí listu",

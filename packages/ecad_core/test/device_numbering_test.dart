@@ -430,7 +430,10 @@ void main() {
       ]) {
         final invalid = EcadCommand.fromJson({
           ...command.toJson(),
-          'componentIds': ids,
+          'assignments': [
+            for (final id in ids)
+              {'componentId': id, 'before': '-K2', 'after': 'K1'},
+          ],
         });
         expect(
           () => engine.execute([invalid]),
@@ -455,6 +458,57 @@ void main() {
       engine.execute([const RenameProject('Changed')]);
       expect(() => engine.execute([command]), _fails('stale_revision'));
       expect(engine.project.name, 'Changed');
+    },
+  );
+
+  test(
+    'independent edits can reserve a different number at the same revision',
+    () {
+      final seed = _book([_piece('coil', 'K8', 150, 150)]);
+      final reserve = Component(
+        id: 'spare',
+        reference: ComponentReference(localDesignation: 'K7'),
+      );
+      final book = seed.copyWith(components: [...seed.components, reserve]);
+      final a = ProjectEngine(book)..execute([const RenameProject('Saved')]);
+      final b = ProjectEngine(book)..execute([
+        UpdateComponent(
+          reserve.copyWith(
+            reference: ComponentReference(localDesignation: 'K1'),
+          ),
+        ),
+      ]);
+      final preview = DeviceNumbering(a.project).preview();
+      expect(preview.changes['coil']!.full, '-K1');
+      expect(DeviceNumbering(b.project).preview().changes['coil']!.full, '-K2');
+      expect(a.project.revision, b.project.revision);
+      final before = b.project;
+      for (final _ in preview.prepareEdit()) {}
+      for (final command in [
+        preview.command,
+        EcadCommand.fromJson(jsonDecode(jsonEncode(preview.command.toJson()))),
+      ]) {
+        expect(() => b.execute([command]), _fails('numbering_mismatch'));
+        expect(b.project, same(before));
+        expect(b.undoHistory, hasLength(1));
+      }
+      final different = ProjectEngine(
+        before.copyWith(
+          components: [
+            before.components.first.copyWith(
+              reference: ComponentReference(localDesignation: 'K6'),
+            ),
+            reserve,
+          ],
+        ),
+      );
+      expect(
+        () => different.execute([preview.command]),
+        _fails('numbering_mismatch'),
+      );
+      expect(different.canUndo, isFalse);
+      a.execute([preview.command]);
+      expect(a.project.components.first.designation, '-K1');
     },
   );
 
