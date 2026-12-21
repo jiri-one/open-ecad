@@ -14,7 +14,7 @@ typedef ContactRow =
 
 typedef ContactColumn = ({DeviceKind symbol, List<ContactRow> rows});
 
-bool _contact(DeviceKind? symbol) => switch (symbol?.function) {
+bool _contact(DeviceKind symbol) => switch (symbol.function) {
   SymbolFunction.mainContact ||
   SymbolFunction.normallyOpen ||
   SymbolFunction.normallyClosed ||
@@ -46,28 +46,37 @@ extension ContactImages on ProjectResolver {
     }
     final model = components[source.componentId]?.electrical;
     if (model == null) return const [];
+    List<String> designations(ComponentFunction function) => [
+      for (final id in function.terminalIds)
+        if (model.terminalById(id) case final terminal?) terminal.designation,
+    ];
+
     final used = {source.functionId};
     final rows = <ContactRow>[];
     for (final target in otherOccurrences(source)) {
       final device = target.device;
       used.add(device.functionId);
+      if (device.symbol is PortBlockSpec) {
+        // Block ports can be reordered for layout.
+        final function = model.functionById(device.functionId);
+        final symbol = function?.symbolKind;
+        if (function != null && symbol != null && _contact(symbol)) {
+          rows.add(_row(function.id, symbol, designations(function), target));
+        }
+        continue;
+      }
       final kind = device.kind;
-      if (!_contact(kind)) continue;
+      if (kind == null || !_contact(kind)) continue;
       rows.add(
-        _row(device.functionId, kind!, [
+        _row(device.functionId, kind, [
           for (final p in ports(device)) p.label,
         ], target),
       );
     }
     for (final f in model.functions) {
       final kind = f.symbolKind;
-      if (used.contains(f.id) || !_contact(kind)) continue;
-      rows.add(
-        _row(f.id, kind!, [
-          for (final id in f.terminalIds)
-            if (model.terminalById(id) case final t?) t.designation,
-        ], null),
-      );
+      if (used.contains(f.id) || kind == null || !_contact(kind)) continue;
+      rows.add(_row(f.id, kind, designations(f), null));
     }
     return List.unmodifiable(rows);
   }

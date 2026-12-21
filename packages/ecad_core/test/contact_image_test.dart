@@ -9,6 +9,83 @@ import 'contact_image_fixture.dart';
 import 'wire_insertion_test.dart' show failsWith;
 
 void main() {
+  test('a typed contact block follows the pole order of its function', () {
+    final p = contactProject();
+    final engine = ProjectEngine(p);
+    final target = p.pages.last.deviceById('dev_open')!;
+    final pins = (target.symbol as BuiltinSymbolSpec).bindings;
+    final block = PortBlockSpec(
+      width: 50,
+      height: 40,
+      ports: [
+        BlockPort(
+          id: 'out',
+          terminalId: pins['out']!,
+          side: PortSide.right,
+          fraction: .5,
+        ),
+        BlockPort(
+          id: 'in',
+          terminalId: pins['in']!,
+          side: PortSide.left,
+          fraction: .5,
+        ),
+      ],
+    );
+    engine.execute([UpdateDevice('signals', target.copyWith(symbol: block))]);
+    final rows = ProjectResolver(
+      engine.project,
+    ).contactRows(p.pages.first.devices.single);
+    final row = rows.singleWhere((r) => r.functionId == 'open');
+    expect(row.target!.device.id, target.id);
+    expect((row.left, row.right), ('13', '14'));
+  });
+
+  test('locked images protect only the contact designations they print', () {
+    for (final form in ContactImageForm.values) {
+      final p = contactProject(image: ContactImageSettings(form: form));
+      final engine = ProjectEngine(p)
+        ..execute([const SetSheetLocked('control', true)]);
+      final relay = p.components.single;
+      final model = relay.electrical!;
+      final edit = UpdateComponent(
+        relay.copyWith(
+          electrical: model.copyWith(
+            terminals: [
+              for (final t in model.terminals)
+                t.designation == '13' ? t.copyWith(designation: '53') : t,
+            ],
+          ),
+        ),
+      );
+      if (form == ContactImageForm.mirror) {
+        expect(() => engine.execute([edit]), failsWith('locked_sheet'));
+        expect(engine.undoHistory, hasLength(1));
+      } else {
+        engine.execute([edit]);
+        expect(engine.undoHistory, hasLength(2));
+      }
+    }
+  });
+
+  test('removing a drawing moves its contact to the unlinked reserves', () {
+    final p = contactProject();
+    final engine = ProjectEngine(p);
+    final coil = p.pages.first.devices.single;
+    ContactRow open() => ProjectResolver(
+      engine.project,
+    ).contactRows(coil).singleWhere((r) => r.functionId == 'open');
+    engine.execute([
+      DeleteDevices('signals', {'dev_open'}),
+    ]);
+    expect(open().target, isNull);
+    expect((open().left, open().right), ('13', '14'));
+    engine.undo();
+    expect(open().target!.device.id, 'dev_open');
+    engine.redo();
+    expect(open().target, isNull);
+  });
+
   test(
     'only the main coil lists contacts, mapped poles and unused functions',
     () {
