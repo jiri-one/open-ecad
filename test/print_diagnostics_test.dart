@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/layout_diagnostics.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
@@ -292,6 +293,40 @@ void main() {
         cancelled: () => false,
       );
       expect(restored!.layout.pages.first.schematic.terminals, hasLength(1001));
+    },
+  );
+
+  testWidgets(
+    'switching project closes the active export route during preparation',
+    (tester) async {
+      final app = EditorController(
+        initialProject: _dense(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder:
+                  (context) => TextButton(
+                    onPressed: () => showExportDialog(context, app, pdf: true),
+                    child: const Text('Print'),
+                  ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Print'));
+      await tester.pump();
+      await tester.pump();
+      final confirm = find.widgetWithText(FilledButton, l10n.exportConfirm);
+      expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+      app.newProject();
+      await tester.pumpAndSettle();
+      expect(confirm, findsNothing);
+      expect(find.byType(ExportDialog), findsNothing);
+      expect(find.text('Print'), findsOneWidget);
     },
   );
 

@@ -21,10 +21,34 @@ Future<void> showExportDialog(
   final source = app.project;
   if (ExportFonts.loaded == null) await ExportFonts.load();
   if (!context.mounted || !identical(source, app.project)) return;
-  final options = await showDialog<ExportOptions>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  final sheet = app.sheet;
+  var cancelled = false;
+  final route = DialogRoute<ExportOptions>(
     context: context,
-    builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    builder:
+        (_) => ExportDialog(
+          project: source,
+          current: sheet,
+          pdf: pdf,
+          cancelled: () => cancelled || !identical(app.project, source),
+        ),
   );
+  void checkSource() {
+    if (identical(app.project, source) || cancelled) return;
+    cancelled = true;
+    if (route.isActive) navigator.removeRoute(route);
+  }
+
+  app.addListener(checkSource);
+  final ExportOptions? options;
+  try {
+    options = await navigator.push(route);
+  } finally {
+    cancelled = true;
+    app.removeListener(checkSource);
+  }
   if (options != null && context.mounted && identical(source, app.project)) {
     await app.exportProject(pdf: pdf, options: options);
   }
@@ -38,10 +62,12 @@ class ExportDialog extends StatefulWidget {
     required this.project,
     required this.current,
     required this.pdf,
+    this.cancelled,
   });
   final EcadProject project;
   final Sheet current;
   final bool pdf;
+  final bool Function()? cancelled;
 
   @override
   State<ExportDialog> createState() => _ExportDialogState();
@@ -77,11 +103,22 @@ class _ExportDialogState extends State<ExportDialog> {
   String? failure;
   ExportPreview? preview;
   int _request = 0;
+  bool _building = true;
 
   @override
   void initState() {
     super.initState();
-    _prepare();
+    if (widget.cancelled == null) {
+      _building = false;
+      _prepare();
+      return;
+    }
+    // Give the first frame and input a turn before laying out the choices.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || widget.cancelled?.call() == true) return;
+      setState(() => _building = false);
+      _prepare();
+    });
   }
 
   @override
@@ -125,7 +162,8 @@ class _ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _finish(int request, ExportOptions options) async {
-    bool cancelled() => !mounted || request != _request;
+    bool cancelled() =>
+        !mounted || request != _request || widget.cancelled?.call() == true;
     try {
       final result = await ExportPreview.prepare(
         widget.project,
@@ -195,68 +233,73 @@ class _ExportDialogState extends State<ExportDialog> {
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
         width: 460,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              _choice(l10n.exportPickSheets, scope, {
-                _Scope.all: l10n.exportAll,
-                _Scope.current:
-                    '${l10n.exportActive} · ${fullPageDesignation(widget.current)}',
-                _Scope.selection: l10n.exportChoose,
-              }, (value) => scope = value),
-              if (scope == _Scope.selection) ...[
-                TextField(
-                  controller: range,
-                  onChanged: _selectRange,
-                  decoration: InputDecoration(
-                    labelText: l10n.exportRange,
-                    helperText: l10n.exportRangeHelp,
-                    helperMaxLines: 3,
-                    errorText: error,
-                    errorMaxLines: 3,
+        child:
+            _building
+                ? const SizedBox(height: 216)
+                : SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _choice(l10n.exportPickSheets, scope, {
+                        _Scope.all: l10n.exportAll,
+                        _Scope.current:
+                            '${l10n.exportActive} · ${fullPageDesignation(widget.current)}',
+                        _Scope.selection: l10n.exportChoose,
+                      }, (value) => scope = value),
+                      if (scope == _Scope.selection) ...[
+                        TextField(
+                          controller: range,
+                          onChanged: _selectRange,
+                          decoration: InputDecoration(
+                            labelText: l10n.exportRange,
+                            helperText: l10n.exportRangeHelp,
+                            helperMaxLines: 3,
+                            errorText: error,
+                            errorMaxLines: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        SizedBox(
+                          height: 148,
+                          child: ListView.builder(
+                            primary: false,
+                            itemCount: _sections.length + sheets.length,
+                            itemBuilder: (_, i) {
+                              if (i < _sections.length) {
+                                final group = _sections[i];
+                                return _check(
+                                  l10n.exportSection(group.title),
+                                  group.ids,
+                                  section: true,
+                                );
+                              }
+                              final sheet = sheets[i - _sections.length];
+                              return _check(
+                                '${fullPageDesignation(sheet)} · ${sheet.name}',
+                                [sheet.id],
+                              );
+                            },
+                          ),
+                        ),
+                        Text(l10n.exportCount(selected.length)),
+                        const SizedBox(height: 16),
+                      ],
+                      _choice(l10n.exportPrintMode, mode, {
+                        PrintMode.colour: l10n.exportColour,
+                        PrintMode.grayscale: l10n.exportGrayscale,
+                        PrintMode.monochrome: l10n.exportMono,
+                      }, (value) => mode = value),
+                      _choice(l10n.exportMinWidth, width, {
+                        0.0: l10n.exportOriginalWidth,
+                        for (final mm in ExportOptions.minimumWidthsMm)
+                          mm: l10n.exportWidthMm(
+                            localDecimal(mm.toStringAsFixed(2)),
+                          ),
+                      }, (value) => width = value),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 148,
-                  child: ListView.builder(
-                    primary: false,
-                    itemCount: _sections.length + sheets.length,
-                    itemBuilder: (_, i) {
-                      if (i < _sections.length) {
-                        final group = _sections[i];
-                        return _check(
-                          l10n.exportSection(group.title),
-                          group.ids,
-                          section: true,
-                        );
-                      }
-                      final sheet = sheets[i - _sections.length];
-                      return _check(
-                        '${fullPageDesignation(sheet)} · ${sheet.name}',
-                        [sheet.id],
-                      );
-                    },
-                  ),
-                ),
-                Text(l10n.exportCount(selected.length)),
-                const SizedBox(height: 16),
-              ],
-              _choice(l10n.exportPrintMode, mode, {
-                PrintMode.colour: l10n.exportColour,
-                PrintMode.grayscale: l10n.exportGrayscale,
-                PrintMode.monochrome: l10n.exportMono,
-              }, (value) => mode = value),
-              _choice(l10n.exportMinWidth, width, {
-                0.0: l10n.exportOriginalWidth,
-                for (final mm in ExportOptions.minimumWidthsMm)
-                  mm: l10n.exportWidthMm(localDecimal(mm.toStringAsFixed(2))),
-              }, (value) => width = value),
-            ],
-          ),
-        ),
       ),
       actions: [
         if (pending)
