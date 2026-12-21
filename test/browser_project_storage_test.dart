@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
@@ -119,6 +120,33 @@ class _CountedSheet extends Sheet {
     encodings++;
     return super.toJson(records: records);
   }
+}
+
+class _CountedList<T> extends UnmodifiableListView<T> {
+  _CountedList(super.source);
+  int reads = 0;
+
+  @override
+  T operator [](int index) {
+    reads++;
+    return super[index];
+  }
+}
+
+class _Polygon extends DrawingGeometry {
+  _Polygon(this.vertices) : super(DrawingShape.polygon, vertices);
+  final _CountedList<Vec2> vertices;
+
+  @override
+  List<Vec2> get points => vertices;
+}
+
+class _Function extends ComponentFunction {
+  _Function(String id, this.ids) : super(id: id, name: id, terminalIds: ids);
+  final _CountedList<String> ids;
+
+  @override
+  List<String> get terminalIds => ids;
 }
 
 class _ObservedPersistence extends ProjectPersistence {
@@ -262,7 +290,64 @@ EcadProject _largeProject({bool titleBlock = true}) {
   );
 }
 
+Future<void> _interruptEncoding(
+  EcadProject project,
+  _CountedList<Object> items,
+  int expectedReads,
+) async {
+  final persistence = _ObservedPersistence();
+  items.reads = 0;
+  persistence.warmRecords(project, () => items.reads == 0);
+  await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+  expect(items.reads, inExclusiveRange(0, expectedReads));
+  expect(persistence.revisions, isEmpty);
+
+  items.reads = 0;
+  persistence.warmRecords(project, () => true);
+  await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+  expect(items.reads, expectedReads);
+  final encoded = await persistence.prepareProject(project);
+  expect(items.reads, expectedReads);
+  expect(encoded.source, persistence.encode(project));
+  expect(encoded.bytes, utf8.encode(encoded.source));
+}
+
 void _workingCopies() {
+  test('idle work can stop inside a single polygon', () async {
+    final points = _CountedList([
+      const Vec2(0, -0.0),
+      const Vec2(1e-8, .25),
+      for (var i = 2; i < ProjectLimits.maxPathSegments - 2; i++)
+        Vec2(i / 11, (i % 71).toDouble()),
+    ]);
+    final polygon = drawingFromPoints('outline', _Polygon(points));
+    final project = EcadProject(
+      id: 'drawing',
+      name: 'Plan',
+      pages: [
+        Sheet(id: 's', name: 'Plan', number: '1', graphics: [polygon]),
+      ],
+    );
+    await _interruptEncoding(project, points, points.length);
+  }, skip: !kIsWeb);
+
+  test('idle work can stop inside nested lists of one component', () async {
+    final ids = _CountedList([for (var i = 0; i < 256; i++) 't$i']);
+    final model = ElectricalModel(
+      terminals: [
+        for (final id in ids) ComponentTerminal(id: id, designation: id),
+      ],
+      functions: [for (var i = 0; i < 64; i++) _Function('f$i', ids)],
+    );
+    final project = EcadProject(
+      id: 'drawing',
+      name: 'Plan',
+      components: [Component(id: 'c', designation: '-X1', electrical: model)],
+      pages: [Sheet(id: 's', name: 'Plan', number: '1')],
+    );
+    await _interruptEncoding(project, ids, ids.length * model.functions.length);
+  }, skip: !kIsWeb);
+
   test('idle encoding prepares only the current open document', () async {
     final old = _CountedSheet('old'), closed = _CountedSheet('closed');
     final first = _CountedSheet('first'), other = _CountedSheet('other');
