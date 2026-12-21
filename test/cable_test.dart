@@ -17,9 +17,11 @@ import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/widgets/cable_cores.dart';
 import 'package:open_ecad/widgets/inventory.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cable_fixture.dart';
 import 'localization_test.dart' show pdfText;
+import 'mirror_test.dart' show mountEditor, rightClick, screenPoint;
 
 Future<EditorController> _show(
   WidgetTester tester,
@@ -308,6 +310,48 @@ void main() {
       expect(app.project.sameContent(before), isTrue);
     },
   );
+
+  testWidgets('a core label can be dragged directly and reset from the mark', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final p = cableProject();
+    final source = p.copyWith(
+      pages: [
+        p.pages.single.copyWith(graphics: [line()]),
+      ],
+    );
+    final edit = CableAssignments(source).across('run', 's', 'line');
+    final engine = ProjectEngine(source)..execute(edit.commandsFor(source));
+    final app = await mountEditor(tester, engine.project);
+    final core = app.project.componentById('run')!.cable!.rows.first;
+    Offset center() =>
+        SchematicLayout(
+          app.resolver,
+          app.sheet,
+        ).cableLabels[('line', core.id)]!.bounds.center;
+    Offset screen(Offset point) =>
+        screenPoint(tester, app, Vec2(point.dx, point.dy));
+    final start = center();
+    final drag = await tester.startGesture(screen(start));
+    const end = Offset(400, 270);
+    await drag.moveTo(screen(end));
+    await drag.up();
+    await tester.pumpAndSettle();
+    expect((center() - end).distance, lessThan(.001), reason: app.status);
+    expect(app.sheet.graphics.single.cableAnchors.keys, [core.id]);
+    expect(app.undoHistory, hasLength(1));
+    await rightClick(tester, screen(const Offset(240, 130)));
+    await tester.tap(find.text(l10n.alignCableLabels));
+    await tester.pumpAndSettle();
+    expect((center() - start).distance, lessThan(.001));
+    expect(app.sheet.graphics.single.cableAnchors, hasLength(2));
+    await rightClick(tester, screen(const Offset(240, 130)));
+    await tester.tap(find.text(l10n.resetCableLabels));
+    await tester.pumpAndSettle();
+    expect(app.sheet.graphics.single.cableAnchors, isEmpty);
+    expect(app.project.sameContent(engine.project), isTrue);
+  });
 
   test(
     'a printed core label can move, reset or be omitted as one object',

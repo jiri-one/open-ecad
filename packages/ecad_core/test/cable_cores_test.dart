@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/mcp.dart' show McpSession;
 import 'package:test/test.dart';
 
 import 'cable_fixture.dart';
@@ -638,6 +639,54 @@ void main() {
         ..execute([ComponentRemoval(p, 'lead').command]);
       expect(removal.project.pages.single.graphics, isEmpty);
       expect(removal.project.pages.single.wires, hasLength(1));
+    },
+  );
+
+  test(
+    'a live mark applies only the approved preview and undoes both changes',
+    () async {
+      final source = runs(3, wires: 2);
+      final engine = ProjectEngine(source);
+      final session = McpSession(
+        current: () => engine.project,
+        busy: () => false,
+        changed: () {},
+      );
+      addTearDown(session.close);
+      final status = await session.call('editor_status', {});
+      final reply = await session.call('propose_actions', {
+        'documentId': source.id,
+        'sessionId': status['sessionId'],
+        'requestId': 'mark',
+        'issuedAt': status['now'],
+        'baseRevision': source.revision,
+        'sheetId': 'panel',
+        'selectedDeviceIds': <String>[],
+        'actions': [
+          {'op': 'mark_cable', 'graphicId': 'line', 'cableId': 'lead'},
+        ],
+      });
+      expect(reply['status'], 'pending', reason: reply.toString());
+      expect(engine.project, same(source));
+      final proposal = session.pending!;
+      expect(
+        proposal.affected.map((r) => r.id),
+        unorderedEquals(['line', 'lead']),
+      );
+      expect(
+        session.approve(proposal, () {
+          engine.execute(
+            proposal.plan.commands,
+            expectedRevision: proposal.before.revision,
+          );
+          return true;
+        }),
+        isTrue,
+      );
+      expect(engine.project.sameContent(proposal.after), isTrue);
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(source), isTrue);
+      expect(engine.canUndo, isFalse);
     },
   );
 
