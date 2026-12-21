@@ -6,6 +6,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show StringCharacters;
+import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
@@ -893,25 +894,30 @@ List<PortAnnotation> _placePorts(
 String schematicKindName(DeviceKind kind) => definitionFor(kind).label;
 
 List<String> wrapSchematicText(String text, int width) {
+  if (width < 1) throw RangeError.range(width, 1, null, 'width');
   if (text.isEmpty) return const [];
   final lines = <String>[];
   var line = '';
-  for (final word in text.split(RegExp(r'\s+'))) {
-    if (line.length + word.length + 1 > width && line.isNotEmpty) {
+  var used = 0;
+  for (final word in nfc(text).split(RegExp(r'\s+'))) {
+    if (word.isEmpty) continue;
+    final length = word.characters.length;
+    if (used > 0 && used + length + 1 > width) {
       lines.add(line);
       line = '';
+      used = 0;
     }
-    if (word.length > width) {
-      if (line.isNotEmpty) {
-        lines.add(line);
-        line = '';
-      }
+    if (length > width) {
       final chars = word.characters.toList();
-      for (var start = 0; start < chars.length; start += width) {
-        final end = math.min(start + width, chars.length);
-        lines.add(chars.getRange(start, end).join());
+      var start = 0;
+      while (length - start > width) {
+        lines.add(chars.getRange(start, start + width).join());
+        start += width;
       }
+      line = chars.skip(start).join();
+      used = length - start;
     } else {
+      used += length + (used == 0 ? 0 : 1);
       line = line.isEmpty ? word : '$line $word';
     }
   }

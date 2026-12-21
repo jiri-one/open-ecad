@@ -200,12 +200,18 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test('caption wrapping keeps complete graphemes at the boundary', () {
     final prefix = 'x' * 41;
-    for (final grapheme in ['😀', 'a\u0301']) {
+    for (final grapheme in ['😀', 'b\u0301']) {
       expect(wrapSchematicText('$prefix${grapheme}y', 42), [
         '$prefix$grapheme',
         'y',
       ]);
     }
+    final composed = '${'č' * 40} A';
+    expect(wrapSchematicText(composed, 42), [composed]);
+    expect(wrapSchematicText('${'c\u030c' * 40} A', 42), [composed]);
+    expect(wrapSchematicText('${'😀' * 40} A', 42), ['${'😀' * 40} A']);
+    expect(wrapSchematicText('abcdefg h', 4), ['abcd', 'efg', 'h']);
+    expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);
   });
 
   test(

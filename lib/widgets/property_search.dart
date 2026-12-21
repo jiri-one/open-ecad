@@ -50,10 +50,10 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   int generation = 0, changes = 0;
   String? failure;
 
-  void _change(VoidCallback edit) {
+  void _change(VoidCallback edit, {bool keepSelection = false}) {
     setState(() {
       edit();
-      skip.clear();
+      if (!keepSelection) skip.clear();
       preview = null;
       failure = null;
       changes = 0;
@@ -79,7 +79,14 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
         if (step != null) {
           setState(() {
             preview = step;
-            changes = step.matches.where((m) => m.replacement != null).length;
+            changes =
+                step.matches
+                    .where(
+                      (m) =>
+                          m.replacement != null &&
+                          !skip.contains(m.property.component.id),
+                    )
+                    .length;
           });
           return;
         }
@@ -174,7 +181,9 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
             labelText: l10n.propertyReplacement,
             hintText: l10n.propertyRemoveMatch,
           ),
-          onChanged: (value) => _change(() => replacement = value),
+          onChanged:
+              (value) =>
+                  _change(() => replacement = value, keepSelection: true),
         ),
       Text(l10n.propertyFindHint),
       const Divider(),
@@ -213,9 +222,9 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
         onChanged:
             (include) => setState(() {
               if (include!) {
-                skip.remove(component.id);
+                if (skip.remove(component.id)) changes++;
               } else {
-                skip.add(component.id);
+                if (skip.add(component.id)) changes--;
               }
             }),
       );
@@ -231,8 +240,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
                 if (!_current()) return;
                 Navigator.pop(context);
                 widget.guard.app
-                  ..setSheet(occurrence.sheet.id)
-                  ..select({occurrence.device.id})
+                  ..navigateToDevice(occurrence.sheet.id, occurrence.device.id)
                   ..setPanel(SidePanel.properties);
               },
     );
@@ -242,7 +250,6 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
   Widget build(BuildContext context) {
     final result = preview;
     final error = failure;
-    final count = changes - skip.length;
     final theme = Theme.of(context);
     return Dialog(
       insetPadding: const EdgeInsets.all(16),
@@ -273,7 +280,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
                 Text(
                   [
                     l10n.propertyHits(result.matches.length),
-                    if (replacing) l10n.changesOneHistoryStep(count),
+                    if (replacing) l10n.changesOneHistoryStep(changes),
                   ].join(' · '),
                 )
               else if (query.isNotEmpty)
@@ -289,7 +296,7 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
                   if (replacing)
                     FilledButton(
                       onPressed:
-                          error != null || result == null || count == 0
+                          error != null || result == null || changes == 0
                               ? null
                               : () => _apply(result),
                       child: Text(l10n.applyChanges),

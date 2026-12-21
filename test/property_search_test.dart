@@ -90,6 +90,33 @@ void main() {
     );
   }
 
+  testWidgets('editing only the replacement keeps skipped components', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    await _prepare(tester);
+    await _tap(tester, 'Pump 2 → Fan 2');
+    await _input(tester, 'replacement', 'Pump');
+    expect(find.textContaining(l10n.changesOneHistoryStep(0)), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, l10n.applyChanges),
+          )
+          .onPressed,
+      isNull,
+    );
+    await _input(tester, 'replacement', 'Heater');
+    expect(find.textContaining(l10n.changesOneHistoryStep(1)), findsOneWidget);
+    await _tap(tester, l10n.applyChanges);
+    expect(app.project.components.first.description, 'Heater 1');
+    expect(app.project.components[1].description, 'Pump 2');
+    app.undo();
+    expect(app.project.components.first.description, 'Pump 1');
+    app.redo();
+    expect(app.project.components[1].description, 'Pump 2');
+  });
+
   testWidgets('a locked occurrence protects the shared component', (
     tester,
   ) async {
