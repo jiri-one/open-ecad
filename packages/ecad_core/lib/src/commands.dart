@@ -24,6 +24,88 @@ sealed class EcadCommand {
     void fields(Set<String> names) =>
         jsonObject(value, Msg.schemaCommand, allowed: {'type', ...names});
     switch (type) {
+      case 'defineBlock':
+        fields({'definition', 'basedOn', 'historical'});
+        return DefineBlock(
+          BlockDefinition.fromJson(map['definition']),
+          historical: jsonBool(map, 'historical', fallback: false),
+          basedOn:
+              map.containsKey('basedOn')
+                  ? jsonString(map, 'basedOn', max: 128)
+                  : null,
+        );
+      case 'linkBlock':
+        fields({'sheetId', 'instance'});
+        return LinkBlock(sheetId(), BlockInstance.fromJson(map['instance']));
+      case 'detachBlock':
+        fields({'sheetId', 'instanceId'});
+        return DetachBlock(sheetId(), jsonString(map, 'instanceId', max: 128));
+      case 'deleteBlock':
+        fields({'variantId', 'detach'});
+        return DeleteBlock(
+          jsonString(map, 'variantId', max: 128),
+          detach: jsonBool(map, 'detach', fallback: false),
+        );
+      case 'insertBlock':
+        fields({
+          'sheetId',
+          'revisionId',
+          'position',
+          'values',
+          'mirrored',
+          'rotation',
+        });
+        return InsertBlock(
+          sheetId(),
+          jsonString(map, 'revisionId', max: 128),
+          SymbolTransform(
+            origin: Vec2.fromJson(map['position']),
+            rotation: jsonNumber(map, 'rotation', fallback: 0),
+            mirrored: jsonBool(map, 'mirrored', fallback: false),
+          ),
+          values: blockValues(map['values'] ?? const {}),
+        );
+      case 'updateBlock':
+        fields({'instances', 'values', 'ports', 'defaults', 'restoreText'});
+        return UpdateBlock(
+          jsonList(
+            map,
+            'instances',
+            max: ProjectLimits.maxDevices,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+          values: blockValues(map['values'] ?? const {}),
+          restoreText:
+              jsonList(
+                map,
+                'restoreText',
+                max: ProjectLimits.maxTerminalReferences,
+                optional: true,
+              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
+          defaults:
+              jsonList(
+                map,
+                'defaults',
+                max: 128,
+                optional: true,
+              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
+          ports: jsonStringMap(
+            map['ports'] ?? const {},
+            ProjectLimits.maxPorts,
+          ),
+        );
+      case 'saveBlock':
+        fields({'sheetId', 'instanceId', 'members'});
+        return SaveBlock(
+          sheetId(),
+          jsonString(map, 'instanceId', max: 128),
+          members:
+              jsonList(
+                map,
+                'members',
+                max: ProjectLimits.maxDevices,
+                optional: true,
+              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
+        );
       case 'defineSheetProfile':
         fields({'profile'});
         return DefineSheetProfile(SheetProfile.fromJson(map['profile']));
@@ -353,8 +435,32 @@ sealed class EcadCommand {
       case 'updateDevice':
         fields({'sheetId', 'device'});
         return UpdateDevice(sheetId(), Device.fromJson(map['device']));
+      case 'installSymbol':
+        fields({'symbol', 'conflict'});
+        return InstallSymbol(
+          CustomSymbol.fromJson(map['symbol']),
+          conflict:
+              map['conflict'] == null
+                  ? null
+                  : jsonEnum(map, 'conflict', LibraryConflict.values),
+        );
+      case 'removeSymbol':
+        fields({'key'});
+        return RemoveSymbol(jsonString(map, 'key', max: 128));
+      case 'moveSymbolLibrary':
+        fields({'library', 'index'});
+        return MoveSymbolLibrary(
+          jsonString(map, 'library', max: 128),
+          jsonInteger(map, 'index', max: ProjectLimits.maxDevices),
+        );
+      case 'moveSymbol':
+        fields({'key', 'index'});
+        return MoveSymbol(
+          jsonString(map, 'key', max: 128),
+          jsonInteger(map, 'index', max: ProjectLimits.maxDevices),
+        );
       case 'replaceSymbols':
-        fields({'sheetId', 'ids', 'kind', 'wirePrefix'});
+        fields({'sheetId', 'ids', 'kind', 'wirePrefix', 'snapshot', 'ports'});
         return ReplaceSymbols(
           sheetId(),
           jsonList(
@@ -364,6 +470,14 @@ sealed class EcadCommand {
           ).map((id) => jsonString({'id': id}, 'id', max: 128)),
           jsonEnum(map, 'kind', DeviceKind.values),
           wirePrefix: jsonString(map, 'wirePrefix', max: 100),
+          snapshot:
+              map['snapshot'] == null
+                  ? null
+                  : CustomSymbol.fromJson(map['snapshot']),
+          ports:
+              map.containsKey('ports')
+                  ? jsonStringMap(map['ports'], 256)
+                  : const {},
         );
       case 'mirrorDevices':
         fields({'sheetId', 'ids'});
@@ -858,13 +972,61 @@ class MoveDevices extends EcadCommand {
   };
 }
 
+enum LibraryConflict { keep, replace }
+
+final class InstallSymbol extends EcadCommand {
+  const InstallSymbol(this.symbol, {this.conflict});
+  final CustomSymbol symbol;
+  final LibraryConflict? conflict;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'installSymbol',
+    'symbol': symbol.toJson(),
+    if (conflict != null) 'conflict': conflict!.name,
+  };
+}
+
+final class RemoveSymbol extends EcadCommand {
+  const RemoveSymbol(this.key);
+  final String key;
+  @override
+  Map<String, Object?> toJson() => {'type': 'removeSymbol', 'key': key};
+}
+
+final class MoveSymbolLibrary extends EcadCommand {
+  const MoveSymbolLibrary(this.library, this.index);
+  final String library;
+  final int index;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'moveSymbolLibrary',
+    'library': library,
+    'index': index,
+  };
+}
+
+final class MoveSymbol extends EcadCommand {
+  const MoveSymbol(this.key, this.index);
+  final String key;
+  final int index;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'moveSymbol',
+    'key': key,
+    'index': index,
+  };
+}
+
 class ReplaceSymbols extends EcadCommand {
   ReplaceSymbols(
     this.sheetId,
     Iterable<String> ids,
     this.kind, {
+    this.snapshot,
+    Map<String, String> ports = const {},
     String? wirePrefix,
-  }) : ids = List.unmodifiable(ids),
+  }) : ports = Map.unmodifiable(ports),
+       ids = List.unmodifiable(ids),
        wirePrefix = wirePrefix ?? newId('wire') {
     if (this.ids.isEmpty ||
         this.ids.toSet().length != this.ids.length ||
@@ -885,6 +1047,8 @@ class ReplaceSymbols extends EcadCommand {
   final String sheetId;
   final List<String> ids;
   final DeviceKind kind;
+  final CustomSymbol? snapshot;
+  final Map<String, String> ports;
   final String wirePrefix;
 
   @override
@@ -893,6 +1057,8 @@ class ReplaceSymbols extends EcadCommand {
     'sheetId': sheetId,
     'ids': ids,
     'kind': kind.name,
+    if (snapshot != null) 'snapshot': snapshot!.toJson(),
+    if (ports.isNotEmpty) 'ports': ports,
     'wirePrefix': wirePrefix,
   };
 }
@@ -2090,4 +2256,141 @@ class SetSheetDocumentFields extends EcadCommand {
     'sheetId': sheetId,
     'fields': fields,
   };
+}
+
+final class DefineBlock extends EcadCommand {
+  const DefineBlock(this.definition, {this.basedOn, this.historical = false});
+  final bool historical;
+  final BlockDefinition definition;
+  final String? basedOn;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'defineBlock',
+    if (historical) 'historical': true,
+    'definition': definition.toJson(),
+    if (basedOn != null) 'basedOn': basedOn,
+  };
+}
+
+final class LinkBlock extends EcadCommand {
+  const LinkBlock(this.sheetId, this.instance);
+  final String sheetId;
+  final BlockInstance instance;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'linkBlock',
+    'sheetId': sheetId,
+    'instance': instance.toJson(),
+  };
+}
+
+final class DetachBlock extends EcadCommand {
+  const DetachBlock(this.sheetId, this.instanceId);
+  final String sheetId, instanceId;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'detachBlock',
+    'sheetId': sheetId,
+    'instanceId': instanceId,
+  };
+}
+
+final class DeleteBlock extends EcadCommand {
+  const DeleteBlock(this.variantId, {this.detach = false});
+  final String variantId;
+  final bool detach;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'deleteBlock',
+    'variantId': variantId,
+    'detach': detach,
+  };
+}
+
+sealed class BlockOperation extends EcadCommand {}
+
+final class InsertBlock extends BlockOperation {
+  InsertBlock(
+    this.sheetId,
+    this.revisionId,
+    this.transform, {
+    Map<String, Object> values = const {},
+  }) : values = Map.unmodifiable(values);
+  final String sheetId, revisionId;
+  final SymbolTransform transform;
+  final Map<String, Object> values;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'insertBlock',
+    'sheetId': sheetId,
+    'revisionId': revisionId,
+    'position': transform.origin.toJson(),
+    'rotation': transform.rotation,
+    'mirrored': transform.mirrored,
+    'values': values,
+  };
+}
+
+final class UpdateBlock extends BlockOperation {
+  UpdateBlock(
+    Iterable<String> instances, {
+    Set<String> defaults = const {},
+    Set<String> restoreText = const {},
+    Map<String, Object> values = const {},
+    Map<String, String> ports = const {},
+  }) : defaults = Set.unmodifiable(defaults),
+       restoreText = Set.unmodifiable(restoreText),
+       instances = List.unmodifiable(instances),
+       values = Map.unmodifiable(values),
+       ports = Map.unmodifiable(ports);
+  final List<String> instances;
+  final Set<String> defaults, restoreText;
+  final Map<String, Object> values;
+  final Map<String, String> ports;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'updateBlock',
+    'instances': instances,
+    if (defaults.isNotEmpty) 'defaults': defaults.toList(),
+    if (restoreText.isNotEmpty) 'restoreText': restoreText.toList(),
+    'values': values,
+    'ports': ports,
+  };
+}
+
+final class SaveBlock extends BlockOperation {
+  SaveBlock(this.sheetId, this.instanceId, {Set<String> members = const {}})
+    : members = Set.unmodifiable(members),
+      decisions = const {};
+  SaveBlock._(this.sheetId, this.instanceId, this.members, this.decisions);
+
+  final String sheetId, instanceId;
+  final Set<String> members;
+  final Map<String, BlockTextDecision> decisions;
+  final String revisionId = newId('revision');
+
+  SaveBlock confirm(BlockTextDecision decision) {
+    final conflict = decision.conflict;
+    if (conflict.sheetId != sheetId ||
+        conflict.instanceId != instanceId ||
+        decisions.containsKey(conflict.id))
+      throw staleBlock;
+    return SaveBlock._(
+      sheetId,
+      instanceId,
+      members,
+      Map.unmodifiable({...decisions, conflict.id: decision}),
+    );
+  }
+
+  @override
+  Map<String, Object?> toJson() {
+    if (decisions.isNotEmpty) throw invalidBlock;
+    return {
+      'type': 'saveBlock',
+      'sheetId': sheetId,
+      'instanceId': instanceId,
+      'members': members.toList(),
+    };
+  }
 }

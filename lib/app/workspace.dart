@@ -26,6 +26,7 @@ import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
+import '../widgets/linked_blocks.dart' show reviewDrawingChanges;
 import '../widgets/findings_panel.dart';
 import '../widgets/terminal_editor.dart';
 import '../widgets/continuation_editor.dart';
@@ -951,7 +952,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           case EditorCommand.mirror:
             app.mirrorSelection();
           case EditorCommand.deleteSelection:
-            app.deleteSelection();
+            app.deleteSelection(review: reviewDrawingChanges(context, app));
           case EditorCommand.previousSheet:
             workspace.navigateSheet(-1);
           case EditorCommand.nextSheet:
@@ -1802,7 +1803,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           case 'paste':
             pasteSelection();
           case 'delete':
-            app.deleteSelection();
+            app.deleteSelection(review: reviewDrawingChanges(context, app));
           case 'edit':
             editSelectedDevice();
           case 'history':
@@ -2091,7 +2092,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.delete_outline,
         actionLabel(l10n.deleteSelection, EditorCommand.deleteSelection),
-        app.selectedIds.isEmpty ? null : app.deleteSelection,
+        app.selectedIds.isEmpty
+            ? null
+            : () =>
+                app.deleteSelection(review: reviewDrawingChanges(context, app)),
       ),
       _barButton(
         Icons.edit_outlined,

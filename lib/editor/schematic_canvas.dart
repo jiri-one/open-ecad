@@ -3994,10 +3994,7 @@ class _SchematicPainter extends CustomPainter {
         } else {
           _paintSymbol(
             canvas,
-            orientSymbol(
-              definitionFor(device.kind!).graphics,
-              device.transform,
-            ),
+            orientSymbol(device.symbolDrawing.graphics, device.transform),
             color,
           );
         }
@@ -4444,12 +4441,12 @@ class _SchematicPainter extends CustomPainter {
         ink: selected ? palette.selection : palette.ink,
         paper: palette.paper,
       );
-    } else if (device.kind case final kind?) {
+    } else if (device.kind != null) {
       _paintSymbol(
         canvas,
         orientSymbol(
           scene.printed?.symbols[device.id]?.graphics ??
-              definitionFor(kind).graphics,
+              device.symbolDrawing.graphics,
           device.transform,
         ),
         selected ? palette.selection : palette.ink,
@@ -4814,32 +4811,38 @@ class SymbolPreview extends StatelessWidget {
     required this.kind,
     required this.palette,
     this.size = 32,
+    this.snapshot,
   });
 
   final DeviceKind kind;
+  final CustomSymbol? snapshot;
   final CanvasPalette palette;
   final double size;
 
   @override
   Widget build(BuildContext context) => Semantics(
-    label: schematicKindName(kind),
+    label: snapshot?.name ?? schematicKindName(kind),
     image: true,
     child: SizedBox.square(
       dimension: size,
-      child: CustomPaint(painter: _SymbolPreviewPainter(kind, palette)),
+      child: CustomPaint(
+        painter: _SymbolPreviewPainter(
+          snapshot?.definition ?? definitionFor(kind),
+          palette,
+        ),
+      ),
     ),
   );
 }
 
 class _SymbolPreviewPainter extends CustomPainter {
-  const _SymbolPreviewPainter(this.kind, this.palette);
+  const _SymbolPreviewPainter(this.definition, this.palette);
 
-  final DeviceKind kind;
+  final SymbolDefinition definition;
   final CanvasPalette palette;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final definition = SymbolCatalog.definitionFor(kind);
     final scale = math.min(
       size.width / (definition.width + 8),
       size.height / (definition.height + 8),
@@ -4856,7 +4859,7 @@ class _SymbolPreviewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SymbolPreviewPainter oldDelegate) =>
-      kind != oldDelegate.kind || palette != oldDelegate.palette;
+      definition != oldDelegate.definition || palette != oldDelegate.palette;
 }
 
 void _paintSymbol(

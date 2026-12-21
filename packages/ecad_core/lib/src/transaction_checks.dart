@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'autoconnect.dart';
+import 'batch_sort.dart';
 import 'catalog.dart';
 import 'commands.dart';
 import 'corner_wiring.dart';
@@ -14,7 +15,7 @@ import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'wire_insertion.dart';
 
-void checkSchematicChanges(
+Iterable<void> checkSchematicChanges(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
@@ -24,7 +25,8 @@ void checkSchematicChanges(
   Map<String, Wire> connections,
   JunctionResult? junction, {
   SchematicDelta? delta,
-}) {
+  bool cooperative = false,
+}) sync* {
   if (junction != null) {
     if (cuts.isNotEmpty) throw _split;
     junction.check(after.sheetById(junction.sheet.id));
@@ -45,6 +47,10 @@ void checkSchematicChanges(
     final previous = original[sheet.id];
     if (identical(previous, sheet)) continue;
     if (previous != null) _checkDrawingLocks(previous, sheet);
+    if (cooperative) {
+      if (previous != null) yield* SheetRouting(previous).prepareRoutes();
+      yield* SheetRouting(sheet).prepareRoutes();
+    }
     if (commands.length > 1 && sheet.corners.isNotEmpty) {
       final start = previous ?? added[sheet.id];
       if (start != null) {
@@ -64,10 +70,10 @@ void checkSchematicChanges(
         renamedPorts.isNotEmpty &&
         sheet.devices.any((d) => renamedPorts.containsKey(d.id));
     if (sheet.devices.length > 1 || replaced)
-      _checkBodies(previous, sheet, replaced);
+      yield* _checkBodies(previous, sheet, replaced);
     if (replaced) _checkReplacementPorts(previous, sheet, renamedPorts);
     if (sheet.corners.length > 1) _checkCorners(previous, sheet);
-    _checkRoutes(
+    yield* _checkRoutes(
       previous,
       sheet,
       cut,
@@ -77,9 +83,10 @@ void checkSchematicChanges(
       connections,
       requested,
     );
+    yield null;
   }
   if (changed && !commands.every(_preservesWiring))
-    _checkNets(
+    yield* _checkNets(
       before,
       after,
       commands,
@@ -141,7 +148,7 @@ void _checkDrawingLocks(Sheet before, Sheet after) {
   }
 }
 
-void _checkRoutes(
+Iterable<void> _checkRoutes(
   Sheet? previous,
   Sheet sheet,
   CornerCut? cut,
@@ -150,8 +157,9 @@ void _checkRoutes(
   JunctionResult? junction,
   Map<String, Wire> connections,
   Set<Wire> requested,
-) {
+) sync* {
   if (sheet.wires.isEmpty) return;
+  var work = 0;
   final old = {
     for (final wire in previous?.wires ?? const <Wire>[]) wire.id: wire,
   };
@@ -170,6 +178,7 @@ void _checkRoutes(
     }
   }
   for (final wire in sheet.wires) {
+    if (++work % 16 == 0) yield null;
     final original = old[wire.id];
     if (original != null &&
         _sameEnds(original, wire) &&
@@ -239,7 +248,7 @@ bool _changedAnchors(Wire a, Wire b) {
 
 bool _sameEnds(Wire a, Wire b) => a.joins(b.from, b.to);
 
-void _checkNets(
+Iterable<void> _checkNets(
   EcadProject before,
   EcadProject after,
   List<EcadCommand> commands,
@@ -249,8 +258,10 @@ void _checkNets(
   Map<String, Wire> connections,
   Wire? freeLead,
   SchematicDelta? delta,
-) {
+) sync* {
   final local = delta?.networks(commands);
+  if (local == null)
+    yield* ConnectivityIndex.prepare(before, includeDrafts: true);
   final original = local?.$1 ?? ConnectivityIndex.forEditing(before);
   // A symbol can give the same physical terminal a different port name.
   WireEndpoint rename(WireEndpoint ref) => remapPort(ref, renamedPorts);
@@ -269,13 +280,32 @@ void _checkNets(
             ],
           );
   if (old.portNodes.isEmpty && splits.isEmpty) return;
+  yield null;
+  if (local == null)
+    yield* ConnectivityIndex.prepare(after, includeDrafts: true);
   final current = local?.$2 ?? ConnectivityIndex.forEditing(after);
-  final originalPorts = old.portNodes.keys;
-  if (splits.isEmpty &&
-      originalPorts.every(current.portNodes.containsKey) &&
-      old.disconnectedBy(current, originalPorts).isEmpty &&
-      current.disconnectedBy(old, originalPorts).isEmpty) {
-    return;
+  yield null;
+  if (splits.isEmpty) {
+    final ports = old.portNodes.keys;
+    var unchanged = true, count = 0;
+    for (final port in ports) {
+      if (!current.portNodes.containsKey(port)) {
+        unchanged = false;
+        break;
+      }
+      if (++count % 128 == 0) yield null;
+    }
+    for (final (source, target) in [(old, current), (current, old)]) {
+      if (!unchanged) break;
+      for (final pair in source.disconnectionSteps(target, ports)) {
+        if (pair != null) {
+          unchanged = false;
+          break;
+        }
+        yield null;
+      }
+    }
+    if (unchanged) return;
   }
   final deleted = <String>{};
   final disconnected = <String>{};
@@ -409,7 +439,10 @@ void _checkNets(
   };
   final nodes = {...current.portNodes, ...old.portNodes, ...bindings};
   final required = ConnectivityIndex.fromWiring(old.resolver, nodes, retained);
-  if (required.disconnectedBy(current, ports).isNotEmpty) throw _split;
+  for (final pair in required.disconnectionSteps(current, ports)) {
+    if (pair != null) throw _split;
+    yield null;
+  }
 
   bool explicitConnection(Wire wire) {
     if (wire.isAutomatic) {
@@ -427,8 +460,9 @@ void _checkNets(
     if (freeLead != null) freeLead,
     ...current.wires.where(explicitConnection),
   ]);
-  if (current.disconnectedBy(allowed, ports).isNotEmpty) {
-    throw _merge;
+  for (final pair in current.disconnectionSteps(allowed, ports)) {
+    if (pair != null) throw _merge;
+    yield null;
   }
 }
 
@@ -544,19 +578,30 @@ void _checkReplacementPorts(
   }
 }
 
-void _checkBodies(Sheet? previous, Sheet sheet, bool replaced) {
+Iterable<void> _checkBodies(Sheet? previous, Sheet sheet, bool replaced) sync* {
+  if (!replaced && previous != null && previous.sameSchematicBodies(sheet))
+    return;
+  var work = 0;
   late final old =
       previous == null
           ? const <String, RouteBox>{}
           : SheetRouting(previous).bodies;
-  final bodies = [
-    for (final device in sheet.devices) (device.id, WireRouter.body(device)),
-    if (replaced)
-      for (final marker in sheet.continuations)
-        (marker.id, WireRouter.markerBody(marker)),
-  ]..sort((a, b) => a.$2.left.compareTo(b.$2.left));
+  final bodies = <(String, RouteBox)>[];
+  for (final device in sheet.devices) {
+    bodies.add((device.id, WireRouter.body(device)));
+    if (++work % 64 == 0) yield null;
+  }
+  if (replaced) {
+    for (final marker in sheet.continuations) {
+      bodies.add((marker.id, WireRouter.markerBody(marker)));
+      if (++work % 64 == 0) yield null;
+    }
+  }
+  yield* sortInBatches(bodies, (a, b) => a.$2.left.compareTo(b.$2.left));
+  yield null;
   for (final (i, (id, body)) in bodies.indexed) {
     for (var j = i + 1; j < bodies.length; j++) {
+      if (++work % 256 == 0) yield null;
       final (otherId, other) = bodies[j];
       if (other.left >= body.right) break;
       if (!_overlap(body, other)) continue;
