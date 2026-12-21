@@ -15,7 +15,9 @@
   "mcpDesktop": "Live MCP connections are available in the Linux and Windows desktop editor.",
   "mcpAccess": "A paired client can read this document, including unsaved edits, and submit proposals. You decide on each change separately.",
   "mcpPair": "Create pairing code",
-  "mcpCode": "Start open_ecad mcp with the code in its OPEN_ECAD_PAIR_CODE environment variable. The code works once for two minutes. Keep it out of prompts and configuration files.",
+  "mcpWindowsCommand": "From the extracted editor folder, start the separate server with .\\open_ecad_cli.exe mcp",
+  "mcpSourceCommand": "In packages/ecad_core, run dart pub get once. Start the server with dart bin/open_ecad.dart mcp",
+  "mcpCode": "Pass the code in the server's OPEN_ECAD_PAIR_CODE environment variable at startup. The code works once for two minutes. Keep it out of prompts and configuration files.",
   "mcpConnect": "Allow this client",
   "mcpClient": "Client name supplied by the requester • {client} · PID {pid}",
   "@mcpClient": {

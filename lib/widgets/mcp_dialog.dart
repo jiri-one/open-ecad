@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/mcp.dart';
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
@@ -39,6 +41,12 @@ Future<void> showMcpConnection(BuildContext context, EditorController app) =>
                         Text(l10n.mcpAccess),
                         const SizedBox(height: 12),
                         if (host?.code case final code?) ...[
+                          SelectableText(
+                            defaultTargetPlatform == TargetPlatform.windows
+                                ? l10n.mcpWindowsCommand
+                                : l10n.mcpSourceCommand,
+                          ),
+                          const SizedBox(height: 12),
                           Text(l10n.mcpCode),
                           const SizedBox(height: 12),
                           SelectableText(

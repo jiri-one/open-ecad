@@ -95,6 +95,25 @@ void main() {
   }, skip: !Platform.isLinux);
 
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'Windows pairing shows the bundled CLI command ($language)',
+      (tester) async {
+        final original = Languages.current;
+        addTearDown(() => Languages.current = original);
+        Languages.current = language;
+        final app = await mountEditor(tester, wiredPoles());
+        await _tap(tester, findTooltip(l10n.mcpTitle));
+        await tester.runAsync(app.startMcp);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(r'.\open_ecad_cli.exe mcp'), findsOneWidget);
+        expect(find.textContaining('OPEN_ECAD_PAIR_CODE'), findsOneWidget);
+        await tester.runAsync(app.mcp!.close);
+        await tester.pumpAndSettle();
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.windows),
+      skip: !McpHost.supported,
+    );
+
     testWidgets('review one live batch, reject, apply and undo ($language)', (
       tester,
     ) async {

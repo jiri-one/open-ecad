@@ -500,8 +500,9 @@ vyhledá místo automaticky. Dvojice `x` a `y` určí přesnou polohu.
 
 ## Relace MCP s otevřeným dokumentem
 
-Příkaz `open_ecad mcp` bez cesty zprostředkuje stdio jedinému dokumentu.
-Editor na vyžádání vytvoří unixový socket v adresáři s právy 0700, na Windows
+Samostatné CLI s argumentem `mcp` bez cesty zprostředkuje stdio jedinému
+dokumentu. V balíku pro Windows ho spustíte příkazem `.\open_ecad_cli.exe mcp`.
+Editor na vyžádání vytvoří unixový socket s právy 0600 v adresáři s právy 0700, na Windows
 místní pojmenovanou rouru s oprávněním pro SID daného uživatele. Obě strany
 ověří uživatele protistrany. Adresu určí otisk jednorázového kódu. Proces
 dostane kód v proměnné prostředí `OPEN_ECAD_PAIR_CODE`. Po prvním spojení

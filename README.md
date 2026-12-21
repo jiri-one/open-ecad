@@ -191,9 +191,11 @@ cross-origin and HTTPS rules. See `OLLAMA_ORIGINS` in the
 1. On Linux or Windows, open a document. In the assistant panel, choose
    **External assistant via MCP → Create pairing code**. The web editor
    does not support local pairing.
-2. Start the stdio server with `open_ecad mcp` and no file argument. From
-   source, run `dart pub get` once in `packages/ecad_core`, then use
-   `dart bin/open_ecad.dart mcp`. Pass the code in the server process
+2. In the portable Windows folder, the editor is `open_ecad.exe` and the
+   stdio server command is `.\open_ecad_cli.exe mcp`. Set your client's
+   executable to the full path of `open_ecad_cli.exe` and pass `mcp` as its
+   only argument. From source, run `dart pub get` once in `packages/ecad_core`,
+   then use `dart bin/open_ecad.dart mcp`. Pass the code in the server process
    environment as `OPEN_ECAD_PAIR_CODE` using your client's secret prompt.
    Keep the code out of commands, saved configuration and model prompts.
 3. List the tools or call `editor_status`. Check the reported client name and
@@ -217,9 +219,9 @@ read the current state and submit a fresh proposal with a new ID.
 
 ### Read-only MCP server
 
-Run `dart pub get` in `packages/ecad_core` once. The command
-`open_ecad mcp project.oecad` serves one saved project over stdio. To run it
-from source, replace both absolute paths in this client configuration.
+To serve one saved project over stdio, run `.\open_ecad_cli.exe mcp project.oecad`
+from the portable Windows folder. From source, run `dart pub get` once in
+`packages/ecad_core` and replace both absolute paths in this client configuration.
 Tool descriptions and schemas are in English. Error messages follow the CLI
 language setting (environment or `--lang cs|en`). Error codes stay the same.
 

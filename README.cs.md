@@ -194,7 +194,9 @@ splňovat i pravidla prohlížeče pro přístup z jiného původu a HTTPS. Viz
 1. Na Linuxu nebo Windows otevřete dokument. V panelu asistenta zvolte
    **Externí asistent přes MCP → Vytvořit párovací kód**. Webový editor
    místní párování nepodporuje.
-2. Spusťte server stdio příkazem `open_ecad mcp` bez cesty k souboru.
+2. V rozbaleném balíku pro Windows spustíte editor souborem `open_ecad.exe`
+   a server stdio příkazem `.\open_ecad_cli.exe mcp`. V klientovi zadejte
+   úplnou cestu k `open_ecad_cli.exe` a jako jediný argument `mcp`.
    Při spuštění ze zdrojů v adresáři `packages/ecad_core` jednou spusťte
    `dart pub get` a pro server použijte `dart bin/open_ecad.dart mcp`.
    Pomocí výzvy klienta pro tajné údaje předejte kód serveru v proměnné prostředí
@@ -221,9 +223,10 @@ návrh s novým ID.
 
 ### Server MCP jen pro čtení
 
-V adresáři `packages/ecad_core` jednou spusťte `dart pub get`. Příkaz
-`open_ecad mcp projekt.oecad` zpřístupní jeden uložený projekt přes stdio.
-Pro spuštění ze zdrojů upravte obě absolutní cesty v této konfiguraci klienta.
+V rozbaleném balíku pro Windows příkaz `.\open_ecad_cli.exe mcp projekt.oecad`
+zpřístupní jeden uložený projekt přes stdio. Pro spuštění ze zdrojů jednou
+spusťte `dart pub get` v adresáři `packages/ecad_core` a upravte obě absolutní
+cesty v této konfiguraci klienta.
 Popisy nástrojů a schémata jsou anglicky. Jazyk chybových hlášení se řídí
 nastavením CLI (prostředí nebo `--lang cs|en`). Kódy chyb zůstávají stejné.
 

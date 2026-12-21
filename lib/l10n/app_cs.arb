@@ -15,7 +15,9 @@
   "mcpDesktop": "Živé připojení MCP je dostupné v desktopovém editoru pro Linux a Windows.",
   "mcpAccess": "Spárovaný klient smí číst tento dokument včetně neuložených úprav a předkládat návrhy. O každé změně rozhodujete zvlášť.",
   "mcpPair": "Vytvořit párovací kód",
-  "mcpCode": "Příkazu open_ecad mcp předejte kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
+  "mcpWindowsCommand": "Ve složce s rozbaleným editorem spusťte samostatný server příkazem .\\open_ecad_cli.exe mcp",
+  "mcpSourceCommand": "V adresáři packages/ecad_core spusťte jednou dart pub get. Server spustíte příkazem dart bin/open_ecad.dart mcp",
+  "mcpCode": "Při spuštění předejte serveru kód v proměnné prostředí OPEN_ECAD_PAIR_CODE. Kód můžete použít jednou během dvou minut. Nevkládejte ho do zadání ani do konfiguračních souborů.",
   "mcpConnect": "Povolit tohoto klienta",
   "mcpClient": "Jméno klienta uvedené žadatelem • {client} · PID {pid}",
   "@mcpClient": {
