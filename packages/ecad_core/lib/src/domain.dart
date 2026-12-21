@@ -1608,6 +1608,10 @@ class MountingLayout {
   Iterable<String> get supportIds sync* {
     if (surfaceComponentId case final id?) yield id;
     if (enclosureComponentId case final id?) yield id;
+    yield* stockIds;
+  }
+
+  Iterable<String> get stockIds sync* {
     for (final rail in rails) {
       if (rail.materialComponentId case final id?) yield id;
     }

@@ -30,7 +30,8 @@ enum RailStockStatus {
   static RailStockStatus compare(double? cutMm, int? installedMm) {
     if (cutMm == null) return unassigned;
     if (installedMm == null) return unknown;
-    if ((cutMm - installedMm).abs() <= mountingTolerance) return exact;
+    final tolerance = math.max(mountingTolerance, installedMm * 4.44e-16);
+    if ((cutMm - installedMm).abs() <= tolerance) return exact;
     return cutMm > installedMm ? insufficient : excess;
   }
 
@@ -86,6 +87,14 @@ extension on DinRail {
   double breadth(RectUnits box) => vertical ? box.width : box.height;
   double get origin => vertical ? startMm.y : startMm.x;
   double get line => vertical ? startMm.x : startMm.y;
+
+  RectUnits zoneFootprint(RectUnits box, double axis) {
+    final start = math.min(across(box), axis - widthMm / 2);
+    final end = math.max(across(box) + breadth(box), axis + widthMm / 2);
+    return vertical
+        ? box.copyWith(x: start, width: end - start)
+        : box.copyWith(y: start, height: end - start);
+  }
 }
 
 typedef _Body =
@@ -146,18 +155,26 @@ class CabinetAnalysis {
 
   static Map<String, double> cutLengths(EcadProject project) {
     final lengths = <String, double>{};
+    final errors = <String, double>{};
     for (final l in project.mountingLayouts) {
       for (final r in l.rails) {
         if (r.materialComponentId case final id?) {
-          lengths[id] = (lengths[id] ?? 0) + r.lengthMm;
+          // Accumulated rounding must not turn a matching cut list into surplus.
+          final sum = lengths[id] ?? 0.0;
+          final increment = r.lengthMm - (errors[id] ?? 0);
+          final next = sum + increment;
+          errors[id] = (next - sum) - increment;
+          lengths[id] = next;
         }
       }
     }
     return lengths;
   }
 
-  bool obstructed(RectUnits box) =>
-      layout.keepoutsMm.any((z) => mountingOverlap(z, box));
+  bool obstructed(RectUnits box, [DinRail? rail]) {
+    final area = rail == null ? box : rail.zoneFootprint(box, rail.line);
+    return layout.keepoutsMm.any((z) => mountingOverlap(z, area));
+  }
 
   RailSpace space(DinRail rail) {
     final blocked = <RailSpan>[];
@@ -283,8 +300,9 @@ class CabinetAnalysis {
         ));
       }
 
+      final footprint = rail.zoneFootprint(envelope, 0);
       for (final zone in layout.keepoutsMm) {
-        exclude(zone, envelope);
+        exclude(zone, footprint);
       }
       for (final other in _bodies) {
         if (other.placement.id == item.id) continue;

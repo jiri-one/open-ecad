@@ -137,7 +137,8 @@ class ProjectEngine {
         if (old == null || next == null) return true;
         final a = before.dimensionsFor(old), b = after.dimensionsFor(next);
         if (a.width != b.width || a.height != b.height) return true;
-        if (before.fullDesignation(old) == after.fullDesignation(next))
+        if (before.fullDesignation(old) == after.fullDesignation(next) &&
+            before.mountingEntry(placement) == after.mountingEntry(placement))
           return false;
         final bounds = before.mountingBounds(placement)!;
         return views.any((view) => visibleInMountingView(bounds, view));

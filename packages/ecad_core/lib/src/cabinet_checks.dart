@@ -9,6 +9,12 @@ extension _CabinetChecks on _Validation {
 
   Iterable<void> validateMounting() sync* {
     final placed = <String>{};
+    final supports = {
+      for (final l in project.mountingLayouts) ...[
+        if (l.surfaceComponentId case final id?) id,
+        if (l.enclosureComponentId case final id?) id,
+      ],
+    };
     for (final l in project.mountingLayouts) {
       yield null;
       id(l.id);
@@ -152,8 +158,7 @@ extension _CabinetChecks on _Validation {
         if (c == null ||
             c.kind != ComponentKind.physical ||
             c.usage != ComponentUsage.installed ||
-            c.id == l.surfaceComponentId ||
-            c.id == l.enclosureComponentId) {
+            supports.contains(c.id)) {
           add(
             'invalid_placement',
             Msg.placementMustReferenceAnInstalledPhysicalComponent,
@@ -208,7 +213,8 @@ extension _CabinetChecks on _Validation {
           layoutId: l.id,
         );
         final envelope = p.clearanceMm.expand(box);
-        if (analysis.obstructed(envelope)) {
+        final rail = analysis.rails[p.railId];
+        if (analysis.obstructed(envelope, rail)) {
           add(
             'restricted_mounting_zone',
             Msg.cabinetZoneBlocked,
@@ -233,7 +239,9 @@ extension _CabinetChecks on _Validation {
           }
         }
         boxes.add((item: p, box: box, envelope: envelope));
-        final rail = analysis.rails[p.railId];
+        if (p.railId == null && rules.railType != null) {
+          warn('unknown_rail_type', Msg.railRequired);
+        }
         if (p.railId != null && rail == null) {
           add(
             'missing_rail',

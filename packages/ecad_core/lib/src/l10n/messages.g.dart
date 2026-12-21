@@ -1341,6 +1341,7 @@ abstract final class Msg {
   static const railTypeMismatch = CoreText._('railTypeMismatch');
   static const railTypeUnspecified = CoreText._('railTypeUnspecified');
   static const mountEntryPending = CoreText._('mountEntryPending');
+  static const railRequired = CoreText._('railRequired');
 }
 
 const _messages = {
@@ -2312,6 +2313,8 @@ const _messages = {
     'railTypeUnspecified':
         "Doplňte typ profilu, aby šlo zkontrolovat požadovaný typ lišty.",
     'mountEntryPending': "Směr vstupu?",
+    'railRequired':
+        "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3284,6 +3287,8 @@ const _messages = {
     'railTypeUnspecified':
         "Enter the profile type to check it against the required rail type.",
     'mountEntryPending': "Cable entry?",
+    'railRequired':
+        "The device requires a specific profile. Assign a rail to check compatibility.",
   },
 };
 const _symbols = {

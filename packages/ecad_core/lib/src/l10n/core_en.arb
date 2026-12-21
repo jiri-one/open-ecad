@@ -1849,5 +1849,6 @@
   "railTypeInvalid": "Enter a non-empty rail type of up to 200 characters.",
   "railTypeMismatch": "The profile does not match the required rail type.",
   "railTypeUnspecified": "Enter the profile type to check it against the required rail type.",
-  "mountEntryPending": "Cable entry?"
+  "mountEntryPending": "Cable entry?",
+  "railRequired": "The device requires a specific profile. Assign a rail to check compatibility."
 }

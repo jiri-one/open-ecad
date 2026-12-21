@@ -688,5 +688,6 @@
   "railTypeInvalid": "Typ lišty zadejte jako neprázdný text do 200 znaků.",
   "railTypeMismatch": "Typ profilu neodpovídá požadovanému typu lišty.",
   "railTypeUnspecified": "Doplňte typ profilu, aby šlo zkontrolovat požadovaný typ lišty.",
-  "mountEntryPending": "Směr vstupu?"
+  "mountEntryPending": "Směr vstupu?",
+  "railRequired": "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit."
 }

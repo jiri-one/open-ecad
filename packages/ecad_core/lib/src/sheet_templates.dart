@@ -40,7 +40,7 @@ abstract final class SheetTemplates {
         sheet.mountingView == null
             ? null
             : project.mountingLayoutById(sheet.mountingView!.layoutId);
-    final components = SchematicSelection.selectedComponents(
+    final selected = SchematicSelection.selectedComponents(
       project,
       sheet.devices,
       includeSuppliers: true,
@@ -51,6 +51,20 @@ abstract final class SheetTemplates {
         ],
       },
     );
+    final otherStock = <String>{
+      if (layout != null)
+        for (final l in project.mountingLayouts)
+          if (l.id != layout.id) ...l.stockIds,
+    };
+    final shared = layout?.stockIds.where(otherStock.contains).toSet();
+    // The total installed length does not specify a share for this surface.
+    final components = [
+      for (final c in selected)
+        if (shared?.contains(c.id) == true)
+          c.copyWith(quantity: const Quantity.millimetres(null))
+        else
+          c,
+    ];
     final articles = ArticleRelations(project).usedBy(components);
     final strips = components.map((c) => c.terminal?.stripId).toSet();
     final links = sheet.continuations.map((m) => m.linkId).toSet();
