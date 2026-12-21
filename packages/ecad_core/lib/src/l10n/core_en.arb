@@ -12,7 +12,7 @@
   "schemaWireRange": "counter range",
   "schemaWireBinding": "physical wire number",
   "wireBindingInvalid": "The wire number does not match its path. Check the endpoints and label position.",
-  "wireFormatInvalid": "Use exactly one counter, each other field at most once and a valid separator of up to 8 characters.",
+  "wireFormatInvalid": "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
   "wireRangeInvalid": "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
   "wireNumberReviewRequired": "Review changes to the wire numbers before editing.",
   "wireNumberColumnMissing": "Column numbering requires a frame address for each wire.",

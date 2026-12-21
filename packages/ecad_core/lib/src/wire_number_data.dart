@@ -3,7 +3,7 @@ part of 'model.dart';
 
 enum WireNumberScope { project, structure, sheet, potentialKind }
 
-enum WireNumberField { sheet, column, counter }
+enum WireNumberField { sheet, column, group, counter }
 
 typedef FixedWireNumber = ({String wireId, String number});
 
@@ -42,12 +42,12 @@ final class WireNumberSeries {
     String prefix = '',
     this.scope = WireNumberScope.project,
     String separator = '-',
-    List<WireNumberField> fields = const [WireNumberField.counter],
+    List<WireNumberField>? fields,
     List<String> reserved = const [],
     List<WireNumberRange> ranges = const [],
   }) : prefix = printedIdentifier(prefix),
        separator = printedIdentifier(separator),
-       fields = List.unmodifiable(fields),
+       fields = List.unmodifiable(fields ?? defaultFields(scope)),
        reserved = List.unmodifiable(reserved.map(printedIdentifier)),
        ranges = List.unmodifiable(
          ranges.toList()..sort((a, b) => a.first.compareTo(b.first)),
@@ -59,6 +59,27 @@ final class WireNumberSeries {
   final List<WireNumberField> fields;
   final List<String> reserved;
   final List<WireNumberRange> ranges;
+
+  static List<WireNumberField> defaultFields(WireNumberScope scope) =>
+      switch (scope) {
+        WireNumberScope.project => const [WireNumberField.counter],
+        WireNumberScope.sheet => const [
+          WireNumberField.sheet,
+          WireNumberField.counter,
+        ],
+        _ => const [WireNumberField.group, WireNumberField.counter],
+      };
+
+  static bool supports(WireNumberScope scope, List<WireNumberField> fields) =>
+      fields.toSet().length == fields.length &&
+      fields.contains(WireNumberField.counter) &&
+      switch (scope) {
+        WireNumberScope.project => !fields.contains(WireNumberField.group),
+        WireNumberScope.sheet =>
+          fields.contains(WireNumberField.sheet) &&
+              !fields.contains(WireNumberField.group),
+        _ => fields.contains(WireNumberField.group),
+      };
 
   WireNumberSeries withReservations(List<String> labels) => WireNumberSeries(
     start: start,
@@ -106,7 +127,11 @@ final class WireNumberSeries {
       prefix: jsonString(map, 'prefix'),
       scope: jsonEnum(map, 'scope', WireNumberScope.values),
       fields: [
-        for (final f in jsonList(map, 'fields', max: 3))
+        for (final f in jsonList(
+          map,
+          'fields',
+          max: WireNumberField.values.length,
+        ))
           WireNumberField.values.where((v) => v.name == f).firstOrNull ??
               (throw invalidWireBinding),
       ],

@@ -2553,11 +2553,18 @@ void main() {
           ],
         }, 'missing_wire');
         await client.call(tool, {'sheetId': 'missing'}, 'missing_sheet');
+        final composed = await client.call(tool, {'prefix': ' Z\u030C '});
+        expect(composed['items'][0]['number'], 'Ž1');
+        await client.call(tool, {'prefix': 'Α'}, 'invalid_numbering');
+        await client.call(tool, {
+          'scope': 'potentialKind',
+          'fields': ['counter'],
+        }, 'invalid_numbering');
         for (final args in [
           {'digits': 13},
           {'start': 0},
           {'step': 0.5},
-          {'prefix': 'W '},
+          {'prefix': 'W\n'},
           {
             'reserved': [''],
           },

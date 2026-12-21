@@ -56,7 +56,7 @@ class _Sequence {
     expect(decoded.sameContent(project), isTrue);
     final book = decoded.wireNumbers!;
     final index = WireNumbering(decoded);
-    final occupied = <(String, String), int>{};
+    final occupied = <String, int>{};
     final bindings = <int>{};
     final printed = <List<String>>[];
     final analysed = <String>{};
@@ -69,11 +69,8 @@ class _Sequence {
       for (final path in PhysicalConnections(s).connections) {
         final b = index.bindingFor(path.steps.first.wire.id)!;
         bindings.add(b.id);
-        final group = scope == WireNumberScope.sheet ? s.id : '';
         final key = wireNumberKey(b.number);
-        if (!b.fixed) {
-          expect(occupied.putIfAbsent((group, key), () => b.id), b.id);
-        }
+        expect(occupied.putIfAbsent(key, () => b.id), b.id);
         expect(book.series.reserved.map(wireNumberKey), isNot(contains(key)));
         if (decoded.analyses(s)) {
           analysed.addAll(path.steps.map((step) => step.wire.id));
@@ -111,7 +108,7 @@ class _Sequence {
       reported.add(b.number);
     }
     expect(
-      RegExp(r'"(WN[0-9]+|FX[0-9]+)"').allMatches(csv).map((m) => m[1]),
+      RegExp(r'"(WN[^"]*|FX[0-9]+)"').allMatches(csv).map((m) => m[1]),
       orderedEquals(reported),
     );
     final physical = ProjectReadTools(
@@ -133,7 +130,9 @@ class _Sequence {
         expect(pages, hasLength(printed.length));
         for (final (i, text) in pages.indexed) {
           expect(
-            RegExp(r'WN[0-9]+|FX[0-9]+').allMatches(text).map((m) => m[0]),
+            RegExp(
+              r'WN[=+A-Z0-9-]+|FX[0-9]+',
+            ).allMatches(text).map((m) => m[0]),
             unorderedEquals(printed[i]),
             reason: decoded.pages[i].id,
           );

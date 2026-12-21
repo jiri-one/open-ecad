@@ -134,6 +134,24 @@ final class WireNumbering {
   List<WireNumberTarget>? _targets;
   Map<String, WireNumberTarget>? _byWire;
 
+  String _group(WireNumberScope scope, WireNumberTarget t) {
+    switch (scope) {
+      case WireNumberScope.project:
+        return project.id;
+      case WireNumberScope.sheet:
+        return t.sheet.id;
+      case WireNumberScope.structure:
+        return t.sheet.structure.isEmpty
+            ? 'S0'
+            : printedIdentifier(t.sheet.structure.prefix);
+      case WireNumberScope.potentialKind:
+        final p = _potentials.forNet(_net(t));
+        if (p == null) return 'U';
+        if (p.conflict != null) return 'X';
+        return p.source.protective ? 'PE' : 'P';
+    }
+  }
+
   List<WireNumberTarget> get targets {
     if (_targets == null) {
       for (final _ in prepare()) {}
@@ -427,7 +445,9 @@ final class WireNumbering {
         reserved: reserved ?? current.reserved,
         ranges: ranges ?? current.ranges,
         scope: scope ?? current.scope,
-        fields: fields ?? current.fields,
+        fields:
+            fields ??
+            (scope == null || scope == current.scope ? current.fields : null),
         separator: separator ?? current.separator,
       ),
       fixed:

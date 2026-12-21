@@ -1486,7 +1486,7 @@ const _messages = {
     'wireBindingInvalid':
         "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
     'wireFormatInvalid':
-        "Použijte jeden čítač, každou další položku nejvýše jednou a platný oddělovač do 8 znaků.",
+        "Zvolte jeden čítač, pro řadu po listech také list a pro strukturu či druh potenciálu také skupinu. Položky se nesmí opakovat. Oddělovač má nejvýše 8 platných znaků.",
     'wireRangeInvalid':
         "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
     'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
@@ -2526,7 +2526,7 @@ const _messages = {
     'wireBindingInvalid':
         "The wire number does not match its path. Check the endpoints and label position.",
     'wireFormatInvalid':
-        "Use exactly one counter, each other field at most once and a valid separator of up to 8 characters.",
+        "Use one counter, a sheet for sheet series and a group for structure or potential series. Use each field once. The separator accepts up to 8 valid characters.",
     'wireRangeInvalid':
         "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
     'wireNumberReviewRequired':

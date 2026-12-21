@@ -996,7 +996,7 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.',
+      'Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter, sheet for sheet scope, and group only and always for structure or potentialKind. Changing scope resets omitted fields. Numbers are unique project-wide except explicit fixed sharing in one net. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.',
       optional: {
         'sheetId': _lookupId,
         'start': InputField.integer(1, 1000000),

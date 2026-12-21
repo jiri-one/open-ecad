@@ -657,13 +657,8 @@ EcadProject? _followSheet(
   for (final _ in after._prepare([sheet])) {}
 
   Iterable<String> occupied() sync* {
-    if (book.series.scope == WireNumberScope.sheet) return;
     for (final page in next.project.pages) {
-      if (page.id == sheet.id ||
-          book.series.scope == WireNumberScope.structure &&
-              page.structure.key != sheet.structure.key) {
-        continue;
-      }
+      if (page.id == sheet.id) continue;
       for (final item in drawing.sheets[page.id] ?? const <_LabelEntry>[]) {
         yield item.key;
       }

@@ -501,6 +501,34 @@ void main() {
     );
   }
 
+  testWidgets('changing scope offers only distinct printed formats', (
+    tester,
+  ) async {
+    final app = await _open(tester, 'en');
+    await tester.tap(find.text(l10n.wireNumberSettings));
+    await tester.pumpAndSettle();
+    final scopes = find.byType(DropdownButtonFormField<WireNumberScope>);
+    await tester.ensureVisible(scopes);
+    await tester.tap(scopes);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.wireScopePotential).last);
+    await tester.pumpAndSettle();
+    final formats = find.byKey(const ValueKey(WireNumberScope.potentialKind));
+    await tester.ensureVisible(formats);
+    await tester.tap(formats);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.wireCounterField), findsNothing);
+    final format = [l10n.wireScopePotential, l10n.wireCounterField].join(' · ');
+    await tester.tap(find.text(format).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.wireApplyNumbers));
+    await tester.pumpAndSettle();
+    expect(app.project.wireNumbers!.series.fields, [
+      WireNumberField.group,
+      WireNumberField.counter,
+    ]);
+  });
+
   testWidgets('ranges, fixed labels and clearing use one confirmed edit each', (
     tester,
   ) async {

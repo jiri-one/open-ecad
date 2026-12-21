@@ -668,10 +668,11 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   listech vyřazených z analýzy. Nová čísla se na nich nevydávají.
 - Při úpravě projektu `followWireNumbers` sleduje úseky a elektrické konce.
   Při řezu rozhoduje poloha kotvy na původní trase. Nejasný řez, změnu
-  vývodu, různé pevné hodnoty při spojení a rezervaci po smazání potvrzuje
-  uživatel nad návrhem `WireNumberReview`. Nové vodiče dostávají volná
-  čísla. Shoda obou konců nestačí k převzetí čísla jiné souběžné trasy.
-  Párový vodič obsadí číslo na všech dotčených listech nebo strukturách.
+  vývodu, sloučení vazeb a zánik čísla potvrzuje uživatel nad návrhem
+  `WireNumberReview`. U všech původních čísel vidí cílové trasy a proveditelné
+  volby. Nezvolená čísla se rezervují, pokud je výslovně neuvolní.
+  Nové vodiče dostávají volná čísla. Shoda obou konců nestačí k převzetí
+  čísla jiné souběžné trasy.
   Vazby vyřazené z analýzy zůstávají v knize do další změny samotné trasy.
   Při úpravě vlastností bez změny geometrie zůstává stejná kniha i index
   popisků. Geometrie se načte z aktuálního listu.
@@ -685,8 +686,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   ponechá popisek na stránce.
 - Čtecí dotazy na úseky a náhled uvádějí u číslovaného vodiče `conductorId`,
   `storedNumber` a `storedFixed`. Položky `fields` skládají číslo z čítače
-  a volitelně listu a sloupce. `ranges` rezervuje uzavřené intervaly čítače.
-  `scope` oddělí řady podle struktury, listu nebo druhu potenciálu.
+  a volitelně listu, skupiny a sloupce. Řada po listech vyžaduje `sheet`.
+  Řada podle struktury nebo druhu potenciálu vyžaduje `group`. Skupinu
+  tvoří předpona struktury (`S0` pro prázdnou) nebo druh potenciálu
+  (`P` napájení, `PE` ochranný, `U` neurčený, `X` rozpor).
+  `ranges` rezervuje uzavřené intervaly čítače. Tištěný tvar obsadí číslo
+  v celém projektu. Jen na stejné síti lze výslovně sdílet shodné pevné číslo.
   `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
   a stránkuje až hotovou řadu. Poloha, rámová adresa a `firstWireId` se
   vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.

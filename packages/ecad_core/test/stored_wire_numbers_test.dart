@@ -380,9 +380,9 @@ void main() {
     final n = WireNumbering(p);
     for (final (scope, expected) in [
       (WireNumberScope.project, ['1', '2', '3']),
-      (WireNumberScope.sheet, ['1', '1', '1']),
-      (WireNumberScope.structure, ['1', '1', '2']),
-      (WireNumberScope.potentialKind, ['1', '1', '2']),
+      (WireNumberScope.sheet, ['1-1', '2-1', '3-1']),
+      (WireNumberScope.structure, ['+A-1', '+B-1', '+B-2']),
+      (WireNumberScope.potentialKind, ['P-1', 'PE-1', 'P-2']),
     ]) {
       final engine = ProjectEngine(p)
         ..execute([n.preview(scope: scope).command]);
@@ -392,11 +392,19 @@ void main() {
         reason: scope.name,
       );
     }
-    final plan = n.preview(
-      scope: WireNumberScope.potentialKind,
-      fixed: [(wireId: 'w1', number: 'W01'), (wireId: 'w2', number: 'w1')],
-    );
-    expect(plan.rowsFor(p).map((r) => r.number), ['W01', 'w1', '1']);
+    for (final scope in WireNumberScope.values.skip(1)) {
+      expect(
+        () => n.preview(scope: scope, fields: [WireNumberField.counter]),
+        _fails('invalid_numbering'),
+      );
+      expect(
+        () => n.preview(
+          scope: scope,
+          fixed: [(wireId: 'w1', number: 'W01'), (wireId: 'w2', number: 'w1')],
+        ),
+        _fails('wire_number_in_use'),
+      );
+    }
     expect(
       () => n.preview(
         scope: WireNumberScope.structure,

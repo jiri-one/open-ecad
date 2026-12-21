@@ -313,42 +313,25 @@ void main() {
     },
   );
 
-  test(
-    'an occupied destination is rejected before offering to confirm a transfer',
-    () {
-      final p = pairedBook(spareOn: 2);
-      final engine = ProjectEngine(p)..execute([
-        WireNumbering(p)
-            .preview(
-              scope: WireNumberScope.sheet,
-              fixed: [
-                (wireId: 'w1', number: 'FIX77'),
-                (wireId: 'extraWire', number: 'FIX77'),
-              ],
-            )
-            .command,
-      ]);
-      final before = engine.project;
-      expect(
-        () => engine.execute([
-          UpdateContinuationMarker(
-            'sheet1',
-            p.pages[1].continuations.single.copyWith(pairGroup: 'spare'),
-          ),
-        ]),
-        throwsA(
-          isA<EcadException>()
-              .having((e) => e.code, 'code', 'wire_number_in_use')
-              .having(
-                (e) => e.message,
-                'conflict',
-                allOf(contains('FIX77'), contains('extraWire')),
-              ),
+  test('a fixed number is occupied across all sheets before any transfer', () {
+    final p = pairedBook(spareOn: 2);
+    expect(
+      () => WireNumbering(p).preview(
+        scope: WireNumberScope.sheet,
+        fixed: [
+          (wireId: 'w1', number: 'FIX77'),
+          (wireId: 'extraWire', number: 'FIX77'),
+        ],
+      ),
+      throwsA(
+        isA<EcadException>().having(
+          (e) => e.code,
+          'code',
+          'wire_number_in_use',
         ),
-      );
-      expect(engine.project, same(before));
-    },
-  );
+      ),
+    );
+  });
 
   test('a draft retains its supply group without issuing new labels there', () {
     final pair = pairedBook();
@@ -393,7 +376,7 @@ void main() {
       WireNumbering(p).preview(scope: WireNumberScope.potentialKind).command,
     ]);
     final before = engine.project.wireNumbers!;
-    expect(before.bindings.map((b) => b.number), ['1', '1']);
+    expect(before.bindings.map((b) => b.number), ['P-1', 'U-1']);
     engine.execute([const AssignSheetProfile('sheet0', 'draft')]);
     final saved = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
     requireValidProject(saved);
@@ -402,7 +385,7 @@ void main() {
     expect(draft.preview().rowsFor(saved).map((r) => r.target.firstWireId), [
       'w2',
     ]);
-    expect(draft.labelsForSheet('sheet0').single.binding.number, '1');
+    expect(draft.labelsForSheet('sheet0').single.binding.number, 'P-1');
     expect(
       PotentialIndex(saved).ofWire(saved.pages.first.wires.single),
       isNull,
@@ -614,13 +597,13 @@ void main() {
       final index = WireNumbering(engine.project);
       expect(index.bindingFor('w0'), same(index.bindingFor('w1')));
       expect(index.labelsForSheet('sheet1').map((i) => i.binding.number), [
-        '1',
-        '2',
+        '1-1',
+        '2-1',
       ]);
       final json =
           jsonDecode(jsonEncode(engine.project)) as Map<String, dynamic>;
       requireValidProject(EcadProject.fromJson(json));
-      json['wireNumbers']['bindings'][1]['number'] = '01';
+      json['wireNumbers']['bindings'][1]['number'] = '01-01';
       expect(
         () => requireValidProject(EcadProject.fromJson(json)),
         throwsA(isA<EcadException>()),

@@ -80,8 +80,7 @@ final class _NumberPool {
         code: 'invalid_numbering',
       );
     }
-    if (s.fields.toSet().length != s.fields.length ||
-        !s.fields.contains(WireNumberField.counter) ||
+    if (!WireNumberSeries.supports(s.scope, s.fields) ||
         s.separator.runes.length > 8 ||
         !isPrintedIdentifier(s.separator)) {
       throw const EcadException(
@@ -121,30 +120,8 @@ final class _NumberPool {
   final reserved = <String>{};
   final held = <String>{};
   final used =
-      <
-        (String, String),
-        ({String number, WireNumberTarget target, bool fixed})
-      >{};
+      <String, ({String number, WireNumberTarget target, bool fixed})>{};
   final counters = <String, int>{};
-
-  Iterable<String> _groups(WireNumberTarget t) {
-    switch (series.scope) {
-      case WireNumberScope.project:
-        return const [''];
-      case WireNumberScope.sheet:
-        return {t.sheet.id, for (final s in t.sheets) s.id};
-      case WireNumberScope.structure:
-        return {
-          t.sheet.structure.key,
-          for (final s in t.sheets) s.structure.key,
-        };
-      case WireNumberScope.potentialKind:
-        final p = owner._potentials.forNet(owner._net(t));
-        if (p == null) return const ['unknown'];
-        if (p.conflict != null) return const ['conflict'];
-        return [p.source.protective ? 'protective' : 'supply'];
-    }
-  }
 
   Never _inUse(String number) =>
       throw EcadException(
@@ -164,26 +141,23 @@ final class _NumberPool {
         !retained && held.contains(key) ||
         _inReservedRange(t, key))
       _inUse(number);
-    for (final group in _groups(t)) {
-      final slot = (group, key);
-      final previous = used[slot];
-      if (previous != null &&
-          (!fixed ||
-              !previous.fixed ||
-              previous.number != number ||
-              owner._net(previous.target) != owner._net(t))) {
-        if (!retained) _inUse(number);
-        throw EcadException(
-          Msg.wireRouteConflict(
-            number,
-            previous.target.firstWireId,
-            t.firstWireId,
-          ),
-          code: 'wire_number_in_use',
-        );
-      }
-      if (!checkOnly) used[slot] = (number: number, target: t, fixed: fixed);
+    final previous = used[key];
+    if (previous != null &&
+        (!fixed ||
+            !previous.fixed ||
+            previous.number != number ||
+            owner._net(previous.target) != owner._net(t))) {
+      if (!retained) _inUse(number);
+      throw EcadException(
+        Msg.wireRouteConflict(
+          number,
+          previous.target.firstWireId,
+          t.firstWireId,
+        ),
+        code: 'wire_number_in_use',
+      );
     }
+    if (!checkOnly) used[key] = (number: number, target: t, fixed: fixed);
   }
 
   int _rangeIndex(int n) {
@@ -219,6 +193,7 @@ final class _NumberPool {
     final k = fields.indexOf(WireNumberField.counter);
     String part(WireNumberField f) => switch (f) {
       WireNumberField.sheet => printedIdentifier(t.sheet.number),
+      WireNumberField.group => owner._group(series.scope, t),
       WireNumberField.column =>
         t.address?.column.toString() ??
             (throw const EcadException(
@@ -253,8 +228,10 @@ final class _NumberPool {
   }
 
   String allocate(WireNumberTarget t) {
-    final groups = _groups(t);
-    final group = groups.first;
+    final group =
+        series.scope == WireNumberScope.structure
+            ? t.sheet.structure.key
+            : owner._group(series.scope, t);
     final affixes = _affixes(t);
     while (true) {
       final n = _availableCounter(counters[group] ?? series.start);
@@ -264,13 +241,9 @@ final class _NumberPool {
           affixes.$1.isEmpty && affixes.$2.isEmpty
               ? n.toString()
               : _checkedKey(number);
-      if (reserved.contains(key) ||
-          held.contains(key) ||
-          groups.any((g) => used.containsKey((g, key))))
+      if (reserved.contains(key) || held.contains(key) || used.containsKey(key))
         continue;
-      for (final g in groups) {
-        used[(g, key)] = (number: number, target: t, fixed: false);
-      }
+      used[key] = (number: number, target: t, fixed: false);
       return number;
     }
   }

@@ -188,21 +188,21 @@ class _WireNumbersState extends State<_WireNumbers> {
     }
   }
 
-  static final _formats = <List<WireNumberField>>[
-    [WireNumberField.counter],
-    for (final a in WireNumberField.values)
-      for (final b in WireNumberField.values)
-        if (a != b) ...[
-          if (a == WireNumberField.counter || b == WireNumberField.counter)
-            [a, b],
-          for (final c in WireNumberField.values)
-            if (c != a && c != b) [a, b, c],
-        ],
-  ];
+  static Iterable<List<WireNumberField>> _orders(
+    List<WireNumberField> prefix,
+  ) sync* {
+    if (prefix.contains(WireNumberField.counter)) yield prefix;
+    for (final field in WireNumberField.values) {
+      if (!prefix.contains(field)) yield* _orders([...prefix, field]);
+    }
+  }
+
+  static final _formats = _orders([]).toList();
   String _formatName(List<WireNumberField> fields) => fields
       .map(
         (f) => switch (f) {
           WireNumberField.counter => l10n.wireCounterField,
+          WireNumberField.group => _scopeName(scope),
           WireNumberField.sheet => l10n.wireSheetField,
           WireNumberField.column => l10n.wireColumnField,
         },
@@ -270,11 +270,17 @@ class _WireNumbersState extends State<_WireNumbers> {
                   DropdownMenuItem(value: s, child: Text(_scopeName(s))),
               ],
               onChanged: (s) {
-                if (s != null) _edit(() => scope = s);
+                if (s != null && s != scope) {
+                  _edit(() {
+                    scope = s;
+                    fields = WireNumberSeries.defaultFields(s);
+                  });
+                }
               },
             ),
             const SizedBox(height: 8),
             DropdownButtonFormField<int>(
+              key: ValueKey(scope),
               initialValue: _formats.indexWhere(
                 (f) => f.join() == fields.join(),
               ),
@@ -282,7 +288,11 @@ class _WireNumbersState extends State<_WireNumbers> {
               decoration: InputDecoration(labelText: l10n.wireNumberFields),
               items: [
                 for (final (i, format) in _formats.indexed)
-                  DropdownMenuItem(value: i, child: Text(_formatName(format))),
+                  if (WireNumberSeries.supports(scope, format))
+                    DropdownMenuItem(
+                      value: i,
+                      child: Text(_formatName(format)),
+                    ),
               ],
               onChanged: (i) {
                 if (i != null) _edit(() => fields = _formats[i]);

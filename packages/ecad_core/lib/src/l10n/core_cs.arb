@@ -12,7 +12,7 @@
   "schemaWireRange": "rozsah čítače",
   "schemaWireBinding": "číslo fyzického vodiče",
   "wireBindingInvalid": "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
-  "wireFormatInvalid": "Použijte jeden čítač, každou další položku nejvýše jednou a platný oddělovač do 8 znaků.",
+  "wireFormatInvalid": "Zvolte jeden čítač, pro řadu po listech také list a pro strukturu či druh potenciálu také skupinu. Položky se nesmí opakovat. Oddělovač má nejvýše 8 platných znaků.",
   "wireRangeInvalid": "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
   "wireNumberReviewRequired": "Před úpravou potvrďte změny čísel vodičů.",
   "wireNumberColumnMissing": "Pro číslování podle sloupce musí mít každý vodič adresu v rámečku.",
