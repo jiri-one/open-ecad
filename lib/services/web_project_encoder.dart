@@ -98,6 +98,31 @@ Iterable<String> _chunks(String source, int length) sync* {
 class _WebProjectEncoder {
   var _records = Expando<String>();
 
+  void warm(EcadProject project, bool Function() current) {
+    final cache = _RecordCache(_records);
+    final out = StringBuffer();
+    late final steps =
+        _writeFields(out, project.toJson(records: cache.defer)).iterator;
+    void slice() {
+      if (!current() || !identical(cache.previous, _records)) return;
+      final clock = Stopwatch()..start();
+      try {
+        while (steps.moveNext()) {
+          if (out.length > ProjectPersistence.maxFileBytes) return;
+          if (clock.elapsedMicroseconds < 2000) continue;
+          SchedulerBinding.instance.scheduleTask(slice, Priority.idle);
+          return;
+        }
+        _records = cache.current;
+      } on Exception {
+        // A failed warm-up must leave error reporting to the actual save.
+        return;
+      }
+    }
+
+    SchedulerBinding.instance.scheduleTask(slice, Priority.idle);
+  }
+
   Future<EncodedProject> prepare(EcadProject project) async {
     await Future<void>.delayed(Duration.zero);
     final clock = Stopwatch()..start();

@@ -6,6 +6,7 @@ import 'dart:typed_data' show BytesBuilder;
 import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'file_download.dart';
@@ -462,6 +463,10 @@ class ProjectPersistence {
   static Future<void> _autosaveQueue = Future<void>.value();
   late final _webEncoder = _WebProjectEncoder();
   String encode(EcadProject project) => _projectSource(project);
+
+  void warmRecords(EcadProject project, bool Function() current) {
+    if (kIsWeb) _webEncoder.warm(project, current);
+  }
 
   Future<EncodedProject> prepareProject(EcadProject project) async =>
       kIsWeb

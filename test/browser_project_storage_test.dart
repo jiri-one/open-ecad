@@ -5,8 +5,10 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/services/document_session.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -261,6 +263,31 @@ EcadProject _largeProject({bool titleBlock = true}) {
 }
 
 void _workingCopies() {
+  test('idle encoding prepares only the current open document', () async {
+    final old = _CountedSheet('old'), closed = _CountedSheet('closed');
+    final first = _CountedSheet('first'), other = _CountedSheet('other');
+    EcadProject project(List<Sheet> sheets) =>
+        EcadProject(id: 'drawing', name: 'Plan', pages: sheets);
+    final persistence = _ObservedPersistence();
+    final session = DocumentSession(project([old]), persistence: persistence);
+    session.replace(project([first, other]));
+    final before = (old.encodings, other.encodings);
+    await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+    expect(old.encodings, before.$1);
+    expect(other.encodings, before.$2 + 1);
+    expect(persistence.revisions, isEmpty);
+    session.engine.execute([UpdateSheet(first.copyWith(name: 'Changed'))]);
+    final count = other.encodings;
+    final encoded = await persistence.prepareProject(session.project);
+    expect(other.encodings, count);
+    expect(encoded.source, persistence.encode(session.project));
+    session.replace(project([closed]));
+    session.dispose();
+    final last = closed.encodings;
+    await SchedulerBinding.instance.scheduleTask(() {}, Priority.idle - 1);
+    expect(closed.encodings, last);
+  }, skip: !kIsWeb);
+
   test(
     'web encoding reuses unchanged sheets and drops superseded versions',
     () async {

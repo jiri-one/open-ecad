@@ -254,7 +254,9 @@ Prázdný vydaný formulář tím nebrání změně odstupu.
 `SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
 výskytů, montáží a účinných polí razítka po místním přepsání.
 `SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.
-Změna společných polí sdílí původní kresby a stránkování. Při přidání prázdného
+Změna společných polí sdílí původní kresby a stránkování. Listy se stejnou
+geometrií rámu a měřítkem sdílejí i dosazený text a sazbu polí bez místního
+přepsání a bez vazeb na konkrétní list nebo stranu. Při přidání prázdného
 listu na konec se zachovají začátky předchozích listů a aktualizuje se celkový
 počet stran. Znovu se svážou pole s počtem listů, počtem stran a odkazem na
 následující list. O zámku rozhodují výsledné řádky, takže změna mezer uvnitř
@@ -903,7 +905,10 @@ Na desktopu probíhá převod PDF v odděleném procesu a JSON kódování/dekó
 spuštění také přímo v pracovní složce, nikdy v jejích nadřazených složkách.
 Proměnné `ECAD_PDF_IMPORTER` a `ECAD_PDF_PYTHON` mají přednost. Python běží
 v režimu UTF-8, aby chybová zpráva převodníku zůstala čitelná. Ve webovém
-sestavení `compute` zůstává na hlavním vlákně. Aplikace i převodník zapisují v6,
+sestavení `compute` zůstává na hlavním vlákně. Po otevření projektu web
+v době nečinnosti po částech připraví JSON jednotlivých záznamů pro první
+uložení. Při změně snímku nebo zavření dokumentu přípravu ukončí.
+Aplikace i převodník zapisují v6,
 čtečka přijímá v4, v5 a v6. Chybějící struktura je prázdná a původní označení zůstává neprůhledným
 textem. Starší formáty se odmítají bez automatické migrace.
 Přímé spuštění binárky s `--project /cesta/projekt.oecad` má přednost před obnovou.
