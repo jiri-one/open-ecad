@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:collection';
+
 import 'article_catalog.dart';
 import 'article_assignment.dart';
 import 'article_relations.dart';
 import 'autoconnect.dart';
+import 'cabinet_analysis.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -16,6 +19,9 @@ import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 import 'wire_numbering.dart';
+
+part 'cabinet_checks.dart';
+part 'mechanical_checks.dart';
 
 enum DiagnosticSeverity { info, warning, error }
 
@@ -37,6 +43,8 @@ class Diagnostic {
     this.potential,
     this.sourceKey,
     this.layoutId,
+    this.railId,
+    this.mechanicalId,
     String? orderKey,
   }) : _orderKey =
            orderKey ??
@@ -44,6 +52,8 @@ class Diagnostic {
            markerId ??
            componentId ??
            articleId ??
+           mechanicalId ??
+           railId ??
            layoutId ??
            '';
   final String _orderKey;
@@ -65,6 +75,8 @@ class Diagnostic {
   final NetPotential? potential;
   final String? sourceKey;
   final String? layoutId;
+  final String? railId;
+  final String? mechanicalId;
 
   Map<String, Object?> toJson([ConnectionAddresses? addresses]) => {
     'severity': severity.name,
@@ -85,6 +97,8 @@ class Diagnostic {
     if (markerId != null) 'markerId': markerId,
     if (potential != null) 'potential': potential!.toJson(addresses),
     if (layoutId != null) 'layoutId': layoutId,
+    if (railId != null) 'railId': railId,
+    if (mechanicalId != null) 'mechanicalId': mechanicalId,
   };
   @override
   String toString() => '${severity.name}: $message';
@@ -201,6 +215,8 @@ class _Validation {
     String? markerId,
     NetPotential? potential,
     String? layoutId,
+    String? railId,
+    String? mechanicalId,
     String? orderKey,
   }) {
     diagnostics.add(
@@ -221,6 +237,8 @@ class _Validation {
         markerId: markerId,
         potential: potential,
         layoutId: layoutId,
+        railId: railId,
+        mechanicalId: mechanicalId,
         orderKey: orderKey,
       ),
     );
@@ -394,10 +412,7 @@ class _Validation {
             },
           ),
         ) ||
-        project.mountingLayouts.fold<int>(
-              0,
-              (n, l) => n + l.placements.length,
-            ) >
+        project.mountingLayouts.fold<int>(0, (n, l) => n + l.itemCount) >
             ProjectLimits.maxDevices ||
         project.pages.fold<int>(0, (n, s) => n + s.corners.length) >
             ProjectLimits.maxDevices ||
@@ -577,7 +592,7 @@ class _Validation {
           Msg.continuationLabelIsRepeated(link.label),
         );
     }
-    validateMounting();
+    yield* validateMounting();
     final numbers = <String>{};
     final pageLabels = <String>{};
     var segments = 0;
@@ -675,6 +690,8 @@ class _Validation {
         Msg.articleTextExceedsFormatLimits,
         articleId: a.id,
       );
+    if (a.massKg != null && !_distance(a.massKg!))
+      add('invalid_mass', Msg.invalidMass, articleId: a.id);
     if (!dimensions(a.dimensionsMm))
       add(
         'invalid_dimensions',
@@ -1551,100 +1568,6 @@ class _Validation {
     }
   }
 
-  void validateMounting() {
-    // Far below fabrication precision; shared with the surface-edge check.
-    const toleranceMm = 1e-8;
-    final placed = <String>{};
-    for (final layout in project.mountingLayouts) {
-      id(layout.id);
-      if (!text(layout.name, 200, required: true) ||
-          !positive(layout.widthMm) ||
-          !positive(layout.heightMm))
-        add(
-          'invalid_geometry',
-          Msg.mountingSurfaceRequiresANameAndPositive,
-          layoutId: layout.id,
-        );
-      if (layout.surfaceComponentId != null) {
-        final surface = resolver.components[layout.surfaceComponentId];
-        if (surface == null ||
-            surface.kind != ComponentKind.physical ||
-            surface.usage != ComponentUsage.installed)
-          add(
-            'invalid_surface_component',
-            Msg.mountingSurfaceMustReferenceAnInstalledPhysical,
-            componentId: layout.surfaceComponentId,
-            layoutId: layout.id,
-          );
-      }
-      final bounds = <RectUnits>[];
-      var overlaps = false;
-      for (final placement in layout.placements) {
-        id(placement.id);
-        final component = resolver.components[placement.componentId];
-        if (component == null ||
-            component.kind != ComponentKind.physical ||
-            component.usage != ComponentUsage.installed ||
-            component.id == layout.surfaceComponentId)
-          add(
-            'invalid_placement',
-            Msg.placementMustReferenceAnInstalledPhysicalComponent,
-            layoutId: layout.id,
-            componentId: placement.componentId,
-          );
-        if (!placed.add(placement.componentId))
-          add(
-            'duplicate_placement',
-            Msg.aPhysicalComponentMayBePlacedOnly,
-            layoutId: layout.id,
-            componentId: placement.componentId,
-          );
-        if (!point(placement.centerMm) || !rotation(placement.rotation))
-          add(
-            'invalid_geometry',
-            Msg.placementRequiresMmCoordinatesAndAQuarter,
-            layoutId: layout.id,
-          );
-        final box = resolver.mountingBounds(placement);
-        if (box == null) {
-          add(
-            'missing_mounting_dimensions',
-            Msg.aPlacedComponentRequiresWidthAndHeight,
-            componentId: placement.componentId,
-          );
-          continue;
-        }
-        if (box.x < -toleranceMm ||
-            box.y < -toleranceMm ||
-            box.x + box.width > layout.widthMm + toleranceMm ||
-            box.y + box.height > layout.heightMm + toleranceMm)
-          add(
-            'placement_outside_surface',
-            Msg.componentOutlineExceedsTheMountingSurface,
-            warning: true,
-            componentId: placement.componentId,
-            layoutId: layout.id,
-          );
-        if (!overlaps)
-          overlaps = bounds.any(
-            (b) =>
-                box.x < b.x + b.width - toleranceMm &&
-                b.x < box.x + box.width - toleranceMm &&
-                box.y < b.y + b.height - toleranceMm &&
-                b.y < box.y + box.height - toleranceMm,
-          );
-        bounds.add(box);
-      }
-      if (overlaps)
-        add(
-          'mounting_overlap',
-          Msg.componentOutlinesOverlapOnThisSurface,
-          warning: true,
-          layoutId: layout.id,
-        );
-    }
-  }
-
   Iterable<void> connectivityWarnings() sync* {
     yield* resolver.prepareAddresses();
     for (final conflict in resolver.addresses.conflicts) {
@@ -1672,7 +1595,11 @@ class _Validation {
     final analysed = project.pages.where(project.analyses);
     for (final sheet in analysed) {
       yield* AutoConnect.prepare(sheet);
-      final data = _SheetWiring.forSheet(sheet, resolver);
+      late _SheetWiring data;
+      for (final step in _SheetWiring.prepare(sheet, resolver)) {
+        if (step != null) data = step;
+        yield null;
+      }
       sheets.add(data);
       wired.addAll(data.wired);
       for (final port in data.ports) {
@@ -1851,24 +1778,35 @@ class _Validation {
 class _SheetWiring {
   static final _cache = Expando<_SheetWiring>();
 
-  static _SheetWiring forSheet(Sheet sheet, ProjectResolver resolver) {
+  static Iterable<_SheetWiring?> prepare(
+    Sheet sheet,
+    ProjectResolver resolver,
+  ) sync* {
     final last = _cache[sheet];
     // Terminal names can change without replacing a sheet.
     if (last != null &&
         last.parts.entries.every(
           (e) => identical(resolver.components[e.key], e.value),
         )) {
-      return last;
+      yield last;
+      return;
     }
-    return _cache[sheet] = _SheetWiring(sheet, resolver);
+    final result = _SheetWiring();
+    yield* result._collect(sheet, resolver);
+    _cache[sheet] = result;
+    yield result;
   }
 
-  _SheetWiring(Sheet sheet, ProjectResolver resolver) {
+  Iterable<_SheetWiring?> _collect(
+    Sheet sheet,
+    ProjectResolver resolver,
+  ) sync* {
     for (final wire in resolver.wires(sheet)) {
       used.add(wire.from);
       used.add(wire.to);
     }
     for (final device in sheet.devices) {
+      yield null;
       if (device.mode != OccurrenceMode.wiring) continue;
       parts[device.componentId] = resolver.components[device.componentId]!;
       final nodes = <ElectricalNode>{};
@@ -1978,7 +1916,10 @@ void requireValidProject(EcadProject project) {
   for (final _ in validateProjectStructure(project)) {}
 }
 
-Iterable<void> validateProjectStructure(EcadProject project) sync* {
+Iterable<void> validateProjectStructure(
+  EcadProject project, {
+  bool forPrinting = false,
+}) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _checks[project]?.diagnostics;
   if (diagnostics == null) {
@@ -1989,6 +1930,11 @@ Iterable<void> validateProjectStructure(EcadProject project) sync* {
   final errors =
       diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
+    if (forPrinting) {
+      errors.removeWhere((d) => d.code == 'mounting_opening_overlap');
+      // A printable drawing may still be invalid for editing.
+      if (errors.isEmpty) return;
+    }
     throw EcadException(
       errors.take(6).map((e) => e.text).reduce(Msg.combined),
       code: errors.first.code,

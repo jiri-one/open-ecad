@@ -42,18 +42,32 @@ abstract final class SheetTemplates {
         sheet.mountingView == null
             ? null
             : project.mountingLayoutById(sheet.mountingView!.layoutId);
-    final components = SchematicSelection.selectedComponents(
+    final selected = SchematicSelection.selectedComponents(
       project,
       sheet.devices,
       includeSuppliers: true,
       requiredComponents: {
         ...SchematicSelection.blockComponents(project, sheet.blocks),
         if (layout != null) ...[
-          if (layout.surfaceComponentId case final id?) id,
+          ...layout.supportIds,
           for (final item in layout.placements) item.componentId,
         ],
       },
     );
+    final otherStock = <String>{
+      if (layout != null)
+        for (final l in project.mountingLayouts)
+          if (l.id != layout.id) ...l.stockIds,
+    };
+    final shared = layout?.stockIds.where(otherStock.contains).toSet();
+    // The total installed length does not specify a share for this surface.
+    final components = [
+      for (final c in selected)
+        if (shared?.contains(c.id) == true)
+          c.copyWith(quantity: const Quantity.millimetres(null))
+        else
+          c,
+    ];
     final definitions = SchematicSelection.selectedBlocks(
       project,
       sheet.blocks,

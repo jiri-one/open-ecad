@@ -370,6 +370,42 @@ void main() {
     },
   );
 
+  test('only documented quantities of supplied modules share their parts', () {
+    final p = _project(
+      [
+        _item(
+          'frame',
+          parts: const [ArticlePart(articleId: 'unit', role: member, count: 2)],
+        ),
+        _item(
+          'unit',
+          parts: const [ArticlePart(articleId: 'clip', role: member, count: 3)],
+        ),
+        _item('clip'),
+      ],
+      [
+        _use('owner', 'frame', 2),
+        for (final id in ['left', 'right'])
+          _use(
+            id,
+            'unit',
+            3,
+            procurement: const Procurement(
+              source: ProcurementSource.included,
+              includedInComponentId: 'owner',
+            ),
+          ),
+      ],
+    );
+    expect(
+      {
+        for (final r in buildBom(p).breakdown)
+          r.article.id: r.knownPieces.toInt(),
+      },
+      {'unit': 4, 'clip': 18},
+    );
+  });
+
   test(
     'shared subassemblies expand once per owner, retaining roles and unknowns',
     () {

@@ -4,6 +4,9 @@ import 'dart:async';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'cabinet_guides.dart';
+import 'schematic_annotations.dart';
+
 class FindingsResult {
   FindingsResult._(this.findings);
 
@@ -53,6 +56,7 @@ class FindingsResult {
   }
 
   final ProjectFindings findings;
+  bool _hasLayoutWarnings = false;
   List<ProjectFinding> get items => failure == null ? findings.items : const [];
   final introduced = <int>{};
   int errors = 0, warnings = 0, info = 0;
@@ -149,23 +153,62 @@ class LiveFindings extends ChangeNotifier {
     final cached = _cached?.findings;
     late FindingsResult result;
     Iterable<void> evaluate() sync* {
-      yield* prepareProjectValidation(project);
-      result = FindingsResult._(ProjectFindings(project));
-      final ready = _cached;
-      if (ready != null &&
-          ready.failure == null &&
-          identical(ready.findings.diagnostics, result.findings.diagnostics)) {
-        yield* result.findings.prepareItems();
-        result
-          ..errors = ready.errors
-          ..warnings = ready.warnings
-          ..info = ready.info;
-        return;
+      var baseline = cached;
+      for (final snapshot in [project, if (previous != null) previous]) {
+        yield* prepareProjectValidation(snapshot);
+        final diagnostics = <Diagnostic>[];
+        final base = ProjectFindings(snapshot);
+        final core = base.diagnostics;
+        if (!core.any((d) => d.severity == DiagnosticSeverity.error)) {
+          final resolver = ProjectResolver(snapshot);
+          for (final sheet in snapshot.pages) {
+            if (sheet.mountingView != null) {
+              diagnostics.addAll(
+                CabinetGuides.forSheet(resolver, sheet).warnings,
+              );
+            } else if (sheet.devices.isNotEmpty ||
+                sheet.continuations.isNotEmpty) {
+              for (final layout in SchematicLayout.prepare(resolver, sheet)) {
+                if (layout != null) diagnostics.addAll(layout.warnings);
+                yield null;
+              }
+            } else {
+              continue;
+            }
+            yield null;
+          }
+        }
+        final findings =
+            diagnostics.isEmpty
+                ? base
+                : ProjectFindings(
+                  snapshot,
+                  diagnostics: [...core, ...diagnostics],
+                );
+        if (identical(snapshot, project)) {
+          result = FindingsResult._(findings)
+            .._hasLayoutWarnings = diagnostics.isNotEmpty;
+          final ready = _cached;
+          if (ready != null &&
+              !ready._hasLayoutWarnings &&
+              diagnostics.isEmpty &&
+              ready.failure == null &&
+              identical(
+                ready.findings.diagnostics,
+                result.findings.diagnostics,
+              )) {
+            yield* result.findings.prepareItems();
+            result
+              ..errors = ready.errors
+              ..warnings = ready.warnings
+              ..info = ready.info;
+            return;
+          }
+        } else {
+          baseline = findings;
+        }
       }
-      if (previous != null) yield* prepareProjectValidation(previous);
-      yield* result._evaluate(
-        cached ?? (previous == null ? null : ProjectFindings(previous)),
-      );
+      yield* result._evaluate(baseline);
     }
 
     // Web compute blocks input, and native isolates copy the entire drawing.

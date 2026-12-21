@@ -2,6 +2,8 @@
 import 'model.dart';
 export 'article_composition.dart';
 export 'article_price.dart';
+export 'cabinet.dart';
+export 'mechanics.dart';
 export 'cable.dart';
 
 const unchanged = Object();
@@ -395,6 +397,7 @@ class Article {
     this.partNumber,
     this.specification = '',
     this.dimensionsMm,
+    this.massKg,
     this.note = '',
     this.sourceUrl,
     this.packSize,
@@ -410,6 +413,7 @@ class Article {
   final String? partNumber;
   final String specification;
   final DimensionsMm? dimensionsMm;
+  final double? massKg;
   final String note;
   final String? sourceUrl;
   final Quantity? packSize;
@@ -440,6 +444,7 @@ class Article {
     Object? partNumber = unchanged,
     String? specification,
     Object? dimensionsMm = unchanged,
+    Object? massKg = unchanged,
     String? note,
     Object? sourceUrl = unchanged,
     Object? packSize = unchanged,
@@ -460,6 +465,10 @@ class Article {
             ? this.partNumber
             : partNumber as String?,
     specification: specification ?? this.specification,
+    massKg:
+        identical(massKg, unchanged)
+            ? this.massKg
+            : (massKg as num?)?.toDouble(),
     dimensionsMm:
         identical(dimensionsMm, unchanged)
             ? this.dimensionsMm
@@ -485,6 +494,7 @@ class Article {
     if (partNumber != null) 'partNumber': partNumber,
     'specification': specification,
     if (dimensionsMm != null) 'dimensionsMm': dimensionsMm!.toJson(),
+    if (massKg != null) 'massKg': massKg!,
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
     if (packSize != null) 'packSize': packSize!.toJson(),
@@ -506,6 +516,7 @@ class Article {
         'partNumber',
         'specification',
         'dimensionsMm',
+        'massKg',
         'note',
         'sourceUrl',
         'packSize',
@@ -528,6 +539,7 @@ class Article {
               ? null
               : jsonString(map, 'partNumber', max: 200),
       specification: jsonString(map, 'specification', max: 8192, fallback: ''),
+      massKg: map.containsKey('massKg') ? jsonNumber(map, 'massKg') : null,
       dimensionsMm:
           map['dimensionsMm'] == null
               ? null
@@ -1682,39 +1694,65 @@ class MountingPlacement {
     required this.componentId,
     required this.centerMm,
     this.rotation = 0,
+    this.railId,
+    this.requirements = const MountingRequirements(),
   });
   final String id;
   final String componentId;
   final Vec2 centerMm;
   final double rotation;
+  final String? railId;
+  final MountingRequirements requirements;
+  MountingMargins get clearanceMm => requirements.clearanceMm.rotated(rotation);
   MountingPlacement copyWith({
     String? id,
     String? componentId,
     Vec2? centerMm,
     double? rotation,
+    Object? railId = unchanged,
+    MountingRequirements? requirements,
   }) => MountingPlacement(
     id: id ?? this.id,
     componentId: componentId ?? this.componentId,
     centerMm: centerMm ?? this.centerMm,
     rotation: rotation ?? this.rotation,
+    railId: identical(railId, unchanged) ? this.railId : railId as String?,
+    requirements: requirements ?? this.requirements,
   );
   Map<String, Object?> toJson() => {
     'id': id,
     'componentId': componentId,
     'centerMm': centerMm.toJson(),
     'rotation': rotation,
+    if (railId != null) 'railId': railId,
+    if (!requirements.isEmpty) 'requirements': requirements.toJson(),
   };
   factory MountingPlacement.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaMountingPlacement,
-      allowed: const {'id', 'componentId', 'centerMm', 'rotation'},
+      allowed: const {
+        'id',
+        'componentId',
+        'centerMm',
+        'rotation',
+        'railId',
+        'requirements',
+      },
     );
     return MountingPlacement(
       id: jsonString(map, 'id', max: 128),
       componentId: jsonString(map, 'componentId', max: 128),
       centerMm: Vec2.fromJson(map['centerMm']),
       rotation: jsonNumber(map, 'rotation', fallback: 0),
+      railId:
+          map.containsKey('railId')
+              ? jsonString(map, 'railId', max: 128)
+              : null,
+      requirements:
+          map.containsKey('requirements')
+              ? MountingRequirements.fromJson(map['requirements'])
+              : const MountingRequirements(),
     );
   }
 }
@@ -1724,13 +1762,71 @@ class MountingLayout {
     required this.id,
     required this.name,
     this.surfaceComponentId,
+    this.enclosureComponentId,
+    this.usableDepthMm,
+    this.floorOffsetMm,
+    List<RectUnits> keepoutsMm = const [],
+    this.marginsMm = const MountingMargins(),
+    List<DinRail> rails = const [],
+    List<MountingOpening> openings = const [],
+    List<Busbar> busbars = const [],
+    List<MountingMeasure> measures = const [],
     required this.widthMm,
     required this.heightMm,
     List<MountingPlacement> placements = const [],
-  }) : placements = List.unmodifiable(placements);
+  }) : openings = List.unmodifiable(openings),
+       busbars = List.unmodifiable(busbars),
+       measures = List.unmodifiable(measures),
+       keepoutsMm = List.unmodifiable(keepoutsMm),
+       rails = List.unmodifiable(rails),
+       placements = List.unmodifiable(placements);
   final String id;
   final String name;
-  final String? surfaceComponentId;
+  final String? surfaceComponentId, enclosureComponentId;
+  final double? usableDepthMm, floorOffsetMm;
+  final List<RectUnits> keepoutsMm;
+  double? heightAboveFloor(Vec2 point) =>
+      floorOffsetMm == null ? null : floorOffsetMm! + heightMm - point.y;
+  final MountingMargins marginsMm;
+  final List<DinRail> rails;
+  final List<MountingOpening> openings;
+  final List<Busbar> busbars;
+  final List<MountingMeasure> measures;
+  int get itemCount =>
+      placements.length +
+      rails.length +
+      keepoutsMm.length +
+      openings.length +
+      busbars.length +
+      measures.length;
+  Iterable<String> get detailIds sync* {
+    for (final r in rails) yield r.id;
+    for (final b in busbars) yield b.id;
+    for (final h in openings) yield h.id;
+    for (final m in measures) yield m.id;
+  }
+
+  Iterable<String> get supportIds sync* {
+    if (surfaceComponentId case final id?) yield id;
+    if (enclosureComponentId case final id?) yield id;
+    yield* stockIds;
+  }
+
+  Iterable<String> get stockIds sync* {
+    for (final b in busbars) {
+      if (b.materialComponentId case final id?) yield id;
+    }
+    for (final rail in rails) {
+      if (rail.materialComponentId case final id?) yield id;
+    }
+  }
+
+  RectUnits get usableArea => RectUnits(
+    x: marginsMm.left,
+    y: marginsMm.top,
+    width: widthMm - marginsMm.left - marginsMm.right,
+    height: heightMm - marginsMm.top - marginsMm.bottom,
+  );
   final double widthMm;
   final double heightMm;
   final List<MountingPlacement> placements;
@@ -1738,6 +1834,15 @@ class MountingLayout {
     String? id,
     String? name,
     Object? surfaceComponentId = unchanged,
+    Object? enclosureComponentId = unchanged,
+    Object? usableDepthMm = unchanged,
+    Object? floorOffsetMm = unchanged,
+    List<RectUnits>? keepoutsMm,
+    MountingMargins? marginsMm,
+    List<DinRail>? rails,
+    List<Busbar>? busbars,
+    List<MountingMeasure>? measures,
+    List<MountingOpening>? openings,
     double? widthMm,
     double? heightMm,
     List<MountingPlacement>? placements,
@@ -1748,6 +1853,24 @@ class MountingLayout {
         identical(surfaceComponentId, unchanged)
             ? this.surfaceComponentId
             : surfaceComponentId as String?,
+    enclosureComponentId:
+        identical(enclosureComponentId, unchanged)
+            ? this.enclosureComponentId
+            : enclosureComponentId as String?,
+    usableDepthMm:
+        identical(usableDepthMm, unchanged)
+            ? this.usableDepthMm
+            : (usableDepthMm as num?)?.toDouble(),
+    floorOffsetMm:
+        identical(floorOffsetMm, unchanged)
+            ? this.floorOffsetMm
+            : (floorOffsetMm as num?)?.toDouble(),
+    keepoutsMm: keepoutsMm ?? this.keepoutsMm,
+    marginsMm: marginsMm ?? this.marginsMm,
+    rails: rails ?? this.rails,
+    busbars: busbars ?? this.busbars,
+    measures: measures ?? this.measures,
+    openings: openings ?? this.openings,
     widthMm: widthMm ?? this.widthMm,
     heightMm: heightMm ?? this.heightMm,
     placements: placements ?? this.placements,
@@ -1756,6 +1879,17 @@ class MountingLayout {
     'id': id,
     'name': name,
     if (surfaceComponentId != null) 'surfaceComponentId': surfaceComponentId,
+    if (enclosureComponentId != null)
+      'enclosureComponentId': enclosureComponentId,
+    if (usableDepthMm != null) 'usableDepthMm': usableDepthMm,
+    if (floorOffsetMm != null) 'floorOffsetMm': floorOffsetMm,
+    if (keepoutsMm.isNotEmpty)
+      'keepoutsMm': records(keepoutsMm, (z) => z.toJson()),
+    if (!marginsMm.isEmpty) 'marginsMm': marginsMm.toJson(),
+    if (rails.isNotEmpty) 'rails': records(rails, (r) => r.toJson()),
+    if (openings.isNotEmpty) 'openings': records(openings, (h) => h.toJson()),
+    if (busbars.isNotEmpty) 'busbars': records(busbars, (b) => b.toJson()),
+    if (measures.isNotEmpty) 'measures': records(measures, (m) => m.toJson()),
     'widthMm': widthMm,
     'heightMm': heightMm,
     'placements': records(placements, (v) => v.toJson()),
@@ -1768,6 +1902,15 @@ class MountingLayout {
         'id',
         'name',
         'surfaceComponentId',
+        'enclosureComponentId',
+        'usableDepthMm',
+        'floorOffsetMm',
+        'keepoutsMm',
+        'marginsMm',
+        'rails',
+        'openings',
+        'busbars',
+        'measures',
         'widthMm',
         'heightMm',
         'placements',
@@ -1780,13 +1923,64 @@ class MountingLayout {
           map['surfaceComponentId'] == null
               ? null
               : jsonString(map, 'surfaceComponentId', max: 128),
+      enclosureComponentId:
+          map.containsKey('enclosureComponentId')
+              ? jsonString(map, 'enclosureComponentId', max: 128)
+              : null,
+      floorOffsetMm:
+          map.containsKey('floorOffsetMm')
+              ? jsonNumber(map, 'floorOffsetMm')
+              : null,
+      openings:
+          jsonList(
+            map,
+            'openings',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(MountingOpening.fromJson).toList(),
+      busbars:
+          jsonList(
+            map,
+            'busbars',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(Busbar.fromJson).toList(),
+      measures:
+          jsonList(
+            map,
+            'measures',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(MountingMeasure.fromJson).toList(),
+      keepoutsMm:
+          jsonList(
+            map,
+            'keepoutsMm',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(RectUnits.fromJson).toList(),
+      usableDepthMm:
+          map.containsKey('usableDepthMm')
+              ? jsonNumber(map, 'usableDepthMm')
+              : null,
+      marginsMm:
+          map.containsKey('marginsMm')
+              ? MountingMargins.fromJson(map['marginsMm'])
+              : const MountingMargins(),
+      rails:
+          jsonList(
+            map,
+            'rails',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(DinRail.fromJson).toList(),
       widthMm: jsonNumber(map, 'widthMm'),
       heightMm: jsonNumber(map, 'heightMm'),
       placements:
           jsonList(
             map,
             'placements',
-            max: 20000,
+            max: ProjectLimits.maxDevices,
           ).map(MountingPlacement.fromJson).toList(),
     );
   }
@@ -1798,6 +1992,8 @@ class MountingView {
     this.originMm = Vec2.zero,
     required this.viewport,
     this.scaleDenominator = 1,
+    this.projection = MountingProjection.front,
+    this.showMeasures = true,
     this.showSurfaceDimensions = true,
     this.showComponentDimensions = false,
   });
@@ -1805,6 +2001,8 @@ class MountingView {
   final Vec2 originMm;
   final RectUnits viewport;
   final double scaleDenominator;
+  final MountingProjection projection;
+  final bool showMeasures;
   final bool showSurfaceDimensions;
   final bool showComponentDimensions;
   MountingView copyWith({
@@ -1812,6 +2010,8 @@ class MountingView {
     Vec2? originMm,
     RectUnits? viewport,
     double? scaleDenominator,
+    MountingProjection? projection,
+    bool? showMeasures,
     bool? showSurfaceDimensions,
     bool? showComponentDimensions,
   }) => MountingView(
@@ -1819,6 +2019,8 @@ class MountingView {
     originMm: originMm ?? this.originMm,
     viewport: viewport ?? this.viewport,
     scaleDenominator: scaleDenominator ?? this.scaleDenominator,
+    projection: projection ?? this.projection,
+    showMeasures: showMeasures ?? this.showMeasures,
     showSurfaceDimensions: showSurfaceDimensions ?? this.showSurfaceDimensions,
     showComponentDimensions:
         showComponentDimensions ?? this.showComponentDimensions,
@@ -1828,6 +2030,8 @@ class MountingView {
     'originMm': originMm.toJson(),
     'viewport': viewport.toJson(),
     'scaleDenominator': scaleDenominator,
+    if (projection != MountingProjection.front) 'projection': projection.name,
+    if (!showMeasures) 'showMeasures': false,
     'showSurfaceDimensions': showSurfaceDimensions,
     'showComponentDimensions': showComponentDimensions,
   };
@@ -1840,6 +2044,8 @@ class MountingView {
         'originMm',
         'viewport',
         'scaleDenominator',
+        'projection',
+        'showMeasures',
         'showSurfaceDimensions',
         'showComponentDimensions',
       },
@@ -1849,6 +2055,11 @@ class MountingView {
       originMm: Vec2.fromJson(map['originMm']),
       viewport: RectUnits.fromJson(map['viewport']),
       scaleDenominator: jsonNumber(map, 'scaleDenominator', fallback: 1),
+      projection:
+          map.containsKey('projection')
+              ? jsonEnum(map, 'projection', MountingProjection.values)
+              : MountingProjection.front,
+      showMeasures: jsonBool(map, 'showMeasures', fallback: true),
       showSurfaceDimensions: jsonBool(
         map,
         'showSurfaceDimensions',

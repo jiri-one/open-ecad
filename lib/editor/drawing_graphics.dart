@@ -10,8 +10,19 @@ import '../services/drawing_text.dart';
 import 'spatial_index.dart';
 
 class DrawingVisual {
-  DrawingVisual(DrawingElement element, {String? language})
-    : this._(DrawingInk(element, language: language));
+  DrawingVisual(
+    DrawingElement element, {
+    String? language,
+    double minimumStroke = 0,
+    bool includeText = true,
+  }) : this._(
+         DrawingInk(
+           element,
+           language: language,
+           minimumStroke: minimumStroke,
+           includeText: includeText,
+         ),
+       );
   DrawingVisual._(this._ink) {
     if (_ink.path case final segments?) {
       path = _makePath(segments)
@@ -106,30 +117,6 @@ class DrawingVisual {
     return parts.isEmpty
         ? null
         : DrawingVisual(element.copyWith(path: parts, dash: const []));
-  }
-
-  void paintStroke(void Function(Path) paint) {
-    Offset point(Vec2 p) => Offset(p.x, p.y);
-    _ink.visitStroke(
-      polygon:
-          (points) =>
-              paint(Path()..addPolygon(points.map(point).toList(), true)),
-      sector: (center, radius, from, to) {
-        final circle = Rect.fromCircle(center: point(center), radius: radius);
-        if (from == Vec2.zero) {
-          paint(Path()..addOval(circle));
-        } else {
-          final start = point(from).direction;
-          final angle = (point(to).direction - start) % (2 * math.pi);
-          paint(
-            Path()
-              ..moveTo(center.x, center.y)
-              ..arcTo(circle, start, angle, false)
-              ..close(),
-          );
-        }
-      },
-    );
   }
 
   bool intersects(Rect area) {

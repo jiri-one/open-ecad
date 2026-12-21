@@ -12,7 +12,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
-import 'package:open_ecad/services/mounting_annotations.dart';
+import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
@@ -723,40 +723,53 @@ void main() {
     },
   );
 
-  test('PDF clips clickable labels at the page edge', () async {
-    final source = _project();
-    final first = source.pages.first;
-    final marker = first.continuations.first;
-    final width =
-        SchematicLayout(
-          ProjectResolver(source),
-          first,
-        ).markerLabels[marker.id]!.referenceBounds.width;
-    final project = source.copyWith(
-      pages: [
-        first.copyWith(
-          continuations: [
-            marker.copyWith(
-              referenceAnchor: marker.labelTransform.toLocal(
-                Vec2(1198 + width / 2, 200),
+  test(
+    'a clipped reference leaves neither a partial value nor a clickable PDF area',
+    () async {
+      final source = _project();
+      final first = source.pages.first;
+      final marker = first.continuations.first;
+      final width =
+          SchematicLayout(
+            ProjectResolver(source),
+            first,
+          ).markerLabels[marker.id]!.referenceBounds.width;
+      final project = source.copyWith(
+        pages: [
+          first.copyWith(
+            continuations: [
+              marker.copyWith(
+                referenceAnchor: marker.labelTransform.toLocal(
+                  Vec2(1198 + width / 2, 200),
+                ),
               ),
-            ),
-            ...first.continuations.skip(1),
-          ],
+              ...first.continuations.skip(1),
+            ],
+          ),
+          ...source.pages.skip(1),
+        ],
+      );
+      final pdf = PdfDrawing(await exporter.pdf(project));
+      expect(
+        pdf.links.where((l) => l.page == 0 && l.target == 'peer'),
+        isEmpty,
+      );
+      final page = layoutDocument(project).pages.first;
+      expect(
+        page.readability.any(
+          (i) =>
+              i.kind == ReadabilityKind.clipped &&
+              i.removed &&
+              i.item == marker.id,
         ),
-        ...source.pages.skip(1),
-      ],
-    );
-    final pdf = PdfDrawing(await exporter.pdf(project));
-    final link = pdf.links.singleWhere(
-      (l) => l.page == 0 && l.target == 'peer',
-    );
-    expect(
-      link.rect.right,
-      closeTo(first.paperSizeMm.width * PdfPageFormat.mm, .001),
-    );
-    expect(link.rect.width, lessThan(2));
-  });
+        isTrue,
+      );
+      expect(
+        exporter.svg(project, sheetId: first.id),
+        isNot(contains('data-continuation="peer"')),
+      );
+    },
+  );
 
   test(
     'report and mounting PDF targets follow the same draft filter',
@@ -826,7 +839,7 @@ void main() {
           'terminal-1',
           'terminal-2',
         });
-        final annotations = layoutMountingAnnotations(resolver, sheet);
+        final annotations = CabinetGuides.forSheet(resolver, sheet).annotations;
         expect(annotations.any((a) => a.rotated), isTrue);
         final placements =
             resolver.layouts[sheet.mountingView!.layoutId]!.placements;

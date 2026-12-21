@@ -13,10 +13,15 @@ import 'export_pdf_objects.dart';
 int printLuma(int red, int green, int blue) =>
     (299 * red + 587 * green + 114 * blue + 500) ~/ 1000;
 
-bool monochromeBackground(String colour, {required bool outlined}) {
-  final rgb = int.parse(colour.substring(1), radix: 16);
-  return rgb == 0xffffff ||
-      outlined && printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255) >= 224;
+enum PrintTone {
+  dark,
+  light,
+  white;
+
+  static PrintTone of(int red, int green, int blue) {
+    if (red == 255 && green == 255 && blue == 255) return white;
+    return printLuma(red, green, blue) < 128 ? dark : light;
+  }
 }
 
 raster.Image _decode(String data) {
@@ -40,7 +45,41 @@ raster.Image _rgba(raster.Image decoded) =>
           noAnimation: true,
         );
 
-raster.Image printPixels(String data) => _rgba(_decode(data));
+class PrintBitmap {
+  PrintBitmap.rgba(this._width, this._height, this._bytes);
+  final int _width, _height;
+  final Uint8List _bytes;
+
+  factory PrintBitmap(String data) {
+    final image = _rgba(_decode(data));
+    return PrintBitmap.rgba(image.width, image.height, image.toUint8List());
+  }
+
+  int _column(double x) => (x * _width).floor().clamp(0, _width - 1);
+  int _row(double y) => (y * _height).floor().clamp(0, _height - 1);
+
+  bool transparent(double x, double y, double w, double h) {
+    final left = _column(x - w), right = _column(x + w);
+    final top = _row(y - h), bottom = _row(y + h);
+    // Large source regions are cheaper to sample at print resolution.
+    if ((right + 1 - left) * (bottom + 1 - top) > 16384) return false;
+    for (var j = top; j <= bottom; j++) {
+      var index = (j * _width + left) * 4 + 3;
+      for (var i = left; i <= right; i++, index += 4) {
+        if (_bytes[index] != 0) return false;
+      }
+    }
+    return true;
+  }
+
+  ({double alpha, PrintTone tone}) sample(double x, double y) {
+    final i = 4 * (_row(y) * _width + _column(x));
+    return (
+      alpha: _bytes[i + 3] / 255,
+      tone: PrintTone.of(_bytes[i], _bytes[i + 1], _bytes[i + 2]),
+    );
+  }
+}
 
 int _grey(Uint8List bytes, int i, PrintMode mode) {
   final grey = printLuma(bytes[i], bytes[i + 1], bytes[i + 2]);

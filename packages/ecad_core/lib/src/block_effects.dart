@@ -180,20 +180,27 @@ final class _FieldInputs {
     this.keys,
     this.label,
     this.devices,
+    this.mounted,
   );
   final SchematicPrint printed;
   final BlockInstance instance;
   final Map<String, String> keys;
   final DrawingElement? label;
   final List<Device> devices;
+  final List<PrintedField> mounted;
 
-  bool get present => label != null || devices.isNotEmpty;
+  bool get present => label != null || devices.isNotEmpty || mounted.isNotEmpty;
 
   bool unchanged(_FieldInputs other, bool sameDevices) {
     if (printed.sheet.id != other.printed.sheet.id ||
         !identical(label, other.label) ||
-        devices.length != other.devices.length)
+        devices.length != other.devices.length ||
+        mounted.length != other.mounted.length)
       return false;
+    for (final (i, field) in mounted.indexed) {
+      final next = other.mounted[i];
+      if (field.id != next.id || field.text != next.text) return false;
+    }
     if (label case final g?) {
       if (!printed.sameGraphicInputs(g, other.printed)) return false;
     }
@@ -214,6 +221,7 @@ final class _FieldInputs {
     for (final device in devices) {
       yield* printed.device(device);
     }
+    yield* mounted;
   }
 }
 
@@ -232,6 +240,7 @@ final class _BlockPrintIndex {
       for (final d in project.blockDefinitions) d.revisionId: d,
     };
     var work = 0;
+    final mounted = <String, List<PrintedField>>{};
     for (final page in project.pages) {
       if (page.blocks.isEmpty) continue;
       final printed = document.sheet(page).fields;
@@ -263,10 +272,24 @@ final class _BlockPrintIndex {
               keys,
               labels[id],
               devices[id] ?? const [],
+              mounted[id] ??= [],
             ),
           );
           if (++work % 32 == 0) yield null;
         }
+      }
+    }
+    for (final page in project.pages) {
+      final view = page.mountingView;
+      if (view == null) continue;
+      final printed = document.sheet(page).fields;
+      final layout = printed.resolver.layouts[view.layoutId];
+      if (layout == null) continue;
+      for (final p in layout.placements) {
+        if (++work % 64 == 0) yield null;
+        final fields = mounted[p.componentId];
+        if (fields == null) continue;
+        if (printed.mounting(p) case final field?) fields.add(field);
       }
     }
     _cache[project] = result;
@@ -348,7 +371,7 @@ Iterable<void> _checkBlockEffects(
         rendered: current?.text,
         previousRendered: prior?.text,
         printedField: identity,
-        sheetId: occurrence.sheet,
+        sheetId: identity?.mounting?.sheetId ?? occurrence.sheet,
         instanceId: occurrence.instance?.id,
         memberId: member,
         previousRevisionId:
@@ -425,6 +448,8 @@ Iterable<void> _checkBlockEffects(
     // A changed caption can displace other fields on the same page.
     if (old != null &&
         identical(old.inputs!.printed.sheet, page) &&
+        old.inputs!.mounted.isEmpty &&
+        field.inputs!.mounted.isEmpty &&
         !affected.putIfAbsent(page, () => readsChanges(page)))
       continue;
     if (old != null &&

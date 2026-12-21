@@ -35,6 +35,10 @@ String describeBlockEffect(BlockTextEffect effect) {
         PrintedFieldKind.pin => l10n.symbolPinLabel,
       },
       if (field.portId case final id?) id,
+      if (field.mounting case final location?) ...[
+        location.sheetId,
+        location.placementId,
+      ],
     ],
     if (effect.instanceId case final id?) id,
     effect.memberId ?? effect.key,

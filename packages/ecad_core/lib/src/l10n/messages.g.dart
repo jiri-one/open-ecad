@@ -1634,6 +1634,131 @@ abstract final class Msg {
       CoreText._('blockDecimalInvalid', {'limit': limit});
   static CoreText blockEditorRequired(String id) =>
       CoreText._('blockEditorRequired', {'id': id});
+  static const schemaDinRail = CoreText._('schemaDinRail');
+  static const schemaMountingMargins = CoreText._('schemaMountingMargins');
+  static const schemaMountingRequirements = CoreText._(
+    'schemaMountingRequirements',
+  );
+  static const invalidCabinetArea = CoreText._('invalidCabinetArea');
+  static const invalidCabinetPart = CoreText._('invalidCabinetPart');
+  static const cabinetSizeExceeded = CoreText._('cabinetSizeExceeded');
+  static const invalidDinRail = CoreText._('invalidDinRail');
+  static CoreText railOutside(String rail) =>
+      CoreText._('railOutside', {'rail': rail});
+  static const railOverlap = CoreText._('railOverlap');
+  static const railStockInvalid = CoreText._('railStockInvalid');
+  static CoreText railStockMissing(String rail) =>
+      CoreText._('railStockMissing', {'rail': rail});
+  static const railStockUnknown = CoreText._('railStockUnknown');
+  static CoreText railStockShort(double cut, int installed) =>
+      CoreText._('railStockShort', {'cut': cut, 'installed': installed});
+  static const mountingNeedsInvalid = CoreText._('mountingNeedsInvalid');
+  static const railNotOnSurface = CoreText._('railNotOnSurface');
+  static const railPositionInvalid = CoreText._('railPositionInvalid');
+  static const railSpaceInsufficient = CoreText._('railSpaceInsufficient');
+  static const mountingGapConflict = CoreText._('mountingGapConflict');
+  static const mountDepthMissing = CoreText._('mountDepthMissing');
+  static const mountDepthExceeded = CoreText._('mountDepthExceeded');
+  static const mountEntryUnknown = CoreText._('mountEntryUnknown');
+  static const mountEntryDistance = CoreText._('mountEntryDistance');
+  static const mountHeatRises = CoreText._('mountHeatRises');
+  static CoreText mountingCableStartConflict(String cable) =>
+      CoreText._('mountingCableStartConflict', {'cable': cable});
+  static CoreText mountingCableEndConflict(String cable) =>
+      CoreText._('mountingCableEndConflict', {'cable': cable});
+  static const mountMeasureViewport = CoreText._('mountMeasureViewport');
+  static const mountMeasureOverlap = CoreText._('mountMeasureOverlap');
+  static const mountMeasureScale = CoreText._('mountMeasureScale');
+  static const mountingSupplyConflict = CoreText._('mountingSupplyConflict');
+  static const railDetachRequired = CoreText._('railDetachRequired');
+  static const railMoveConflict = CoreText._('railMoveConflict');
+  static CoreText railStockExcess(double cut, int installed) =>
+      CoreText._('railStockExcess', {'cut': cut, 'installed': installed});
+  static const railStockExact = CoreText._('railStockExact');
+  static const cabinetZoneInvalid = CoreText._('cabinetZoneInvalid');
+  static const cabinetZoneBlocked = CoreText._('cabinetZoneBlocked');
+  static const cabinetFloorInvalid = CoreText._('cabinetFloorInvalid');
+  static const cabinetHeightInvalid = CoreText._('cabinetHeightInvalid');
+  static const cabinetFloorUnknown = CoreText._('cabinetFloorUnknown');
+  static const cabinetHeightExceeded = CoreText._('cabinetHeightExceeded');
+  static const railTypeInvalid = CoreText._('railTypeInvalid');
+  static const railTypeMismatch = CoreText._('railTypeMismatch');
+  static const railTypeUnspecified = CoreText._('railTypeUnspecified');
+  static const mountEntryPending = CoreText._('mountEntryPending');
+  static const railRequired = CoreText._('railRequired');
+  static const mountMissingLabel = CoreText._('mountMissingLabel');
+  static const mountMissingDimensions = CoreText._('mountMissingDimensions');
+  static const mountMissingEntry = CoreText._('mountMissingEntry');
+  static CoreText mountViewOmission(
+    CoreText what,
+    String layout,
+    double x,
+    double y,
+    double scale,
+  ) => CoreText._('mountViewOmission', {
+    'what': what,
+    'layout': layout,
+    'x': x,
+    'y': y,
+    'scale': scale,
+  });
+  static const mountMissingEntryMark = CoreText._('mountMissingEntryMark');
+  static const mountMissingIndex = CoreText._('mountMissingIndex');
+  static CoreText mountMissingRailLabel(String name) =>
+      CoreText._('mountMissingRailLabel', {'name': name});
+  static const automaticImageOmitted = CoreText._('automaticImageOmitted');
+  static const automaticContinuationOmitted = CoreText._(
+    'automaticContinuationOmitted',
+  );
+  static const automaticPlcAddressOmitted = CoreText._(
+    'automaticPlcAddressOmitted',
+  );
+  static const automaticCaptionOmitted = CoreText._('automaticCaptionOmitted');
+  static const automaticPinOmitted = CoreText._('automaticPinOmitted');
+  static const automaticTerminalOmitted = CoreText._(
+    'automaticTerminalOmitted',
+  );
+  static const mountBodyClipped = CoreText._('mountBodyClipped');
+  static CoreText mountNumberedOmission(String index, CoreText what) =>
+      CoreText._('mountNumberedOmission', {'index': index, 'what': what});
+  static const schemaMachining = CoreText._('schemaMachining');
+  static const schemaBusbar = CoreText._('schemaBusbar');
+  static const schemaMeasure = CoreText._('schemaMeasure');
+  static const invalidMass = CoreText._('invalidMass');
+  static const openingGeometry = CoreText._('openingGeometry');
+  static const openingOwner = CoreText._('openingOwner');
+  static const openingBoundary = CoreText._('openingBoundary');
+  static const openingCollision = CoreText._('openingCollision');
+  static const openingObstructed = CoreText._('openingObstructed');
+  static const invalidMeasure = CoreText._('invalidMeasure');
+  static const invalidBar = CoreText._('invalidBar');
+  static CoreText barBoundary(String bar) =>
+      CoreText._('barBoundary', {'bar': bar});
+  static CoreText barCollision(String bar) =>
+      CoreText._('barCollision', {'bar': bar});
+  static const barMaterial = CoreText._('barMaterial');
+  static CoreText barStockMissing(String bar) =>
+      CoreText._('barStockMissing', {'bar': bar});
+  static const barStockUnknown = CoreText._('barStockUnknown');
+  static CoreText barStockMismatch(double cut, int stock) =>
+      CoreText._('barStockMismatch', {'cut': cut, 'stock': stock});
+  static const viewFront = CoreText._('viewFront');
+  static const viewRear = CoreText._('viewRear');
+  static const viewDrill = CoreText._('viewDrill');
+  static const viewRearDrill = CoreText._('viewRearDrill');
+  static CoreText mountHoleDetail(String index) =>
+      CoreText._('mountHoleDetail', {'index': index});
+  static CoreText mountBarDetail(String index) =>
+      CoreText._('mountBarDetail', {'index': index});
+  static CoreText mountMeasureDetail(String index) =>
+      CoreText._('mountMeasureDetail', {'index': index});
+  static const mountHoleMap = CoreText._('mountHoleMap');
+  static const mountBarClipped = CoreText._('mountBarClipped');
+  static const mountMeasureClipped = CoreText._('mountMeasureClipped');
+  static const mountHoleKeyMissing = CoreText._('mountHoleKeyMissing');
+  static const mountBarKeyMissing = CoreText._('mountBarKeyMissing');
+  static const mountMeasureAmbiguous = CoreText._('mountMeasureAmbiguous');
+  static const mountTightTitle = CoreText._('mountTightTitle');
 }
 
 const _messages = {
@@ -2100,7 +2225,7 @@ const _messages = {
         "Nepodporovaný formát nebo verze projektu.",
     'tooManyElectricalTerminalsOrReferences':
         "Příliš mnoho vývodů nebo odkazů.",
-    'tooManyMountingPlacements': "Příliš mnoho montážních umístění.",
+    'tooManyMountingPlacements': "Příliš mnoho montážních umístění a lišt.",
     'tooManySymbolBindings': "Příliš mnoho vazeb značek.",
     'tooManySymbolPortsOrContinuationMarkers':
         "Příliš mnoho portů značek nebo pokračovacích odkazů.",
@@ -2794,6 +2919,152 @@ const _messages = {
     'blockDecimalInvalid':
         "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
     'blockEditorRequired': "Změnu pole {id} potvrďte v editoru bloku.",
+    'schemaDinRail': "DIN lišta",
+    'schemaMountingMargins': "okrajové odstupy",
+    'schemaMountingRequirements': "požadavky na osazení",
+    'invalidCabinetArea':
+        "Zadejte kladnou využitelnou hloubku a nezáporné rezervy, po kterých zbude místo na ploše.",
+    'invalidCabinetPart': "Vyberte skříň z instalovaných fyzických přístrojů.",
+    'cabinetSizeExceeded':
+        "Porovnejte rozměry plochy s rozměry přiřazené desky.",
+    'invalidDinRail':
+        "Zadejte název, počátek a kladné rozměry lišty. Součet rezerv nesmí překročit délku.",
+    'railOutside': "Lišta „{rail}“ přesahuje využitelnou část plochy.",
+    'railOverlap': "Lišty na jedné ploše se překrývají.",
+    'railStockInvalid':
+        "Pro lištu vyberte instalovanou metráž určenou pro profil.",
+    'railStockMissing': "Lišta „{rail}“ nemá přiřazený materiál v kusovníku.",
+    'railStockUnknown': "Délka materiálu pro DIN lišty není zadaná.",
+    'railStockShort':
+        "Součet řezů {cut} mm převyšuje instalovanou délku {installed} mm.",
+    'mountingNeedsInvalid':
+        "Odstupy a vnitřní ztrátový výkon musí být nezáporné.",
+    'railNotOnSurface': "Osazený kus musí odkazovat na lištu na stejné ploše.",
+    'railPositionInvalid': "Střed přístroje musí ležet na ose vybrané lišty.",
+    'railSpaceInsufficient':
+        "Nedostatek místa na liště. Zkontrolujte rozměry, odstupy, hloubku a rezervy.",
+    'mountingGapConflict':
+        "Zkontrolujte odstup od sousedního přístroje nebo okraje využitelné plochy.",
+    'mountDepthMissing':
+        "Pro ověření hloubky doplňte rozměry přístroje a případné lišty.",
+    'mountDepthExceeded':
+        "Hloubka sestavy s předním odstupem přesahuje využitelnou hloubku.",
+    'mountEntryUnknown': "Potvrďte, odkud k tomuto přístroji vstupuje kabel.",
+    'mountEntryDistance':
+        "Přístroj leží blíž opačné hraně. Ověřte umístění vůči vstupu kabelu.",
+    'mountHeatRises':
+        "Citlivý přístroj je přímo nad zdrojem tepla. Ověřte proudění vzduchu a požadavky výrobce.",
+    'mountingCableStartConflict':
+        "Začátek kabelu {cable} nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
+    'mountingCableEndConflict':
+        "Konec kabelu {cable} nelze jednoznačně přiřadit. Zkontrolujte skříň a desku cílové plochy.",
+    'mountMeasureViewport':
+        "Výřez by ořízl kótu. Celá kóta včetně hodnoty je vynechaná.",
+    'mountMeasureOverlap':
+        "Kóta by se překryla s jinou kresbou. Celá kóta včetně hodnoty je vynechaná.",
+    'mountMeasureScale':
+        "Při tomto měřítku by koncové značky splynuly. Kóta je vynechaná.",
+    'mountingSupplyConflict':
+        "Cílová skříň nebo deska nemá doloženou dodávku pro vkládané kusy. Zkontrolujte sestavu a počet dodávaných kusů.",
+    'railDetachRequired':
+        "Před odebráním osazené lišty potvrďte odpojení přístrojů.",
+    'railMoveConflict':
+        "Při úpravě lišty zachovejte všechny osazené kusy a jejich polohy vůči liště.",
+    'railStockExcess':
+        "Instalovaná délka {installed} mm převyšuje součet řezů {cut} mm.",
+    'railStockExact': "Součet řezů odpovídá zadané metráži.",
+    'cabinetZoneInvalid':
+        "Nepřístupná zóna musí mít kladnou šířku i výšku a ležet na ploše.",
+    'cabinetZoneBlocked':
+        "Do nepřístupné zóny zasahuje přístroj nebo jeho odstup.",
+    'cabinetFloorInvalid':
+        "Zadejte nezápornou výšku dolní hrany plochy nad podlahou.",
+    'cabinetHeightInvalid':
+        "Zkontrolujte dolní a horní mez výšky středu přístroje nad podlahou.",
+    'cabinetFloorUnknown':
+        "Pro kontrolu výšky upevnění doplňte výšku dolní hrany plochy nad podlahou.",
+    'cabinetHeightExceeded':
+        "Střed přístroje je mimo zadané rozmezí výšky nad podlahou.",
+    'railTypeInvalid': "Typ lišty zadejte jako neprázdný text do 200 znaků.",
+    'railTypeMismatch': "Typ profilu neodpovídá požadovanému typu lišty.",
+    'railTypeUnspecified':
+        "Doplňte typ profilu, aby šlo zkontrolovat požadovaný typ lišty.",
+    'mountEntryPending': "Směr vstupu?",
+    'railRequired':
+        "Přístroj vyžaduje určitý typ lišty. Bez přiřazené lišty nelze kompatibilitu ověřit.",
+    'mountMissingLabel': "Označení přístroje se nevešlo do výkresu.",
+    'mountMissingDimensions': "Rozměry přístroje se nevešly do výkresu.",
+    'mountMissingEntry': "Popisek vstupu kabelu se nevešel do výkresu.",
+    'mountViewOmission':
+        "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}.",
+    'mountMissingEntryMark':
+        "Značka vstupu kabelu se nevešla dovnitř přístroje.",
+    'mountMissingIndex': "Číslovaná značka se nevešla dovnitř přístroje.",
+    'mountMissingRailLabel': "Název lišty {name} se nevešel do výkresu.",
+    'automaticImageOmitted':
+        "Pro celý kontaktní obraz není na listu volné místo.",
+    'automaticContinuationOmitted':
+        "Pro celý popisek přerušovacího bodu není na listu volné místo.",
+    'automaticPlcAddressOmitted':
+        "Adresa PLC se nevejde do značky. Uvnitř značky se nezobrazí.",
+    'automaticCaptionOmitted':
+        "Pro celé označení a popis přístroje není na listu volné místo.",
+    'automaticPinOmitted': "Pro celý popisek vývodu není na listu volné místo.",
+    'automaticTerminalOmitted':
+        "Pro celé označení svorky není na listu volné místo.",
+    'mountBodyClipped': "Část přístroje ve výřezu leží mimo papír.",
+    'mountNumberedOmission': "Značka {index} – {what}",
+    'schemaMachining': "otvor nebo výřez",
+    'schemaBusbar': "přípojnice",
+    'schemaMeasure': "kóta",
+    'invalidMass':
+        "Hmotnost za kus nebo metr v kg musí být nezáporná. Neznámou hodnotu vynechte.",
+    'openingGeometry':
+        "Zkontrolujte rozměry otvoru, jeho polohu a zadaný odstup.",
+    'openingOwner':
+        "Před odebráním dílu převeďte jeho otvory na plochu nebo je odstraňte.",
+    'openingBoundary':
+        "Otvor včetně odstupu se musí vejít do použitelné části plochy a do přiřazené lišty nebo přípojnice.",
+    'openingCollision': "Otvory se překrývají nebo nemají zadaný odstup.",
+    'openingObstructed': "Do otvoru nebo jeho odstupu zasahuje překážka.",
+    'invalidMeasure':
+        "Kóta musí mít dva různé body na ploše a nenulovou měřenou délku.",
+    'invalidBar':
+        "Zkontrolujte označení, počátek, délku, průřez, odstup a vnitřní ztrátu přípojnice.",
+    'barBoundary':
+        "Přípojnice „{bar}“ s odstupem přesahuje využitelný prostor.",
+    'barCollision':
+        "Přípojnice „{bar}“ se překrývá s jiným dílem nebo nemá předepsaný odstup.",
+    'barMaterial':
+        "Přípojnice potřebuje vlastní instalovanou metráž oddělenou od DIN lišt a kabelů.",
+    'barStockMissing': "Přípojnici „{bar}“ chybí vazba na materiál.",
+    'barStockUnknown':
+        "Pro přípojnice není uvedena instalovaná délka materiálu.",
+    'barStockMismatch':
+        "Součet délek přípojnic {cut} mm se liší od zadané metráže {stock} mm.",
+    'viewFront': "Zepředu",
+    'viewRear': "Zezadu",
+    'viewDrill': "Vrtací výkres zepředu",
+    'viewRearDrill': "Vrtací výkres zezadu",
+    'mountHoleDetail':
+        "Údaj o otvoru {index} se nevešel k otvoru. Rozměry a polohu najdete v přehledu otvorů.",
+    'mountBarDetail':
+        "Popisek přípojnice {index} se nevešel k pásu. Údaje najdete v přehledu přípojnic.",
+    'mountMeasureDetail':
+        "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
+    'mountHoleMap': "Poloha otvorů H · bez měřítka",
+    'mountBarClipped':
+        "Papír ořízl pás přípojnice ve výřezu. Ověřte jeho délku a průřez.",
+    'mountMeasureClipped':
+        "Papír by ořízl kótu. Celá kóta včetně hodnoty je vynechaná.",
+    'mountHoleKeyMissing':
+        "Pro číselný odkaz u otvoru není místo. Polohu ověřte v přehledu otvorů.",
+    'mountBarKeyMissing':
+        "Pro odkaz u přípojnice není místo. Údaj ověřte v přehledu přípojnic.",
+    'mountMeasureAmbiguous':
+        "Hodnotu nelze jednoznačně přiřadit ke kótovací čáře. Ověřte ji v přehledu kót.",
+    'mountTightTitle':
+        "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
   'en': {
     'invalidWireLookup':
@@ -3266,7 +3537,7 @@ const _messages = {
         "Unsupported project format or formatVersion.",
     'tooManyElectricalTerminalsOrReferences':
         "Too many electrical terminals or references.",
-    'tooManyMountingPlacements': "Too many mounting placements.",
+    'tooManyMountingPlacements': "Too many mounting placements and rails.",
     'tooManySymbolBindings': "Too many symbol bindings.",
     'tooManySymbolPortsOrContinuationMarkers':
         "Too many symbol ports or continuation markers.",
@@ -3958,6 +4229,157 @@ const _messages = {
         "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
     'blockEditorRequired':
         "Confirm the change to field {id} in the block editor.",
+    'schemaDinRail': "DIN rail",
+    'schemaMountingMargins': "edge clearances",
+    'schemaMountingRequirements': "mounting requirements",
+    'invalidCabinetArea':
+        "Enter a positive usable depth and non-negative margins that leave room on the surface.",
+    'invalidCabinetPart':
+        "Choose an installed physical component for the enclosure.",
+    'cabinetSizeExceeded':
+        "Check the surface dimensions against the assigned mounting plate.",
+    'invalidDinRail':
+        "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
+    'railOutside': "Rail “{rail}” extends beyond the usable surface.",
+    'railOverlap': "Rails on the same mounting surface overlap.",
+    'railStockInvalid':
+        "Choose installed material measured in metres for the rail profile.",
+    'railStockMissing':
+        "Rail “{rail}” has no material assigned in the bill of materials.",
+    'railStockUnknown': "No stock length is specified for the DIN rails.",
+    'railStockShort':
+        "The cuts total {cut} mm, more than the installed length of {installed} mm.",
+    'mountingNeedsInvalid':
+        "Clearances and internal power loss must be non-negative.",
+    'railNotOnSurface': "The assigned rail must be on the same surface.",
+    'railPositionInvalid':
+        "The component centre must be on the selected rail axis.",
+    'railSpaceInsufficient':
+        "Not enough rail space. Check dimensions, clearances, depth and reserves.",
+    'mountingGapConflict':
+        "Check the clearance from the next component or the edge of the usable surface.",
+    'mountDepthMissing':
+        "Enter the depth of the component and its rail, if any, to check the available depth.",
+    'mountDepthExceeded':
+        "The assembly depth including front clearance exceeds the usable depth.",
+    'mountEntryUnknown': "Confirm where the cable enters for this component.",
+    'mountEntryDistance':
+        "The component is nearer the opposite edge. Check its position relative to the cable entry.",
+    'mountHeatRises':
+        "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
+    'mountingCableStartConflict':
+        "Cannot uniquely match the start of cable {cable}. Check the enclosure and plate of the target surface.",
+    'mountingCableEndConflict':
+        "Cannot uniquely match the end of cable {cable}. Check the enclosure and plate of the target surface.",
+    'mountMeasureViewport':
+        "The viewport would clip this dimension. The whole dimension and its value were omitted.",
+    'mountMeasureOverlap':
+        "The dimension would overlap another mark. The whole dimension and its value were omitted.",
+    'mountMeasureScale':
+        "The end marks would merge at this scale. The dimension was omitted.",
+    'mountingSupplyConflict':
+        "The target enclosure or plate does not cover the pasted parts. Check the assembly and the quantities supplied.",
+    'railDetachRequired':
+        "Confirm that the components may be detached before removing an occupied rail.",
+    'railMoveConflict':
+        "Keep all attached components at their relative positions when editing the rail.",
+    'railStockExcess':
+        "The installed length of {installed} mm exceeds the total cuts of {cut} mm.",
+    'railStockExact': "The cuts match the installed length.",
+    'cabinetZoneInvalid':
+        "A restricted area must have positive dimensions and lie on the mounting surface.",
+    'cabinetZoneBlocked':
+        "A component or its clearance extends into a restricted area.",
+    'cabinetFloorInvalid':
+        "Enter a non-negative height above the floor for the bottom edge of the surface.",
+    'cabinetHeightInvalid':
+        "Check the minimum and maximum heights of the component centre above the floor.",
+    'cabinetFloorUnknown':
+        "Enter the height of the bottom edge above the floor to check the mounting height.",
+    'cabinetHeightExceeded':
+        "The component centre is outside the specified height range above the floor.",
+    'railTypeInvalid': "Enter a non-empty rail type of up to 200 characters.",
+    'railTypeMismatch': "The profile does not match the required rail type.",
+    'railTypeUnspecified':
+        "Enter the profile type to check it against the required rail type.",
+    'mountEntryPending': "Cable entry?",
+    'railRequired':
+        "The device requires a specific profile. Assign a rail to check compatibility.",
+    'mountMissingLabel':
+        "The component designation did not fit in the drawing.",
+    'mountMissingDimensions':
+        "The component dimensions did not fit in the drawing.",
+    'mountMissingEntry': "The cable entry label did not fit in the drawing.",
+    'mountViewOmission':
+        "{what} View of {layout} from X {x}, Y {y} mm at 1∶{scale}.",
+    'mountMissingEntryMark':
+        "The cable entry mark did not fit inside the component.",
+    'mountMissingIndex': "The numbered mark did not fit inside the component.",
+    'mountMissingRailLabel': "The rail name {name} did not fit in the drawing.",
+    'automaticImageOmitted':
+        "There is no room on the sheet for the full contact image.",
+    'automaticContinuationOmitted':
+        "There is no room on the sheet for the full interruption point label.",
+    'automaticPlcAddressOmitted':
+        "The PLC address does not fit inside the symbol and is omitted there.",
+    'automaticCaptionOmitted':
+        "There is no room on this sheet for the complete device caption and description.",
+    'automaticPinOmitted':
+        "There is no room on this sheet for the complete pin label.",
+    'automaticTerminalOmitted':
+        "There is no room on this sheet for the complete terminal label.",
+    'mountBodyClipped':
+        "Part of the component in the viewport lies outside the paper.",
+    'mountNumberedOmission': "Mark {index} – {what}",
+    'schemaMachining': "opening or cutout",
+    'schemaBusbar': "busbar",
+    'schemaMeasure': "dimension",
+    'invalidMass':
+        "Enter a non-negative mass per piece or metre in kg, or leave it blank.",
+    'openingGeometry': "Check the opening dimensions, position and clearance.",
+    'openingOwner':
+        "Before removing a part, transfer its openings to the surface or remove them.",
+    'openingBoundary':
+        "The opening and its clearance must fit within the usable surface and any assigned rail or busbar.",
+    'openingCollision': "Openings overlap or lack their specified clearance.",
+    'openingObstructed':
+        "An obstruction extends into an opening or its clearance.",
+    'invalidMeasure':
+        "A dimension needs two distinct points on the surface and a nonzero measured length.",
+    'invalidBar':
+        "Check the busbar designation, start, length, cross section, clearance and internal loss.",
+    'barBoundary': "Busbar “{bar}” and its clearance exceed the usable space.",
+    'barCollision':
+        "Busbar “{bar}” overlaps another part or lacks its specified clearance.",
+    'barMaterial':
+        "Choose installed stock for the busbar separately from DIN rails and cables.",
+    'barStockMissing': "Busbar “{bar}” has no assigned stock.",
+    'barStockUnknown': "The installed length of busbar stock is unknown.",
+    'barStockMismatch':
+        "Busbar cuts total {cut} mm. The installed stock length is {stock} mm.",
+    'viewFront': "Front",
+    'viewRear': "Rear",
+    'viewDrill': "Front drilling layout",
+    'viewRearDrill': "Rear drilling layout",
+    'mountHoleDetail':
+        "Details for hole {index} did not fit beside it. See the list of openings for size and position.",
+    'mountBarDetail':
+        "The label for busbar {index} did not fit beside it. See the busbar list.",
+    'mountMeasureDetail':
+        "Dimension {index} did not fit by its line. See the list of dimensions.",
+    'mountHoleMap': "Hole positions H · not to scale",
+    'mountBarClipped':
+        "The paper clips the busbar in this view. Check its length and cross-section.",
+    'mountMeasureClipped':
+        "The paper would clip this dimension. The whole dimension and its value were omitted.",
+    'mountHoleKeyMissing':
+        "The opening key did not fit. Check its position in the list of openings.",
+    'mountBarKeyMissing':
+        "The busbar key did not fit. Check the list of busbars.",
+    'mountMeasureAmbiguous':
+        "The value cannot be matched to a single dimension line. Check the list of dimensions.",
+    'mountTightTitle':
+        "No space was available for the drilling datum. Check for overlap with the title.",
   },
 };
 const _symbols = {

@@ -6,7 +6,11 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/widgets/export_dialog.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/live_findings.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -215,6 +219,170 @@ void main() {
     expect(wrapSchematicText('abcdef h', 4), ['abcd', 'ef h']);
   });
 
+  EcadProject coil(String name, Vec2 point, {double width = 1100}) {
+    final seed = createBuiltinComponent(
+      componentId: 'coil',
+      deviceId: 'coil-symbol',
+      kind: DeviceKind.coil,
+      designation: name,
+      position: point,
+      description: 'DŮKAZ Z9',
+    );
+    return EcadProject(
+      id: 'lab',
+      name: 'Edge captions',
+      components: [seed.component],
+      pages: [
+        Sheet(
+          id: 'edge',
+          number: '1',
+          name: 'Test',
+          width: width,
+          height: width * 780 / 1100,
+          paperSizeMm: SizeMm.a4Landscape,
+          frame: const FrameChoice.none(),
+          devices: [seed.device],
+        ),
+      ],
+    );
+  }
+
+  test(
+    'the complete automatic caption stays on paper near both edges',
+    () async {
+      await ExportFonts.load();
+      for (final language in ['cs', 'en']) {
+        for (final (name, point) in [
+          ('-K\nI9', const Vec2(790, 748)),
+          ('-${'W' * 46}', const Vec2(1070, 280)),
+        ]) {
+          final project = coil(
+            name,
+            point,
+          ).copyWith(documentLanguage: language);
+          requireValidProject(project);
+          final page = project.pages.single;
+          final layout = SchematicLayout(ProjectResolver(project), page);
+          final paper = schematicContent(project, page);
+          final caption = layout.captionAreas['coil-symbol']!;
+          expect(caption.intersect(paper), caption);
+          expect(
+            caption.overlaps(layout.bodies['coil-symbol']!.single),
+            isFalse,
+          );
+          final rows = layout.captionLines['coil-symbol']!;
+          expect(
+            rows.map((l) => l.text),
+            containsAll([...name.split('\n'), 'DŮKAZ Z9']),
+          );
+          expect(layout.warnings, isEmpty);
+          final export = ProjectExportService();
+          final svg = export.svg(project);
+          final pdf = _pdfPage(await export.pdf(project));
+          for (final row in rows) {
+            expect(svg, contains('>${row.text}</text>'));
+            final baseline = RegExp(
+              r'1 0 -?0 -1 ([\d.]+) ([\d.]+) cm [\d. ]+rg BT /F\d+ ([\d.]+) Tf',
+            ).allMatches(pdf);
+            expect(
+              baseline.any(
+                (m) =>
+                    (double.parse(m[1]!) - row.bounds.left).abs() < .001 &&
+                    (double.parse(m[2]!) - row.baseline).abs() < .001,
+              ),
+              isTrue,
+              reason: '$row',
+            );
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'a crowded sheet reuses the remaining space without overlapping labels',
+    () async {
+      await ExportFonts.load();
+      final items = [
+        for (var i = 0; i < 18; i++)
+          createBuiltinComponent(
+            componentId: 'coil$i',
+            deviceId: 'device$i',
+            kind: DeviceKind.coil,
+            designation: '-K$i\nWWWWWWWWWW',
+            position: Vec2(255.0 + 90 * (i % 3), 32.0 + 56 * (i ~/ 3)),
+            description: 'A coil',
+          ),
+      ];
+      final base = coil('-X1', const Vec2(200, 150), width: 500);
+      final project = base.copyWith(
+        components: [for (final item in items) item.component],
+        pages: [
+          base.pages.single.copyWith(
+            devices: [for (final item in items) item.device],
+          ),
+        ],
+      );
+      requireValidProject(project);
+      final page = project.pages.single;
+      final layout = SchematicLayout(ProjectResolver(project), page);
+      final paper = schematicContent(project, page);
+      final areas = layout.captionAreas.values;
+      expect(areas.length, greaterThan(1));
+      expect(areas.any((area) => area.right < 245), isTrue);
+      final missing = layout.warnings.where(
+        (w) => w.code == 'schematic_caption_omitted',
+      );
+      expect(missing, isNotEmpty);
+      expect([
+        ...layout.captionAreas.keys,
+        ...missing.map((w) => w.deviceId),
+      ], unorderedEquals(page.devices.map((d) => d.id)));
+      for (final area in areas) {
+        expect(area.intersect(paper), area);
+        expect(areas.where((r) => r.overlaps(area)), [area]);
+        expect(
+          layout.bodies.values.expand((b) => b).any(area.overlaps),
+          isFalse,
+        );
+      }
+    },
+  );
+
+  test(
+    'an oversized caption is omitted with its sheet and device in project checks',
+    () async {
+      await ExportFonts.load();
+      final name = '-${'W' * 60}';
+      final project = coil(name, const Vec2(100, 80), width: 240);
+      requireValidProject(project);
+      final layout = SchematicLayout(
+        ProjectResolver(project),
+        project.pages.single,
+      );
+      final item = layout.warnings.singleWhere(
+        (w) => w.code == 'schematic_caption_omitted',
+      );
+      expect(
+        (item.sheetId, item.deviceId, item.componentId),
+        ('edge', 'coil-symbol', 'coil'),
+      );
+      expect(layout.captionLines['coil-symbol'], isEmpty);
+      expect(ProjectExportService().svg(project), isNot(contains('DŮKAZ Z9')));
+      expect(
+        layoutDocument(project).pages.single.diagnostics.join(),
+        contains('coil-symbol'),
+      );
+      final live = LiveFindings(project);
+      addTearDown(live.dispose);
+      await live.refresh();
+      final finding = live.current!.items.singleWhere(
+        (f) => f.key.code == item.code,
+      );
+      expect((finding.sheetId, finding.deviceId), ('edge', 'coil-symbol'));
+    },
+  );
+
   test(
     'a moved caption follows article edits and returns to automatic layout',
     () async {
@@ -254,18 +422,380 @@ void main() {
     },
   );
 
+  const thick = ExportOptions(minimumWidthMm: .50);
+  EcadProject plc(
+    String address, {
+    DeviceKind kind = DeviceKind.plcIn,
+    int rotation = 0,
+    bool mirrored = false,
+    String language = 'cs',
+    SizeMm paper = SizeMm.a3Landscape,
+  }) {
+    final seed = createBuiltinComponent(
+      componentId: 'module',
+      deviceId: 'input',
+      kind: kind,
+      designation: '-A1',
+      position: const Vec2(200, 200),
+    );
+    final engine = ProjectEngine(
+      EcadProject(
+        id: 'panel',
+        name: 'Input',
+        documentLanguage: language,
+        components: [seed.component],
+        pages: [
+          Sheet(
+            id: 'sheet',
+            name: 'Inputs',
+            number: '1',
+            paperSizeMm: paper,
+            frame: const FrameChoice.none(),
+            devices: [
+              seed.device.copyWith(
+                rotation: rotation.toDouble(),
+                mirrored: mirrored,
+                labels: DeviceLabels(
+                  pins: const {'io': PinLabel(hidden: true)},
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    final electrical = seed.component.electrical!;
+    engine.execute([
+      UpdateComponent(
+        seed.component.copyWith(
+          electrical: electrical.copyWith(
+            terminals: [
+              electrical.terminals.single.copyWith(designation: address),
+            ],
+          ),
+        ),
+      ),
+    ]);
+    requireValidProject(engine.project);
+    return engine.project;
+  }
+
+  test(
+    'PLC rows avoid printable strokes, notes and fixed labels in sheet coordinates',
+    () async {
+      await ExportFonts.load();
+      final source = plc('I1\n2', paper: SizeMm.a4Landscape);
+      final sheet = source.pages.single;
+      DocumentPage preview({
+        DrawingElement? ink,
+        bool print = true,
+        Device? device,
+      }) {
+        final project = source.copyWith(
+          pages: [
+            sheet.copyWith(
+              devices: [device ?? sheet.devices.single],
+              drawingLayers: [
+                DrawingLayer(id: 'ink', name: 'Ink', printable: print),
+              ],
+              graphics: [if (ink != null) ink.copyWith(layerId: 'ink')],
+            ),
+          ],
+        );
+        return layoutDocument(project, options: thick).pages.single;
+      }
+
+      final line = DrawingElement(
+        id: 'foreign',
+        kind: DrawingKind.path,
+        stroke: '#000000',
+        position: const Vec2(202, 208.3),
+        width: 1,
+        height: 4.7,
+        path: [
+          PathSegment(verb: PathVerb.moveTo, points: [Vec2.zero]),
+          PathSegment(verb: PathVerb.lineTo, points: [const Vec2(0, 4.7)]),
+        ],
+      );
+      final first = preview().schematic.addressLines['input']!;
+      final result = preview(ink: line);
+      final moved = result.schematic.addressLines['input']!;
+      expect(moved.map((row) => row.text), ['I1', '2']);
+      expect(moved, isNot(first));
+      expect(
+        moved.any(
+          (row) =>
+              row.bounds.overlaps(const Rect.fromLTRB(201, 208.3, 203, 213)),
+        ),
+        isFalse,
+      );
+      expect(
+        result.readability.where((r) => r.kind == ReadabilityKind.line),
+        isEmpty,
+      );
+      expect(
+        preview(ink: line, print: false).schematic.addressLines['input'],
+        first,
+      );
+      final note = DrawingElement(
+        id: 'note',
+        kind: DrawingKind.text,
+        text: 'NOTE\nROW',
+        fill: '#000000',
+        position: const Vec2(187, 200),
+        width: 26,
+        height: 15,
+      );
+      final device = sheet.devices.single;
+      for (final blocked in [
+        preview(ink: note),
+        preview(
+          device: device.copyWith(
+            labels: device.labels.copyWith(caption: const Vec2(0, 7)),
+          ),
+        ),
+      ]) {
+        expect(blocked.schematic.addressLines, isEmpty);
+        final warning = blocked.warnings.single;
+        expect(
+          (
+            warning.code,
+            warning.sheetId,
+            warning.deviceId,
+            warning.componentId,
+          ),
+          ('schematic_plc_address_omitted', 'sheet', 'input', 'module'),
+        );
+      }
+    },
+  );
+
+  test(
+    'the print preview, SVG and PDF share the selected stroke and warnings',
+    () async {
+      await ExportFonts.load();
+      final project = plc('I1\n2', paper: const SizeMm(width: 104, height: 74));
+      final export = ProjectExportService();
+      for (final width in [...ExportOptions.minimumWidthsMm, .50]) {
+        final options = ExportOptions(minimumWidthMm: width);
+        final document = layoutDocument(project, options: options);
+        final page = document.pages.single;
+        final printed = width < .70;
+        expect(page.minimumWidthMm, width);
+        expect(
+          page.warnings.map((w) => w.code),
+          printed ? <String>[] : ['schematic_plc_address_omitted'],
+        );
+        expect(
+          page.readability.any(
+            (i) => i.kind == ReadabilityKind.omitted && i.item == 'input',
+          ),
+          !printed,
+        );
+        final svg = export.svg(project, options: options);
+        expect(svg.contains('>I1</text>'), printed);
+        final pdf = _pdfPage(await export.pdf(project, options: options));
+        expect(
+          RegExp(r'BT /F\d+ [\d.]+ Tf').allMatches(pdf),
+          hasLength(
+            page.schematic.captionLines['input']!.length + (printed ? 2 : 0),
+          ),
+        );
+        expect(
+          prepareExportLayout(project, options: options).last,
+          same(document),
+        );
+        expect(layoutDocument(project).pages.single.warnings, isEmpty);
+      }
+    },
+  );
+
+  testWidgets('the dialog shows omitted addresses before saving', (
+    tester,
+  ) async {
+    await tester.runAsync(ExportFonts.load);
+    final project = plc('I1\n2', paper: const SizeMm(width: 104, height: 74));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ExportDialog(
+            project: project,
+            current: project.pages.single,
+            pdf: true,
+          ),
+        ),
+      ),
+    );
+    final message =
+        layoutDocument(
+          project,
+          options: const ExportOptions(minimumWidthMm: .70),
+        ).pages.single.diagnostics.first;
+    expect(find.text(message), findsNothing);
+    await tester.tap(find.text(l10n.exportOriginalWidth).last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.exportWidthMm(localDecimal('0.70'))).last);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.exportConfirm), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.warning_amber_rounded));
+    await tester.pumpAndSettle();
+    expect(find.textContaining(message), findsOneWidget);
+  });
+
+  test(
+    'a PLC address keeps both rows inside the symbol in SVG and PDF',
+    () async {
+      await ExportFonts.load();
+      final project = plc('I1\n2');
+      final layout = SchematicLayout(
+        ProjectResolver(project),
+        project.pages.single,
+      );
+      final shape =
+          layout.symbolGraphics['input']!.whereType<SymbolText>().single;
+      final rows = multilineSymbolRows(shape)!.toList();
+      expect(rows.map((l) => l.text), ['I1', '2']);
+      expect(rows.first.bounds.overlaps(rows.last.bounds), isFalse);
+      final export = ProjectExportService();
+      final svg = export.svg(project, options: thick);
+      final pdf = _pdfPage(await export.pdf(project, options: thick));
+      final texts = RegExp(
+        r'<text x="([-\d.]+)[^"]*" y="([-\d.]+)" font-size="([\d.]+)"[^>]*textLength="([\d.]+)"[^>]*>([^<]+)</text>',
+      ).allMatches(svg);
+      final positions = RegExp(
+        r'1 0 -?0 -1 ([-\d.]+) ([-\d.]+) cm [\d. ]+rg BT /F\d+ ([\d.]+) Tf',
+      ).allMatches(pdf);
+      for (final row in rows) {
+        bool matches(RegExpMatch m) =>
+            (double.parse(m[1]!) - row.bounds.left).abs() < .001 &&
+            (double.parse(m[2]!) - row.baseline).abs() < .001 &&
+            (double.parse(m[3]!) - row.size).abs() < .001;
+        final element = texts.singleWhere(matches);
+        expect(element[5], row.text);
+        expect(double.parse(element[4]!), closeTo(row.bounds.width, .001));
+        expect(positions.any(matches), isTrue, reason: '$row');
+      }
+    },
+  );
+
+  test(
+    'PLC rows clear the complete outline and inner marks in every orientation',
+    () async {
+      await ExportFonts.load();
+      for (final kind in [
+        DeviceKind.plcIn,
+        DeviceKind.plcOut,
+        DeviceKind.plcAi,
+        DeviceKind.plcAo,
+      ]) {
+        for (final angle in [0, 90, 180, 270]) {
+          for (final mirror in [false, true]) {
+            final project = plc(
+              'I1\n2',
+              kind: kind,
+              rotation: angle,
+              mirrored: mirror,
+            );
+            final page = project.pages.single;
+            final radius = .25 / SheetTransform(page).mmPerUnit;
+            final layout = SchematicLayout(ProjectResolver(project), page);
+            final shapes = layout.symbolGraphics['input']!;
+            expect(layout.warnings, isEmpty, reason: '$kind $angle $mirror');
+            final rows =
+                multilineSymbolRows(shapes.whereType<SymbolText>().single)!;
+            final paths = shapes.whereType<SymbolPath>();
+            final corners = paths.singleWhere((p) => p.closed).points;
+            final outline = Rect.fromPoints(
+              Offset(corners[0].x, corners[0].y),
+              Offset(corners[2].x, corners[2].y),
+            ).deflate(radius);
+            for (final row in rows) {
+              expect(outline.intersect(row.bounds), row.bounds);
+              for (final path in paths) {
+                final points = [
+                  ...path.points,
+                  if (path.closed) path.points.first,
+                ];
+                expect(
+                  strokeAreas(points, radius: radius).any(row.bounds.overlaps),
+                  isFalse,
+                );
+              }
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'unprintable PLC rows with a hidden pin produce an explicit finding',
+    () async {
+      await ExportFonts.load();
+      for (final language in ['cs', 'en']) {
+        for (final address in [
+          'I\n1\n2\n3\n4',
+          'I\n1\n2\n3\n4\n5\n6\n7',
+          'I\nWWWWWWWWWW',
+        ]) {
+          final project = plc(address, language: language);
+          final page = project.pages.single;
+          final layout = SchematicLayout(ProjectResolver(project), page);
+          final item = layout.warnings.single;
+          expect(
+            (item.code, item.sheetId, item.deviceId, item.componentId),
+            ('schematic_plc_address_omitted', 'sheet', 'input', 'module'),
+          );
+          expect(
+            layout.symbolGraphics['input']!.whereType<SymbolText>(),
+            isEmpty,
+          );
+          expect(layout.ports['input'], isEmpty);
+          expect(
+            layoutDocument(project).pages.single.diagnostics.join(),
+            contains('input'),
+          );
+          final export = ProjectExportService();
+          final svg = export.svg(project, options: thick);
+          final group =
+              svg.split('data-device="input"').last.split('</g>').first;
+          expect(group, contains('<path'));
+          expect(group, isNot(contains('<text')));
+          final pdf = _pdfPage(await export.pdf(project, options: thick));
+          expect(
+            RegExp(r'BT /F\d+ [\d.]+ Tf').allMatches(pdf),
+            hasLength(layout.captionLines['input']!.length),
+          );
+          final live = LiveFindings(project);
+          addTearDown(live.dispose);
+          await live.refresh();
+          expect(
+            live.current!.items.any(
+              (f) => f.key.code == item.code && f.deviceId == 'input',
+            ),
+            isTrue,
+          );
+        }
+      }
+    },
+  );
+
   test('canvas, SVG and PDF use every line of the same manual caption', () async {
     await ExportFonts.load();
     final export = ProjectExportService();
-    for (final description in [
-      'Sample function',
-      'One longer description with enough words to wrap across several lines in the exported drawing',
+    for (final (name, description) in [
+      ('-K1', 'Sample function'),
+      ('-K\nI', 'Sample function'),
+      (
+        '-K1',
+        'One longer description with enough words to wrap across several lines in the exported drawing',
+      ),
     ]) {
       final seed = createBuiltinComponent(
         componentId: 'component',
         deviceId: 'device',
         kind: DeviceKind.coil,
-        designation: '-K1',
+        designation: name,
         position: const Vec2(300, 250),
         description: description,
       );
@@ -292,7 +822,7 @@ void main() {
       final center = layout.captions[d.id]!.center;
       expect(center, const Offset(640, 330));
       final lines = [
-        '-K1',
+        ...name.split('\n'),
         seed.component.electrical!.functionById(d.functionId)!.nameFor('en'),
         ...wrapSchematicText(description, 42),
       ];
@@ -321,7 +851,7 @@ void main() {
           final painter = reportTextPainter(
             line,
             double.parse(match[3]!),
-            bold: i == 0,
+            bold: placed[i].bold,
           );
           final baseline = painter.computeDistanceToActualBaseline(
             TextBaseline.alphabetic,

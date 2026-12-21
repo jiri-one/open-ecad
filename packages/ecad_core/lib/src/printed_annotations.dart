@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'drawing_ink.dart';
-import 'graphics.dart';
 import 'model.dart';
 import 'print_geometry.dart';
 import 'print_metrics.dart';
@@ -79,8 +78,6 @@ final class PrintedAnnotations {
   final terminals = <String, List<SchematicTextLine>>{};
 
   final wireNumbers = <String, SchematicTextLine>{};
-  final wireAnchors = <String, ({Vec2 point, bool manual})>{};
-  final unplacedWireNumbers = <String>{};
 
   Iterable<Vec2> get positions sync* {
     for (final label in wireNumbers.values) {
@@ -114,7 +111,6 @@ final class PrintedAnnotations {
   PrintedAnnotations(
     PrintedSheet printed, {
     bool symbolsOnly = false,
-    bool printing = true,
     ContinuationPreview? preview,
   }) {
     final sheet = printed.sheet;
@@ -437,19 +433,15 @@ final class PrintedAnnotations {
     for (final placement in placements) {
       markerLabels[placement.marker.id] = placement.place(occupied, paper);
     }
-    void occupyDrawing(DrawingElement drawing) {
-      final visual = DrawingInk(drawing, language: printed.language);
-      for (final area in visual.inkAreas) {
-        occupied.insert(area, area);
-      }
-    }
-
     final numbers = !symbolsOnly && printed.wireNumbers.isNotEmpty;
     if (numbers ||
         automaticImages.isNotEmpty ||
         symbols.values.any((d) => d.references.isNotEmpty)) {
       for (final drawing in sheet.visibleGraphics(printing: true)) {
-        occupyDrawing(drawing);
+        final visual = DrawingInk(drawing, language: printed.language);
+        for (final area in visual.inkAreas) {
+          occupied.insert(area, area);
+        }
       }
     }
     for (final d in devices.values) {
@@ -475,11 +467,6 @@ final class PrintedAnnotations {
     terminals.addAll(_layoutTerminals(printed, occupied));
     automaticImages.forEach(placeImage);
     if (numbers) {
-      if (!printing) {
-        for (final drawing in sheet.visibleGraphics()) {
-          if (!sheet.printsGraphic(drawing)) occupyDrawing(drawing);
-        }
-      }
       final title = printed.geometry.titleBlockRectMm;
       if (title != null) {
         final transform = SheetTransform(sheet);
@@ -489,45 +476,14 @@ final class PrintedAnnotations {
         occupied.insert(area, area);
       }
       for (final item in printed.wireNumbers) {
-        final anchor = item.anchor;
-        final id = item.id;
-        final line = measure.line(item.text, 0, 0, PrintedFieldKind.wireNumber);
-        final center = anchor.point;
-        final gap =
-            anchor.horizontal
-                ? Vec2(0, line.bounds.height / 2 + 4)
-                : Vec2(line.bounds.width / 2 + 4, 0);
-        final preferred = LayoutRect.fromCenter(
-          center: center - gap,
-          width: line.bounds.width,
-          height: line.bounds.height,
+        final (:line, :unplaced) = placeWireNumber(
+          item,
+          printed.measurementKey,
+          paper,
+          occupied.query,
         );
-        final offset = item.offset;
-        final LayoutRect bounds;
-        if (offset == null) {
-          final automatic = _wireText(
-            occupied,
-            paper,
-            preferred,
-            preferred.shift(gap * 2),
-          );
-          if (automatic == null) unplacedWireNumbers.add(id);
-          bounds = automatic ?? _insidePaper(preferred, paper);
-        } else {
-          bounds = LayoutRect.fromCenter(
-            center: center + offset,
-            width: line.bounds.width,
-            height: line.bounds.height,
-          );
-        }
-        if (!unplacedWireNumbers.contains(id)) occupied.insert(bounds, bounds);
-        wireNumbers[id] = measure.line(
-          line.text,
-          bounds.left,
-          bounds.top - line.bounds.top,
-          line.field,
-        );
-        wireAnchors[id] = (point: anchor.point, manual: offset != null);
+        if (!unplaced) occupied.insert(line.bounds, line.bounds);
+        wireNumbers[item.id] = line;
       }
     }
     for (final entry in contactImages.entries) {
@@ -550,13 +506,62 @@ final class PrintedAnnotations {
   }
 }
 
+({SchematicTextLine line, bool unplaced}) placeWireNumber(
+  PrintedWireNumber item,
+  Object measurementKey,
+  LayoutRect paper,
+  Iterable<LayoutRect> Function(LayoutRect) query,
+) {
+  final measure = _CaptionMetrics.forKey(measurementKey);
+  final anchor = item.anchor;
+  var unplaced = false;
+  final line = measure.line(item.text, 0, 0, PrintedFieldKind.wireNumber);
+  final center = anchor.point;
+  final gap =
+      anchor.horizontal
+          ? Vec2(0, line.bounds.height / 2 + 4)
+          : Vec2(line.bounds.width / 2 + 4, 0);
+  final preferred = LayoutRect.fromCenter(
+    center: center - gap,
+    width: line.bounds.width,
+    height: line.bounds.height,
+  );
+  final offset = item.offset;
+  final LayoutRect bounds;
+  if (offset == null) {
+    final automatic = _wireText(
+      query,
+      paper,
+      preferred,
+      preferred.shift(gap * 2),
+    );
+    unplaced = automatic == null;
+    bounds = automatic ?? _insidePaper(preferred, paper);
+  } else {
+    bounds = LayoutRect.fromCenter(
+      center: center + offset,
+      width: line.bounds.width,
+      height: line.bounds.height,
+    );
+  }
+  return (
+    unplaced: unplaced,
+    line: measure.line(
+      line.text,
+      bounds.left,
+      bounds.top - line.bounds.top,
+      line.field,
+    ),
+  );
+}
+
 LayoutRect _insidePaper(LayoutRect area, LayoutRect paper) => area.translate(
   math.max(paper.left - area.left, math.min(0, paper.right - area.right)),
   math.max(paper.top - area.top, math.min(0, paper.bottom - area.bottom)),
 );
 
 LayoutRect? _wireText(
-  LayoutIndex<LayoutRect> occupied,
+  Iterable<LayoutRect> Function(LayoutRect) query,
   LayoutRect paper,
   LayoutRect first,
   LayoutRect other,
@@ -564,7 +569,7 @@ LayoutRect? _wireText(
   if (first.width > paper.width || first.height > paper.height) return null;
   final start = _insidePaper(first, paper);
   for (final candidate in [start, _insidePaper(other, paper)]) {
-    if (occupied.query(candidate.inflate(1)).isEmpty) return candidate;
+    if (query(candidate.inflate(1)).isEmpty) return candidate;
   }
   // An obstacle may span the full height of a sheet. Try its sides as well.
   final columns = [start.left];
@@ -579,7 +584,7 @@ LayoutRect? _wireText(
       while (cursor.top >= paper.top && cursor.bottom <= paper.bottom) {
         final d = (cursor.topLeft - start.topLeft).lengthSquared;
         if (d >= distance) break;
-        final hits = occupied.query(cursor.inflate(1));
+        final hits = query(cursor.inflate(1));
         if (hits.isEmpty) {
           best = cursor;
           distance = d;
@@ -880,7 +885,7 @@ List<PortAnnotation> detachedPorts(ProjectResolver resolver, Device device) =>
     );
 
 const _pinSize = 9.0, _maxPinWidth = 180.0;
-Iterable<String> _pinLines(String label) sync* {
+Iterable<String> printedPinLines(String label) sync* {
   for (var line in printSource(label).split(drawingLineBreak)) {
     if (frameTextWidth(line, _pinSize, false) <= _maxPinWidth) {
       yield line.trim();
@@ -920,7 +925,7 @@ List<PortAnnotation> _placePorts(
       result.add(fixed);
       continue;
     }
-    final lines = _pinLines(label).toList();
+    final lines = printedPinLines(label).toList();
     final wrapped = lines.join('\n');
     final width = math.min(
       _maxPinWidth,

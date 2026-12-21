@@ -8,6 +8,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
 import 'address_scene.dart';
+import 'cabinet_fixture.dart';
+import 'mechanics_fixture.dart';
 import 'cable_fixture.dart';
 import 'block_command_fixture.dart';
 import 'cli_support.dart';
@@ -48,6 +50,13 @@ const _reads = <String, Json>{
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_reference_rows': {'deviceId': 'dev_coil'},
+  'list_mounting_layouts': {},
+  'list_mounting_zones': {'layoutId': 'layout_demo'},
+  'list_drilling': {'layoutId': 'layout_demo'},
+  'list_busbars': {'layoutId': 'layout_demo'},
+  'list_mounting_dimensions': {'layoutId': 'layout_demo'},
+  'list_cabinet_items': {'layoutId': 'layout_demo'},
+  'list_din_rails': {},
   'list_mounting': _component,
   'list_terminals': _component,
   'list_wiring_ports': _component,
@@ -713,6 +722,134 @@ void main() {
   );
 
   test(
+    'physical details and totals are paged by layout, independent of view',
+    () async {
+      final snapshot = mechanicsProject(
+        projection: MountingProjection.rearDrilling,
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      const args = {'layoutId': 'panel'};
+      final sheet = (await client.pages('list_sheets')).first;
+      expect(sheet['projection'], 'rearDrilling');
+      final catalog = await client.pages('list_articles');
+      expect(
+        catalog.singleWhere((a) => a['articleId'] == 'copper')['massKg'],
+        5,
+      );
+      final surface = (await client.pages('list_mounting_layouts')).single;
+      expect(surface['cabinetTotals']['massKg'], closeTo(12.81, 1e-8));
+      final rows = await client.pages('list_cabinet_items', args);
+      expect(rows, hasLength(6));
+      expect((await client.pages('list_busbars', args)).single, {
+        ...testBar.toJson(),
+        'stockStatus': 'exact',
+        'requiredStockMm': 170,
+        'stockMm': 170,
+      });
+      expect(
+        (await client.pages(
+          'list_mounting_dimensions',
+          args,
+        )).single['lengthMm'],
+        170,
+      );
+      final holes = await client.pages('list_drilling', args);
+      expect(holes, hasLength(3));
+      expect(holes.first['xMm'], 83);
+      expect(holes.first['fromBottomMm'], 203);
+      await client.call('list_drilling', {
+        'layoutId': 'absent',
+      }, 'missing_layout');
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
+
+  test(
+    'a busbar query compares cuts on every surface using the same stock',
+    () async {
+      final p = mechanicsProject();
+      final other = MountingLayout(
+        id: 'back',
+        name: 'Back',
+        widthMm: 280,
+        heightMm: 240,
+        busbars: [testBar.copyWith(id: 'otherBar')],
+      );
+      final snapshot = p.copyWith(
+        id: project.id,
+        revision: 7,
+        mountingLayouts: [...p.mountingLayouts, other],
+      );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final cut =
+          (await client.pages('list_busbars', {'layoutId': 'panel'})).single;
+      expect(cut['lengthMm'], 170);
+      expect(cut['requiredStockMm'], 340);
+      expect(cut['stockMm'], 170);
+      expect(cut['stockStatus'], 'insufficient');
+      await client.close();
+    },
+  );
+  test(
+    'cabinet reads share cut lengths and keep the snapshot intact',
+    () async {
+      final sample = cabinetProject();
+      const zone = RectUnits(x: 80, y: 100, width: 20, height: 30);
+      final snapshot = sample.copyWith(
+        id: project.id,
+        revision: 7,
+        mountingLayouts: [
+          sample.mountingLayouts.single.copyWith(
+            floorOffsetMm: 270,
+            keepoutsMm: [zone],
+          ),
+        ],
+      );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final surface = (await client.pages('list_mounting_layouts')).single;
+      expect(surface['enclosureComponentId'], 'box');
+      expect(surface['surfaceComponentId'], 'plate');
+      expect(surface['floorOffsetMm'], 270);
+      expect(surface['zones'], 1);
+      expect(
+        await client.pages('list_mounting_zones', {
+          'layoutId': surface['layoutId'],
+        }),
+        [zone.toJson()],
+      );
+      final rails = await client.pages('list_din_rails', {
+        'layoutId': surface['layoutId'],
+      });
+      expect(rails, hasLength(2));
+      expect(rails.first['freeMm'], 180);
+      expect(rails.first['longestMm'], 148);
+      expect(rails.first['longestStartMm'], 74);
+      expect(rails.first['requiredStockMm'], 480);
+      expect(rails.first['stockMm'], 480);
+      expect(rails.first['stockStatus'], 'exact');
+      final views = await client.pages('list_mounting', {'componentId': 'one'});
+      expect(views, hasLength(2));
+      expect(views.first['railId'], rails.first['railId']);
+      expect(views.first['designation'], '-K0');
+      expect(views.first['dimensionsMm'], {
+        'width': 20,
+        'height': 36,
+        'depth': 45,
+      });
+      expect(views.first['entry'], 'top');
+      expect(views.first['requirements'], benchItem.requirements.toJson());
+      await client.call('list_din_rails', {
+        'layoutId': 'other',
+      }, 'missing_layout');
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
+    },
+  );
+
+  test(
     'cable reads distinguish a namesake and return both end references',
     () async {
       final snapshot = cableProject().copyWith(id: project.id, revision: 7);
@@ -1115,6 +1252,11 @@ void main() {
                 'list_terminal_levels',
                 'list_terminal_bridges',
                 'list_connector_pins',
+                'list_din_rails',
+                'list_mounting_zones',
+                'list_drilling',
+                'list_busbars',
+                'list_mounting_dimensions',
               }.contains(name)
               ? isEmpty
               : isNotEmpty,

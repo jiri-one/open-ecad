@@ -82,6 +82,8 @@ class ProjectReadTools {
           );
         case 'articleId':
           require(id, _resolver.articles.containsKey(id), 'missing_article');
+        case 'layoutId':
+          require(id, _resolver.layouts.containsKey(id), 'missing_layout');
         case 'stripId':
           require(id, project.terminalStripById(id) != null, 'missing_strip');
         case 'rowKey':
@@ -485,6 +487,13 @@ class ProjectReadTools {
             'continuations': s.continuations.length,
             'corners': s.corners.length,
             'manualWires': s.wires.length,
+            if (s.mountingView case final v?) ...{
+              'layoutId': v.layoutId,
+              'projection': v.projection.name,
+              'originMm': v.originMm.toJson(),
+              'scaleDenominator': v.scaleDenominator,
+              'showMeasures': v.showMeasures,
+            },
           },
         );
       case 'get_sheet':
@@ -655,6 +664,7 @@ class ProjectReadTools {
             'incomplete': r.incomplete,
             'duplicate': r.duplicate,
             'attachments': r.attachments,
+            if (r.massKg != null) 'massKg': r.massKg,
             if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
           },
@@ -735,6 +745,88 @@ class ProjectReadTools {
           _queries.crossReferences(args['deviceId'] as String, window: window),
           _occurrence,
         );
+      case 'list_mounting_layouts':
+        return page(
+          _queries.mountingLayouts(window: window),
+          (l) => {
+            'layoutId': l.id,
+            'name': l.name,
+            'widthMm': l.widthMm,
+            'heightMm': l.heightMm,
+            'marginsMm': l.marginsMm.toJson(),
+            'rails': l.rails.length,
+            'placements': l.placements.length,
+            'zones': l.keepoutsMm.length,
+            'busbars': l.busbars.length,
+            'measures': l.measures.length,
+            'openings': l.openings.length,
+            'cabinetTotals': _queries.cabinetTotals(l.id).toJson(),
+            if (l.floorOffsetMm != null) 'floorOffsetMm': l.floorOffsetMm,
+            if (l.surfaceComponentId != null)
+              'surfaceComponentId': l.surfaceComponentId,
+            if (l.enclosureComponentId != null)
+              'enclosureComponentId': l.enclosureComponentId,
+            if (l.usableDepthMm != null) 'usableDepthMm': l.usableDepthMm,
+          },
+        );
+      case 'list_drilling':
+        return page(
+          _queries.drilling(args['layoutId'] as String, window: window),
+          (h) => {
+            'id': h.id,
+            'xMm': h.centerMm.x,
+            'fromBottomMm': h.fromBottomMm,
+            'widthMm': h.widthMm,
+            'heightMm': h.heightMm,
+            'round': h.round,
+            if (h.opening.ownerId != null) 'ownerId': h.opening.ownerId,
+            if (h.opening.clearanceMm != null)
+              'clearanceMm': h.opening.clearanceMm,
+          },
+        );
+      case 'list_busbars':
+        return page(
+          _queries.busbars(args['layoutId'] as String, window: window),
+          (r) => {
+            ...r.bar.toJson(),
+            'stockStatus': r.stockStatus.name,
+            if (r.requiredStockMm != null) 'requiredStockMm': r.requiredStockMm,
+            if (r.stockMm != null) 'stockMm': r.stockMm,
+          },
+        );
+      case 'list_mounting_dimensions':
+        return page(
+          _queries.measures(args['layoutId'] as String, window: window),
+          (m) => {...m.toJson(), 'lengthMm': m.lengthMm},
+        );
+      case 'list_cabinet_items':
+        return page(
+          _queries.cabinetItems(args['layoutId'] as String, window: window),
+          (item) => item.toJson(),
+        );
+      case 'list_mounting_zones':
+        return page(
+          _queries.mountingZones(args['layoutId'] as String, window: window),
+          (r) => r.toJson(),
+        );
+      case 'list_din_rails':
+        return page(
+          _queries.dinRails(
+            layoutId: args['layoutId'] as String?,
+            window: window,
+          ),
+          (r) => {
+            'layoutId': r.layoutId,
+            'railId': r.rail.id,
+            ...(r.rail.toJson()..remove('id')),
+            'stockStatus': r.stockStatus.name,
+            'freeMm': r.space.freeMm,
+            'longestMm': r.space.longestMm,
+            if (r.space.longest case final span?) 'longestStartMm': span.start,
+            if (r.requiredStockMm != null) 'requiredStockMm': r.requiredStockMm,
+            if (r.stockMm != null) 'stockMm': r.stockMm,
+          },
+        );
       case 'list_reference_rows':
         rows = _queries.referenceRows(args['deviceId'] as String);
       case 'list_mounting':
@@ -743,7 +835,13 @@ class ProjectReadTools {
           (r) => {
             'componentId': r.componentId,
             'layoutId': r.layoutId,
+            'designation': r.designation,
+            if (r.dimensionsMm case final size?) 'dimensionsMm': size.toJson(),
+            if (r.entry case final entry?) 'entry': entry.name,
             if (r.placementId != null) 'placementId': r.placementId,
+            if (r.railId != null) 'railId': r.railId,
+            if (r.requirements != null && !r.requirements!.isEmpty)
+              'requirements': r.requirements!.toJson(),
             if (r.centerMm != null) 'centerMm': r.centerMm!.toJson(),
             if (r.rotation != null) 'rotation': r.rotation,
             if (r.sheetId != null) 'sheetId': r.sheetId,

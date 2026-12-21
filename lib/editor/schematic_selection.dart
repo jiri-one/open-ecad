@@ -318,7 +318,11 @@ class SelectionIndex {
     );
   }
 
-  void addDevice(Device d, ProjectResolver? resolver) {
+  void addDevice(
+    Device d,
+    ProjectResolver? resolver, {
+    List<SymbolPrimitive>? graphics,
+  }) {
     if (d.symbol case TerminalSymbolSpec(:final sides)) {
       final terminal = TerminalSymbolGeometry(
         sides: sides,
@@ -367,10 +371,11 @@ class SelectionIndex {
         (area) =>
             d.kind == null ||
             _symbolTouches(
-              orientSymbol(
-                resolver?.builtinGraphics(d) ?? d.symbolDrawing.graphics,
-                d.transform,
-              ),
+              graphics ??
+                  orientSymbol(
+                    resolver?.builtinGraphics(d) ?? d.symbolDrawing.graphics,
+                    d.transform,
+                  ),
               area.shift(-_offset(d.position)),
             ),
         origin: d.position,
@@ -438,6 +443,10 @@ bool _symbolTouches(List<SymbolPrimitive> shapes, Rect area) {
           return true;
         }
       case SymbolText():
+        if (multilineSymbolRows(shape) case final rows?) {
+          if (rows.any((row) => touches(area, row.bounds))) return true;
+          continue;
+        }
         final painter = reportTextPainter(shape.text, shape.size);
         final box = Rect.fromLTWH(
           shape.position.x - (shape.centered ? painter.width / 2 : 0),

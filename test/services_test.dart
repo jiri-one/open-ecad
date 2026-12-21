@@ -7,11 +7,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
 
   late EcadProject project;
   late AssistantService assistant;

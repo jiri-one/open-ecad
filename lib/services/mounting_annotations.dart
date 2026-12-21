@@ -14,7 +14,10 @@ RectUnits defaultMountingViewport(
   Sheet sheet, {
   bool surfaceDimensions = true,
 }) {
-  final content = PrintedDocument(project).sheet(sheet).content;
+  final content = frameContentUnits(
+    sheet,
+    layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet)),
+  );
   if (!surfaceDimensions) return content;
   final painter = reportTextPainter(
     translations(project.documentLanguage).surface00Mm,
@@ -30,179 +33,36 @@ RectUnits defaultMountingViewport(
   );
 }
 
+String mountingViewTitle(MountingProjection projection, String language) => [
+  projection.label.render(language),
+  if (projection.holesOnly) translations(language).drillDatum,
+].join(' · ');
+
+String mountingSurfaceCaption(
+  MountingLayout layout,
+  String language, [
+  MountingProjection projection = MountingProjection.front,
+]) {
+  return PrintedMounting.surfaceCaption(layout, language, projection);
+}
+
 class MountingAnnotation {
   const MountingAnnotation({
     required this.placementId,
-    required this.text,
+    required this.layout,
     required this.bounds,
-    required this.textSize,
-    required this.baseline,
     required this.rotated,
     this.leaderStart,
     this.leaderEnd,
   });
-  final String placementId, text;
+  final String placementId;
+  final LabelLayout layout;
+  String get text => layout.text;
   final Rect bounds;
-  final Size textSize;
-  final double baseline;
   final bool rotated;
   final Offset? leaderStart, leaderEnd;
 
   Offset get textOrigin => rotated ? bounds.bottomLeft : bounds.topLeft;
-}
-
-List<MountingAnnotation> layoutMountingAnnotations(
-  ProjectResolver resolver,
-  Sheet sheet, {
-  List<MountingPlacement>? placements,
-}) {
-  final printed = PrintedDocument(resolver.project).sheet(sheet);
-  return prepareMountingAnnotations(
-    placements == null ? printed.mounting : printed.withPlacements(placements),
-  );
-}
-
-List<MountingAnnotation> prepareMountingAnnotations(PrintedMounting mounting) {
-  final view = mounting.view;
-  final transform = mounting.transform;
-  final items = mounting.items.values;
-  final viewport = Rect.fromLTWH(
-    view.viewport.x,
-    view.viewport.y,
-    view.viewport.width,
-    view.viewport.height,
-  );
-  final bodies = <String, Rect>{};
-  for (final item in items) {
-    final p = item.placement;
-    final b = item.bounds;
-    final at = transform.toSheet(b.topLeft);
-    bodies[p.id] = Rect.fromLTWH(
-      at.x,
-      at.y,
-      b.width * transform.unitsPerMm,
-      b.height * transform.unitsPerMm,
-    );
-  }
-  final result = <MountingAnnotation>[];
-  final pending =
-      <
-        ({MountingPlacement placement, String text, Size size, double baseline})
-      >[];
-  for (final item in items) {
-    final p = item.placement;
-    final body = bodies[p.id]!;
-    final text = item.label;
-    if (text == null) continue;
-    final painter = reportTextPainter(text, mountingLabelSize, bold: true);
-    final size = painter.size;
-    final baseline = painter.computeDistanceToActualBaseline(
-      TextBaseline.alphabetic,
-    );
-    painter.dispose();
-    final inner = body.deflate(2);
-    final rotated =
-        size.width > inner.width &&
-        size.width <= inner.height &&
-        size.height <= inner.width;
-    final bounds = Rect.fromCenter(
-      center: body.center,
-      width: rotated ? size.height : size.width,
-      height: rotated ? size.width : size.height,
-    );
-    if (inner.contains(bounds.topLeft) && inner.contains(bounds.bottomRight)) {
-      result.add(
-        MountingAnnotation(
-          placementId: p.id,
-          text: text,
-          bounds: bounds,
-          textSize: size,
-          baseline: baseline,
-          rotated: rotated,
-        ),
-      );
-    } else {
-      pending.add((placement: p, text: text, size: size, baseline: baseline));
-    }
-  }
-  for (final item in pending) {
-    final body = bodies[item.placement.id]!;
-    // Vertical callouts keep long names readable at a dense terminal pitch.
-    final rotated = body.height > body.width;
-    final width = rotated ? item.size.height : item.size.width;
-    final height = rotated ? item.size.width : item.size.height;
-    Rect? chosen;
-    bool available(Rect box) =>
-        viewport.contains(box.topLeft) &&
-        viewport.contains(box.bottomRight) &&
-        !bodies.values.any((b) => b.overlaps(box.inflate(2))) &&
-        !result.any((a) => a.bounds.overlaps(box.inflate(2)));
-    for (
-      var tier = 0;
-      tier <= (viewport.height / (height + 4)).ceil();
-      tier++
-    ) {
-      for (final above in [true, false]) {
-        final box = Rect.fromLTWH(
-          body.center.dx - width / 2,
-          above
-              ? body.top - 5 - height - tier * (height + 4)
-              : body.bottom + 5 + tier * (height + 4),
-          width,
-          height,
-        );
-        if (available(box)) {
-          chosen = box;
-          break;
-        }
-      }
-      if (chosen != null) break;
-    }
-    // A cropped edge can leave no room along the body's column.
-    if (chosen == null) {
-      double bestDistance = double.infinity;
-      for (
-        var y = viewport.top + 2;
-        y + height <= viewport.bottom;
-        y += height + 4
-      ) {
-        for (
-          var x = viewport.left + 2;
-          x + width <= viewport.right;
-          x += width + 4
-        ) {
-          final box = Rect.fromLTWH(x, y, width, height);
-          final distance = (box.center - body.center).distanceSquared;
-          if (distance < bestDistance && available(box)) {
-            chosen = box;
-            bestDistance = distance;
-          }
-        }
-      }
-    }
-    final bounds =
-        chosen ??
-        Rect.fromLTWH(
-          body.center.dx - width / 2,
-          body.top - height - 5,
-          width,
-          height,
-        );
-    final above = bounds.center.dy < body.center.dy;
-    result.add(
-      MountingAnnotation(
-        placementId: item.placement.id,
-        text: item.text,
-        bounds: bounds,
-        textSize: item.size,
-        baseline: item.baseline,
-        rotated: rotated,
-        leaderStart: above ? body.topCenter : body.bottomCenter,
-        leaderEnd: above ? bounds.bottomCenter : bounds.topCenter,
-      ),
-    );
-  }
-  return List.unmodifiable(result);
 }
 
 void paintMountingAnnotations(
@@ -230,15 +90,11 @@ void paintMountingAnnotations(
     canvas.translate(a.textOrigin.dx, a.textOrigin.dy);
     if (a.rotated) canvas.rotate(-math.pi / 2);
     final active = a.placementId == activePlacementId;
-    final painter = reportTextPainter(
-      a.text,
-      mountingLabelSize,
-      bold: true,
-      color: active ? const Color(0xff1976d2) : ink,
+    a.layout.paint(
+      canvas,
+      active ? const Color(0xff1976d2) : ink,
       underline: active,
     );
-    painter.paint(canvas, Offset.zero);
-    painter.dispose();
     canvas.restore();
   }
 }

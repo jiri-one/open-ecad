@@ -10,13 +10,36 @@ enum _Cap { butt, round, square }
 enum _Join { miter, round, bevel }
 
 final class DrawingInk {
-  DrawingInk(this.element, {String? language}) {
+  DrawingInk(
+    this.element, {
+    String? language,
+    double minimumStroke = 0,
+    bool includeText = true,
+  }) {
     final appearance = element.presentation(language ?? Languages.current);
-    _ink = element.kind == DrawingKind.path ? _PathInk(appearance.body) : null;
+    final body = appearance.body;
+    _ink =
+        element.kind == DrawingKind.path
+            ? _PathInk(
+              body.strokeWidth >= minimumStroke
+                  ? body
+                  : body.copyWith(strokeWidth: minimumStroke),
+            )
+            : null;
     decorations =
         appearance.decorations.isEmpty
             ? const []
-            : List.unmodifiable(appearance.decorations.map(DrawingInk.new));
+            : List.unmodifiable(
+              appearance.decorations
+                  .where((d) => includeText || d.kind != DrawingKind.text)
+                  .map(
+                    (d) => DrawingInk(
+                      d,
+                      language: language,
+                      minimumStroke: minimumStroke,
+                    ),
+                  ),
+            );
   }
 
   final DrawingElement element;
@@ -71,24 +94,6 @@ final class DrawingInk {
       ink = ink.expandToInclude(part.inkBounds);
     }
     return (bounds: extent, ink: ink);
-  }
-
-  void visitStroke({
-    required void Function(List<Vec2>) polygon,
-    required void Function(Vec2, double, Vec2, Vec2) sector,
-  }) {
-    final ink = _ink;
-    if (ink == null || ink.bounds == null) return;
-    for (final piece in ink._pieces) {
-      switch (piece) {
-        case _Polygon(:final points):
-          polygon(points);
-        case _Sector(:final center, :final radius, :final from, :final to):
-          sector(center, radius, from, to);
-        case _Edge():
-          break;
-      }
-    }
   }
 
   bool get hasInk =>

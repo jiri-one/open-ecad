@@ -234,6 +234,63 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+`addMountingLayout` and `updateMountingLayout` take a complete `layout`.
+Use `surfaceComponentId` for the plate, `enclosureComponentId` for the cabinet,
+`marginsMm` for the four reserved edges and `usableDepthMm` for room in front
+of the plate. A rail in `rails` has an `id`, `name`, `axis` (`horizontal` or
+`vertical`), `startMm` on the centre line, `lengthMm` and `widthMm`.
+`depthMm` measures projection from the plate. `reserveStartMm` and
+`reserveEndMm` stay clear. `materialComponentId` identifies installed stock
+measured in metres. A placement may reference a `railId` and specify
+`requirements` with `clearanceMm` before rotation, `frontMm`, `entry`
+(`top`, `bottom` or `unknown`), `heatSensitive` and `lossWatts`. Omit
+`entry` for an internal connection and `lossWatts` for an unknown loss.
+A terminal wired to a cable with an explicit external target defaults to
+an unconfirmed entry direction.
+
+`keepoutsMm` contains restricted rectangles measured from the surface's
+top left. `floorOffsetMm` gives the elevation of its bottom edge. A placement
+may require `minHeightMm` and `maxHeightMm` measured from floor to centre,
+or a `railType` matching the rail's `profileType`. `list_mounting_zones`
+takes a `layoutId`. `list_din_rails` compares cuts with installed stock,
+reporting `stockStatus` as `unassigned`, `unknown`, `exact`, `insufficient`
+or `excess`.
+
+Changing `startMm` translates the rail's placements in the same transaction.
+Leave their centres unchanged in the command or include the resolved centres.
+To remove an occupied rail, confirm the operation and set `detachRemovedRails`
+to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
+centres stay fixed and the command clears their rail references. If the rail
+was moved before removal, pass the final centres with the placements already
+detached and resolve any retained openings at the same position.
+
+A sheet's `mountingView.projection` can be `front`, `rear`, `drilling` or
+`rearDrilling`. Set `showMeasures` to false to hide manual dimensions.
+The crop origin stays in front-face mm in every view. Changing paper scale
+or projection leaves the shared `layout` unchanged.
+
+- `openings` have an `id`, a `centerMm` point and a `widthMm` diameter.
+  Adding `heightMm` makes a rectangular cutout. An optional `ownerId`
+  places the opening relative to a device centre, rail start or bar start.
+  The local coordinates rotate with the owner. `list_drilling` returns the
+  finished centre from the lower left of the front face.
+- `busbars` have an `id`, `conductor` label, `startMm`, `axis`, `lengthMm`
+  and `widthMm`. Supply `thicknessMm`, `lossWatts` and `materialComponentId`
+  only when known. A straight bar uses separate installed stock from rails.
+  Both bars and openings accept an explicit edge clearance `clearanceMm`.
+- `measures` specify `id`, `fromMm`, `toMm`, `axis` (`horizontal`, `vertical`
+  or `aligned`) and signed `offsetMm`. `list_mounting_dimensions` and
+  `list_busbars` use the front face's upper left as origin.
+- `massKg` on an article covers one complete piece or one metre. In
+  `list_mounting_layouts`, `cabinetTotals` always contains known subtotals
+  and counts of missing values. A complete `massKg` or `lossWatts` is
+  returned only when all corresponding entries are known.
+  Pass `layoutId` to `list_cabinet_items` for the individual contributions.
+  A supplier covers the declared number of `assemblyMember` pieces linked to
+  it by `includedInComponentId`. A known assembly mass also covers nested
+  members through intermediate suppliers with no separate mass. Power losses
+  remain separate contributions.
+
 For symbol library edits, symbol replacements and linked block operations,
 `apply` requires `--expected-revision` or `expectedRevision` in the transaction.
 

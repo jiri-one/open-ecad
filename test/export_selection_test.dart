@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/export_dialog.dart';
@@ -150,6 +151,9 @@ void main() {
       const ExportOptions(sheetIds: {}),
       const ExportOptions(sheetIds: {'a', 'missing'}),
       const ExportOptions(minimumWidthMm: -1),
+      const ExportOptions(minimumWidthMm: .70001),
+      const ExportOptions(minimumWidthMm: 2),
+      const ExportOptions(minimumWidthMm: double.nan),
       const ExportOptions(minimumWidthMm: double.infinity),
     ]) {
       expect(
@@ -218,6 +222,7 @@ void main() {
   testWidgets(
     'file menu and palette open the same dialog with format defaults',
     (tester) async {
+      await tester.runAsync(ExportFonts.load);
       SharedPreferences.setMockInitialValues({});
       final app = await mountEditor(tester, project);
       app.setSheet('e');

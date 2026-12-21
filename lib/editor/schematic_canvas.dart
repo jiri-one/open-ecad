@@ -3541,7 +3541,11 @@ class _Scene {
     for (final (order, device) in sheet.devices.indexed) {
       devices[device.id] = device;
       deviceOrder[device.id] = order;
-      selection.addDevice(device, resolver);
+      selection.addDevice(
+        device,
+        resolver,
+        graphics: layout?.symbolGraphics[device.id],
+      );
       final bounds = symbolBounds(device).inflate(4);
       deviceBounds[device.id] = bounds;
       var visible = bounds.inflate(45);
@@ -3643,7 +3647,7 @@ class _Scene {
           ? null
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
-          : SchematicLayout.printed(printed!));
+          : SchematicLayout(resolver!, sheet));
   DocumentPage? documentPage;
   PreparedFrameLayout get frame => documentPage?.frame ?? _standaloneFrame;
   late final _standaloneFrame = prepareFrameLayout(
@@ -4575,11 +4579,12 @@ class _SchematicPainter extends CustomPainter {
     } else if (device.kind != null) {
       _paintSymbol(
         canvas,
-        orientSymbol(
-          scene.printed?.symbols[device.id]?.graphics ??
-              device.symbolDrawing.graphics,
-          device.transform,
-        ),
+        scene.layout?.symbolGraphics[device.id] ??
+            orientSymbol(
+              scene.printed?.symbols[device.id]?.graphics ??
+                  device.symbolDrawing.graphics,
+              device.transform,
+            ),
         selected ? palette.selection : palette.ink,
       );
     } else {
@@ -5033,6 +5038,18 @@ void _paintSymbol(
         :final size,
         :final centered,
       ):
+        if (multilineSymbolRows(shape) case final rows?) {
+          for (final row in rows) {
+            _label(
+              canvas,
+              row.text,
+              row.bounds.topLeft,
+              color: ink,
+              size: size,
+            );
+          }
+          continue;
+        }
         final painter = _TextLayouts.get(text, ink, size, FontWeight.w400, 0);
         painter.paint(
           canvas,

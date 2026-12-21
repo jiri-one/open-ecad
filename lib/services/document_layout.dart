@@ -7,59 +7,133 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart'
     show compute, kIsWeb, visibleForTesting;
 import 'package:flutter/painting.dart';
-import 'package:flutter/widgets.dart' show Matrix4;
 
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
+import 'cabinet_guides.dart';
 import 'export_fonts.dart';
-import 'export_images.dart';
 import 'export_options.dart';
-import 'drawing_text.dart';
-import 'package:ecad_core/print_layout.dart' show PrintedRun;
-import 'wire_strokes.dart';
+import 'export_images.dart' show printLuma, PrintBitmap, PrintTone;
 import 'frame_layout.dart';
+import 'print_bitmap_native.dart'
+    if (dart.library.js_interop) 'print_bitmap_web.dart';
+import 'graphic_text.dart';
+import 'drawing_text.dart' as vectors;
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
 import 'mounting_annotations.dart';
 import 'report_batch_native.dart'
     if (dart.library.js_interop) 'report_batch_browser.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
+import 'wire_strokes.dart';
 
 part 'schematic_readability.dart';
-part 'schematic_print.dart';
-part 'wire_number_print.dart';
+part 'print_ink.dart';
+part 'print_composition.dart';
+part 'print_drawing.dart';
 
 class DocumentPage {
   DocumentPage._({
     required this.printed,
+    required ProjectResolver resolver,
+    required this.minimumWidthMm,
+    required this.mode,
     required this.index,
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
-    required ExportOptions options,
-    required Iterable<Diagnostic?> Function() glyphWarnings,
-    required List<ReadabilityIssue> Function() inspect,
-  }) : _prepareFrame = prepareFrame,
-       _glyphWarnings = glyphWarnings,
-       _options = options,
-       _inspect = inspect;
+  }) : _resolver = resolver,
+       _prepareFrame = prepareFrame;
   final PrintedSheet printed;
   Sheet get sheet => printed.sheet;
+  final ProjectResolver _resolver;
+  final double minimumWidthMm;
+  final PrintMode mode;
+  late PrintDrawing _drawing;
+  PrintDrawing get drawing {
+    for (final _ in _prepareReadability()) {}
+    return _drawing;
+  }
+
+  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers {
+    final missing = drawing._omitted;
+    return schematic.wireNumbers.entries.where(
+      (entry) => !missing.contains((entry.key, 'wireNumber')),
+    );
+  }
+
+  SchematicLayout? _schematic;
+  SchematicLayout get schematic =>
+      _schematic ??= SchematicLayout(
+        _resolver,
+        sheet,
+        printing: true,
+        minimumWidthMm: minimumWidthMm,
+      );
+  CabinetGuides? _guides;
+  CabinetGuides? get guides =>
+      sheet.mountingView == null
+          ? null
+          : _guides ??= CabinetGuides.forSheet(
+            _resolver,
+            sheet,
+            minimumStroke: minimumWidthMm / SheetTransform(sheet).mmPerUnit,
+          );
+  Iterable<Diagnostic> get warnings sync* {
+    yield* schematic.warnings;
+    if (guides case final view?) yield* view.warnings;
+  }
+
   final int index;
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
-  final ExportOptions _options;
-  late final drawing = SchematicReplay._(printed);
-  late final _numbers = _printWireNumbers(drawing, frame, _options);
-  List<ReadabilityIssue> get wireNumberIssues => _numbers.issues;
-  Iterable<MapEntry<String, SchematicTextLine>> get printableWireNumbers =>
-      _numbers.lines;
-  final List<ReadabilityIssue> Function() _inspect;
-  final Iterable<Diagnostic?> Function() _glyphWarnings;
-  late final readability = List<ReadabilityIssue>.unmodifiable([
-    ..._numbers.issues,
-    ..._inspect(),
-  ]);
+  List<ReadabilityIssue>? _readability;
+  List<ReadabilityIssue> get readability {
+    if (_readability == null) {
+      for (final _ in _prepareReadability()) {}
+    }
+    return _readability!;
+  }
+
+  Iterable<void> _prepareReadability([_ScheduleImage? schedule]) sync* {
+    if (_readability != null) return;
+    if (_schematic == null) {
+      for (final layout in SchematicLayout.prepare(
+        _resolver,
+        sheet,
+        printing: true,
+        minimumWidthMm: minimumWidthMm,
+      )) {
+        if (layout != null) _schematic ??= layout;
+        if (_schematic != null) break;
+        yield null;
+      }
+    }
+    if (sheet.mountingView != null && _guides == null) {
+      for (final view in CabinetGuides.prepare(
+        _resolver,
+        sheet,
+        minimumStroke: minimumWidthMm / SheetTransform(sheet).mmPerUnit,
+      )) {
+        if (view != null) _guides ??= view;
+        if (_guides != null) break;
+        yield null;
+      }
+    }
+    final composer = _PrintComposer(this);
+    yield* composer.compose();
+    final list = composer.drawing;
+    for (final step in _auditPrint(this, list, schedule)) {
+      if (_readability != null) return;
+      if (step != null) {
+        _drawing = list;
+        _readability = step;
+      }
+      yield null;
+    }
+  }
+
   late final _outside =
       readability
           .where((issue) => issue.kind == ReadabilityKind.outside)
@@ -68,24 +142,62 @@ class DocumentPage {
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
   Iterable<CoreText> get captionWarnings =>
-      sheet.devices.isEmpty
-          ? const []
-          : drawing.layout.captionWarnings;
-  final _diagnostics = <String, List<String>>{};
-  List<String> get diagnostics => _diagnostics.putIfAbsent(
-    Languages.current,
-    () => List.unmodifiable([
-      if (layoutError case final error?) error,
-      for (final warning in captionWarnings) warning.render(),
-      for (final warning in _glyphWarnings().whereType<Diagnostic>())
-        warning.message,
-      if (frame.overflowFieldIds.isNotEmpty)
+      sheet.devices.isEmpty ? const [] : schematic.captionWarnings;
+  Iterable<String> get layoutMessages sync* {
+    for (final warning in captionWarnings) {
+      yield warning.render();
+    }
+    if (layoutError case final error?) yield error;
+    if (frame.overflowFieldIds.isNotEmpty) {
+      yield l10n.sheet(
+        number,
         l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
-      if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
-      for (final issue in readability)
-        if (issue.kind != ReadabilityKind.outside) issue.message,
-    ]),
-  );
+      );
+    }
+    if (_outside > 0) {
+      yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
+    }
+    for (final issue in readability) {
+      if (issue.kind == ReadabilityKind.omitted && issue.removed ||
+          issue.isWireNumber) {
+        yield issue.message;
+      } else if (issue.kind != ReadabilityKind.outside &&
+          issue.kind != ReadabilityKind.omitted) {
+        yield l10n.sheet(number, issue.message);
+      }
+    }
+  }
+
+  final _diagnostics = <String, List<String>>{};
+  List<String> get diagnostics {
+    for (final _ in _prepareDiagnostics()) {}
+    return _diagnostics[Languages.current]!;
+  }
+
+  Iterable<void> _prepareDiagnostics([_ScheduleImage? schedule]) sync* {
+    final language = Languages.current;
+    if (_diagnostics.containsKey(language)) return;
+    yield* _prepareReadability(schedule);
+    final messages = <String>[];
+    for (final warning in pdfGlyphWarnings(_resolver, sheet)) {
+      if (warning != null) messages.add(warning.message);
+      yield null;
+    }
+    for (final message in layoutMessages) {
+      messages.add(message);
+      yield null;
+    }
+    for (final issue in readability) {
+      if (issue.kind == ReadabilityKind.omitted && !issue.removed) {
+        messages.add(issue.message);
+      }
+      yield null;
+    }
+    if (language == Languages.current) {
+      _diagnostics[language] = List.unmodifiable(messages);
+    }
+  }
+
   String get number => report?.number ?? fullPageDesignation(sheet);
   SizeMm get sizeMm => sheet.paperSizeMm;
 }
@@ -120,8 +232,79 @@ class DocumentLayout {
   }
 }
 
+final class ExportPreview extends ExportOptions {
+  ExportPreview._(
+    this._project,
+    this.layout,
+    ExportOptions options,
+    List<String> warnings,
+  ) : _fonts = ExportFonts.loaded,
+      warnings = List.unmodifiable(warnings),
+      super(
+        sheetIds: options.sheetIds,
+        mode: options.mode,
+        minimumWidthMm: options.minimumWidthMm,
+      );
+
+  final EcadProject _project;
+  final ExportFonts? _fonts;
+  final DocumentLayout layout;
+  final List<String> warnings;
+
+  static Future<ExportPreview?> prepare(
+    EcadProject project,
+    ExportOptions options, {
+    required bool Function() cancelled,
+  }) async {
+    await Future<void>.delayed(Duration.zero);
+    if (cancelled()) return null;
+    final ids = options.resolve(project, null);
+    final settings = ExportOptions(
+      sheetIds: ids,
+      mode: options.mode,
+      minimumWidthMm: options.minimumWidthMm,
+    );
+    final warnings = <String>[];
+    late DocumentLayout document;
+    Future<void>? pending;
+    Iterable<void> steps() sync* {
+      for (final layout in prepareExportLayout(project, options: settings)) {
+        if (layout != null) document = layout;
+        yield null;
+      }
+      for (final page in document.pages) {
+        if (ids != null && !ids.contains(page.sheet.id)) continue;
+        yield* page._prepareDiagnostics((task) => pending = task);
+        warnings.addAll(page.diagnostics);
+        yield null;
+      }
+    }
+
+    final timer = Stopwatch()..start();
+    for (final _ in steps()) {
+      if (pending case final task?) {
+        await task;
+        pending = null;
+        if (cancelled()) return null;
+      }
+      if (timer.elapsedMicroseconds < 3000) continue;
+      await Future<void>.delayed(Duration.zero);
+      if (cancelled()) return null;
+      timer.reset();
+    }
+    return ExportPreview._(project, document, settings, warnings);
+  }
+}
+
+DocumentLayout? _previewFor(EcadProject project, ExportOptions options) =>
+    options is ExportPreview &&
+            identical(options._project, project) &&
+            identical(options._fonts, ExportFonts.loaded)
+        ? options.layout
+        : null;
+
 typedef _CachedLayout =
-    ({ExportFonts? fonts, PrintMode mode, double width, DocumentLayout layout});
+    ({ExportFonts? fonts, double width, PrintMode mode, DocumentLayout layout});
 final _cache = Expando<_CachedLayout>();
 final _printCache = Expando<_CachedLayout>();
 
@@ -129,8 +312,14 @@ DocumentLayout layoutDocument(
   EcadProject project, {
   ExportOptions options = const ExportOptions(),
 }) {
-  requireValidProject(project);
-  return _layoutDocument(project, options: options).last!;
+  options.resolve(project, null);
+  for (final _ in validateProjectStructure(project, forPrinting: true)) {}
+  return _previewFor(project, options) ??
+      _layoutDocument(
+        project,
+        minimumWidthMm: options.minimumWidthMm,
+        mode: options.mode,
+      ).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -147,17 +336,26 @@ Iterable<DocumentLayout?> prepareExportLayout(
   Set<String>? sheetIds,
   ExportOptions options = const ExportOptions(),
 }) sync* {
-  yield* validateProjectStructure(project).map((_) => null);
+  final requested = options.resolve(project, null);
+  final ids = sheetIds ?? requested;
+  if (_previewFor(project, options) case final preview?) {
+    yield* preview._prepareFrames(ids).map((_) => null);
+    yield preview;
+    return;
+  }
+  yield* validateProjectStructure(project, forPrinting: true).map((_) => null);
   if (project.pages.any(
-    (sheet) =>
-        sheet.type.electrical &&
-        (sheetIds == null || sheetIds.contains(sheet.id)),
+    (sheet) => sheet.type.electrical && (ids == null || ids.contains(sheet.id)),
   )) {
     yield* ProjectResolver(project).prepareDrawing().map((_) => null);
   }
-  for (final layout in _layoutDocument(project, options: options)) {
+  for (final layout in _layoutDocument(
+    project,
+    minimumWidthMm: options.minimumWidthMm,
+    mode: options.mode,
+  )) {
     if (layout != null) {
-      yield* layout._prepareFrames(sheetIds).map((_) => null);
+      yield* layout._prepareFrames(ids).map((_) => null);
     }
     yield layout;
   }
@@ -167,16 +365,14 @@ Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
   Map<String, ReportData>? data,
-  ExportOptions options = const ExportOptions(),
+  PrintMode mode = PrintMode.colour,
+  double minimumWidthMm = 0,
 }) sync* {
-  final cache =
-      options.minimumWidthMm == 0 && options.mode == PrintMode.colour
-          ? _cache
-          : _printCache;
+  final cache = minimumWidthMm == 0 ? _cache : _printCache;
   final cached = reportSource == null ? cache[project] : null;
   if (cached != null &&
-      cached.mode == options.mode &&
-      cached.width == options.minimumWidthMm &&
+      cached.width == minimumWidthMm &&
+      cached.mode == mode &&
       identical(cached.fonts, ExportFonts.loaded)) {
     yield cached.layout;
     return;
@@ -200,7 +396,6 @@ Iterable<DocumentLayout?> _layoutDocument(
         }
       }
     }
-    late final checks = _checkPrinted(printed, printed.geometry);
     for (var i = 0; i < printed.physicalCount; i++) {
       final index = i;
       pages.add(
@@ -224,9 +419,9 @@ Iterable<DocumentLayout?> _layoutDocument(
                       : () => printed.reportError!.message,
             );
           },
-          glyphWarnings: () => pdfGlyphWarnings(resolver, sheet),
-          inspect: () => checks,
-          options: options,
+          resolver: resolver,
+          minimumWidthMm: minimumWidthMm,
+          mode: mode,
         ),
       );
       yield null;
@@ -236,8 +431,8 @@ Iterable<DocumentLayout?> _layoutDocument(
   if (reportSource == null) {
     cache[project] = (
       fonts: ExportFonts.loaded,
-      mode: options.mode,
-      width: options.minimumWidthMm,
+      width: minimumWidthMm,
+      mode: mode,
       layout: result,
     );
   }
@@ -250,14 +445,15 @@ DocumentPage _documentPage(
   FrameGeometry geometry, {
   required int index,
   required int count,
-  ExportOptions options = const ExportOptions(),
   int sheetCount = 1,
   ReportPage? report,
   LocalizedText? error,
   bool pending = false,
 }) => DocumentPage._(
   printed: PrintedDocument(project).sheet(sheet),
-  glyphWarnings: () => pdfGlyphWarnings(ProjectResolver(project), sheet),
+  resolver: ProjectResolver(project),
+  minimumWidthMm: 0,
+  mode: PrintMode.colour,
   index: index,
   report: report,
   prepareFrame: () {
@@ -289,8 +485,6 @@ DocumentPage _documentPage(
       );
     }
   },
-  inspect: () => _checkPrinted(PrintedDocument(project).sheet(sheet), geometry),
-  options: options,
 );
 
 const _batchMicros = 5000;
@@ -577,31 +771,41 @@ class EditorDocument {
 }
 
 void _checkMountingBounds(
-  PrintedSheet printed,
+  ProjectResolver resolver,
+  Sheet sheet,
+  CabinetGuides? guides,
   void Function(String, Rect) check,
 ) {
-  if (printed.sheet.mountingView case final view?) {
-    final mounting = printed.mounting;
-    final t = mounting.transform;
-    final layout = mounting.layout;
-    final p = t.toSheet(Vec2.zero),
-        q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
-    check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
-    for (final annotation in prepareMountingAnnotations(mounting)) {
-      check(annotation.placementId, annotation.bounds);
-    }
-    if (mounting.caption case final caption?) {
-      final label = reportTextPainter(caption, mountingCaptionSize);
-      check(
-        layout.id,
-        Rect.fromLTWH(
-          view.viewport.x,
-          view.viewport.y + view.viewport.height + mountingCaptionGap,
-          label.width,
-          label.height,
-        ),
-      );
-      label.dispose();
+  if (sheet.mountingView case final view?) {
+    final t = MountingTransform(sheet, view);
+    final layout = resolver.project.mountingLayoutById(view.layoutId);
+    if (layout != null) {
+      final p = t.toSheet(Vec2.zero),
+          q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
+      check(layout.id, Rect.fromPoints(Offset(p.x, p.y), Offset(q.x, q.y)));
+      for (final annotation in guides!.annotations) {
+        check(annotation.placementId, annotation.bounds);
+      }
+      if (view.showSurfaceDimensions) {
+        final label = reportTextPainter(
+          mountingSurfaceCaption(
+            layout,
+            resolver.project.documentLanguage,
+            view.projection,
+          ),
+          mountingCaptionSize,
+        );
+        check(
+          layout.id,
+          Rect.fromLTWH(
+            view.viewport.x,
+            view.viewport.y + view.viewport.height + mountingCaptionGap,
+            label.width,
+            label.height,
+          ),
+        );
+        label.dispose();
+      }
     }
   }
 }
