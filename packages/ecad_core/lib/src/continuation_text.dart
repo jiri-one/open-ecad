@@ -68,9 +68,14 @@ class ContinuationText {
         _landings.putIfAbsent(sheet, () => _trace(sheet))[target.marker.id];
     late final device =
         landing == null ? null : sheet.deviceById(landing.deviceId);
-    late final component = resolver.components[device?.componentId];
-    late final relativeDevice =
-        device == null ? '' : resolver.addresses.relativeDevice(device, source);
+    String deviceName(bool shorten) =>
+        landing == null
+            ? ''
+            : resolver.addresses.deviceReference(
+              landing,
+              source,
+              shorten: shorten,
+            );
     late final address =
         landing == null ? '' : resolver.addresses.endpoint(landing) ?? '';
     late final relativeAddress =
@@ -92,14 +97,8 @@ class ContinuationText {
           'page' => sheet.number,
           'column' => column(target),
           'label' => resolver.addresses.continuation(marker.linkId) ?? '',
-          'device' =>
-            component == null
-                ? ''
-                : resolver.fullDesignation(
-                  component,
-                  functionId: device?.functionId,
-                ),
-          'device.short' => relativeDevice,
+          'device' => deviceName(false),
+          'device.short' => deviceName(true),
           'pin' =>
             device == null
                 ? ''

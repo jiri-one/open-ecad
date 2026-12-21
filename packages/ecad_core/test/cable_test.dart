@@ -116,6 +116,17 @@ void main() {
       final device = original.components.first;
       final old = ProjectQueries(original);
       final route = old.physicalConnections().items.single;
+      final quoted = csvCellText('-W1 [2]');
+      expect(
+        old.components(designation: quoted).items.single.componentId,
+        testCable.id,
+      );
+      final hit =
+          PropertySearch(
+            quoted,
+          ).preview(ProjectResolver(original), 'en').matches.single;
+      expect(hit.property.component!.id, testCable.id);
+      expect(hit.property.endpoint, isNull);
       expect(
         old.components(designation: '-w1').items.single.componentId,
         device.id,

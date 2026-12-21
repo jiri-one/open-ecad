@@ -258,20 +258,22 @@ final class PropertySearch {
         yield null;
       }
     }
+    var matchedAddress = false;
     if (key == null || key == DeviceProperty.designation) {
       for (final _ in resolver.prepareAddresses()) {
         yield null;
       }
-      for (final hit in resolver.addresses.occurrences(text)) {
-        final (:sheet, :ref, text: name) = hit;
+      for (final hit in resolver.addresses.search(text)) {
+        final (:sheet, :ref, text: name, :componentId) = hit;
         if (caseSensitive && name != printedText(text)) continue;
         final device =
-            ref is TerminalRef ? sheet.deviceById(ref.deviceId) : null;
+            ref is TerminalRef ? sheet!.deviceById(ref.deviceId) : null;
+        matchedAddress = true;
         final property = DevicePropertyValue._(
-          resolver.components[device?.componentId],
+          resolver.components[device?.componentId ?? componentId],
           DeviceProperty.designation,
           name,
-          occurrence: device == null ? null : (sheet: sheet, device: device),
+          occurrence: device == null ? null : (sheet: sheet!, device: device),
           endpoint: ref,
           endpointSheet: sheet,
         );
@@ -282,6 +284,8 @@ final class PropertySearch {
     var changes = 0;
     for (final property in resolver.properties(key: key)) {
       yield null;
+      if (matchedAddress && property.key == DeviceProperty.designation)
+        continue;
       final original = property.display(language);
       final hits = _ranges(original, pattern, needle.length).iterator;
       if (!hits.moveNext()) continue;

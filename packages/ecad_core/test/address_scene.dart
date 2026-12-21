@@ -190,6 +190,35 @@ EcadProject relativeReference(
   );
 }
 
+EcadProject remoteFunction(String language, String format) {
+  final base = relativeReference(language, collision: false);
+  final a = base.components.first, b = base.components.last;
+  final model =
+      Connector.of(a)!.insertPin(b.electrical!, designation: '2').component;
+  final local = base.pages[1], source = base.pages.last;
+  return base.copyWith(
+    continuationFormat: format,
+    components: [model],
+    pages: [
+      base.pages.first,
+      source.copyWith(
+        devices: [local.devices.single.copyWith(componentId: a.id)],
+        continuations: [...source.continuations, ...local.continuations],
+        wires: local.wires,
+      ),
+    ],
+  );
+}
+
+EcadProject unplacedTier(String language) {
+  final base = printedForms(language);
+  return base.copyWith(
+    components: base.components.take(2).toList(),
+    pages: [base.pages.first],
+    continuationLinks: [base.continuationLinks.first],
+  );
+}
+
 EcadProject shortShadow(String language) {
   final base = relativeReference(language, collision: false);
   final context = StructureContext(functionPath: ['B']);

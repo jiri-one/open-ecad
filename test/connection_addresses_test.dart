@@ -47,6 +47,27 @@ Iterable<List<String>> _csvRows(
   expect(cells.moveNext(), isFalse);
 }
 
+void _checkPrinted(
+  ProjectReadTools tools,
+  String text,
+  WireEndpoint ref,
+  String sheet,
+) {
+  final expected = tools.call('get_net', {'endpoint': ref.toJson()})['items'];
+  for (final context in [sheet, null]) {
+    final reason = '$text ($context)';
+    try {
+      final result = tools.call('get_net', {
+        'designation': text,
+        if (context != null) 'sheetId': context,
+      });
+      expect(result['items'], expected, reason: reason);
+    } on AmbiguousPort catch (error) {
+      expect(error.candidates, contains(ref), reason: reason);
+    }
+  }
+}
+
 void _checkGlobalNames(EcadProject project) {
   requireValidProject(project);
   final issues = validateProject(
@@ -59,6 +80,7 @@ void _checkGlobalNames(EcadProject project) {
   final tools = ProjectReadTools(project);
   final exporter = ProjectExportService();
   final names = <String, WireEndpoint>{};
+  final sheets = <String, String>{};
   final printed = <String>{};
   final csv = <String>{};
   void add(String name, WireEndpoint ref) {
@@ -73,11 +95,7 @@ void _checkGlobalNames(EcadProject project) {
 
   void check(String text) {
     final ref = names[printedTextKey(text)]!;
-    expect(
-      tools.call('get_net', {'designation': text})['items'],
-      tools.call('get_net', {'endpoint': ref.toJson()})['items'],
-      reason: text,
-    );
+    _checkPrinted(tools, text, ref, sheets[ref.ownerId]!);
     final matches =
         PropertySearch(
           text,
@@ -97,6 +115,7 @@ void _checkGlobalNames(EcadProject project) {
     final name = resolver.fullDesignation(c);
     final label = c.terminal == null ? name : resolver.terminalStripLabel(c);
     final potential = registry.endpoint(wire.from)!;
+    sheets[wire.from.ownerId] = sheets[wire.to.ownerId] = sheet.id;
     add(potential, wire.from);
     add(name, wire.to);
     add(label, wire.to);
@@ -138,16 +157,13 @@ void _roundTrip(EcadProject p, bool collision) {
   final resolver = ProjectResolver(p);
   final tools = ProjectReadTools(p);
   final owner = <String, WireEndpoint>{};
+  final sheetIds = <String, String>{};
   final exporter = ProjectExportService();
-  void check(String name, WireEndpoint ref) {
+  void check(String name, WireEndpoint ref, String sheet) {
     final found =
         resolver.addresses.occurrences(name).map((o) => o.ref).toSet();
     expect(found, contains(ref), reason: name);
-    expect(
-      tools.call('get_net', {'designation': name})['items'],
-      tools.call('get_net', {'endpoint': ref.toJson()})['items'],
-      reason: name,
-    );
+    _checkPrinted(tools, name, ref, sheet);
     final hits =
         PropertySearch(name, caseSensitive: true)
             .preview(resolver, p.documentLanguage)
@@ -170,9 +186,10 @@ void _roundTrip(EcadProject p, bool collision) {
       items.singleWhere((e) => e['type'] == 'continuation')['label'],
       label,
     );
-    check(label, wire.from);
-    owner[label] = wire.from;
-    owner[port] = wire.to;
+    check(label, wire.from, sheet.id);
+    sheetIds[wire.from.ownerId] = sheetIds[wire.to.ownerId] = sheet.id;
+    owner[csvCellText(label)] = wire.from;
+    owner[csvCellText(port)] = wire.to;
   }
   expect(owner, hasLength(4));
   final svg = exporter.svg(p, sheetId: 'source');
@@ -182,14 +199,11 @@ void _roundTrip(EcadProject p, bool collision) {
       ).firstMatch(svg)![1]!;
   expect(short, collision ? '=A-XA:1' : '-XA:1');
   final landing = p.sheetById('first')!.wires.single.to;
-  check(short, landing);
-  expect(
-    tools.call('get_net', {'sheetId': 'source', 'designation': short})['items'],
-    tools.call('get_net', {'endpoint': landing.toJson()})['items'],
-  );
+  check(short, landing, 'source');
+  check(csvCellText(short), landing, 'source');
   final checked = <String>{};
   for (final kind in BomReportKind.wiringReports) {
-    for (final row in _csvRows(p, kind)) {
+    for (final row in _csvRows(p, kind, protected: true)) {
       final addresses = switch (kind) {
         BomReportKind.wiring => row.take(2),
         BomReportKind.connectionPoints ||
@@ -200,7 +214,8 @@ void _roundTrip(EcadProject p, bool collision) {
       };
       for (final text in addresses) {
         expect(owner, contains(text), reason: kind.name);
-        if (checked.add(text)) check(text, owner[text]!);
+        final ref = owner[text]!;
+        if (checked.add(text)) check(text, ref, sheetIds[ref.ownerId]!);
       }
     }
   }
@@ -258,6 +273,31 @@ void main() {
     expect(svg() == before, isTrue);
   }, skip: 'Requires protection of printed content on locked sheets.');
   for (final language in ['cs', 'en']) {
+    test('a remote device name identifies the right function in $language', () {
+      for (final field in ['{device}', '{device.short}']) {
+        final p = remoteFunction(language, field);
+        requireValidProject(p);
+        final source = p.pages.last;
+        final landing = p.pages.first.wires.single.to;
+        final tools = ProjectReadTools(p);
+        final svg = ProjectExportService().svg(p, sheetId: source.id);
+        final text =
+            RegExp(
+              r'<text data-continuation="marker_first"[^>]*>([^<]+)</text>',
+            ).firstMatch(svg)![1]!;
+        expect(text, '=A-XA:1');
+        _checkPrinted(tools, text, landing, source.id);
+        final quoted = csvCellText(text);
+        final cells = _csvRows(
+          p,
+          BomReportKind.labels,
+          protected: true,
+        ).expand((row) => row);
+        expect(cells, contains(quoted));
+        _checkPrinted(tools, quoted, landing, source.id);
+      }
+    });
+
     test(
       'a printed reference resolves from the sheet that shows it in $language',
       () {
@@ -276,6 +316,7 @@ void main() {
                   r'<text data-continuation="marker_first"[^>]*>([^<]+)</text>',
                 ).firstMatch(svg)![1]!;
             expect(text, '=A-XA:$pin');
+            _checkPrinted(tools, csvCellText(text), landing, source.id);
             for (final sheetId in [source.id, null]) {
               expect(resolver.endpointByDesignation(sheetId, text), landing);
               expect(

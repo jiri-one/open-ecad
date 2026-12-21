@@ -16,12 +16,20 @@ import 'wire_properties.dart';
 
 part 'connection_addresses.dart';
 
+typedef UnplacedAddress =
+    ({String designation, String? stripId, String? componentId});
+
 final class AmbiguousPort extends EcadException {
-  AmbiguousPort(String text, Iterable<WireEndpoint> matches)
-    : candidates = List.unmodifiable(matches),
-      super(Msg.ambiguousPort(text), code: 'ambiguous_port');
+  AmbiguousPort(
+    String text,
+    Iterable<WireEndpoint> matches, {
+    List<UnplacedAddress> unplaced = const [],
+  }) : candidates = List.unmodifiable(matches),
+       unplaced = List.unmodifiable(unplaced),
+       super(Msg.ambiguousPort(text), code: 'ambiguous_port');
 
   final List<WireEndpoint> candidates;
+  final List<UnplacedAddress> unplaced;
 }
 
 class ElectricalNode {

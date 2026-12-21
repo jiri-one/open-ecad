@@ -13,17 +13,30 @@ String scopedName(String name, String scope) =>
     scope.isEmpty ? name : '$name [$scope]';
 
 final class _Address {
-  _Address(this.id, String label, {this.qualifier, this.secondary = false})
-    : natural = printedText(label);
+  _Address(
+    this.id,
+    String label, {
+    this.qualifier,
+    this.secondary = false,
+    this.componentId,
+    this.stripId,
+  }) : natural = printedText(label);
   final String id, natural;
-  final String? qualifier;
+  final String? qualifier, componentId, stripId;
   final bool secondary;
   late final String text;
   final refs = <(String, WireEndpoint)>[];
 }
 
-typedef _AddressHit =
-    ({_Address owner, String text, String sheetId, WireEndpoint ref});
+enum _FormKind { full, tier, relative, local, label }
+
+enum _FormKey { printed, designation, label }
+
+typedef _Site = (String, WireEndpoint);
+typedef _AddressForm =
+    ({_Address owner, _FormKind kind, String text, _Site? site});
+
+typedef _AddressHit = ({_Address owner, String text, _Site? site});
 
 final class PhysicalPoint {
   PhysicalPoint._(String terminalId, String? sideId, this._label)
@@ -50,14 +63,11 @@ final class ConnectionAddresses {
   final _renamed = <_Address>[];
   final _strips = <String, _Address>{};
   final _numbers = <String, _Address>{};
-  final _tiers = <String, Map<String, _Address>>{};
   final _terminals = <String, _Address>{};
   final _links = <String, _Address>{};
   final _endpoints = <WireEndpoint, _Address>{};
   final _issued = <String, _Address>{};
-  final _portOwners = <String, List<_Address>>{};
-  final _aliases = <String, List<_AddressHit>>{};
-  final _markerAliases = <String, List<(_Address, String)>>{};
+  final _forms = <(String, _FormKey), List<_AddressForm>>{};
   final _short = <_Address, (StructureContext, String)>{};
 
   Iterable<PhysicalPoint> sides(String id) => _sides[id]!.values;
@@ -70,10 +80,6 @@ final class ConnectionAddresses {
   String? continuation(String id) => _links[id]?.text;
   String stripLabel(TerminalStrip strip) => _strips[strip.id]!.text;
   String terminalNumber(String id) => _numbers[id]!.text;
-  String printedDesignation(String query) {
-    final text = printedText(query);
-    return _issued[text.toLowerCase()]?.text ?? text;
-  }
 
   Iterable<
     ({
@@ -97,21 +103,28 @@ final class ConnectionAddresses {
     }
   }
 
-  String relativeDevice(Device device, Sheet source) {
-    final component = _resolver.components[device.componentId]!;
-    final name = _resolver.fullDesignation(
-      component,
-      functionId: device.functionId,
-    );
-    final owner = _issued[printedTextKey(name)];
-    if (owner == null) return name;
-    final short = _short[owner];
-    if (short != null && short.$1 == source.structure) {
-      final hits = _lookup(short.$2, source.id, forNet: true);
-      if (hits.isNotEmpty && hits.every((hit) => hit.ref.ownerId == device.id))
-        return short.$2;
+  String deviceReference(
+    TerminalRef ref,
+    Sheet source, {
+    required bool shorten,
+  }) {
+    final owner =
+        _names[_endpoints[ref]!.componentId] ??
+        _terminals[_ports[ref]!.identity.terminalId]!;
+    bool identifies(String name) {
+      final hits = _lookup(name, source.id, forNet: true);
+      return hits.isNotEmpty &&
+          hits.every((h) => h.site?.$2.ownerId == ref.deviceId);
     }
-    return owner.text;
+
+    final short = _short[owner];
+    if (shorten &&
+        short != null &&
+        short.$1 == source.structure &&
+        identifies(short.$2)) {
+      return short.$2;
+    }
+    return identifies(owner.text) ? owner.text : endpoint(ref)!;
   }
 
   String? relativePort(TerminalRef ref, Sheet source) {
@@ -120,106 +133,113 @@ final class ConnectionAddresses {
     final short = _short[owner];
     if (short != null && short.$1 == source.structure) {
       final hit = _lookup(short.$2, source.id, forNet: true).singleOrNull;
-      if (hit?.ref == ref) return short.$2;
+      if (hit?.site?.$2 == ref) return short.$2;
     }
     return owner.text;
   }
 
-  void _registerAliases(ContactOccurrence site, _Address address) {
-    final (:sheet, :device, :port) = site;
+  static final _dashes = RegExp(r'^-+');
+
+  void _register(_Address owner, String value, _FormKind kind, {_Site? site}) {
+    for (final text in {value, csvCellText(value)}) {
+      final key = printedTextKey(text);
+      final form = (owner: owner, kind: kind, text: text, site: site);
+      if (kind != _FormKind.label) {
+        if (site != null && _issued.containsKey(key)) continue;
+        (_forms[(key, _FormKey.printed)] ??= []).add(form);
+      }
+      final label = owner.componentId == null && owner.stripId == null;
+      final alias = (label ? key : designationKey(key)).replaceFirst(
+        _dashes,
+        '',
+      );
+      final type = label ? _FormKey.label : _FormKey.designation;
+      (_forms[(alias, type)] ??= []).add(form);
+    }
+  }
+
+  Iterable<_AddressForm> _find(String text) {
+    final key = printedTextKey(text);
+    final exact = _forms[(key, _FormKey.printed)];
+    if (exact != null) return exact;
+    final normalized = designationKey(key);
+    final plain = key.replaceFirst(_dashes, '');
+    final alias = normalized.replaceFirst(_dashes, '');
+    final matches = [
+      ...?_forms[(alias, _FormKey.designation)],
+      ...?_forms[(plain, _FormKey.label)],
+    ];
+    final same =
+        matches
+            .where((f) => designationKey(printedTextKey(f.text)) == normalized)
+            .toList();
+    return same.isEmpty ? matches : same;
+  }
+
+  void _registerAliases(ContactOccurrence occurrence, _Address address) {
+    final (:sheet, :device, :port) = occurrence;
     final c = _resolver.components[device.componentId]!;
     final context = _resolver.contextFor(c);
     final base = _devices[port.node.terminalId]!;
-    void add(String text, _Address owner) {
-      for (final form in {text, csvCellText(text)}) {
-        final key = _portKey(form);
-        if (_issued.containsKey(printedTextKey(form)) ||
-            _portOwners.containsKey(key))
-          continue;
-        (_aliases[key] ??= []).add((
-          owner: owner,
-          text: form,
-          sheetId: sheet.id,
-          ref: port.ref,
-        ));
-      }
-    }
-
+    final site = (sheet.id, port.ref);
     final byId = '$base:${port.ref.portId}';
-    if (byId != address.text) add(byId, address);
+    if (byId != address.text)
+      _register(address, byId, _FormKind.local, site: site);
     if (context.isEmpty || context != sheet.structure) return;
     final prefix = printedText(context.prefix);
     if (prefix.isEmpty || !address.text.startsWith(prefix)) return;
     void shorten(_Address owner) {
       final short = owner.text.substring(prefix.length);
       _short[owner] = (context, short);
-      add(short, owner);
+      _register(owner, short, _FormKind.relative, site: site);
     }
 
     shorten(address);
     final name = _names[c.id] ?? _terminals[port.node.terminalId]!;
     if (name != address && name.text.startsWith(prefix)) shorten(name);
     if (byId != address.text && byId.startsWith(prefix)) {
-      add(byId.substring(prefix.length), address);
+      _register(
+        address,
+        byId.substring(prefix.length),
+        _FormKind.local,
+        site: site,
+      );
     }
   }
 
   int leads(String id) => _leads[id] ?? 0;
 
-  Iterable<({String text, Sheet sheet, WireEndpoint ref})> occurrences(
-    String text,
-  ) sync* {
+  Set<String> componentIds(String text) => {
+    for (final form in _find(text))
+      if (form.kind == _FormKind.full &&
+          form.owner.componentId != null &&
+          (_names[form.owner.componentId] == form.owner ||
+              _numbers.containsKey(form.owner.id)))
+        form.owner.componentId!,
+  };
+
+  Iterable<
+    ({String text, Sheet? sheet, WireEndpoint? ref, String? componentId})
+  >
+  search(String text) sync* {
     for (final hit in _lookup(text, null)) {
+      final site = hit.site;
+      if (site == null && hit.owner.componentId == null) continue;
       yield (
         text: hit.text,
-        sheet: _resolver.requireSheet(hit.sheetId),
-        ref: hit.ref,
+        sheet: site == null ? null : _resolver.requireSheet(site.$1),
+        ref: site?.$2,
+        componentId: hit.owner.componentId,
       );
     }
   }
 
-  static final _dashes = RegExp(r'^-+');
-  static String _labelKey(String label) =>
-      printedTextKey(label).replaceFirst(_dashes, '');
-  static String _portKey(String address) =>
-      designationKey(printedText(address)).replaceFirst(_dashes, '');
-
-  List<_Address> _globalOwners(String text) {
-    final printed = _issued[printedTextKey(text)];
-    if (printed != null) return [printed];
-    final port = _portKey(text);
-    final aliases = _portOwners[port];
-    if (aliases == null) return const [];
-    if (aliases.length == 1) return aliases;
-    final key = designationKey(printedText(text));
-    final exact = aliases.where((a) => designationKey(a.text) == key).toList();
-    return exact.isEmpty ? aliases : exact;
-  }
-
-  Iterable<_AddressHit> _candidates(String text) sync* {
-    final key = printedTextKey(text);
-    final owners = <_Address, String>{
-      for (final owner in _globalOwners(text)) owner: owner.text,
-      for (final tier in _tiers[key]?.values ?? const <_Address>[])
-        tier: terminalNumber(tier.id),
-    };
-    // An unplaced or excluded owner still reserves its full printed address.
-    if (owners.isNotEmpty) {
-      for (final MapEntry(key: owner, value: name) in owners.entries) {
-        final csv = csvCellText(name);
-        final label = printedTextKey(csv) == key ? csv : name;
-        for (final (sheetId, ref) in owner.refs) {
-          yield (owner: owner, text: label, sheetId: sheetId, ref: ref);
-        }
-      }
-      return;
-    }
-    yield* _aliases[_portKey(text)] ?? const [];
-    for (final (owner, label)
-        in _markerAliases[_labelKey(text)] ?? const <(_Address, String)>[]) {
-      for (final (sheetId, ref) in owner.refs) {
-        yield (owner: owner, text: label, sheetId: sheetId, ref: ref);
-      }
+  Iterable<({String text, Sheet sheet, WireEndpoint ref})> occurrences(
+    String text,
+  ) sync* {
+    for (final hit in search(text)) {
+      if (hit.ref != null)
+        yield (text: hit.text, sheet: hit.sheet!, ref: hit.ref!);
     }
   }
 
@@ -230,7 +250,7 @@ final class ConnectionAddresses {
     bool forNet = false,
     bool localOnly = false,
   }) {
-    final local = <WireEndpoint, _AddressHit>{};
+    final local = <Object, _AddressHit>{};
     final remote = <WireEndpoint, _AddressHit>{};
     final source = sheetId == null ? null : _resolver.requireSheet(sheetId);
     late final linked = {
@@ -238,28 +258,28 @@ final class ConnectionAddresses {
         for (final target in _resolver.continuations.drawingTargets(marker))
           target.sheet.id,
     };
-    for (final hit in _candidates(text)) {
-      final sheet = _resolver.requireSheet(hit.sheetId);
-      if (forNet && !_resolver.project.analyses(sheet)) continue;
-      final ref = hit.ref;
-      if (stripId != null &&
-          (ref is! TerminalRef ||
-              _resolver
-                      .components[sheet.deviceById(ref.deviceId)?.componentId]
-                      ?.terminal
-                      ?.stripId !=
-                  stripId))
-        continue;
-      if (source == null || source.id == hit.sheetId) {
-        local[ref] = hit;
-      } else if (!localOnly &&
-          (hit.text == hit.owner.text || _short[hit.owner]?.$2 == hit.text)) {
-        remote[ref] = hit;
+    for (final form in _find(text)) {
+      final owner = form.owner;
+      if (stripId != null && stripId != owner.stripId) continue;
+      if (source == null && owner.refs.isEmpty) {
+        local[owner] = (owner: owner, text: form.text, site: null);
+      }
+      for (final site in form.site == null ? owner.refs : [form.site!]) {
+        final (id, ref) = site;
+        if (forNet && !_resolver.project.analyses(_resolver.requireSheet(id)))
+          continue;
+        final hit = (owner: owner, text: form.text, site: site);
+        if (source == null || source.id == id) {
+          local[ref] = hit;
+        } else if (!localOnly &&
+            (form.kind == _FormKind.full || form.kind == _FormKind.relative)) {
+          remote[ref] = hit;
+        }
       }
     }
     if (local.isNotEmpty || remote.isEmpty) return local.values.toList();
     // Only a continuation can introduce a remote printed address on this sheet.
-    return remote.values.any((hit) => linked.contains(hit.sheetId))
+    return remote.values.any((hit) => linked.contains(hit.site!.$1))
         ? remote.values.toList()
         : const [];
   }
@@ -278,9 +298,22 @@ final class ConnectionAddresses {
       forNet: forNet,
       localOnly: localOnly,
     );
-    final matches = hits.map((hit) => hit.ref).toSet();
-    if (hits.any((hit) => hit.owner != hits.first.owner))
-      throw AmbiguousPort(text, matches);
+    final matches = hits.map((hit) => hit.site?.$2).nonNulls.toSet();
+    if (hits.any((hit) => hit.owner != hits.first.owner)) {
+      throw AmbiguousPort(
+        text,
+        matches,
+        unplaced: [
+          for (final hit in hits)
+            if (hit.site == null)
+              (
+                designation: hit.owner.text,
+                stripId: hit.owner.stripId,
+                componentId: hit.owner.componentId,
+              ),
+        ],
+      );
+    }
     return matches;
   }
 
@@ -348,8 +381,8 @@ final class ConnectionAddresses {
       final a = _Address('link:${link.id}', scopedName(link.label, scope));
       other.add(a);
       _links[link.id] = a;
-      for (final key in {_labelKey(link.label), _labelKey(a.natural)}) {
-        (_markerAliases[key] ??= []).add((a, link.label));
+      for (final label in {link.label, a.natural}) {
+        _register(a, label, _FormKind.label);
       }
       yield null;
     }
@@ -457,12 +490,17 @@ final class ConnectionAddresses {
           c.id,
           _resolver.sourceDesignation(c),
           secondary: c.kind == ComponentKind.material,
+          componentId: c.id,
         );
       }
       yield null;
     }
     for (final strip in project.terminalStrips) {
-      _strips[strip.id] = _Address(strip.id, strip.reference.full);
+      _strips[strip.id] = _Address(
+        strip.id,
+        strip.reference.full,
+        stripId: strip.id,
+      );
       yield null;
     }
     yield* _allocate(_strips.values.followedBy(_names.values), _issued);
@@ -475,22 +513,29 @@ final class ConnectionAddresses {
       }
       for (final f in c.electrical!.functions) {
         final id = f.terminalIds.single;
-        final number = _Address(id, _resolver.terminalKey(c, f.id));
+        final number = _Address(
+          id,
+          _resolver.terminalKey(c, f.id),
+          componentId: c.id,
+          stripId: stripId,
+        );
         _numbers[id] = number;
         (groups[stripId] ??= []).add(number);
         yield null;
       }
     }
     for (final MapEntry(key: stripId, value: numbers) in groups.entries) {
-      final local = <String, _Address>{};
-      yield* _allocate(numbers, local);
+      yield* _allocate(numbers, {});
       for (final number in numbers) {
         final base = '${_strips[stripId]!.text}:${number.text}';
-        _terminals[number.id] = _Address(number.id, base);
-        yield null;
-      }
-      for (final entry in local.entries) {
-        (_tiers[entry.key] ??= {})[stripId] = _terminals[entry.value.id]!;
+        final owner = _Address(
+          number.id,
+          base,
+          componentId: number.componentId,
+          stripId: stripId,
+        );
+        _terminals[number.id] = owner;
+        _register(owner, number.text, _FormKind.tier);
         yield null;
       }
     }
@@ -519,6 +564,8 @@ final class ConnectionAddresses {
                 _Address(
                   'unplaced:${id.length}:$id:${entry.key}',
                   '$base:${entry.value}',
+                  componentId: c.id,
+                  stripId: assignment.stripId,
                 ),
               );
             }
@@ -544,6 +591,8 @@ final class ConnectionAddresses {
           side._assigned = _Address(
             key == null ? 'block:$id' : 'contact:${id.length}:$id:$key',
             key == null ? '$raw [$unknown]' : raw,
+            componentId: c.id,
+            stripId: c.terminal?.stripId,
           );
           ports.add(side._assigned);
         }
@@ -555,6 +604,7 @@ final class ConnectionAddresses {
               'terminal:$id',
               '$base:${t.designation}',
               qualifier: pin,
+              componentId: c.id,
             );
             _terminals[id] = a;
             ports.add(a);
@@ -565,12 +615,6 @@ final class ConnectionAddresses {
     }
 
     yield* _allocate(other.followedBy(ports), _issued);
-    for (final address in ports.followedBy(
-      _numbers.keys.map((id) => _terminals[id]!),
-    )) {
-      (_portOwners[_portKey(address.text)] ??= []).add(address);
-      yield null;
-    }
     for (final entry in _sides.entries) {
       final base = _devices[entry.key]!;
       for (final side in [
@@ -617,6 +661,7 @@ final class ConnectionAddresses {
       if (issued.containsKey(key) || issued.containsKey(csv)) return false;
       issued[key] = issued[csv] = item;
       item.text = text;
+      if (identical(issued, _issued)) _register(item, text, _FormKind.full);
       return true;
     }
 

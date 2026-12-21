@@ -618,6 +618,102 @@ void _verifyForms(EcadProject project) {
 
 void main() {
   for (final language in ['cs', 'en']) {
+    test('an unplaced tier still owns its label in $language', () {
+      final p = unplacedTier(language);
+      requireValidProject(p);
+      final resolver = ProjectResolver(p);
+      final row = _cells(p, BomReportKind.labels).singleWhere(
+        (cells) => cells[2] == resolver.fullDesignation(p.components.last),
+      );
+      expect(row[1], '1');
+      final hits =
+          PropertySearch(
+            row[1],
+            key: DeviceProperty.designation,
+          ).preview(resolver, language).matches;
+      expect(hits.map((hit) => hit.property.component?.id).toSet(), {
+        'terminal_a',
+        'terminal_b',
+      });
+      expect(
+        hits
+            .singleWhere((hit) => hit.property.endpoint == null)
+            .property
+            .component!
+            .id,
+        'terminal_b',
+      );
+      expect(
+        () => resolver.endpointByDesignation(null, row[1], forNet: true),
+        throwsA(isA<AmbiguousPort>()),
+      );
+      expect(
+        () => resolver.endpointByDesignation(
+          null,
+          row[1],
+          stripId: 'strip_b',
+          forNet: true,
+        ),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'invalid_port'),
+        ),
+      );
+    });
+
+    test('exact component labels precede numeric aliases in $language', () {
+      final base = addressScene(AddressCase.scope, language);
+      final p = base.copyWith(
+        components: [
+          base.components.first.copyWith(designation: '-X01'),
+          base.components.last.copyWith(designation: '-X\u200b1'),
+        ],
+      );
+      requireValidProject(p);
+      final resolver = ProjectResolver(p);
+      final tools = ProjectReadTools(p);
+      final a = p.components.first.id, b = p.components.last.id;
+      for (final (label, ids) in [
+        ('-X01', [a]),
+        ('-X1', [b]),
+        ('-X001', [a, b]),
+      ]) {
+        for (final form in [label, csvCellText(label)]) {
+          final rows =
+              tools.call('list_components', {'designation': form})['items']
+                  as List;
+          expect(
+            rows.map((r) => r['componentId']),
+            unorderedEquals(ids),
+            reason: form,
+          );
+          final matches =
+              PropertySearch(
+                form,
+                key: DeviceProperty.designation,
+              ).preview(resolver, language).matches;
+          expect(
+            matches.map((m) => m.property.component!.id),
+            unorderedEquals(ids),
+            reason: form,
+          );
+          if (ids.length > 1) {
+            expect(
+              () => tools.call('get_net', {'designation': form}),
+              throwsA(isA<AmbiguousPort>()),
+            );
+          } else {
+            final sheet = p.pages.singleWhere(
+              (s) => s.devices.single.componentId == ids.single,
+            );
+            expect(
+              resolver.endpointByDesignation(null, form, forNet: true),
+              sheet.wires.single.to,
+            );
+          }
+        }
+      }
+    });
+
     test('global and contextual forms keep their owners in $language', () {
       final p = printedForms(language);
       _verifyForms(p);

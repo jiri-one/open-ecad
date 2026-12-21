@@ -330,6 +330,29 @@ void main() {
     },
   );
 
+  test('net choices include the strip of an unplaced tier', () async {
+    final p = unplacedTier('en').copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    final result = await client.call('get_net', {
+      'designation': '1',
+    }, 'ambiguous_port');
+    final resolver = ProjectResolver(p);
+    expect(
+      result['candidates'],
+      unorderedEquals([
+        for (final port in resolver.ports(p.pages.single.devices.single))
+          port.ref.toJson(),
+        {
+          'componentId': p.components.last.id,
+          'stripId': p.terminalStrips.last.id,
+          'designation': resolver.fullDesignation(p.components.last),
+        },
+      ]),
+    );
+    await client.close();
+  });
+
   test('CSV cells and relative labels select their owners over stdio', () async {
     final base = printedForms('en');
     final p = base.copyWith(
