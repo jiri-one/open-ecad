@@ -376,6 +376,57 @@ void main() {
   );
 
   test(
+    'mirroring a complete mixed selection moves its label and keeps the instance pose',
+    () {
+      final library = _library();
+      final d = library.blockDefinitions.single;
+      final text = DrawingElement(
+        id: 'caption',
+        kind: DrawingKind.text,
+        text: 'Pump',
+        position: const Vec2(300, 100),
+        width: 100,
+        height: 30,
+      );
+      final mixed = d.revise(
+        source: SchematicSelection(
+          d.source.data.copyWith(
+            pages: [
+              d.source.sheet.copyWith(graphics: [text]),
+            ],
+          ),
+          d.source.anchor,
+        ),
+      );
+      final engine = ProjectEngine(library.copyWith(blockDefinitions: [mixed]));
+      engine.execute([
+        InsertBlock(
+          's',
+          mixed.revisionId,
+          const SymbolTransform(origin: Vec2(500, 400)),
+        ),
+      ], expectedRevision: 0);
+      final app = EditorController(
+        initialProject: engine.project,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      final x = app.sheet.graphics.single.position.x;
+      app.select({app.sheet.devices.single.id, app.sheet.graphics.single.id});
+      app.mirrorSelection();
+      expect(
+        app.sheet.blocks.single.transform.mirrored,
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.sheet.devices.single.mirrored, isTrue);
+      expect(app.sheet.graphics.single.position.x, 1000 - x - text.width);
+      app.undo();
+      expect(app.project.sameContent(engine.project), isTrue);
+    },
+  );
+
+  test(
     'clipboard, sheet duplication and transfer retain links with fresh member and article IDs',
     () {
       final original = _placed();

@@ -571,6 +571,22 @@ final class BlockInstance {
   }
 }
 
+extension SheetBlocks on Sheet {
+  Iterable<BlockInstance> selectedBlocks(Set<String> selected) sync* {
+    if (blocks.isEmpty || selected.isEmpty) return;
+    final drawing = {
+      for (final d in devices) d.id,
+      for (final m in continuations) m.id,
+      for (final c in corners) c.id,
+      for (final g in graphics) g.id,
+    };
+    for (final b in blocks) {
+      final members = b.ids.values.where(drawing.contains);
+      if (members.isNotEmpty && members.every(selected.contains)) yield b;
+    }
+  }
+}
+
 extension ProjectBlocks on EcadProject {
   BlockDefinition blockRevision(String id) =>
       findById(blockDefinitions, id, (d) => d.revisionId) ??

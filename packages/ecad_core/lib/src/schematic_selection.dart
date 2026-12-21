@@ -239,19 +239,10 @@ class SchematicSelection {
         code: 'selection_required',
       );
     }
-    final drawing = {
-      for (final d in sheet.devices) d.id,
-      for (final m in sheet.continuations) m.id,
-      for (final c in sheet.corners) c.id,
-      for (final g in sheet.graphics) g.id,
-    };
-    final blocks = [
-      for (final b in sheet.blocks)
-        if (preserveBlocks &&
-            b.ids.values.any(ids.contains) &&
-            b.ids.values.where(drawing.contains).every(ids.contains))
-          b,
-    ];
+    final blocks =
+        preserveBlocks
+            ? sheet.selectedBlocks(ids).toList()
+            : const <BlockInstance>[];
     final definitions = selectedBlocks(project, blocks);
     final components = selectedComponents(
       project,

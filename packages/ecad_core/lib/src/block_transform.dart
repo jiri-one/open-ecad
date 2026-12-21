@@ -129,9 +129,10 @@ Sheet moveLinkedGroups(
   Sheet original,
   Sheet moved,
   Map<String, Vec2> targets,
-  SymbolTransform turn,
-) {
-  if (original.blocks.isEmpty) return moved;
+  SymbolTransform turn, {
+  Set<BlockInstance>? complete,
+}) {
+  if (original.blocks.isEmpty || complete?.isEmpty == true) return moved;
   final positions = {
     for (final d in original.devices) d.id: d.position,
     for (final m in original.continuations) m.id: m.position,
@@ -143,7 +144,7 @@ Sheet moveLinkedGroups(
   final corners = <String, ConnectionCorner>{},
       graphics = <String, DrawingElement>{};
   final wires = <String, Wire>{};
-  for (final b in original.blocks) {
+  for (final b in complete ?? original.blocks) {
     final ids = b.ids.values.toSet();
     final selected = ids.where(positions.containsKey);
     if (selected.isEmpty || !selected.every(targets.containsKey)) continue;

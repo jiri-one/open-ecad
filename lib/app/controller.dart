@@ -1341,7 +1341,10 @@ class EditorController extends ChangeNotifier {
       !ioBusy &&
       (mode == CanvasMode.place ||
           pastePreview != null ||
-          mode == CanvasMode.select && selectedDevices.isNotEmpty);
+          mode == CanvasMode.select &&
+              (selectedDevices.isNotEmpty ||
+                  selectedIds.isNotEmpty &&
+                      sheet.selectedBlocks(selectedIds).isNotEmpty));
 
   void _transformPaste(ClipboardPlacement paste, SymbolTransform transform) {
     final next = _pastePreview = paste.transformed(transform);
@@ -1364,10 +1367,12 @@ class EditorController extends ChangeNotifier {
       _placementMirrored = !_placementMirrored;
       notifyListeners();
     } else {
-      final command = MirrorDevices(
-        activeSheetId,
-        selectedDevices.map((d) => d.id),
-      );
+      final command =
+          sheet.blocks.isEmpty
+              ? MirrorDevices(activeSheetId, selectedDevices.map((d) => d.id))
+              : UpdateSheet(
+                moveSchematicSelection(sheet, _selectedOrigins, mirrored: true),
+              );
       _commitPreview(
         SchematicPreview(project, activeSheetId, [
           command,
