@@ -15,6 +15,8 @@ import 'terminal_editor.dart';
 import 'symbol_replacement.dart';
 import 'continuation_editor.dart';
 import 'wire_numbering.dart';
+import 'wire_properties.dart';
+import 'frame_settings_draft.dart';
 
 Future<void> showDeviceProperties(
   BuildContext context,
@@ -466,6 +468,7 @@ class _WireDetails extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sheet = controller.sheet;
+    final guard = FrameEditGuard(controller, sheetId: sheet.id);
     final local =
         controller.project.analyses(sheet) ? PhysicalConnections(sheet) : null;
     final path = local?.ofWire(wire.id);
@@ -473,6 +476,10 @@ class _WireDetails extends StatelessWidget {
         local?.targets(wire.id).toList() ?? const <PhysicalTarget>[];
     final entries = [
       ...children,
+      OutlinedButton(
+        onPressed: () => showWireProperties(context, guard, wire),
+        child: Text(l10n.wireProperties),
+      ),
       if (path != null) ...[
         if (PotentialIndex(controller.project).ofWire(wire) case final p?) ...[
           const SizedBox(height: 16),

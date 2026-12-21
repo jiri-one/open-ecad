@@ -570,6 +570,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_connection_targets` sleduje odbočky na každé straně vybraného
   vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
   zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
+- `Wire` ukládá jen místní `crossSectionMm2`, `colorCode` a `wireClass`.
+  `WirePropertyIndex` vyhodnocuje každé pole zvlášť nad snímkem projektu.
+  Na analyzovaných listech spojuje trasy z `PhysicalConnections`, když na
+  pokračování končí právě dva úseky na různých šipkách. V režimu `pairs`
+  to posuzuje pro každou dvojici z `ContinuationIndex.forAnalysis` zvlášť.
+  Přesun značky může dvojice změnit. Místní údaj má přednost. Při shodě
+  zdrojů zastupuje hodnotu úsek s nejnižším ID. Při rozporu bez místní
+  hodnoty zůstane výsledek neurčený. `propertySources` v dotazech uvádí
+  původ každého pole (`local`, `connected`, `conflict`), ID listu, ID úseku,
+  hodnotu a případný druhý zdroj s rozdílnou hodnotou.
 - `WireNumbering` připraví po jedné položce na trasu z `PhysicalConnections`.
   Pořadí určuje list, sloupec rámu (pokud existuje), Y, X a `firstWireId`.
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním

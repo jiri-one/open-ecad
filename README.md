@@ -218,6 +218,7 @@ For a structurally valid project, use these additional tools.
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
 | Where does a potential come from? | In `list_net_wires` and `list_physical_connections`, check `potential.source` for the originating marker and `distance` for the pole count. On conflict, `conflict` identifies the second source and the resolved name is absent. |
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
+| Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
@@ -376,6 +377,23 @@ Moving a corner with other objects never cuts a wire. If more than one wire
 passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
+
+### Wire properties
+
+Select a wire and choose **Wire properties** in **Properties**. Enter the
+cross-section in mm², colour code or wire class for a manual segment. The
+colour code records the insulation colour and leaves the drawing unchanged.
+To edit an automatic connection, convert it to a manual wire first.
+
+Each local value takes precedence. Clear a field to use the value shared by
+the other segments of the same wire. The dialog identifies the source sheet
+and segment. If the sources disagree, it shows both and leaves the inherited
+value unset. There are no automatic defaults.
+
+On analysed sheets, values pass through bends and unambiguous pairs of
+continuation arrows. Branches and terminals stop them. Cutting a manual wire
+preserves local settings on the retained parts. Moving or reconnecting a
+segment recalculates inherited values.
 
 ### Previewing wire numbers
 

@@ -221,6 +221,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
 | Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
+| Odkud pochází vlastnost vedení? | Ve výstupu `get_sheet`, `list_net_wires` a `list_physical_connections` najdete u každého údaje v `propertySources` zdrojový list, vodič a hodnotu. Při nevyřešeném rozporu výpis uvede dva zdroje a výslednou hodnotu vynechá. Nástroj `get_sheet` vrátí i místní nastavení. |
 | Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
@@ -376,6 +377,23 @@ Při přesunu s dalšími objekty roh vodič nikdy nepřeruší. Pokud místem p
 vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstanou jen
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
+
+### Vlastnosti vedení
+
+Vyberte vodič a v panelu **Vlastnosti** zvolte **Vlastnosti vedení**.
+U ručního úseku můžete zadat průřez v mm², kód barvy nebo třídu vodiče.
+Kód barvy popisuje izolaci a nemění vzhled výkresu. Automatický spoj před
+úpravou převeďte na ruční vodič.
+
+Každý místní údaj má přednost. Vymazáním pole převezmete shodnou hodnotu
+z ostatních úseků téhož vodiče. Dialog uvádí zdrojový list a úsek.
+Při rozporu ukáže oba zdroje a převzatou hodnotu ponechá prázdnou.
+Žádné výchozí hodnoty se nedoplňují automaticky.
+
+Na analyzovaných listech se údaje přenášejí přes ohyby a jednoznačné dvojice
+šipek pokračování. U odboček a vývodů přenos končí. Po řezu ručního vodiče
+zůstanou místní údaje na zachovaných částech. Po přesunu nebo přepojení
+se převzaté hodnoty přepočítají.
 
 ### Náhled čísel vodičů
 
