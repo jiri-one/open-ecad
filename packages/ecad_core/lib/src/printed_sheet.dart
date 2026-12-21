@@ -180,9 +180,9 @@ final class PrintedSheet {
       cableAnchors: {
         for (final entry in layout.cableLabels.entries)
           if (entry.key.$1 == id)
-            entry.key.$2: (entry.value.bounds.center - line.position).rotated(
-              -line.rotation,
-            ),
+            entry.key.$2: (entry.value.bounds.center -
+                    layout.cableOrigins[entry.key]!)
+                .rotated(-line.rotation),
       },
     );
   }

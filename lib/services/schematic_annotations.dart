@@ -88,7 +88,7 @@ class SchematicLabel {
       final line = sheet.graphicById(owner)!;
       final anchors = {...line.cableAnchors}..remove(portId);
       if (center != null) {
-        anchors[portId!] = (Vec2(center.dx, center.dy) - line.position).rotated(
+        anchors[portId!] = (Vec2(center.dx, center.dy) - wireOrigin!).rotated(
           -line.rotation,
         );
       }
@@ -966,6 +966,7 @@ class SchematicLayout {
             LabelPart.cable,
             line.bounds,
             portId: key,
+            wireOrigin: annotations.cableOrigins[entry.key],
           );
           labels.insert(label, label.bounds);
         }

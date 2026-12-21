@@ -385,12 +385,11 @@ void main() {
       final key = ('line', rows.first.id);
       final original = layout().cableLabels[key]!;
       expect(original.text, 'Ftw-22');
-      final label = SchematicLabel(
-        'line',
-        LabelPart.cable,
-        original.bounds,
-        portId: rows.first.id,
-      );
+      final label = layout().labels
+          .query(original.bounds)
+          .singleWhere(
+            (l) => l.part == LabelPart.cable && l.portId == rows.first.id,
+          );
       expect(label.hasAnchor(sheet()), isFalse);
       engine.execute([label.move(sheet(), const Offset(400, 270))]);
       expect(label.hasAnchor(sheet()), isTrue);

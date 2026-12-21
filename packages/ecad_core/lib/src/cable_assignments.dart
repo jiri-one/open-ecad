@@ -263,7 +263,21 @@ final class CableAssignments {
       return after;
     final resolver = ProjectResolver(project);
     final moved = <String, DrawingElement>{};
-    late final wires = {for (final w in resolver.wires(after)) w.id: w};
+    late final afterWires = {for (final w in resolver.wires(after)) w.id: w};
+    final paired = before.continuations.any((m) => m.pairGroup != null);
+    Iterable<PhysicalConnection> parts(String wireId) sync* {
+      if (!paired) {
+        if (PhysicalConnections(before).ofWire(wireId) case final path?)
+          yield path;
+        return;
+      }
+      final target = wires.targetFor(wireId);
+      if (target == null) return;
+      for (final part in target.parts) {
+        if (part.sheet.id == before.id) yield part.path;
+      }
+    }
+
     for (final g in before.graphics) {
       if (g.cableId == null ||
           !identical(g, after.graphicById(g.id)) ||
@@ -274,10 +288,10 @@ final class CableAssignments {
       final routes = <Wire, List<Vec2>>{};
       for (final row in spec.rows) {
         if (row.connection case final link?) {
-          final path = PhysicalConnections(before).ofWire(link.wireId);
-          if (path == null) continue;
-          for (final step in path.steps) {
-            routes[step.wire] = resolver.wirePath(before, step.wire);
+          for (final path in parts(link.wireId)) {
+            for (final step in path.steps) {
+              routes[step.wire] = resolver.wirePath(before, step.wire);
+            }
           }
         }
       }
@@ -289,7 +303,7 @@ final class CableAssignments {
         {for (final entry in routes.entries) entry.key.id: entry.value},
         {
           for (final h in hits)
-            if (wires[h.wireId] case final w?)
+            if (afterWires[h.wireId] case final w?)
               w.id: resolver.wirePath(after, w),
         },
       );

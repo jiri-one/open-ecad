@@ -75,6 +75,45 @@ EcadProject assigned(EcadProject p) {
 
 void main() {
   test(
+    'aligned core names follow their intersections after a swap and a move',
+    () {
+      final p = assigned(runs(2, wires: 2));
+      final e = ProjectEngine(p);
+      final rows = p.componentById('lead')!.cable!.rows;
+      void assign(List<CableCore> next) {
+        final current = e.project;
+        e.execute(
+          CableAssignments(
+            current,
+          ).preview('lead', next, shield: null).commandsFor(current),
+        );
+      }
+
+      PrintedSheet page() =>
+          PrintedDocument(e.project).sheet(e.project.pages.single);
+      Vec2 center(CableCore row) =>
+          page().annotations.cableLabels[('line', row.id)]!.bounds.center;
+      final a = rows.first.rename('BN'), b = rows.last.rename('BK');
+      assign([a, b]);
+      e.execute([UpdateGraphic('panel', page().alignCableLabels('line'))]);
+      final top = center(a), bottom = center(b);
+      assign([a.rename('BU'), b]);
+      expect(center(a), top);
+      assign([a.assign(b.connection), b.assign(a.connection)]);
+      expect(center(a).y, closeTo(top.y + 70, 1e-6));
+      expect(center(b).y, closeTo(bottom.y - 70, 1e-6));
+      e.execute([
+        MoveDevices('panel', {
+          'L1': const Vec2(100, 310),
+          'R1': const Vec2(600, 310),
+        }),
+      ]);
+      expect(center(b).y, closeTo(bottom.y + 70, 1e-6));
+      expect(center(a).y, closeTo(top.y + 70, 1e-6));
+    },
+  );
+
+  test(
     'a transverse mark follows a moving pair and respects an explicit position',
     () {
       final p = assigned(runs(2, wires: 2));
@@ -117,29 +156,77 @@ void main() {
     },
   );
 
+  EcadProject pairedCircuit() {
+    final base = DemoProject.create();
+    return base.copyWith(
+      components: [...base.components, cable(2)],
+      continuationLinks: [
+        base.continuationLinks.first.copyWith(mode: ContinuationMode.pairs),
+        base.continuationLinks.last,
+      ],
+      pages: [
+        for (final s in base.pages.take(2))
+          s.copyWith(
+            continuations: [
+              for (final m in s.continuations)
+                if (m.linkId == 'link_signal')
+                  m.copyWith(pairGroup: 'signal')
+                else
+                  m,
+            ],
+          ),
+      ],
+    );
+  }
+
+  test('a mark follows the local part of a paired conductor', () {
+    final base = pairedCircuit();
+    final second = base.pages[1];
+    final line = drawingFromPoints(
+      'line',
+      DrawingGeometry(DrawingShape.line, const [
+        Vec2(230, 180),
+        Vec2(370, 180),
+      ]),
+    ).copyWith(cableId: 'lead');
+    final p = base.copyWith(
+      pages: [
+        base.pages.first,
+        second.copyWith(graphics: [line]),
+      ],
+    );
+    final index = CableAssignments(p);
+    final rows = p.componentById('lead')!.cable!.editableRows();
+    final edit = index.preview('lead', [
+      rows.first.rename('BK').assign(index.connection('wire_coil')),
+      rows.last,
+    ], shield: null);
+    final e = ProjectEngine(p)..execute(edit.commandsFor(p));
+    final page = e.project.pages[1];
+    const delta = Vec2(150, 0);
+    final moved = moveSchematicSelection(page, {
+      for (final d in page.devices.where(
+        (d) => d.mode == OccurrenceMode.wiring,
+      ))
+        d.id: d.position + delta,
+      for (final m in page.continuations.where(
+        (m) => m.linkId == 'link_signal',
+      ))
+        m.id: m.position + delta,
+    }, project: e.project);
+    e.execute([UpdateSheet(moved)]);
+    expect(moved.graphics.single.position, line.position + delta);
+    final labels =
+        PrintedDocument(
+          e.project,
+        ).sheet(e.project.pages[1]).annotations.cableLabels;
+    expect(labels[('line', rows.first.id)]?.text, 'BK');
+  });
+
   test(
     'one physical conductor through paired markers has one owner on both sheets',
     () {
-      final base = DemoProject.create();
-      final p = base.copyWith(
-        components: [...base.components, cable(2)],
-        continuationLinks: [
-          base.continuationLinks.first.copyWith(mode: ContinuationMode.pairs),
-          base.continuationLinks.last,
-        ],
-        pages: [
-          for (final s in base.pages.take(2))
-            s.copyWith(
-              continuations: [
-                for (final m in s.continuations)
-                  if (m.linkId == 'link_signal')
-                    m.copyWith(pairGroup: 'signal')
-                  else
-                    m,
-              ],
-            ),
-        ],
-      );
+      final p = pairedCircuit();
       final index = CableAssignments(p);
       final link = index.connection('wire_coil');
       final rows = p.components.last.cable!.editableRows();

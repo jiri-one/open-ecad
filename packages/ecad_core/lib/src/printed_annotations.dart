@@ -5,7 +5,6 @@ import 'dart:math' as math;
 import 'catalog.dart';
 import 'continuations.dart';
 import 'drawing_ink.dart';
-import 'graphics.dart';
 import 'model.dart';
 import 'print_geometry.dart';
 import 'print_metrics.dart';
@@ -78,6 +77,7 @@ final class PrintedAnnotations {
   final markerLabels = <String, ContinuationCrossReference>{};
   final terminals = <String, List<SchematicTextLine>>{};
   final cableLabels = <(String, String), SchematicTextLine>{};
+  final cableOrigins = <(String, String), Vec2>{};
   final omittedCableLabels = <(String, String)>[];
 
   final wireNumbers = <String, SchematicTextLine>{};
@@ -500,6 +500,7 @@ final class PrintedAnnotations {
     if (cableMarks) {
       for (final label in printed.cableTexts) {
         final key = (label.line.id, label.id);
+        final origin = label.cable ? label.line.position : label.point;
         final size = label.cable ? 11.0 : 9.0;
         final m = _measure(label.name, size, bold: label.cable);
         LayoutRect? place() {
@@ -514,7 +515,8 @@ final class PrintedAnnotations {
               r.bottom <= paper.bottom &&
               occupied.query(r.inflate(1)).isEmpty;
           if (manual != null) {
-            final rect = (label.line.toSheet(manual) - m.size.center) & m.size;
+            final center = origin + manual.rotated(label.line.rotation);
+            final rect = (center - m.size.center) & m.size;
             return fits(rect) ? rect : null;
           }
           for (final gap in [4.0, 9.0, 16.0]) {
@@ -534,6 +536,7 @@ final class PrintedAnnotations {
           continue;
         }
         occupied.insert(bounds, bounds);
+        cableOrigins[key] = origin;
         cableLabels[key] = (
           text: label.name,
           field:
