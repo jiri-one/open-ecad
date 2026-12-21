@@ -131,8 +131,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
       await Future<void>.delayed(Duration.zero);
       if (!mounted ||
           !identical(widget.app.project, project) ||
-          !identical(widget.app.sheet, sheet))
+          !identical(widget.app.sheet, sheet)) {
         return;
+      }
       timer.reset();
     }
     diagnostics = validateProject(project);

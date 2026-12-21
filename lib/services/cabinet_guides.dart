@@ -182,8 +182,9 @@ class CabinetGuides {
       yield null;
       final item = d.fill.item;
       _outline('duct', item.duct.id, item.bounds);
-      if (d.fill.full)
+      if (d.fill.full) {
         _cross('duct-full', item.duct.id, item.bounds, dashed: true);
+      }
     }
     for (final line in _print.wiring) {
       yield null;

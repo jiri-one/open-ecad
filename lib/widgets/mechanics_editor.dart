@@ -701,10 +701,11 @@ class _WiringSummaryState extends State<_WiringSummary> {
     builder: (context, snapshot) {
       if (snapshot.hasError) return Text(errorText(snapshot.error!));
       final routing = snapshot.data;
-      if (routing == null)
+      if (routing == null) {
         return snapshot.connectionState == ConnectionState.done
             ? Text(l10n.originalMountingViewIsNoLongerOpen)
             : const LinearProgressIndicator();
+      }
       final layout = widget.draft;
       final routes = routing.forLayout(layout.id);
       final warnings =
@@ -734,8 +735,9 @@ class _WiringSummaryState extends State<_WiringSummary> {
                   child: ListView.builder(
                     itemCount: routes.length + warnings.length,
                     itemBuilder: (context, i) {
-                      if (i < warnings.length)
+                      if (i < warnings.length) {
                         return ListTile(title: Text(warnings[i].message));
+                      }
                       final r = routes[i - warnings.length];
                       final row = r.connection;
                       return ListTile(
