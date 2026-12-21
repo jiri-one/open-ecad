@@ -82,6 +82,8 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               use.referenceOccurrences,
             );
     final details = [
+      if (widget.app.project.componentById(componentId ?? '')?.terminal != null)
+        l10n.terminalLevelName(f.level),
       counts,
       if (f.terminalIds.isNotEmpty)
         f.terminalIds
@@ -398,7 +400,11 @@ class _PortsDialogState extends State<_PortsDialog> {
   late final function = electrical.functionById(widget.device.functionId)!;
   late final functionName = TextEditingController(text: function.name);
   late final nodeSignal = TextEditingController(
-    text: electrical.terminals.firstOrNull?.signal ?? '',
+    text:
+        electrical
+            .terminalById(function.terminalIds.firstOrNull ?? '')
+            ?.signal ??
+        '',
   );
   late final width = TextEditingController(
     text: decimal(geometryFor(widget.device).width),
@@ -499,7 +505,7 @@ class _PortsDialogState extends State<_PortsDialog> {
       }
       final terminals = {for (final t in electrical.terminals) t.id: t};
       if (component.terminal != null) {
-        final terminalId = electrical.terminals.single.id;
+        final terminalId = function.terminalIds.single;
         terminals[terminalId] = terminals[terminalId]!.copyWith(
           signal: nodeSignal.text.trim(),
         );

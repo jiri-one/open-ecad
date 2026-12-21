@@ -292,7 +292,9 @@ class SchematicLayout {
                 );
         lines.add(
           measure.line(
-            component == null ? '' : resolver.fullDesignation(component),
+            component == null
+                ? ''
+                : resolver.fullDesignation(component, functionId: d.functionId),
             x,
             d.position.y - 5,
             bold: true,
@@ -398,7 +400,7 @@ class SchematicLayout {
           _placeTerminalLabel(
             occupied,
             d.position,
-            component.terminal!.number,
+            resolver.terminalKey(component, d.functionId),
             manual: _center(d.transform, d.labels.number!),
           );
         }
@@ -671,7 +673,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
         _placeTerminalLabel(
           occupied,
           device.position,
-          terminal.number,
+          resolver.terminalKey(component, device.functionId),
           manual:
               device.labels.number == null
                   ? null

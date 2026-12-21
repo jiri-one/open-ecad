@@ -25,6 +25,8 @@ const _component = {'componentId': 'component_relay'};
 const _net = {'netId': 'link_signal'};
 const _reads = <String, Json>{
   'list_findings': {},
+  'list_terminal_strips': {},
+  'list_terminal_levels': {},
   'list_components': {},
   'list_bom_items': {},
   'list_articles': {},
@@ -402,7 +404,13 @@ void main() {
         final item = batch['items'];
         expect(item['additionalProperties'], isFalse);
         final rows = await client.pages(name, _reads[name]!);
-        expect(rows, isNotEmpty, reason: name);
+        expect(
+          rows,
+          const {'list_terminal_strips', 'list_terminal_levels'}.contains(name)
+              ? isEmpty
+              : isNotEmpty,
+          reason: name,
+        );
         for (final row in rows) {
           expect(row.keys, containsAll(item['required'] as List), reason: name);
           expect(
@@ -1214,6 +1222,17 @@ void main() {
       }).copyWith(id: project.id, revision: 7);
       await file.writeAsString(jsonEncode(strip));
       final client = await start();
+      final summary = (await client.pages('list_terminal_strips', {})).single;
+      expect(summary['bodies'], 3);
+      expect(summary['wireEnds'], 4);
+      final levels = await client.pages('list_terminal_levels', {
+        'stripId': 'strip',
+      });
+      expect(levels.map((l) => l['level']), [1, 1, 1]);
+      expect(levels.map((l) => l['occupied']), [1, 2, 1]);
+      await client.call('list_terminal_levels', {
+        'stripId': 'missing',
+      }, 'missing_strip');
       final part =
           (await client.pages('list_components', {
             'stripId': 'strip',

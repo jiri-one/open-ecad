@@ -111,21 +111,33 @@ class ProjectResolver {
           : _strips[component.terminal!.stripId]?.reference.context ??
               const StructureContext.empty();
 
-  String fullDesignation(Component component) {
+  String terminalKey(Component component, String? functionId) {
+    final level =
+        functionId == null
+            ? 1
+            : component.electrical?.functionById(functionId)?.level ?? 1;
+    return component.terminal!.key(level);
+  }
+
+  String fullDesignation(Component component, {String? functionId}) {
     final terminal = component.terminal;
     if (terminal == null) return component.designation ?? '';
     final strip = _strips[terminal.stripId];
-    return '${strip?.reference.full ?? '?'}:${terminal.number}';
+    return '${strip?.reference.full ?? '?'}:${terminalKey(component, functionId)}';
   }
 
-  String relativeDesignation(Component component, StructureContext context) {
+  String relativeDesignation(
+    Component component,
+    StructureContext context, {
+    String? functionId,
+  }) {
     final terminal = component.terminal;
     if (terminal == null)
       return component.reference?.relativeTo(context) ??
           component.designation ??
           '';
     final strip = _strips[terminal.stripId];
-    return '${strip?.reference.relativeTo(context) ?? '?'}:${terminal.number}';
+    return '${strip?.reference.relativeTo(context) ?? '?'}:${terminalKey(component, functionId)}';
   }
 
   String componentDesignationKey(Component component) =>
@@ -256,18 +268,26 @@ class ProjectResolver {
     final exact = <String>{};
     final aliases = <String>{};
     for (final component in components.values) {
-      final name = fullDesignation(component);
-      if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
+      final names =
+          component.terminal == null
+              ? [fullDesignation(component)]
+              : [
+                for (final f in component.electrical!.functions)
+                  fullDesignation(component, functionId: f.id),
+              ];
       final labels =
           component.terminal?.connectionPoints.values ??
           component.electrical?.terminals.map((t) => t.designation);
       if (labels == null) continue;
-      for (final label in labels) {
-        final address = '$name:$label';
-        if (referenceKey(address) == printed) {
-          exact.add(component.id);
-        } else if (_portKey(address) == target) {
-          aliases.add(component.id);
+      for (final name in names) {
+        if (name.isEmpty || !target.startsWith(_portKey('$name:'))) continue;
+        for (final label in labels) {
+          final address = '$name:$label';
+          if (referenceKey(address) == printed) {
+            exact.add(component.id);
+          } else if (_portKey(address) == target) {
+            aliases.add(component.id);
+          }
         }
       }
     }
@@ -290,8 +310,13 @@ class ProjectResolver {
         if (owners.isNotEmpty && !owners.contains(device.componentId)) continue;
         final component = components[device.componentId]!;
         final names = {
-          fullDesignation(component),
-          if (owners.isEmpty) relativeDesignation(component, sheet.structure),
+          fullDesignation(component, functionId: device.functionId),
+          if (owners.isEmpty)
+            relativeDesignation(
+              component,
+              sheet.structure,
+              functionId: device.functionId,
+            ),
         };
         for (final port in ports(device)) {
           if (names.any(

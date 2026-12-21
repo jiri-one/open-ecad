@@ -146,7 +146,10 @@ class ProjectEngine {
         final old = before.components[id], next = after.components[id];
         if (old == null || next == null) return true;
         if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-          return old.terminal?.number != next.terminal?.number ||
+          return old.terminal == null ||
+              next.terminal == null ||
+              before.terminalKey(old, device.functionId) !=
+                  after.terminalKey(next, device.functionId) ||
               !hideStripLabel &&
                   before.terminalStripLabel(old) !=
                       after.terminalStripLabel(next);
@@ -159,7 +162,8 @@ class ProjectEngine {
                 identical(_project.terminalStrips, candidate.terminalStrips)))
           return false;
         final language = _project.documentLanguage;
-        if (before.fullDesignation(old) != after.fullDesignation(next) ||
+        if (before.fullDesignation(old, functionId: device.functionId) !=
+                after.fullDesignation(next, functionId: device.functionId) ||
             old.description != next.description ||
             deviceSubtitle(device, old, article, language) !=
                 deviceSubtitle(device, next, replacement, language) ||
@@ -406,6 +410,32 @@ class _Draft {
         _add(_strips, command.strip, command.strip.id);
       case UpdateTerminalStrip():
         _replace(_strips, command.strip, command.strip.id);
+      case ArrangeTerminals():
+        const invalid = EcadException(
+          Msg.invalidStripTarget,
+          code: 'invalid_command',
+        );
+        if (batch ||
+            command.projectId != _project.id ||
+            command.assignments.isEmpty ||
+            command.assignments.length > ProjectLimits.maxComponents)
+          throw invalid;
+        requireRevision(_project, command.baseRevision);
+        final assigned = <String>{};
+        for (final a in command.assignments) {
+          final c = _components.last(a.componentId);
+          final t = c?.terminal;
+          if (c == null ||
+              t == null ||
+              t.stripId != command.stripId ||
+              !assigned.add(c.id))
+            throw invalid;
+          _replace(
+            _components,
+            c.copyWith(terminal: t.copyWith(number: a.number, order: a.order)),
+            c.id,
+          );
+        }
       case AddArticle():
         _add(_articles, command.article, command.article.id);
       case AddArticles():

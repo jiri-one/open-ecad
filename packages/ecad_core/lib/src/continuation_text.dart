@@ -51,13 +51,19 @@ class ContinuationText {
                 'column' => column(target),
                 'label' => resolver.links[marker.linkId]?.label ?? '',
                 'device' =>
-                  component == null ? '' : resolver.fullDesignation(component),
+                  component == null
+                      ? ''
+                      : resolver.fullDesignation(
+                        component,
+                        functionId: device?.functionId,
+                      ),
                 'device.short' =>
                   component == null
                       ? ''
                       : resolver.relativeDesignation(
                         component,
                         source.structure,
+                        functionId: device?.functionId,
                       ),
                 'pin' =>
                   device == null

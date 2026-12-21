@@ -50,5 +50,6 @@ export 'src/bom.dart';
 export 'src/resolver.dart';
 
 export 'src/autoconnect.dart';
+export 'src/terminal_strips.dart';
 export 'src/terminal_symbol_geometry.dart';
 export 'src/wire_insertion.dart';
