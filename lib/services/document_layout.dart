@@ -67,12 +67,13 @@ class DocumentLayout {
   DocumentPage firstPageFor(String sheetId) =>
       pages.firstWhere((p) => p.sheet.id == sheetId);
 
-  void requireExportable() {
-    for (final _ in _prepareFrames()) {}
+  void requireExportable({Set<String>? sheetIds}) {
+    for (final _ in _prepareFrames(sheetIds)) {}
   }
 
-  Iterable<void> _prepareFrames() sync* {
+  Iterable<void> _prepareFrames(Set<String>? sheetIds) sync* {
     for (final page in pages) {
+      if (sheetIds != null && !sheetIds.contains(page.sheet.id)) continue;
       if (page._prepared.error case final error?) {
         final number = page.number;
         throw LocalizedFormatException(() => l10n.sheet(number, error()));
@@ -98,11 +99,14 @@ DocumentLayout previewDocumentFrames(
   return _layoutDocument(project, reportSource: source).last!;
 }
 
-Iterable<DocumentLayout?> prepareExportLayout(EcadProject project) sync* {
+Iterable<DocumentLayout?> prepareExportLayout(
+  EcadProject project, {
+  Set<String>? sheetIds,
+}) sync* {
   yield* validateProjectStructure(project).map((_) => null);
   for (final layout in _layoutDocument(project)) {
     if (layout != null) {
-      yield* layout._prepareFrames().map((_) => null);
+      yield* layout._prepareFrames(sheetIds).map((_) => null);
     }
     yield layout;
   }

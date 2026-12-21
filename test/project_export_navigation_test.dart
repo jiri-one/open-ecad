@@ -1,4 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT).
+// crates/openecraft-core/src/render/tests.rs and
+// crates/openecraft-pdf/src/pdf/tests.rs. See THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
@@ -8,6 +11,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -44,6 +48,24 @@ void main() {
             ),
         ],
       );
+  test('selected PDF pages link only to other included destinations', () async {
+    final project = group(4, 1);
+    final pdf = _PdfNavigation(
+      await exporter.pdf(
+        project,
+        options: const ExportOptions(sheetIds: {'s3', 's1'}),
+      ),
+    );
+    expect(pdf.pages, hasLength(2));
+    expect(pdf.destinations.keys.toSet(), {'m1-0', 'm3-0'});
+    expect(pdf.destinations['m1-0']!.page, 0);
+    expect(pdf.destinations['m3-0']!.page, 1);
+    expect(pdf.links.map((link) => (link.page, link.target)).toSet(), {
+      (0, 'm3-0'),
+      (1, 'm1-0'),
+    });
+  });
+
   test(
     'diagonal references on adjacent lines have disjoint PDF targets',
     () async {
