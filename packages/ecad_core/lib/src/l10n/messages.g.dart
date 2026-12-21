@@ -1335,6 +1335,7 @@ abstract final class Msg {
     'article': article,
     'key': key,
   });
+  static const blockTemplateTokens = CoreText._('blockTemplateTokens');
 }
 
 const _messages = {
@@ -2271,13 +2272,15 @@ const _messages = {
         "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
     'blockNoSelection': "Vyberte na tomto listu propojený blok.",
     'blockTextConflict':
-        "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Ponechte původní šablonu, uložte pevný text nebo úpravu zrušte.",
+        "Text člena {id} se liší od šablony. V Propojených blocích zvlášť potvrďte zachování parametru nebo pevný text.",
     'libraryRevisionRequired':
         "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
     'blockNeedsArticle':
         "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
     'blockMissingArticle':
         "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
+    'blockTemplateTokens':
+        "Upravte text kolem stávajících parametrů. Pevný text nesmí obsahovat zástupné zápisy parametrů.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3212,13 +3215,15 @@ const _messages = {
         "A newer block revision exists. Update the instance before saving back.",
     'blockNoSelection': "Select a linked block on this sheet.",
     'blockTextConflict':
-        "The edit to {id} changes a parameter or makes its position ambiguous. Keep the original template, save fixed text or cancel.",
+        "The text of member {id} differs from its template. In Linked blocks, separately confirm whether to keep the parameter or use fixed text.",
     'libraryRevisionRequired':
         "Specify expectedRevision or --expected-revision for symbol and block edits.",
     'blockNeedsArticle':
         "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
     'blockMissingArticle':
         "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
+    'blockTemplateTokens':
+        "Edit the text around the existing parameters. Fixed text cannot contain parameter placeholders.",
   },
 };
 const _symbols = {

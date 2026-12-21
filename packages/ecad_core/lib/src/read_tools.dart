@@ -122,11 +122,30 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
+      if (name == 'preview_actions' && error is BlockTextConflict)
+        'confirmation': {
+          'kind': 'block_text',
+          'instanceId': error.instanceId,
+          'memberId': error.id,
+          'template': error.template,
+          'rendered': error.rendered,
+          'edited': error.edited,
+          'default': 'preserve',
+          'choices': ['preserve', 'literal'],
+        },
     };
-    if (maxPageBytes case final limit?) {
-      if (utf8.encode(jsonEncode(data)).length > limit) {
-        data['message'] = Msg.resultSizeLimit.render();
+    final limit = maxPageBytes ?? _maxResultBytes;
+    bool oversized() => utf8.encode(jsonEncode(data)).length > limit;
+    if (oversized()) {
+      if (name == 'preview_actions' && error is BlockTextConflict) {
+        data['confirmation'] = {
+          'kind': 'block_text',
+          'instanceId': error.instanceId,
+          'memberId': error.id,
+        };
+        if (oversized()) data.remove('confirmation');
       }
+      if (oversized()) data['message'] = Msg.resultSizeLimit.render();
     }
     return data;
   }

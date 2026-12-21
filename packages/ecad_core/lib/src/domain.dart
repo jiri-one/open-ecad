@@ -2032,14 +2032,18 @@ class Device {
   };
 }
 
-Map<String, String> jsonStringMap(Object? value, int max) {
+Map<String, String> jsonStringMap(
+  Object? value,
+  int max, {
+  int maxLength = 128,
+}) {
   final map = jsonObject(value, Msg.schemaBindings);
   if (map.length > max)
     throw const EcadException(Msg.tooManyBindings, code: 'limit_exceeded');
   return map.map(
     (k, v) => MapEntry(
       jsonString({'key': k}, 'key', max: 128),
-      jsonString({'value': v}, 'value', max: 128),
+      jsonString({'value': v}, 'value', max: maxLength),
     ),
   );
 }

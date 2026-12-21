@@ -601,6 +601,101 @@ void main() {
     },
   );
 
+  test('stdio leaves block text decisions to the editor', () async {
+    final pair = createBuiltinComponent(
+      componentId: 'original',
+      deviceId: 'pin',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 200),
+      description: r'Pump ${V} V',
+    );
+    final source = EcadProject(
+      id: project.id,
+      name: 'Wiring',
+      components: [pair.component],
+      pages: [
+        Sheet(id: 's', name: 'Sheet', number: '1', devices: [pair.device]),
+      ],
+    );
+    final d = BlockDefinition.capture(
+      source,
+      source.pages.single,
+      {'pin'},
+      name: 'Pump',
+      variant: 'A',
+      parameters: const [BlockParameter('V', BlockValue.number, initial: 12)],
+    );
+    final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 300)),
+      ),
+    ]);
+    final b = engine.project.pages.single.blocks.single;
+    final id = b.ids['original']!;
+    engine.execute([
+      UpdateComponent(
+        engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
+      ),
+    ]);
+    final before = jsonEncode(engine.project.copyWith(revision: 7));
+    await file.writeAsString(before);
+    final client = await start();
+    Json request(Json extra) => {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'actions': [
+        {'op': 'save_block', 'instanceId': b.id, ...extra},
+      ],
+    };
+    final result = await client.call(
+      'preview_actions',
+      request({}),
+      'block_text_conflict',
+    );
+    expect(result['valid'], isFalse);
+    expect(result['confirmation']['template'], r'Pump ${V} V');
+    expect(result['confirmation']['rendered'], 'Pump 12 V');
+    expect(result['confirmation']['edited'], 'Pump 12e-3 V');
+    expect(result['confirmation']['default'], 'preserve');
+    final list = await client.send('tools/list');
+    final tool = (list['tools'] as List).singleWhere(
+      (t) => t['name'] == 'preview_actions',
+    );
+    final failure = tool['outputSchema']['oneOf'][1];
+    final confirmation = failure['properties']['confirmation'];
+    expect(failure['required'], isNot(contains('confirmation')));
+    expect(confirmation['required'], ['kind', 'instanceId', 'memberId']);
+    expect(
+      (confirmation['properties'] as Map).keys,
+      unorderedEquals((result['confirmation'] as Map).keys),
+    );
+    for (final fields in [
+      {
+        'preserveText': [id],
+      },
+      {
+        'literalText': [id],
+      },
+      {
+        'templates': {id: r'${V}'},
+      },
+    ]) {
+      final failed = await client.call(
+        'preview_actions',
+        request(fields),
+        'invalid_schema',
+      );
+      expect(failed['valid'], isFalse);
+      expect(failed.containsKey('confirmation'), isFalse);
+    }
+    await client.close();
+    expect(await file.readAsString(), before);
+  });
+
   test(
     'preview_actions simulates one transaction without changing the snapshot or file',
     () async {

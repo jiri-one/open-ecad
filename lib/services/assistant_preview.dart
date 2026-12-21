@@ -142,7 +142,8 @@ class AssistantPreview {
     for (final page in project.pages) {
       yield* split(page.devices);
       yield* split(page.wires);
-      // The editor already validated these paths and no action inspects graphics.
+      // Saving a linked block compares the text of its drawing members too.
+      if (page.blocks.isNotEmpty) yield* split(page.graphics);
       yield page.copyWith(
         devices: const [],
         wires: const [],
@@ -157,7 +158,7 @@ class AssistantPreview {
     start.$1.send(inbox.sendPort);
     late _Input input;
     final articles = <Article>[], components = <Component>[], pages = <Sheet>[];
-    final devices = <Device>[], wires = <Wire>[];
+    final devices = <Device>[], wires = <Wire>[], graphics = <DrawingElement>[];
     try {
       await for (final chunk in inbox) {
         if (chunk == null) break;
@@ -172,8 +173,13 @@ class AssistantPreview {
             devices.addAll(items);
           case List<Wire> items:
             wires.addAll(items);
+          case List<DrawingElement> items:
+            graphics.addAll(items);
           case Sheet page:
-            pages.add(page.copyWith(devices: devices, wires: wires));
+            pages.add(
+              page.copyWith(devices: devices, wires: wires, graphics: graphics),
+            );
+            graphics.clear();
             devices.clear();
             wires.clear();
         }

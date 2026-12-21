@@ -9,14 +9,19 @@ import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
 
-Future<void> showLinkedBlocks(BuildContext context, EditorController app) {
+Future<void> showLinkedBlocks(
+  BuildContext context,
+  EditorController app, {
+  String? reviewInstanceId,
+}) {
   final project = app.project;
   final sheet = app.sheet;
   final selection = app.selectedIds.toSet();
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _Blocks(app, project, sheet, selection, generation),
+    (generation) =>
+        _Blocks(app, project, sheet, selection, generation, reviewInstanceId),
   );
 }
 
@@ -27,7 +32,9 @@ class _Blocks extends StatefulWidget {
     this.page,
     this.selection,
     this.generation,
+    this.reviewInstanceId,
   );
+  final String? reviewInstanceId;
   final EditorController app;
   final EcadProject project;
   final Sheet page;
@@ -71,7 +78,80 @@ Object? _parse(BlockValue type, Object? value) {
   return value;
 }
 
+class _TemplateDraft {
+  _TemplateDraft(this.template) : literals = template.literals.toList();
+  final BlockTextTemplate template;
+  final List<String> literals;
+  String get text => template.compose(literals);
+  bool get changed => text != template.original;
+}
+
+class _TemplateEditor extends StatelessWidget {
+  const _TemplateEditor({required this.id, required this.draft, this.changed});
+  final String id;
+  final _TemplateDraft draft;
+  final VoidCallback? changed;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 12,
+      children: [
+        for (final (i, literal) in draft.literals.indexed) ...[
+          if (i > 0) Chip(label: Text(draft.template.tokens[i - 1])),
+          SizedBox(
+            width: 210,
+            child: TextFormField(
+              key: ValueKey(('blockText', id, i)),
+              initialValue: literal,
+              maxLines: 3,
+              minLines: 1,
+              decoration: InputDecoration(
+                labelText: l10n.blockTemplateSegment('${i + 1}'),
+              ),
+              onChanged: (text) {
+                draft.literals[i] = text;
+                changed?.call();
+              },
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 class _BlocksState extends State<_Blocks> {
+  @override
+  void initState() {
+    super.initState();
+    if (widget.reviewInstanceId case final id?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        attempt(() {
+          for (final sheet in project.pages) {
+            for (final instance in sheet.blocks) {
+              if (instance.id != id) continue;
+              check(
+                [SaveBlock(sheet.id, id)],
+                () => l10n.blockSaveBack,
+                info: [
+                  title(project.blockRevision(instance.revisionId)),
+                  sheet.number,
+                ],
+              );
+              return;
+            }
+          }
+          throw staleBlock;
+        });
+      });
+    }
+  }
+
   EditorController get app => widget.app;
   EcadProject get project => widget.project;
   Sheet get page => widget.page;
@@ -80,6 +160,7 @@ class _BlocksState extends State<_Blocks> {
       identical(project, app.project) &&
       app.activeSheetId == page.id;
   final parameters = <_Parameter>[];
+  final templates = <String, _TemplateDraft>{};
   final pins = <TerminalRef, String>{};
   final inputs = <String, Object?>{};
   final remap = <String, String>{};
@@ -222,42 +303,61 @@ class _BlocksState extends State<_Blocks> {
     LocalizedText action,
     List<String> info,
   ) async {
+    final draft = _TemplateDraft(BlockTextTemplate(conflict.template));
     final accepted = await showDialog<bool>(
       context: context,
       builder:
-          (context) => AlertDialog(
-            title: Text(l10n.blockSaveBack),
-            content: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  heading(l10n.blockOriginalTemplate),
-                  Text(conflict.template),
-                  heading(l10n.blockRenderedText),
-                  Text(conflict.rendered),
-                  heading(l10n.blockEditedText),
-                  Text(conflict.edited),
-                  const SizedBox(height: 12),
-                  Text(l10n.blockLiteralWarning),
-                ],
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text(l10n.cancel),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text(l10n.blockKeepLiteral),
-              ),
-              FilledButton(
-                autofocus: true,
-                onPressed: () => Navigator.pop(context, true),
-                child: Text(l10n.blockKeepBinding),
-              ),
-            ],
+          (context) => StatefulBuilder(
+            builder:
+                (context, update) => AlertDialog(
+                  title: Text(l10n.blockSaveBack),
+                  content: SizedBox(
+                    width: 580,
+                    child: SingleChildScrollView(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(tag(project, conflict.id)),
+                          heading(l10n.blockOriginalTemplate),
+                          Text(conflict.template),
+                          heading(l10n.blockRenderedText),
+                          Text(conflict.rendered),
+                          heading(l10n.blockEditedText),
+                          Text(conflict.edited),
+                          const SizedBox(height: 12),
+                          Text(l10n.blockLiteralWarning),
+                          heading(l10n.blockTemplateEditor),
+                          Text(l10n.blockTemplateHint),
+                          _TemplateEditor(
+                            id: conflict.id,
+                            draft: draft,
+                            changed: () => update(() {}),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(l10n.cancel),
+                    ),
+                    TextButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      child: Text(l10n.blockKeepLiteral),
+                    ),
+                    FilledButton(
+                      autofocus: true,
+                      onPressed: () => Navigator.pop(context, true),
+                      child: Text(
+                        draft.changed
+                            ? l10n.blockUseTemplate
+                            : l10n.blockKeepBinding,
+                      ),
+                    ),
+                  ],
+                ),
           ),
     );
     if (!mounted || accepted == null) return;
@@ -269,14 +369,21 @@ class _BlocksState extends State<_Blocks> {
             op.instanceId,
             members: op.members,
             literalText: {...op.literalText, if (!accepted) conflict.id},
-            preserveText: {...op.preserveText, if (accepted) conflict.id},
+            preserveText: {
+              ...op.preserveText,
+              if (accepted && !draft.changed) conflict.id,
+            },
+            templates: {
+              ...op.templates,
+              if (accepted && draft.changed) conflict.id: draft.text,
+            },
           ),
         ],
         action,
         info: [
           ...info,
           accepted
-              ? '${conflict.edited} → ${conflict.template}'
+              ? '${conflict.edited} → ${draft.text}'
               : '${conflict.template} → ${conflict.edited}',
         ],
       ),
@@ -317,6 +424,20 @@ class _BlocksState extends State<_Blocks> {
         newVariant = variantCopy;
         name = d?.name ?? '';
         variant = variantCopy ? '' : d?.variant ?? 'A';
+        templates.clear();
+        void addText(String id, String text) {
+          final template = BlockTextTemplate(text);
+          if (template.tokens.isNotEmpty) {
+            templates[id] = _TemplateDraft(template);
+          }
+        }
+
+        for (final c in selection.data.components) {
+          addText(c.id, c.description);
+        }
+        for (final g in selection.sheet.graphics) {
+          if (g.kind == DrawingKind.text) addText(g.id, g.text);
+        }
         final known = {
           if (d != null)
             for (final p in d.parameters) p.key: p,
@@ -341,6 +462,37 @@ class _BlocksState extends State<_Blocks> {
     });
   }
 
+  SchematicSelection editedSource(SchematicSelection original) {
+    final edits = <String, String>{};
+    for (final e in templates.entries) {
+      if (!e.value.changed) continue;
+      e.value.template.check(e.value.text);
+      edits[e.key] = e.value.text;
+    }
+    if (edits.isEmpty) return original;
+    return SchematicSelection(
+      original.data.copyWith(
+        components: [
+          for (final c in original.data.components)
+            if (edits[c.id] case final text?)
+              c.copyWith(description: text)
+            else
+              c,
+        ],
+        pages: [
+          original.sheet.copyWith(
+            graphics: [
+              for (final g in original.sheet.graphics)
+                if (edits[g.id] case final text?) g.copyWith(text: text) else g,
+            ],
+          ),
+        ],
+      ),
+      original.anchor,
+      pairs: original.pairs,
+    );
+  }
+
   void define() => attempt(() {
     final d = editing;
     final exposed = <String, TerminalRef>{};
@@ -355,7 +507,7 @@ class _BlocksState extends State<_Blocks> {
       familyId: d?.familyId ?? newId('family'),
       variantId: d == null || newVariant ? newId('variant') : d.variantId,
       revisionId: newId('revision'),
-      source: source!.forBlock(project, params),
+      source: editedSource(source!).forBlock(project, params),
       name: name.trim(),
       variant: variant.trim(),
       keys: d?.keys ?? const {},
@@ -365,7 +517,12 @@ class _BlocksState extends State<_Blocks> {
     check(
       [DefineBlock(definition, basedOn: newVariant ? null : d?.revisionId)],
       () => l10n.blockDefinitionSaved,
-      info: summary(definition),
+      info: [
+        ...summary(definition),
+        for (final e in templates.entries)
+          if (e.value.changed)
+            '${tag(source!.data, e.key)} · ${e.value.template.original} → ${e.value.text}',
+      ],
     );
   });
   List<String> summary(BlockDefinition d) => [
@@ -647,6 +804,14 @@ class _BlocksState extends State<_Blocks> {
         Text(l10n.blockPinHelp),
         for (final e in pins.entries)
           field(endpoint(data, e.key), e.value, (v) => pins[e.key] = v),
+      ],
+      if (templates.isNotEmpty) ...[
+        heading(l10n.blockTemplateEditor),
+        Text(l10n.blockTemplateHint),
+        for (final e in templates.entries) ...[
+          heading(tag(data, e.key)),
+          _TemplateEditor(id: e.key, draft: e.value),
+        ],
       ],
     ];
   }

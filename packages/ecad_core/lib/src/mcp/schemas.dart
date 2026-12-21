@@ -470,6 +470,7 @@ class Tool {
     Map<String, InputField> optional = const {},
     this.result = const {},
     this.error = const {},
+    this.optionalError = const {},
     this.item,
     List<String> alternatives = const [],
   }) : input = InputObject(
@@ -487,6 +488,7 @@ class Tool {
   final InputObject input;
   final Json result;
   final Json error;
+  final Json optionalError;
   final Json? item;
 
   Json toJson() => {
@@ -509,7 +511,12 @@ class Tool {
           },
           {if (item != null) 'nextOffset': _integer},
         ),
-        _object({..._identity, ...error, 'code': _string, 'message': _string}),
+        _object({
+          ..._identity,
+          ...error,
+          'code': _string,
+          'message': _string,
+        }, optionalError),
       ],
     },
   };
@@ -1096,7 +1103,7 @@ final tools = {
     ),
     Tool(
       'preview_actions',
-      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
+      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
       required: {'baseRevision': _revision, 'actions': _actions},
       optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
       result: {
@@ -1123,6 +1130,24 @@ final tools = {
       },
       error: {
         'valid': {'const': false},
+      },
+      optionalError: {
+        'confirmation': _object(
+          {
+            'kind': {'const': 'block_text'},
+            'instanceId': _id,
+            'memberId': _id,
+          },
+          {
+            'template': _string,
+            'rendered': _string,
+            'edited': _string,
+            'default': {'const': 'preserve'},
+            'choices': {
+              'const': ['preserve', 'literal'],
+            },
+          },
+        ),
       },
     ),
   ])

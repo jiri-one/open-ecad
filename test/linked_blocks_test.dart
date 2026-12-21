@@ -6,10 +6,13 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/block_review.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
@@ -18,8 +21,38 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'linked_block_fixture.dart';
 
-EcadProject _placed() {
-  final engine = ProjectEngine(blockLibrary());
+EcadProject _placed({bool label = false}) {
+  final library = blockLibrary();
+  final d = library.blockDefinitions.single;
+  final engine = ProjectEngine(
+    label
+        ? library.copyWith(
+          blockDefinitions: [
+            d.revise(
+              source: SchematicSelection(
+                d.source.data.copyWith(
+                  pages: [
+                    d.source.sheet.copyWith(
+                      graphics: [
+                        DrawingElement(
+                          id: 'label',
+                          kind: DrawingKind.text,
+                          position: const Vec2(300, 200),
+                          width: 140,
+                          height: 30,
+                          text: r'Voltage ${V} V',
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+                d.source.anchor,
+              ),
+            ),
+          ],
+        )
+        : library,
+  );
   engine.execute([
     InsertBlock(
       's',
@@ -43,10 +76,17 @@ SchematicFragment _fragment(EcadProject project, Sheet page) =>
       ).encode(),
     );
 
-Future<EditorController> _openLibrary(
+Future<void> _tap(WidgetTester tester, Finder f) async {
+  await tester.ensureVisible(f);
+  await tester.tap(f);
+  await tester.pumpAndSettle();
+}
+
+Future<EditorController> _openEditor(
   WidgetTester tester,
-  EcadProject original,
-) async {
+  EcadProject original, {
+  AssistantService? assistant,
+}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1440, 1000);
   tester.view.devicePixelRatio = 1;
@@ -54,11 +94,20 @@ Future<EditorController> _openLibrary(
   addTearDown(tester.view.resetDevicePixelRatio);
   final app = EditorController(
     initialProject: original,
+    assistant: assistant,
     autosaveEnabled: false,
   );
   addTearDown(app.dispose);
   await tester.pumpWidget(OpenEcadApp(controller: app));
   await tester.pumpAndSettle();
+  return app;
+}
+
+Future<EditorController> _openLibrary(
+  WidgetTester tester,
+  EcadProject original,
+) async {
+  final app = await _openEditor(tester, original);
   await tester.tap(find.widgetWithText(Tab, 'Značky'));
   await tester.pumpAndSettle();
   await tester.tap(find.byTooltip(l10n.linkedBlocks));
@@ -593,6 +642,311 @@ void main() {
       );
       app.undo();
       expect(app.project.sameContent(before), isTrue);
+    },
+  );
+
+  testWidgets(
+    'definition editing keeps parameters whole in descriptions and drawing labels',
+    (tester) async {
+      final initial = _placed(label: true);
+      final app = await _openLibrary(tester, initial);
+      await _tap(tester, find.byTooltip(l10n.editBlockDefinition));
+      expect(find.widgetWithText(Chip, r'${V}'), findsNWidgets(2));
+      for (final (id, prefix) in [
+        ('coil', 'Main cooling Pump '),
+        ('label', 'Main cooling Voltage '),
+      ]) {
+        final left = find.byKey(ValueKey(('blockText', id, 0)));
+        await tester.ensureVisible(left);
+        await tester.enterText(left, prefix);
+        await tester.enterText(
+          find.byKey(ValueKey(('blockText', id, 1))),
+          ' V DC',
+        );
+      }
+      await _tap(tester, find.text(l10n.libraryChanges));
+      expect(find.textContaining(r'Main cooling Pump ${V} V DC'), findsWidgets);
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.apply));
+      expect(app.project.components.single.description, 'Pump 12 V');
+      expect(app.sheet.graphics.single.text, 'Voltage 12 V');
+      final revision = app.project.blockDefinitions.last;
+      expect(
+        revision.source.data.components.single.description,
+        r'Main cooling Pump ${V} V DC',
+      );
+      expect(
+        revision.source.sheet.graphics.single.text,
+        r'Main cooling Voltage ${V} V DC',
+      );
+      final updated = ProjectEngine(app.project)..execute([
+        UpdateBlock([app.sheet.blocks.single.id], values: {'V': 48}),
+      ]);
+      expect(
+        updated.project.components.single.description,
+        'Main cooling Pump 48 V DC',
+      );
+      expect(
+        updated.project.pages.single.graphics.single.text,
+        'Main cooling Voltage 48 V DC',
+      );
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a prefix on the canvas is published only when entered around the token',
+    (tester) async {
+      const prefix = 'Main cooling Pump ';
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [
+          source.components.single.copyWith(description: '${prefix}12 V'),
+        ],
+      );
+      final app = await _openLibrary(tester, initial);
+      await _tap(tester, find.byTooltip(l10n.blockSaveBack));
+      final left = find.byKey(
+        ValueKey(('blockText', initial.components.single.id, 0)),
+      );
+      expect(tester.widget<TextFormField>(left).initialValue, 'Pump ');
+      expect(find.widgetWithText(Chip, r'${V}'), findsOneWidget);
+      await tester.enterText(left, prefix);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text(l10n.blockUseTemplate));
+      expect(app.project, same(initial));
+      expect(find.textContaining(r'Main cooling Pump ${V} V'), findsWidgets);
+      await _tap(tester, find.text(l10n.apply));
+      final d = app.project.blockDefinitions.last;
+      expect(
+        d.source.data.components.single.description,
+        r'Main cooling Pump ${V} V',
+      );
+      expect(
+        d.render({'V': 48}, 'en').data.components.single.description,
+        'Main cooling Pump 48 V',
+      );
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  testWidgets(
+    'changing an exponent cannot save until a separate text choice is confirmed',
+    (tester) async {
+      const edited = 'Pump 12e-3 V';
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [source.components.single.copyWith(description: edited)],
+      );
+      final app = await _openLibrary(tester, initial);
+      await _tap(tester, find.byTooltip(l10n.blockSaveBack));
+      expect(find.text(edited), findsOneWidget);
+      expect(find.text(l10n.apply), findsNothing);
+      await _tap(tester, find.text(l10n.cancel).last);
+      expect(app.project, same(initial));
+      expect(app.undoHistory, isEmpty);
+      await _tap(tester, find.byTooltip(l10n.blockSaveBack));
+      await _tap(tester, find.text(l10n.blockKeepLiteral));
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.apply));
+      expect(
+        app
+            .project
+            .blockDefinitions
+            .last
+            .source
+            .data
+            .components
+            .single
+            .description,
+        edited,
+      );
+      expect(app.sheet.blocks.single.values['V'], 12);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a provider cannot choose fixed text or send operations outside its schema',
+    (tester) async {
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [
+          source.components.single.copyWith(
+            description: 'Pump 36 V, previously 12 V.',
+          ),
+        ],
+      );
+      final action = {
+        'op': 'save_block',
+        'instanceId': initial.pages.single.blocks.single.id,
+      };
+      var requests = 0;
+      final client = MockClient((request) async {
+        final schema = jsonDecode(request.body)['format'];
+        expect(jsonEncode(schema), isNot(contains('save_block')));
+        requests++;
+        return http.Response(
+          jsonEncode({
+            'message': {
+              'content': jsonEncode({
+                'label': 'Save',
+                'message': 'Save',
+                'actions': [
+                  {
+                    ...action,
+                    if (requests == 1)
+                      'literalText': [initial.components.single.id],
+                  },
+                ],
+              }),
+            },
+          }),
+          200,
+        );
+      });
+      addTearDown(client.close);
+      final app = await _openEditor(
+        tester,
+        initial,
+        assistant: AssistantService(httpClient: client),
+      );
+      app.useOllama = true;
+      for (var i = 1; i <= 2; i++) {
+        await tester.runAsync(
+          () => app.sendPrompt('Save a new block revision'),
+        );
+        await tester.pumpAndSettle();
+        expect(requests, i);
+        expect(
+          app.conversation.last.text,
+          contains(l10n.ollamaInvalidProposal),
+        );
+        expect(app.proposal, isNull);
+        expect(app.blockReviewId, isNull);
+        expect(find.text(l10n.applyChanges), findsNothing);
+        app.applyProposal();
+        expect(app.project, same(initial));
+        expect(app.undoHistory, isEmpty);
+      }
+      final local = app.assistant.fromActions(
+        [action],
+        project: initial,
+        sheetId: 's',
+      );
+      expect(local.canApply, isFalse);
+      expect(local.code, 'block_text_conflict');
+      expect(local.reviewInstanceId, action['instanceId']);
+      for (final choice in ['literalText', 'preserveText', 'templates']) {
+        final rejected = app.assistant.fromActions(
+          [
+            {
+              ...action,
+              choice: [initial.components.single.id],
+            },
+          ],
+          project: initial,
+          sheetId: 's',
+        );
+        expect(rejected.code, 'invalid_schema');
+        expect(rejected.commands, isEmpty);
+        expect(rejected.reviewInstanceId, isNull);
+      }
+    },
+  );
+
+  test(
+    'applying an unrelated proposal cannot decide a pending text conflict',
+    () async {
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [
+          source.components.single.copyWith(description: 'Pump 12e-3 V'),
+        ],
+      );
+      final app = EditorController(
+        initialProject: initial,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await app.sendPrompt('Add fuse F9');
+      final pending = app.proposal!;
+      final id = app.sheet.blocks.single.id;
+      final prompt = jsonEncode({
+        'baseRevision': initial.revision,
+        'actions': [
+          {'op': 'save_block', 'instanceId': id},
+        ],
+      });
+      await app.sendPrompt('Try $prompt');
+      expect(app.blockReviewId, id);
+      expect(app.proposal, same(pending));
+      app.applyProposal();
+      expect(
+        app.project.blockDefinitions.single,
+        initial.blockDefinitions.single,
+      );
+      expect(app.project.components, hasLength(2));
+      expect(
+        app.project.componentById(initial.components.single.id)!.description,
+        'Pump 12e-3 V',
+      );
+      expect(app.blockReviewId, isNull);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
+  testWidgets(
+    'a read-only preview offers separate decisions for the drawing and component',
+    (tester) async {
+      final source = _placed(label: true);
+      final page = source.pages.single;
+      final initial = source.copyWith(
+        pages: [
+          page.copyWith(
+            graphics: [page.graphics.single.copyWith(text: 'Voltage 12e-3 V')],
+          ),
+        ],
+        components: [
+          source.components.single.copyWith(description: 'Local note 12 V'),
+        ],
+      );
+      final app = await _openEditor(tester, initial);
+      final action = {'op': 'save_block', 'instanceId': page.blocks.single.id};
+      final prompt = jsonEncode({
+        'baseRevision': initial.revision,
+        'actions': [action],
+      });
+      await tester.runAsync(() => app.sendPrompt('Try $prompt'));
+      await tester.pumpAndSettle();
+      final response = jsonDecode(app.conversation.last.text);
+      expect(response['valid'], isFalse);
+      expect(response['confirmation']['edited'], 'Voltage 12e-3 V');
+      expect(app.proposal, isNull);
+      expect(find.text(l10n.applyChanges), findsNothing);
+      app.applyProposal();
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.blockReviewText));
+      expect(find.text('Voltage 12e-3 V'), findsOneWidget);
+      await _tap(tester, find.text(l10n.blockKeepBinding));
+      expect(find.text('Local note 12 V'), findsOneWidget);
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.blockKeepLiteral));
+      expect(app.project, same(initial));
+      await _tap(tester, find.text(l10n.apply));
+      expect(app.blockReviewId, isNull);
+      final d = app.project.blockDefinitions.last;
+      expect(d.source.sheet.graphics.single.text, r'Voltage ${V} V');
+      expect(d.source.data.components.single.description, 'Local note 12 V');
+      expect(app.sheet.graphics.single.text, 'Voltage 12e-3 V');
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+      expect(app.blockReviewId, isNull);
     },
   );
 

@@ -6,6 +6,7 @@ import '../app/controller.dart';
 import '../app/theme.dart';
 import 'components.dart';
 import 'inventory.dart';
+import 'linked_blocks.dart';
 
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
@@ -200,6 +201,19 @@ class _AssistantPanelState extends State<AssistantPanel> {
                             Expanded(child: Text(l10n.preparingProposal)),
                           ],
                         ),
+                      ),
+                    if (app.blockReviewId case final id?)
+                      TextButton(
+                        onPressed: () {
+                          if (app.blockReviewId == id) {
+                            showLinkedBlocks(
+                              context,
+                              app,
+                              reviewInstanceId: id,
+                            );
+                          }
+                        },
+                        child: Text(l10n.blockReviewText),
                       ),
                     if (app.proposal != null) _proposal(context),
                   ],

@@ -211,6 +211,7 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         additional: command.members,
         literalText: command.literalText,
         preserveText: command.preserveText,
+        templates: command.templates,
       );
       final updated = BlockInstance(
         id: instance.id,
@@ -275,6 +276,7 @@ BlockDefinition saveBlockRevision(
   Set<String> additional = const {},
   Set<String> literalText = const {},
   Set<String> preserveText = const {},
+  Map<String, String> templates = const {},
 }) {
   final old = project.blockRevision(instance.revisionId);
   if (project.latestBlocks[old.variantId] != old) throw staleBlock;
@@ -321,10 +323,12 @@ BlockDefinition saveBlockRevision(
       for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
         if (bindings.contains(old.key(t.id))) old.key(t.id): t.signal,
   };
+  final choices = {...literalText, ...preserveText, ...templates.keys};
   Component restore(Component c) {
     final id = original[back[c.id]];
     if (id == null) return c;
     final before = old.source.data.componentById(id)!;
+    choices.remove(c.id);
     return c.copyWith(
       description: instance.restoreText(
         c.id,
@@ -332,6 +336,7 @@ BlockDefinition saveBlockRevision(
         c.description,
         literalText,
         preserveText: preserveText,
+        templates: templates,
       ),
       articleId: bindings.contains(back[c.id]) ? before.articleId : c.articleId,
       electrical: c.electrical?.copyWith(
@@ -349,6 +354,7 @@ BlockDefinition saveBlockRevision(
   DrawingElement restoreText(DrawingElement g) {
     final id = original[back[g.id]];
     if (id == null || g.kind != DrawingKind.text) return g;
+    choices.remove(g.id);
     return g.copyWith(
       text: instance.restoreText(
         g.id,
@@ -356,6 +362,7 @@ BlockDefinition saveBlockRevision(
         g.text,
         literalText,
         preserveText: preserveText,
+        templates: templates,
       ),
     );
   }
@@ -367,6 +374,7 @@ BlockDefinition saveBlockRevision(
     pages: [fragment],
     components: captured.data.components.map(restore).toList(),
   );
+  if (choices.isNotEmpty) throw invalidBlock;
   final source = SchematicSelection(
     data,
     old.source.anchor,

@@ -713,10 +713,21 @@ Check the bill of materials before placing or updating a block.
 
 Choose **Save instance as a new revision** to publish edits within the project.
 Include extra objects by selecting them together with a member of the block.
-If the editor cannot match an edited value to its parameter, compare the
-template, the original text and the edit. **Keep original template** leaves the
-edit on this instance. **Save fixed text** removes the bindings from that field
-in the new revision.
+Use **Edit block definition** to change the words around a parameter. Each
+placeholder stays intact. For example, change the text before `${V}` from
+**Pump** to **Main cooling Pump** and keep the trailing space.
+
+Editing a displayed value on the canvas changes only that instance. Saving
+the instance requires a separate decision for each modified parameterised
+field. Compare the template, the original text and the edit. **Keep original
+template** leaves the edit local. You can also edit the template here.
+**Save fixed text** removes the bindings from that field in the new revision.
+Review all decisions before applying the revision.
+
+A `preview_actions` request for `save_block` reports `block_text_conflict`
+when this decision is pending. In the editor, choose **Review block text**
+after the local `Try` command. Neither the assistant nor MCP can supply the
+decision.
 
 Use **Update block** to bring a copy up to date or **Update all instances**
 to review changes across sheets. Local placement, designations and parameter
@@ -727,6 +738,8 @@ instances in the same undo step. Export a variant as an `.oecadblock` file to
 share it with another project. File changes take effect only after import.
 Copying a sheet or a complete block brings along its pinned revision. If the
 target already has that variant, its active revision stays unchanged.
+Copying the same revision again reuses its local ID, even after an ID
+collision. Only the active revisions reserve names.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries

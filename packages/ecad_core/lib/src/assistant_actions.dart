@@ -114,20 +114,6 @@ abstract final class AssistantActions {
     ),
   );
 
-  static final _blockTextIds = InputField(
-    {
-      'type': 'array',
-      'items': _text(128).schema,
-      'maxItems': ProjectLimits.maxDevices,
-    },
-    (key, value) {
-      if (value is! List || value.length > ProjectLimits.maxDevices)
-        throw invalidBlock;
-      final id = _text(128);
-      return {for (final item in value) id.decode(key, item) as String};
-    },
-  );
-
   static final _blockValues = InputField({
     'type': 'object',
     'maxProperties': 128,
@@ -180,11 +166,7 @@ abstract final class AssistantActions {
       optional: {'values': _blockValues},
     ),
     _operation('detach_block', required: {'instanceId': _text(128)}),
-    _operation(
-      'save_block',
-      required: {'instanceId': _text(128)},
-      optional: {'preserveText': _blockTextIds, 'literalText': _blockTextIds},
-    ),
+    _operation('save_block', required: {'instanceId': _text(128)}),
     _operation('motor_branch', optional: {'rating': _rating}),
     _operation('rename_selected', required: {'designation': _designation}),
     _operation('duplicate_selected', optional: {'count': _count}),

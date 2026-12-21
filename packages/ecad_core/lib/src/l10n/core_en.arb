@@ -1851,7 +1851,7 @@
   },
   "blockOutdated": "A newer block revision exists. Update the instance before saving back.",
   "blockNoSelection": "Select a linked block on this sheet.",
-  "blockTextConflict": "The edit to {id} changes a parameter or makes its position ambiguous. Keep the original template, save fixed text or cancel.",
+  "blockTextConflict": "The text of member {id} differs from its template. In Linked blocks, separately confirm whether to keep the parameter or use fixed text.",
   "@blockTextConflict": {
     "placeholders": {
       "id": {
@@ -1890,5 +1890,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "blockTemplateTokens": "Edit the text around the existing parameters. Fixed text cannot contain parameter placeholders."
 }

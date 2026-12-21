@@ -724,7 +724,7 @@
   },
   "blockOutdated": "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
   "blockNoSelection": "Vyberte na tomto listu propojený blok.",
-  "blockTextConflict": "Úprava člena {id} mění parametr nebo nelze jednoznačně určit jeho polohu. Ponechte původní šablonu, uložte pevný text nebo úpravu zrušte.",
+  "blockTextConflict": "Text člena {id} se liší od šablony. V Propojených blocích zvlášť potvrďte zachování parametru nebo pevný text.",
   "@blockTextConflict": {
     "placeholders": {
       "id": {
@@ -763,5 +763,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "blockTemplateTokens": "Upravte text kolem stávajících parametrů. Pevný text nesmí obsahovat zástupné zápisy parametrů."
 }

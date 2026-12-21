@@ -93,10 +93,16 @@ sealed class EcadCommand {
           'members',
           'literalText',
           'preserveText',
+          'templates',
         });
         return SaveBlock(
           sheetId(),
           jsonString(map, 'instanceId', max: 128),
+          templates: jsonStringMap(
+            map['templates'] ?? const {},
+            ProjectLimits.maxDevices,
+            maxLength: ProjectLimits.maxDrawingText,
+          ),
           preserveText:
               jsonList(
                 map,
@@ -2083,10 +2089,13 @@ final class SaveBlock extends BlockOperation {
     Set<String> members = const {},
     Set<String> literalText = const {},
     Set<String> preserveText = const {},
-  }) : members = Set.unmodifiable(members),
+    Map<String, String> templates = const {},
+  }) : templates = Map.unmodifiable(templates),
+       members = Set.unmodifiable(members),
        preserveText = Set.unmodifiable(preserveText),
        literalText = Set.unmodifiable(literalText);
   final Set<String> literalText, preserveText;
+  final Map<String, String> templates;
   final String sheetId, instanceId;
   final Set<String> members;
   @override
@@ -2095,6 +2104,7 @@ final class SaveBlock extends BlockOperation {
     'sheetId': sheetId,
     'instanceId': instanceId,
     'members': members.toList(),
+    if (templates.isNotEmpty) 'templates': templates,
     if (preserveText.isNotEmpty) 'preserveText': preserveText.toList(),
     if (literalText.isNotEmpty) 'literalText': literalText.toList(),
   };

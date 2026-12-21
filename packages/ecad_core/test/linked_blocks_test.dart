@@ -86,6 +86,134 @@ ProjectEngine _setup(BlockDefinition d) {
 }
 
 void main() {
+  test('the editor and MCP both stop on an exponent or a new prefix', () {
+    const template = r'Pump ${V} V';
+    final d = _change(_definition(), template);
+    for (final edited in [
+      'Pump 12e-3 V',
+      'Main cooling Pump 12 V',
+      'Pump 12E+5 V',
+    ]) {
+      final e = _setup(d);
+      final a = e.project.pages.first.blocks.single;
+      final id = a.ids['c1']!;
+      e.execute([
+        UpdateComponent(
+          e.project.componentById(id)!.copyWith(description: edited),
+        ),
+      ]);
+      final before = e.project;
+      expect(
+        () => e.execute([SaveBlock('s', a.id)]),
+        fails('block_text_conflict'),
+      );
+      final tools = ProjectReadTools(before);
+      try {
+        tools.call('preview_actions', {
+          'sheetId': 's',
+          'baseRevision': before.revision,
+          'actions': [
+            {'op': 'save_block', 'instanceId': a.id},
+          ],
+        });
+        fail('Preview accepted a local edit');
+      } on BlockTextConflict catch (error) {
+        final response = tools.failure('preview_actions', error);
+        expect(response['valid'], isFalse);
+        expect(response['code'], 'block_text_conflict');
+        expect(response['confirmation'], {
+          'kind': 'block_text',
+          'instanceId': a.id,
+          'memberId': id,
+          'template': template,
+          'rendered': 'Pump 12 V',
+          'edited': edited,
+          'default': 'preserve',
+          'choices': ['preserve', 'literal'],
+        });
+        final limited = ProjectReadTools(
+          before,
+          maxPageBytes: 380,
+        ).failure('preview_actions', error);
+        expect(limited.containsKey('confirmation'), isFalse);
+        final compact = ProjectReadTools(before, maxPageBytes: 1024).failure(
+          'preview_actions',
+          BlockTextConflict(a.id, id, template, 'Pump 12 V', 'X' * 8192),
+        );
+        expect(compact['confirmation'], {
+          'kind': 'block_text',
+          'instanceId': a.id,
+          'memberId': id,
+        });
+        expect(utf8.encode(jsonEncode(limited)).length, lessThanOrEqualTo(380));
+      }
+      expect(e.project, same(before));
+      e.execute([
+        SaveBlock('s', a.id, preserveText: {id}),
+      ]);
+      expect(
+        e.project.latestBlocks[d.variantId]!.source.data
+            .componentById(id)!
+            .description,
+        template,
+      );
+      expect(e.project.componentById(id)!.description, edited);
+      expect(e.project.pages.first.blocks.single.values['V'], 12);
+      e.undo();
+      expect(e.project.sameContent(before), isTrue);
+    }
+  });
+
+  test(
+    'template editing keeps whole tokens in order, even for equal and empty values',
+    () {
+      final t = BlockTextTemplate(r'${V} / ${EMPTY} · ${V}');
+      expect(t.tokens, [r'${V}', r'${EMPTY}', r'${V}']);
+      expect(t.literals, ['', ' / ', ' · ', '']);
+      final edited = t.compose(['Main cooling Pump ', ' ', ' · ', ' V']);
+      expect(edited, r'Main cooling Pump ${V} ${EMPTY} · ${V} V');
+      t.check(edited);
+      for (final invalid in [
+        r'${V} ${V}',
+        r'${EMPTY} ${V} ${V}',
+        'fixed',
+        r'${V} ${EMPTY} ${V} ${V}',
+      ]) {
+        expect(() => t.check(invalid), fails('block_template_tokens'));
+      }
+      final d = _definition(), e = _setup(d);
+      final a = e.project.pages.first.blocks.single;
+      final id = a.ids['c1']!;
+      final before = e.project;
+      for (final bad in [
+        SaveBlock('s', a.id, templates: {id: 'Drive 12'}),
+        SaveBlock('s', a.id, templates: {id: r'${V} ${V}'}),
+        SaveBlock('s', a.id, templates: {id: r'${NEW}'}),
+      ]) {
+        expect(() => e.execute([bad]), fails('block_template_tokens'));
+      }
+      for (final bad in [
+        SaveBlock('s', a.id, templates: {'unknown': r'Drive ${V}'}),
+        SaveBlock('s', a.id, preserveText: {id}, literalText: {id}),
+        SaveBlock('s', a.id, literalText: {id}, templates: {id: r'${V}'}),
+      ]) {
+        expect(() => e.execute([bad]), fails('invalid_block'));
+      }
+      expect(e.project, same(before));
+      e.execute([
+        UpdateComponent(
+          before.componentById(id)!.copyWith(description: r'${V}'),
+        ),
+      ]);
+      expect(
+        () => e.execute([
+          SaveBlock('s', a.id, literalText: {id}),
+        ]),
+        fails('block_template_tokens'),
+      );
+    },
+  );
+
   test('a number moved into a note requires explicit binding confirmation', () {
     const template = r'Pump ${V} V';
     const note = 'Pump 36 V, previously 12 V.';
@@ -122,19 +250,21 @@ void main() {
       );
     }
     expect(e.project, same(before));
-    for (final choice in ['preserveText', 'literalText']) {
-      final result = ProjectReadTools(before).call('preview_actions', {
-        'baseRevision': before.revision,
-        'sheetId': 's',
-        'actions': [
-          {
-            'op': 'save_block',
-            'instanceId': a.id,
-            choice: [id],
-          },
-        ],
-      });
-      expect(result['valid'], isTrue);
+    for (final choice in ['preserveText', 'literalText', 'templates']) {
+      expect(
+        () => ProjectReadTools(before).call('preview_actions', {
+          'baseRevision': before.revision,
+          'sheetId': 's',
+          'actions': [
+            {
+              'op': 'save_block',
+              'instanceId': a.id,
+              choice: choice == 'templates' ? {id: template} : [id],
+            },
+          ],
+        }),
+        fails('invalid_schema'),
+      );
       expect(e.project, same(before));
     }
     final keep = SaveBlock('s', a.id, preserveText: {id});
@@ -974,7 +1104,7 @@ void main() {
   );
 
   test(
-    'edits around parameters preserve bindings in labels and descriptions across revisions',
+    'explicit template edits preserve bindings in labels and descriptions across revisions',
     () {
       final src = _definition();
       final data = src.source.data;
@@ -1005,27 +1135,46 @@ void main() {
         UpdateComponent(
           e.project
               .componentById(a.ids['c1']!)!
-              .copyWith(description: 'Main drive 24 V'),
+              .copyWith(description: 'Main cooling Drive 24 V'),
         ),
-        UpdateGraphic('t', g.copyWith(text: 'Rated 24 V')),
+        UpdateGraphic('t', g.copyWith(text: 'Main cooling Voltage 24 V')),
       ]);
-      e.execute([SaveBlock('t', a.id)]);
+      final before = e.project;
+      expect(
+        () => e.execute([SaveBlock('t', a.id)]),
+        fails('block_text_conflict'),
+      );
+      final label = {g.id: r'Main cooling Voltage ${V} V'};
+      expect(
+        () => e.execute([SaveBlock('t', a.id, templates: label)]),
+        fails('block_text_conflict'),
+      );
+      expect(e.project, same(before));
+      final save = SaveBlock(
+        't',
+        a.id,
+        templates: {...label, a.ids['c1']!: r'Main cooling Drive ${V} V'},
+      );
+      e.execute([EcadCommand.fromJson(jsonDecode(jsonEncode(save)))]);
       final updated = e.project.latestBlocks[d.variantId]!;
-      expect(updated.source.sheet.graphics.single.text, r'Rated ${V} V');
+      expect(
+        updated.source.sheet.graphics.single.text,
+        r'Main cooling Voltage ${V} V',
+      );
       expect(
         updated.source.data.components.first.description,
-        r'Main drive ${V} V',
+        r'Main cooling Drive ${V} V',
       );
       e.execute([
         UpdateBlock([b.id]),
       ]);
       expect(
         e.project.componentById(b.ids['c1']!)!.description,
-        'Main drive 12 V',
+        'Main cooling Drive 12 V',
       );
       expect(
         e.project.pages.first.graphicById(b.ids['label']!)!.text,
-        'Rated 12 V',
+        'Main cooling Voltage 12 V',
       );
       expect(
         () => a.restoreText(g.id, text.text, 'Voltage 24 V or 24 V', {}),
@@ -1035,6 +1184,7 @@ void main() {
         'Voltage 240 V',
         'Voltage 24.5 V',
         'Voltage -24 V',
+        'Voltage 24e-3 V',
       ]) {
         expect(
           () => a.restoreText(g.id, text.text, edited, {}),

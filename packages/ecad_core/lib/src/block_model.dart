@@ -90,9 +90,14 @@ final class BlockParameter {
 }
 
 final class BlockTextConflict extends EcadException {
-  BlockTextConflict(this.id, this.template, this.rendered, this.edited)
-    : super(Msg.blockTextConflict(id), code: 'block_text_conflict');
-  final String id, template, rendered, edited;
+  BlockTextConflict(
+    this.instanceId,
+    this.id,
+    this.template,
+    this.rendered,
+    this.edited,
+  ) : super(Msg.blockTextConflict(id), code: 'block_text_conflict');
+  final String instanceId, id, template, rendered, edited;
 }
 
 String _format(Object? value, String language) => switch (value) {
@@ -103,6 +108,50 @@ String _format(Object? value, String language) => switch (value) {
 
 final _token = RegExp(r'\$\{([^{}]*)\}');
 final _parameterName = RegExp(r'^[A-Z][A-Z0-9_]{0,63}$');
+
+String _renderText(
+  String template,
+  Map<String, Object> values,
+  String language,
+) => template.replaceAllMapped(_token, (m) => _format(values[m[1]], language));
+
+const _badTemplate = EcadException(
+  Msg.blockTemplateTokens,
+  code: 'block_template_tokens',
+);
+
+String _fixedText(String value) {
+  if (_token.hasMatch(value)) throw _badTemplate;
+  return value;
+}
+
+final class BlockTextTemplate {
+  BlockTextTemplate(this.original)
+    : tokens = List.unmodifiable(_token.allMatches(original).map((m) => m[0]!)),
+      literals = List.unmodifiable(original.split(_token));
+
+  final String original;
+  final List<String> tokens, literals;
+
+  String compose(List<String> edited) {
+    if (edited.length != literals.length) throw _badTemplate;
+    final result = StringBuffer(edited.first);
+    for (final (i, token) in tokens.indexed) {
+      result
+        ..write(token)
+        ..write(edited[i + 1]);
+    }
+    return result.toString();
+  }
+
+  void check(String value) {
+    var i = 0;
+    for (final match in _token.allMatches(value)) {
+      if (i == tokens.length || tokens[i++] != match[0]) throw _badTemplate;
+    }
+    if (i != tokens.length) throw _badTemplate;
+  }
+}
 
 Map<String, TerminalRef> freeBlockPins(Sheet sheet) {
   final wired = {
@@ -281,10 +330,7 @@ final class BlockDefinition {
   }
 
   SchematicSelection render(Map<String, Object> resolved, String language) {
-    String fill(String value) => value.replaceAllMapped(
-      _token,
-      (m) => _format(resolved[m[1]], language),
-    );
+    String fill(String value) => _renderText(value, resolved, language);
     final page = source.sheet;
     final data = source.data.copyWith(
       components: [
@@ -526,89 +572,26 @@ final class BlockInstance {
     String edited,
     Set<String> literalText, {
     Set<String> preserveText = const {},
+    Map<String, String> templates = const {},
   }) {
-    if (preserveText.contains(id)) {
-      if (literalText.contains(id)) throw invalidBlock;
-      return template;
+    final replacement = templates[id];
+    final preserve = preserveText.contains(id);
+    final literal = literalText.contains(id);
+    if (preserve && literal || replacement != null && (preserve || literal))
+      throw invalidBlock;
+    if (!_token.hasMatch(template)) {
+      if (preserve || literal || replacement != null) throw invalidBlock;
+      return _fixedText(edited);
     }
-    final tokens = _token.allMatches(template).toList();
-    if (tokens.isEmpty || literalText.contains(id)) return edited;
-    String value(Match m) => _format(values[m[1]], language);
-    final rendered = template.replaceAllMapped(_token, value);
-    if (rendered == edited) return template;
-    Never conflict() => throw BlockTextConflict(id, template, rendered, edited);
-    // A literal in either text could otherwise impersonate an edited parameter.
-    List<int> positions(String plain) {
-      final starts = <int>[];
-      var offset = 0;
-      for (final m in tokens) {
-        final text = value(m);
-        if (text.isEmpty) conflict();
-        final i = plain.indexOf(text, offset);
-        if (i < 0) conflict();
-        starts.add(i);
-        offset = i + text.length;
-      }
-      offset = plain.length;
-      for (var i = tokens.length - 1; i >= 0; i--) {
-        final text = value(tokens[i]);
-        if (plain.lastIndexOf(text, offset - text.length) != starts[i])
-          conflict();
-        offset = starts[i];
-      }
-      return starts;
+    if (preserve) return template;
+    if (literal) return _fixedText(edited);
+    if (replacement != null) {
+      BlockTextTemplate(template).check(replacement);
+      return replacement;
     }
-
-    final original = positions(rendered), starts = positions(edited);
-    final result = StringBuffer();
-    var offset = 0;
-    for (final (i, m) in tokens.indexed) {
-      final length = value(m).length;
-      final start = starts[i], end = start + length;
-      // A repeated value in a new note cannot establish continuity of a binding.
-      final left = rendered.substring(0, original[i]).toLowerCase();
-      final changed = edited.substring(0, start).toLowerCase();
-      if (left != changed) {
-        bool singleWord(String s) =>
-            RegExp(r'^\p{L}+\s+$', unicode: true).hasMatch(s);
-        final intact =
-            left.trim().isNotEmpty &&
-            changed.endsWith(left) &&
-            singleWord(changed.substring(0, changed.length - left.length)) &&
-            !changed.startsWith(left);
-        final renamed =
-            singleWord(left) &&
-            singleWord(changed) &&
-            rendered.substring(original[i] + length) == edited.substring(end);
-        if (!intact && !renamed) conflict();
-      }
-      if (values[m[1]] is num) {
-        String adjacent(String s, int index, int step) {
-          String at(int j) => j >= 0 && j < s.length ? s[j] : '';
-          final c = at(index);
-          if (c.isEmpty) return '';
-          if (step < 0 && '+-−'.contains(c)) return c;
-          if ('0123456789'.contains(c)) return c;
-          final next = at(index + step);
-          return '.,'.contains(c) &&
-                  next.isNotEmpty &&
-                  '0123456789'.contains(next)
-              ? '$c$next'
-              : '';
-        }
-
-        if (adjacent(edited, start - 1, -1) !=
-                adjacent(rendered, original[i] - 1, -1) ||
-            adjacent(edited, end, 1) !=
-                adjacent(rendered, original[i] + length, 1))
-          conflict();
-      }
-      result
-        ..write(edited.substring(offset, start))
-        ..write(m[0]!);
-      offset = end;
-    }
-    return (result..write(edited.substring(offset))).toString();
+    final rendered = _renderText(template, values, language);
+    if (edited == rendered) return template;
+    throw BlockTextConflict(this.id, id, template, rendered, edited);
   }
 
   Map<String, TerminalRef> interface(BlockDefinition definition) =>

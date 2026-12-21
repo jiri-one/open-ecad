@@ -3600,5 +3600,17 @@
   "blockStyleChanged": "Style or shape changed",
   "blockUpdating": "Checking affected instances…",
   "blockKeepBinding": "Keep original template",
-  "blockArticleChanges": "Removing this article will also update these block parameters."
+  "blockArticleChanges": "Removing this article will also update these block parameters.",
+  "blockTemplateEditor": "Edit template",
+  "blockTemplateHint": "Edit the text around each parameter. The value comes from the instance.",
+  "blockTemplateSegment": "Text segment {index}",
+  "@blockTemplateSegment": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "blockUseTemplate": "Keep parameters and use edited template",
+  "blockReviewText": "Review block text"
 }

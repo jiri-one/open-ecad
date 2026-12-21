@@ -28,6 +28,7 @@ class AssistantProposal {
     this.source = AssistantSource.localParser,
     this.supported = true,
     this.code,
+    this.reviewInstanceId,
   }) : renderLabel = _labelFor(label, List.unmodifiable(labels), supported),
        reply = AssistantReply._(
          message == null ? renderMessage : () => message,
@@ -60,6 +61,7 @@ class AssistantProposal {
   final AssistantSource source;
   final bool supported;
   final String? code;
+  final String? reviewInstanceId;
 
   bool get canApply => supported && commands.isNotEmpty;
 
@@ -585,6 +587,7 @@ class AssistantService {
         () => _errorText(error),
         source: source,
         code: error is EcadException ? error.code : null,
+        reviewInstanceId: error is BlockTextConflict ? error.instanceId : null,
       );
     }
   }
@@ -594,8 +597,10 @@ class AssistantService {
     LocalizedText message, {
     AssistantSource source = AssistantSource.localParser,
     String? code,
+    String? reviewInstanceId,
   }) => AssistantProposal(
     code: code,
+    reviewInstanceId: reviewInstanceId,
     renderMessage: message,
     commands: const [],
     baseRevision: project.revision,

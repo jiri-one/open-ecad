@@ -286,6 +286,25 @@ class EditorController extends ChangeNotifier {
               _autosaveFailure?.cause is ProjectStorageConflict));
   AiProviderSettings aiSettings = const AiProviderSettings();
   AssistantProposal? proposal;
+  ({String id, int generation, int revision})? _blockReview;
+  String? get blockReviewId {
+    final review = _blockReview;
+    if (review == null ||
+        !isDocumentCurrent(review.generation) ||
+        review.revision != project.revision) {
+      return null;
+    }
+    return review.id;
+  }
+
+  void _offerBlockReview(String id) {
+    _blockReview = (
+      id: id,
+      generation: documentGeneration,
+      revision: project.revision,
+    );
+  }
+
   EcadProject? _proposalPreview;
   EcadProject? get proposalPreview => _proposalPreview;
   bool showingProposal = false;
@@ -2957,6 +2976,7 @@ class EditorController extends ChangeNotifier {
     if (prompt.isEmpty || busy) return;
     final request = ++_requestId;
     final requestSettings = aiSettings;
+    _blockReview = null;
     conversation.add(ConversationEntry(prompt, isUser: true));
     final preview = useOllama ? null : AssistantService.parsePreview(input);
     if (preview == null) {
@@ -2984,6 +3004,13 @@ class EditorController extends ChangeNotifier {
               code: 'stale_revision',
             ),
           );
+        }
+        if (data case {
+          'valid': false,
+          'code': 'block_text_conflict',
+          'confirmation': {'kind': 'block_text', 'instanceId': final String id},
+        }) {
+          _offerBlockReview(id);
         }
         final text = jsonEncode(data);
         conversation.add(
@@ -3035,6 +3062,7 @@ class EditorController extends ChangeNotifier {
         );
         return;
       }
+      if (result.reviewInstanceId case final id?) _offerBlockReview(id);
       proposal = result.commands.isNotEmpty ? result : null;
       _proposalPreview = proposalIsCurrent ? result.preview(project) : null;
       showingProposal = _proposalPreview != null;

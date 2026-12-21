@@ -206,16 +206,23 @@ To update selected occurrences as part of the same transaction, include one
 `defineBlock` stores the `definition` from an `.oecadblock` package. Pass
 `basedOn` with the current revision ID when replacing a variant. When importing
 a pinned revision of that variant, set `historical` to true and pass the same
-`basedOn` to leave the active revision unchanged. Send each of the following
-operations as the only command in a revision-checked transaction.
+`basedOn` to leave the active revision unchanged. The combination of
+`familyId`, `variantId` and `sourceRevisionId` identifies a transferred
+revision. When `sourceRevisionId` is absent, use `revisionId`. Instances
+always refer to the local `revisionId`.
+
+Send each operation below as the only command in a revision-checked transaction.
 
 - `insertBlock` takes `revisionId`, `sheetId`, `position`, optional `rotation`,
   `mirrored` and a `values` object keyed by parameter name.
 - `saveBlock` takes `sheetId` and `instanceId`. Optional `members` lists extra
-  drawing object IDs to include in the new revision. When a parameter can no
-  longer be located unambiguously, review the edited text before adding its
-  component or graphic ID to `preserveText` to keep the original template and
-  leave the edit local. Use `literalText` to accept a fixed value instead.
+  drawing object IDs to include in the new revision. Each local change to
+  parameterised text needs a separate decision. List the component or graphic
+  ID in `preserveText` to keep the original template and leave the edit local,
+  or in `literalText` to publish fixed text. To edit the surrounding words,
+  use `templates`, a map from member ID to a template with the same tokens in
+  the same order. Supply only one decision per ID. These fields are available
+  to the editor and CLI. MCP and assistant actions reject them.
 - `updateBlock` takes an array of `instances` and optional `values` and `ports`
   maps. Use `ports` to confirm a new interface key for an occupied pin.
   Set an optional article value to `""` to clear it. List parameter keys in

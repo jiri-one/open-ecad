@@ -1810,5 +1810,17 @@
   "blockStyleChanged": "Změna stylu nebo tvaru",
   "blockUpdating": "Kontroluji dotčené výskyty…",
   "blockKeepBinding": "Ponechat původní šablonu",
-  "blockArticleChanges": "Smazáním artiklu se změní také tyto parametry bloků."
+  "blockArticleChanges": "Smazáním artiklu se změní také tyto parametry bloků.",
+  "blockTemplateEditor": "Upravit šablonu",
+  "blockTemplateHint": "Upravte text kolem jednotlivých parametrů. Hodnotu určuje výskyt.",
+  "blockTemplateSegment": "Část textu {index}",
+  "@blockTemplateSegment": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "blockUseTemplate": "Zachovat parametry a použít upravenou šablonu",
+  "blockReviewText": "Posoudit text bloku"
 }
