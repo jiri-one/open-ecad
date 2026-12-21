@@ -380,6 +380,45 @@ void main() {
     expect(other.reads, 0);
   });
 
+  test('a sheet transform and restored snapshots stay local', () {
+    final other = _UnrelatedSheet();
+    final base = terminalProject(const {'a': Vec2(200, 300)});
+    final engine = ProjectEngine(base.copyWith(pages: [...base.pages, other]));
+    final sheet = engine.project.pages.first;
+    final moved = moveSchematicSelection(sheet, const {
+      'a': Vec2(240, 300),
+    }, quarterTurns: 1);
+    other.reads = 0;
+    engine.execute([UpdateSheet(moved)]);
+    expect(
+      engine.project.pages.first.devices.single.position,
+      const Vec2(240, 300),
+    );
+    engine.undo();
+    requireValidProject(engine.project);
+    engine.redo();
+    requireValidProject(engine.project);
+    expect(other.reads, 0);
+    expect(
+      _attempt(engine, [UpdateSheet(moved.copyWith(number: other.number))]),
+      'duplicate_sheet_number',
+    );
+    expect(
+      _attempt(engine, [UpdateSheet(moved.copyWith(activeLayerId: 'missing'))]),
+      'invalid_layer',
+    );
+    expect(
+      _attempt(engine, [
+        UpdateSheet(
+          moved.copyWith(
+            devices: [moved.devices.single.copyWith(id: other.id)],
+          ),
+        ),
+      ]),
+      'duplicate_id',
+    );
+  });
+
   test(
     'a remote path via a corner and a link can preserve an automatic net',
     () {

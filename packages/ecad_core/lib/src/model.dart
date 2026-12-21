@@ -799,14 +799,17 @@ class Sheet {
   bool _sameContent(Sheet other) =>
       wires.length == other.wires.length &&
       devices.length == other.devices.length &&
+      sameDrawingAndMetadata(other) &&
+      _sameItems(devices, other.devices, (d) => d.toJson()) &&
+      _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
+      _sameItems(corners, other.corners, (c) => c.toJson()) &&
+      _sameItems(wires, other.wires, (w) => w.toJson());
+
+  bool sameDrawingAndMetadata(Sheet other) =>
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
       _sameJson(_metadata(), other._metadata()) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
-      _sameItems(devices, other.devices, (d) => d.toJson()) &&
-      _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
-      _sameItems(corners, other.corners, (c) => c.toJson()) &&
-      _sameItems(wires, other.wires, (w) => w.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
   Map<String, Object?> _metadata({bool expand = true}) => {
