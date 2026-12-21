@@ -71,7 +71,12 @@ class _CoreTableState extends State<_CoreTable> {
       final from = resolver.addresses.endpoint(t.path.from!);
       final to = resolver.addresses.endpoint(t.path.to!);
       final sheets = t.sheets.map(fullPageDesignation).join(', ');
-      titles[t] = '$from → $to · $sheets';
+      titles[t] = [
+        if (assignments.wires.bindingFor(t.firstWireId) case final binding?)
+          binding.number,
+        '$from → $to',
+        sheets,
+      ].join(' · ');
     }
     if (widget.line case final g?) {
       yield* SheetRouting(widget.sheet).prepareRoutes();

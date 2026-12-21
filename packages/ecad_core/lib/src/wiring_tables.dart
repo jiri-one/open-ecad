@@ -127,6 +127,7 @@ final class _WiringTableBuilder {
           Msg.reportCrossSection,
           Msg.reportColour,
           Msg.reportWireClass,
+          if (project.wireNumbers != null) Msg.reportWireNumber,
         ],
         _cables(true),
       ),
@@ -356,6 +357,7 @@ final class _WiringTableBuilder {
               _property(row.colours),
               _property(row.classes),
             ],
+            if (project.wireNumbers != null) row?.binding?.number ?? '',
           ],
         );
       }

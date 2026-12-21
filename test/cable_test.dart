@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -17,6 +19,7 @@ import 'package:open_ecad/widgets/cable_cores.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
 import '../packages/ecad_core/test/cable_fixture.dart';
+import 'localization_test.dart' show pdfText;
 
 Future<EditorController> _show(
   WidgetTester tester,
@@ -317,6 +320,11 @@ void main() {
       );
       final edit = CableAssignments(source).across('run', 's', 'line');
       final engine = ProjectEngine(source)..execute(edit.commandsFor(source));
+      engine.execute([
+        WireNumbering(
+          engine.project,
+        ).preview(fixed: [(wireId: 'link', number: 'CP-42')]).command,
+      ]);
       final a = engine.project;
       final rows = a.componentById('run')!.cable!.rows;
       engine.execute(
@@ -346,7 +354,21 @@ void main() {
       final exporter = ProjectExportService();
       String svg() => exporter.svg(engine.project, sheetId: 's');
       expect('Ftw-22'.allMatches(svg()), hasLength(1));
-      expect(await exporter.pdf(engine.project), isNotEmpty);
+      final schedule = buildWiringTable(
+        engine.project,
+        BomReportKind.cableCores,
+      );
+      expect(schedule.rows.first.cells.last, 'CP-42');
+      expect(schedule.rows.last.cells.last, isEmpty);
+      expect('CP-42'.allMatches(svg()), hasLength(1));
+      final pdf = await exporter.pdf(engine.project);
+      expect(pdf, isNotEmpty);
+      final python = kIsWeb ? null : Platform.environment['ECAD_PDF_PYTHON'];
+      if (python != null) {
+        final text = await pdfText(pdf, python);
+        expect('Ftw-22'.allMatches(text), hasLength(1));
+        expect('CP-42'.allMatches(text), hasLength(1));
+      }
       engine.execute([label.move(sheet(), const Offset(-200, -200))]);
       expect(layout().cableLabels[key], isNull);
       expect(

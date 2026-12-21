@@ -53,6 +53,9 @@ final class ComponentRemoval {
 
   Iterable<MountingLayout> get layouts => _layouts;
   Iterable<({Sheet sheet, int images, int wires})> get impact sync* {
+    for (final entry in _marks.entries) {
+      yield (sheet: entry.key, images: entry.value.length, wires: 0);
+    }
     for (final entry in _images.entries) {
       bool touches(WireEndpoint ref) =>
           ref is TerminalRef && entry.value.contains(ref.deviceId);
