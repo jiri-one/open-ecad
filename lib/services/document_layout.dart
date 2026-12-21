@@ -134,7 +134,9 @@ class DocumentPage {
       yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
     }
     for (final issue in readability) {
-      if (issue.kind != ReadabilityKind.outside &&
+      if (issue.kind == ReadabilityKind.omitted && issue.removed) {
+        yield issue.message;
+      } else if (issue.kind != ReadabilityKind.outside &&
           issue.kind != ReadabilityKind.omitted) {
         yield l10n.sheet(number, issue.message);
       }
@@ -157,7 +159,9 @@ class DocumentPage {
       yield null;
     }
     for (final issue in readability) {
-      if (issue.kind == ReadabilityKind.omitted) messages.add(issue.message);
+      if (issue.kind == ReadabilityKind.omitted && !issue.removed) {
+        messages.add(issue.message);
+      }
       yield null;
     }
     if (language == Languages.current) {

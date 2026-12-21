@@ -109,6 +109,8 @@ class _MountingCanvasState extends State<MountingCanvas> {
   final images = DrawingImageCache();
   EcadProject? diagnosticSnapshot;
   List<Diagnostic> diagnostics = [];
+  DocumentPage? _warningPage;
+  late Iterable<String> _messages;
   Offset? doubleTapPosition;
   final _surfaceKey = GlobalKey();
   DeviceHoverInfo? _hoverInfo;
@@ -478,14 +480,19 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     final sheet = app.sheet;
     final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
-    final warnings = {
-      ...documentPage.warnings,
-      if (layout != null) ...diagnostics.where((d) => d.layoutId == layout.id),
-    };
-    final project = app.project;
-    final messages = documentPage.layoutMessages.followedBy(
-      warnings.map((warning) => diagnosticText(project, warning)),
-    );
+    if (!identical(documentPage, _warningPage)) {
+      _warningPage = documentPage;
+      final warnings = {
+        ...documentPage.warnings,
+        if (layout != null)
+          ...diagnostics.where((d) => d.layoutId == layout.id),
+      };
+      final project = app.project;
+      // The tooltip can use existing warnings before requesting the full print audit.
+      _messages = warnings
+          .map((warning) => diagnosticText(project, warning))
+          .followedBy(documentPage.layoutMessages);
+    }
     final bounds = SheetTransform(sheet).paperBoundsUnits;
     final palette = EcadColors.forAppearance(app.appearance).canvasPalette;
     final view =
@@ -503,7 +510,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     return Column(
       children: [
-        if (widget.showControls || layout == null || messages.isNotEmpty)
+        if (widget.showControls || layout == null || _messages.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Wrap(
@@ -543,7 +550,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                   child: Text(l10n.placeComponent),
                 ),
                 TextButton(onPressed: _fit, child: Text(l10n.fitSheet)),
-                LayoutDiagnostics(messages),
+                LayoutDiagnostics(_messages),
               ],
             ),
           ),

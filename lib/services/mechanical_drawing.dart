@@ -145,7 +145,7 @@ class _MechanicalLayer {
   final _FixedMechanics fixed;
   late _MechanicalInk ink;
   final detached = <GuideLabel>[];
-  final covered = <String>{};
+  final hidden = <String>{};
   final omissions = <_MechanicalNote>[];
   final labels = <_MechanicalNote, List<GuideLabel>>{};
   final tiles = <(int, int), _NoteTile>{};
@@ -154,7 +154,7 @@ class _MechanicalLayer {
   void indexNotes(CabinetGuides drawing) {
     if (tiles.isNotEmpty) return;
     for (final note in fixed.notes) {
-      if (covered.contains(note.id)) continue;
+      if (hidden.contains(note.id)) continue;
       var area = note.anchor.inflate(.5);
       void reserve(Rect r) {
         captions.reserve(r, owner: note.id);
@@ -232,23 +232,23 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final r = body.value.inflate(math.max(1.2, drawing.minimumStroke) / 2);
       for (final id in fixed.strokes.objectsUnder(r)) {
         if (fixed.holes[id]?.$1.opening.ownerId != body.key) {
-          layer.covered.add(id);
+          layer.hidden.add(id);
         }
       }
     }
-    space.shared.add((fixed.strokes, layer.covered));
+    space.shared.add((fixed.strokes, layer.hidden));
     if (projection.holesOnly ||
         projection.mirrored && !view.showSurfaceDimensions) {
       _title(mountingViewTitle(projection, language));
     }
-    if (layer.covered.isEmpty) {
+    if (layer.hidden.isEmpty) {
       yield fixed.notes;
       return;
     }
     final visible = <_MechanicalNote>[];
     for (final note in fixed.notes) {
       yield null;
-      if (!layer.covered.contains(note.id)) {
+      if (!layer.hidden.contains(note.id)) {
         visible.add(note);
         continue;
       }
@@ -268,7 +268,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
         ),
       );
     }
-    for (final id in layer.covered) {
+    for (final id in layer.hidden) {
       if (fixed.holes[id] case (final hole, final index)) {
         drawing._omit(
           'mounting_opening_overlap',
@@ -389,7 +389,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
     _MechanicalLayer layer,
     List<RectUnits> changed,
   ) {
-    space.shared.add((layer.fixed.strokes, layer.covered));
+    space.shared.add((layer.fixed.strokes, layer.hidden));
     drawing._fixed.add(layer.ink);
     drawing._labels.addAll(layer.detached);
     if (layer.fixed.notes.isEmpty) return const [];
@@ -465,7 +465,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
   }) sync* {
     final missing = <_MechanicalNote>[];
     final layer = drawing._mechanics;
-    final hidden = {...layer.covered};
+    final hidden = layer.hidden;
     final replaceCross = <String, String>{};
     final marked = <String>{};
     for (final note in notes) {

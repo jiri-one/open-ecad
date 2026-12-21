@@ -1356,6 +1356,7 @@ void main() {
           );
           expect(w.sheetId, p.pages.single.id);
           expect(w.text.render(), contains(index));
+          expect(diagnosticText(p, w), contains(id));
         }
         await _checkPdf(p, drawing);
       },

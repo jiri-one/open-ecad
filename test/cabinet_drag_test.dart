@@ -154,6 +154,18 @@ void main() {
         ...spans,
         ...omissions,
       }, unorderedEquals(panel.measures.map((m) => m.id)));
+      final crossing = guides.forDrag(
+        panel.copyWith(
+          placements: [
+            panel.placements.single.copyWith(centerMm: const Vec2(140, 167)),
+          ],
+        ),
+      );
+      for (final label in crossing.labels) {
+        if (label.kind == 'measure-label' || label.kind == 'measure-index') {
+          expect(spans, contains(label.id));
+        }
+      }
       final fixed = guides.labels.toSet();
       expect(fixed, isNotEmpty);
       final samples = <int>[];
