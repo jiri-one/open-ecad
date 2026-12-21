@@ -133,6 +133,39 @@ void main() {
     expect(corner.paths.expand(strokeAreas).any(shifted.overlaps), isFalse);
   });
 
+  test('a printed reference in a pinned contact image detects a crossing', () {
+    final source = contactProject(
+      image: const ContactImageSettings(
+        form: ContactImageForm.cross,
+        anchor: Vec2(-180, 90),
+      ),
+    );
+    final link = _image(source).references.first.bounds;
+    final line = drawingFromPoints(
+      'stroke',
+      DrawingGeometry(DrawingShape.line, [
+        Vec2(link.left, link.center.dy),
+        Vec2(link.right, link.center.dy),
+      ]),
+    );
+    final project = source.copyWith(
+      pages: [
+        source.pages.first.copyWith(graphics: [line]),
+        source.pages.last,
+      ],
+    );
+    final page = layoutDocument(project).pages.first;
+    expect(
+      page.readability.where(
+        (issue) =>
+            issue.item == 'dev_coil' &&
+            issue.other == line.id &&
+            issue.kind == ReadabilityKind.line,
+      ),
+      hasLength(1),
+    );
+  });
+
   for (final place in ContactImagePlace.values) {
     test(
       'automatic ${place.name} images avoid visible drawing strokes',

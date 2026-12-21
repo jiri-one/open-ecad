@@ -70,7 +70,10 @@ class DocumentPage {
   Iterable<String> get layoutMessages sync* {
     if (layoutError case final error?) yield error;
     if (frame.overflowFieldIds.isNotEmpty) {
-      yield l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', '));
+      yield l10n.sheet(
+        number,
+        l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
+      );
     }
     if (_outside > 0) {
       yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);

@@ -171,7 +171,12 @@ List<ReadabilityIssue> checkReadability(
   }
   for (final entry in layout.references.entries) {
     for (final link in entry.value) {
-      if (!link.contactImage) text(entry.key, 'caption', link.bounds, 8.5);
+      text(
+        entry.key,
+        link.contactImage ? 'contactImage' : 'caption',
+        link.bounds,
+        8.5,
+      );
     }
   }
   for (final entry in layout.contactImages.entries) {
@@ -319,7 +324,10 @@ List<ReadabilityIssue> checkReadability(
       final printOnly = t.printed || other.printed;
       if (other.touches(printOnly ? t.bounds.deflate(epsilon) : touching)) {
         pairs[key] = ReadabilityIssue(other.kind, t.id, other: other.id);
-      } else if (!printOnly && clearance > 0 && other.touches(range)) {
+      } else if (!printOnly &&
+          t.id != other.id &&
+          clearance > 0 &&
+          other.touches(range)) {
         pairs[key] = ReadabilityIssue(
           ReadabilityKind.near,
           t.id,
