@@ -257,6 +257,7 @@ void main() {
       expect(sizes, {'small': 5, 'error': 4.5, 'd': 9});
       final error = issues.singleWhere((i) => i.item == 'error');
       expect(error.kind, ReadabilityKind.belowFloor);
+      expect(error.message, contains(l10n.drawingUnitCount(4.5)));
       expect(error.severity, DiagnosticSeverity.error);
       expect(
         issues

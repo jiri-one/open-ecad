@@ -123,6 +123,28 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   tearDown(() => Languages.current = 'cs');
+  test(
+    'counts distinguish singular, small groups, fractions and other values',
+    () {
+      final cs = translations('cs'), en = translations('en');
+      expect(cs.andMore(1), 'a 1 další…');
+      expect(cs.andMore(3), 'a 3 další…');
+      expect(cs.andMore(21), 'a 21 dalších…');
+      expect(cs.articleContents(1, 0), '1 funkce · 0 součástí');
+      expect(cs.articleContents(4, 2), '4 funkce · 2 součásti');
+      expect(cs.articleContents(5, 1), '5 funkcí · 1 součást');
+      expect(en.articleContents(1, 1), '1 function · 1 part');
+      expect(en.articleContents(0, 3), '0 functions · 3 parts');
+      expect(en.articleRoleEntry('A', 1), 'A · 1 pc');
+      expect(en.articleRoleEntry('A', 2), 'A · 2 pcs');
+      expect(cs.drawingUnitCount(1), '1 jednotka výkresu');
+      expect(cs.drawingUnitCount(2), '2 jednotky výkresu');
+      expect(cs.drawingUnitCount(5.5), '5,5 jednotky výkresu');
+      expect(cs.drawingUnitCount(21), '21 jednotek výkresu');
+      expect(en.drawingUnitCount(1), '1 drawing unit');
+      expect(en.drawingUnitCount(2.5), '2.5 drawing units');
+    },
+  );
   test('system fallback, supported languages and saved preference', () async {
     expect(
       AppLocalizations.supportedLocales.map((l) => l.languageCode),

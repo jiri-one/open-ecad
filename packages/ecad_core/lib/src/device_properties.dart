@@ -71,7 +71,8 @@ final class DevicePropertyValue {
       language,
     );
     return switch (unit!) {
-      PropertyUnit.piece => '$number ${Msg.pcs.render(language)}',
+      PropertyUnit.piece =>
+        '$number ${(value == 1 ? Msg.pc : Msg.pcs).render(language)}',
       PropertyUnit.metre => '$number m',
       PropertyUnit.millimetre => '$number mm',
       PropertyUnit.degree => '$number°',

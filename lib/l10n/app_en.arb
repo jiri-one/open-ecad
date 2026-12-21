@@ -903,7 +903,7 @@
       }
     }
   },
-  "labelTooSmall": "Small text on {item} ({size} drawing units).",
+  "labelTooSmall": "Small text on {item} ({size}).",
   "@labelTooSmall": {
     "placeholders": {
       "item": {
@@ -914,7 +914,7 @@
       }
     }
   },
-  "labelBelowFloor": "Error. Text on {item} is too small to read ({size} drawing units).",
+  "labelBelowFloor": "Error. Text on {item} is too small to read ({size}).",
   "@labelBelowFloor": {
     "placeholders": {
       "item": {
@@ -1541,7 +1541,7 @@
   "@andMore": {
     "placeholders": {
       "length": {
-        "type": "Object"
+        "type": "int"
       }
     }
   },
@@ -3215,7 +3215,7 @@
   "articleDerivedHint": "Quantities include nested parts. The bill of materials and purchase totals use recorded components only.",
   "articleChangeHint": "All occurrences keep their functions, terminals and connections.",
   "articlePartInUse": "Another article requires this part. Remove the reference first.",
-  "articleContents": "{functions} functions · {parts} parts",
+  "articleContents": "{functions, plural, one{1 function} other{{functions} functions}} · {parts, plural, one{1 part} other{{parts} parts}}",
   "@articleContents": {
     "placeholders": {
       "functions": {
@@ -3227,14 +3227,14 @@
     }
   },
   "articleSearchTitle": "Search by name, code or manufacturer",
-  "articleRoleEntry": "{role} · {count} pcs",
+  "articleRoleEntry": "{role} · {count, plural, one{1 pc} other{{count} pcs}}",
   "@articleRoleEntry": {
     "placeholders": {
       "role": {
         "type": "String"
       },
       "count": {
-        "type": "String"
+        "type": "int"
       }
     }
   },
@@ -3288,5 +3288,14 @@
   },
   "ollamaConnectionFailed": "Could not connect to Ollama. Check the server address and connection.",
   "ollamaResponseLimit": "The model response exceeded the 64 KiB limit.",
-  "ollamaInvalidText": "The model returned invalid proposal text."
+  "ollamaInvalidText": "The model returned invalid proposal text.",
+  "drawingUnitCount": "{size, plural, one{1 drawing unit} other{{size} drawing units}}",
+  "@drawingUnitCount": {
+    "placeholders": {
+      "size": {
+        "type": "num",
+        "format": "decimalPattern"
+      }
+    }
+  }
 }

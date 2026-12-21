@@ -263,11 +263,11 @@ void main() {
         await _tap(tester, find.textContaining('Přístroj Łódź').last);
         await _tap(tester, find.widgetWithText(FilledButton, l10n.save));
         expect(
-          find.text(l10n.articleRoleEntry(l10n.articleRequiredAccessory, '3')),
+          find.text(l10n.articleRoleEntry(l10n.articleRequiredAccessory, 3)),
           findsOneWidget,
         );
         expect(
-          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, '6')),
+          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, 6)),
           findsOneWidget,
         );
         expect(app.project, same(before));
@@ -301,11 +301,11 @@ void main() {
         final original = app.project;
         await _select(tester);
         expect(
-          find.text(l10n.articleRoleEntry(l10n.articleRequiredAccessory, '3')),
+          find.text(l10n.articleRoleEntry(l10n.articleRequiredAccessory, 3)),
           findsOneWidget,
         );
         expect(
-          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, '6')),
+          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, 6)),
           findsOneWidget,
         );
         await _tap(tester, find.text(l10n.articleAddUnused));
@@ -340,7 +340,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(find.text(l10n.articleDerivedParts), findsOneWidget);
         expect(
-          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, '6')),
+          find.text(l10n.articleRoleEntry(l10n.articleAssemblyMember, 6)),
           findsOneWidget,
         );
         expect(app.undoHistory, hasLength(1));

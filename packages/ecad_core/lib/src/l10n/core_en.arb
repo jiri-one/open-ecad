@@ -525,7 +525,7 @@
       }
     }
   },
-  "pathVerbRequiresPoints": "Path verb {code} requires {pointCount} points.",
+  "pathVerbRequiresPoints": "Path verb {code} requires this number of points: {pointCount}.",
   "@pathVerbRequiresPoints": {
     "placeholders": {
       "code": {
@@ -603,7 +603,7 @@
       }
     }
   },
-  "stringExpected": "{key} must be a string of at most {max} characters without NUL.",
+  "stringExpected": "{key} must be a string without NUL. Maximum length in characters: {max}.",
   "@stringExpected": {
     "placeholders": {
       "key": {
@@ -644,7 +644,7 @@
       }
     }
   },
-  "listExpected": "{key} must be a list of at most {max} items.",
+  "listExpected": "{key} must be a list. Maximum number of items: {max}.",
   "@listExpected": {
     "placeholders": {
       "key": {
@@ -1649,5 +1649,6 @@
   "partRole": "Role",
   "partRequiredAccessory": "Required accessory",
   "partAssemblyMember": "Assembly member",
-  "partCount": "Required pieces"
+  "partCount": "Required pieces",
+  "pc": "pc"
 }

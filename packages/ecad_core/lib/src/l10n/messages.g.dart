@@ -1235,6 +1235,7 @@ abstract final class Msg {
   static const partRequiredAccessory = CoreText._('partRequiredAccessory');
   static const partAssemblyMember = CoreText._('partAssemblyMember');
   static const partCount = CoreText._('partCount');
+  static const pc = CoreText._('pc');
 }
 
 const _messages = {
@@ -1508,11 +1509,12 @@ const _messages = {
     'objectExpected': "Položka „{context}“ musí být objekt.",
     'unknownFields': "Neznámá pole v objektu „{context}“: {fields}.",
     'stringExpected':
-        "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
+        "Položka {key} musí být text bez NUL. Nejvyšší počet znaků: {max}.",
     'numberExpected': "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
     'booleanExpected': "Položka {key} musí být logická hodnota.",
     'integerExpected': "Položka {key} musí být celé číslo od 0 do {max}.",
-    'listExpected': "Položka {key} musí být seznam s nejvýše {max} položkami.",
+    'listExpected':
+        "Položka {key} musí být seznam. Nejvyšší počet položek: {max}.",
     'noRoute':
         "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body v okolí bodu (x = {x}, y = {y}).",
     'no': "Č.",
@@ -2086,6 +2088,7 @@ const _messages = {
     'partRequiredAccessory': "Povinné příslušenství",
     'partAssemblyMember': "Díl sestavy",
     'partCount': "Potřeba v kusech",
+    'pc': "ks",
   },
   'en': {
     'singleLineOnly': "Single-line only",
@@ -2307,7 +2310,8 @@ const _messages = {
     'graphicTransformMustBeFiniteWithPositive':
         "Graphic transform must be finite with positive scale.",
     'unknownPathVerb': "Unknown path verb \"{code}\".",
-    'pathVerbRequiresPoints': "Path verb {code} requires {pointCount} points.",
+    'pathVerbRequiresPoints':
+        "Path verb {code} requires this number of points: {pointCount}.",
     'unknownDrawingKind': "Unknown drawing kind \"{kindName}\".",
     'drawingPositionRotationOrBoundsAreInvalid':
         "Drawing position, rotation, or bounds are invalid.",
@@ -2365,11 +2369,11 @@ const _messages = {
     'objectExpected': "Expected an object for “{context}”.",
     'unknownFields': "Unknown fields in “{context}”: {fields}.",
     'stringExpected':
-        "{key} must be a string of at most {max} characters without NUL.",
+        "{key} must be a string without NUL. Maximum length in characters: {max}.",
     'numberExpected': "{key} must be finite and within ±{max}.",
     'booleanExpected': "{key} must be a boolean.",
     'integerExpected': "{key} must be an integer between 0 and {max}.",
-    'listExpected': "{key} must be a list of at most {max} items.",
+    'listExpected': "{key} must be a list. Maximum number of items: {max}.",
     'noRoute':
         "No clear route for the wire. Move the device or adjust the waypoints near (x = {x}, y = {y}).",
     'no': "No.",
@@ -2937,6 +2941,7 @@ const _messages = {
     'partRequiredAccessory': "Required accessory",
     'partAssemblyMember': "Assembly member",
     'partCount': "Required pieces",
+    'pc': "pc",
   },
 };
 const _symbols = {

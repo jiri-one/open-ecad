@@ -192,11 +192,11 @@
   "idPrefixMustContain124Simple": "Předpona ID musí obsahovat 1 až 24 jednoduchých znaků.",
   "objectExpected": "Položka „{context}“ musí být objekt.",
   "unknownFields": "Neznámá pole v objektu „{context}“: {fields}.",
-  "stringExpected": "Položka {key} musí být text o délce nejvýše {max} znaků bez NUL.",
+  "stringExpected": "Položka {key} musí být text bez NUL. Nejvyšší počet znaků: {max}.",
   "numberExpected": "Položka {key} musí být konečné číslo v rozsahu ±{max}.",
   "booleanExpected": "Položka {key} musí být logická hodnota.",
   "integerExpected": "Položka {key} musí být celé číslo od 0 do {max}.",
-  "listExpected": "Položka {key} musí být seznam s nejvýše {max} položkami.",
+  "listExpected": "Položka {key} musí být seznam. Nejvyšší počet položek: {max}.",
   "noRoute": "Pro vodič nelze najít volnou trasu. Posuňte přístroj nebo upravte lomové body v okolí bodu (x = {x}, y = {y}).",
   "no": "Č.",
   "designation": "Označení",
@@ -612,5 +612,6 @@
   "partRole": "Úloha",
   "partRequiredAccessory": "Povinné příslušenství",
   "partAssemblyMember": "Díl sestavy",
-  "partCount": "Potřeba v kusech"
+  "partCount": "Potřeba v kusech",
+  "pc": "ks"
 }
