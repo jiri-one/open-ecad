@@ -45,6 +45,7 @@ DeviceHoverInfo? resolveDeviceHoverInfo({
     sheetId: sheetId,
     identity: ('device', deviceId, component.id),
     component: component,
+    functionId: device.functionId,
     symbol: switch (device.symbol) {
       BuiltinSymbolSpec(:final kind) => SymbolCatalog.definitionFor(kind).label,
       TerminalSymbolSpec() => l10n.terminal,
@@ -88,6 +89,7 @@ DeviceHoverInfo _describe({
   required Component component,
   required List<String> functions,
   String? symbol,
+  String? functionId,
   bool reference = false,
 }) {
   final article = resolver.articles[component.articleId];
@@ -103,7 +105,7 @@ DeviceHoverInfo _describe({
     sheetId: sheetId,
     targetIdentity: identity,
     label:
-        _text(resolver.fullDesignation(component)) ??
+        _text(resolver.fullDesignation(component, functionId: functionId)) ??
         l10n.deviceWithoutDesignation,
     detail: [
       if (_text(component.description) case final text?) l10n.description(text),

@@ -398,6 +398,8 @@ class _Validation {
     }
     final designations = <String>{};
     final componentKeys = <String>{};
+    final positions = <(String, int)>{};
+    final reserves = <String, int>{};
     for (final strip in project.terminalStrips) {
       id(strip.id);
       if (!validStructure(strip.reference.context) ||
@@ -414,6 +416,44 @@ class _Validation {
     for (final component in project.components) {
       yield null;
       validateComponent(component);
+      if (component.terminal case final assignment?) {
+        if (assignment.installedReserve &&
+            reserves.update(
+                  assignment.stripId,
+                  (n) => n + 1,
+                  ifAbsent: () => 1,
+                ) >
+                TerminalAssignment.maxInstalledReserves) {
+          add(
+            'terminal_reserve_limit',
+            Msg.terminalReserveLimit,
+            componentId: component.id,
+          );
+        }
+        final order = assignment.order;
+        if (order != null &&
+            (order < 1 ||
+                order > ProjectLimits.maxRevision ||
+                !positions.add((assignment.stripId, order)))) {
+          add(
+            'invalid_terminal_order',
+            Msg.invalidStripOrder,
+            componentId: component.id,
+          );
+        }
+        for (final f
+            in component.electrical?.functions ?? const <ComponentFunction>[]) {
+          if (f.level == 1) continue;
+          final key = resolver.fullDesignation(component, functionId: f.id);
+          if (!designations.add(referenceKey(key))) {
+            add(
+              'duplicate_designation',
+              Msg.componentDesignationIsRepeated(key),
+              componentId: component.id,
+            );
+          }
+        }
+      }
       final designation = referenceKey(resolver.fullDesignation(component));
       if (designation.isNotEmpty &&
           (!designations.add(designation) ||
@@ -625,11 +665,38 @@ class _Validation {
       }
     }
     if (c.terminal case final terminal?) {
+      final functions = c.electrical?.functions ?? const <ComponentFunction>[];
+      final levels = <int>{};
+      for (final f in functions) {
+        if (!levels.add(f.level)) {
+          add(
+            'duplicate_terminal_level',
+            Msg.duplicateTerminalLevel(resolver.fullDesignation(c), f.level),
+            componentId: c.id,
+            functionId: f.id,
+          );
+        }
+      }
+      for (final f in functions) {
+        if (f.level > 1 &&
+            f.level <= TerminalAssignment.maxLevel &&
+            !levels.contains(f.level - 1)) {
+          add(
+            'missing_terminal_level',
+            Msg.missingTerminalLevel(f.level, resolver.fullDesignation(c)),
+            componentId: c.id,
+            functionId: f.id,
+            warning: true,
+          );
+        }
+      }
       if (c.reference != null ||
           c.kind != ComponentKind.physical ||
-          c.electrical?.terminals.length != 1 ||
-          c.electrical?.functions.length != 1 ||
-          c.electrical?.functions.first.terminalIds.length != 1 ||
+          functions.isEmpty ||
+          c.electrical?.terminals.length != functions.length ||
+          functions.any((f) => f.terminalIds.length != 1) ||
+          functions.map((f) => f.terminalIds.single).toSet().length !=
+              functions.length ||
           project.terminalStripById(terminal.stripId) == null ||
           !validReferenceSegment(terminal.number) ||
           terminal.connectionPoints.keys
@@ -641,11 +708,7 @@ class _Validation {
           ) ||
           terminal.connectionPoints.values.map(referenceKey).toSet().length !=
               terminal.connectionPoints.length) {
-        add(
-          'invalid_terminal',
-          Msg.aSingleLevelThroughTerminalRequiresOne,
-          componentId: c.id,
-        );
+        add('invalid_terminal', Msg.invalidStripTerminal, componentId: c.id);
       }
     }
     final article = resolver.articles[c.articleId];
@@ -750,6 +813,17 @@ class _Validation {
     }
     for (final function in electrical.functions) {
       id(function.id);
+      if (function.terminalLevel != null &&
+          (c.terminal == null ||
+              function.level < 1 ||
+              function.level > TerminalAssignment.maxLevel)) {
+        add(
+          'invalid_terminal_level',
+          Msg.invalidTerminalLevel,
+          componentId: c.id,
+          functionId: function.id,
+        );
+      }
       if (function.missingSymbol case final missing?) {
         add(
           'missing_symbol',
@@ -1363,7 +1437,23 @@ class _Validation {
       for (final port in data.ports) {
         final terminal = port.node.terminalId!;
         final repeated = firstDevice[terminal] != port.ref.deviceId;
-        if (!repeated && wired.contains(terminal)) continue;
+        if (!repeated) {
+          final component = data.parts[port.node.componentId]!;
+          if (component.terminal?.installedReserve == true) {
+            if (wired.contains(terminal)) {
+              add(
+                'connected_terminal_reserve',
+                Msg.connectedReserve(resolver.fullDesignation(component)),
+                componentId: component.id,
+                deviceId: port.ref.deviceId,
+                sheetId: sheet.id,
+                warning: true,
+              );
+            }
+            continue;
+          }
+          if (wired.contains(terminal)) continue;
+        }
         add(
           repeated ? 'repeated_wiring_terminal' : 'unconnected_port',
           repeated

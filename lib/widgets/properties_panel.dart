@@ -341,6 +341,7 @@ class PropertiesPanel extends StatelessWidget {
               title: Text(
                 controller.resolver.fullDesignation(
                   controller.componentFor(device),
+                  functionId: device.functionId,
                 ),
                 style: const TextStyle(
                   fontSize: 14,
@@ -580,6 +581,8 @@ class _DeviceInspector extends StatefulWidget {
 
 class _DeviceInspectorState extends State<_DeviceInspector> {
   late final component = widget.controller.componentFor(widget.device);
+  late int level =
+      component.electrical!.functionById(widget.device.functionId)!.level;
   late final initialDesignation =
       component.reference?.localDesignation ??
       component.terminal?.number ??
@@ -628,9 +631,13 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         },
         position: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
       );
+      final current =
+          component.terminal == null
+              ? component
+              : component.withTerminalLevel(widget.device.functionId, level);
       final ok = widget.controller.executeEdit([
         UpdateComponent(
-          component.copyWith(
+          current.copyWith(
             designation:
                 component.reference == null && component.terminal == null
                     ? designation.text.trim()
@@ -664,6 +671,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
     bool ready(LocalizedText message) {
       final saved = device.labels.contactImage;
       if (designation.text == initialDesignation &&
+          level == function.level &&
           image?.form == saved?.form &&
           image?.place == saved?.place &&
           (image == null ||
@@ -685,7 +693,10 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
       padding: const EdgeInsets.all(18),
       children: [
         Text(
-          app.resolver.fullDesignation(component),
+          app.resolver.fullDesignation(
+            component,
+            functionId: device.functionId,
+          ),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text(function.name),
@@ -710,6 +721,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             app.resolver.relativeDesignation(
               component,
               app.project.sheetById(widget.sheetId)!.structure,
+              functionId: device.functionId,
             ),
           ),
         ),
@@ -719,6 +731,23 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
           designation,
         ),
         if (component.terminal != null) ...[
+          DropdownButtonFormField<int>(
+            key: const ValueKey('terminal-level'),
+            initialValue: level,
+            decoration: InputDecoration(labelText: l10n.terminalLevelLabel),
+            items: [
+              for (var n = 1; n <= TerminalAssignment.maxLevel; n++)
+                DropdownMenuItem(
+                  value: n,
+                  enabled:
+                      !component.electrical!.functions.any(
+                        (f) => f.id != function.id && f.level == n,
+                      ),
+                  child: Text(l10n.terminalLevelName(n)),
+                ),
+            ],
+            onChanged: (n) => setState(() => level = n!),
+          ),
           if (device.symbol is TerminalSymbolSpec)
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
@@ -732,6 +761,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             OutlinedButton(
               onPressed: () {
                 if (designation.text != component.terminal!.number ||
+                    level != function.level ||
                     description.text != component.description ||
                     x.text != decimal(device.position.x) ||
                     y.text != decimal(device.position.y) ||
