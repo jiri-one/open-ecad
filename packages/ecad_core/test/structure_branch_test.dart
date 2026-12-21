@@ -192,7 +192,7 @@ void main() {
         'literal',
       );
       expect(queries.components(designation: '=F=F1+L-P1-K2').items, isEmpty);
-      for (final value in ['', '   ', '\t']) {
+      for (final value in ['', '   ', '\t', '\u0085', '\u00a0\u0085\t']) {
         for (final tool in ['list_components', 'get_net']) {
           expect(
             () => tools.call(tool, {'designation': value}),
@@ -206,6 +206,98 @@ void main() {
       }
     },
   );
+
+  for (final root in ['placed', 'unplaced', 'reference', 'absent']) {
+    test('net lookup respects the owner of the root terminal ($root)', () {
+      final branch = StructureContext(locationPath: ['A', 'R1']);
+      final local = createTerminalComponent(
+        componentId: 'local',
+        deviceId: 'localSymbol',
+        stripId: 'localStrip',
+        position: const Vec2(200, 200),
+      );
+      final global = createTerminalComponent(
+        componentId: 'global',
+        deviceId: 'globalSymbol',
+        stripId: 'globalStrip',
+        position: const Vec2(200, 200),
+        mode:
+            root == 'reference'
+                ? OccurrenceMode.reference
+                : OccurrenceMode.wiring,
+      );
+      final original = EcadProject(
+        id: 'net',
+        name: 'Terminals',
+        components: [local.component, if (root != 'absent') global.component],
+        terminalStrips: [
+          TerminalStrip(id: 'localStrip', reference: _ref(branch, 'X1')),
+          if (root != 'absent')
+            TerminalStrip(
+              id: 'globalStrip',
+              reference: _ref(const StructureContext.empty(), 'X1'),
+            ),
+        ],
+        pages: [
+          Sheet(
+            id: 'localSheet',
+            name: 'Local',
+            number: '1',
+            structure: branch,
+            devices: [local.device],
+          ),
+          Sheet(
+            id: 'rootSheet',
+            name: 'Root',
+            number: '1',
+            devices: [
+              if (root == 'placed' || root == 'reference') global.device,
+            ],
+          ),
+        ],
+      );
+      final engine = ProjectEngine(original)..execute([
+        RenameStructureBranch(
+          StructureAspect.location,
+          ['A', 'R1'],
+          ['A', 'R2'],
+        ),
+      ]);
+      for (final project in [original, _reopen(engine.project)]) {
+        final tools = ProjectReadTools(project);
+        List<Object?> items(String name, String designation, {String? sheet}) =>
+            (tools.call(name, {
+                      'designation': designation,
+                      if (sheet != null) 'sheetId': sheet,
+                    })['items']
+                    as List)
+                .map((item) => item['componentId'])
+                .toList();
+        final context = project.pages.first.structure;
+        expect(items('get_net', '${context.prefix}-X1:1:1'), [
+          'local',
+          'local',
+        ]);
+        if (root == 'absent') {
+          expect(items('get_net', '-X1:1:1'), ['local', 'local']);
+          continue;
+        }
+        expect(items('list_components', '-X1:1'), ['global']);
+        if (root == 'placed') {
+          expect(items('get_net', '-X1:1:1'), ['global', 'global']);
+          expect(items('get_net', ' -x1:1:1 '), ['global', 'global']);
+          expect(items('get_net', 'X1:1:1'), ['global', 'global']);
+        } else {
+          expect(() => items('get_net', '-X1:1:1'), _fails('invalid_port'));
+          expect(() => items('get_net', 'X1:1:1'), _fails('invalid_port'));
+        }
+        expect(
+          () => items('get_net', '-X1:1:1', sheet: 'localSheet'),
+          _fails('invalid_port'),
+        );
+      }
+    });
+  }
 
   for (final (name, from, to, code)
       in <(String, List<String>, List<String>, String)>[

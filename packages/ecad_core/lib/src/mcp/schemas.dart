@@ -26,7 +26,8 @@ final _flag = InputField(_bool, (key, value) {
 });
 final _designation = InputField.text(
   4096,
-  pattern: RegExp(r'\S'),
+  // String.trim also treats NEXT LINE as whitespace.
+  pattern: RegExp(r'[^\s\u0085]'),
   forbidden: RegExp(r'\u0000'),
 );
 
@@ -451,7 +452,7 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). sheetId scopes only the lookup. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. sheetId scopes only the lookup. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
         'endpoint': _endpointInput,
