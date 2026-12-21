@@ -1493,11 +1493,8 @@ void main() {
           ],
         );
         final drawing = _checkDrawing(sample, 'paper $language');
-        final warnings =
-            CabinetGuides.forSheet(
-              ProjectResolver(sample),
-              sample.pages.single,
-            ).warnings;
+        final page = layoutDocument(sample).firstPageFor(sheet.id);
+        final warnings = page.warnings;
         expect(
           {
             for (final d in warnings)
@@ -1515,6 +1512,12 @@ void main() {
             contains(language == 'en' ? 'paper' : 'Papír'),
           );
           expect(d.sheetId, sheet.id);
+          expect(
+            page.readability
+                .singleWhere((i) => identical(i.omission, d.text))
+                .item,
+            d.mechanicalId,
+          );
         }
         expect(drawing.holes, isEmpty);
         expect(drawing.lines, isEmpty);

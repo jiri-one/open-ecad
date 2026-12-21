@@ -250,7 +250,12 @@ List<ReadabilityIssue> checkReadability(
     for (final d in [...layout.warnings, ...?guides?.warnings])
       ReadabilityIssue(
         ReadabilityKind.omitted,
-        d.deviceId ?? d.markerId ?? d.componentId ?? d.railId ?? d.layoutId!,
+        d.deviceId ??
+            d.markerId ??
+            d.componentId ??
+            d.railId ??
+            d.mechanicalId ??
+            d.layoutId!,
         other: fullPageDesignation(sheet),
         omission: d.text,
       ),
