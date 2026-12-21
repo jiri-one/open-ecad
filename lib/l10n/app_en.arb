@@ -10,10 +10,10 @@
       }
     }
   },
-  "lineExplanation": "The views share devices, functions and terminals. Lines on a generated sheet are a drawing of the current connections. They do not update when wiring changes.",
+  "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
   "lineNoFunctions": "No supported power functions on analysed sheets.",
   "linePreviewSingle": "Preview single-line diagram",
-  "linePreviewMulti": "Preview multi-line schematic",
+  "linePreviewMulti": "Preview multi-line diagram",
   "lineSummary": "{page} · Reference symbols {symbols} · Drawing lines {lines}",
   "@lineSummary": {
     "placeholders": {

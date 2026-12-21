@@ -4,7 +4,7 @@
   "linePaired": "Both views",
   "lineMultiOnly": "Multi-line only",
   "lineMismatch": "Different symbols or terminals",
-  "lineMissingMulti": "{a} – {b} is missing in the multi-line schematic.",
+  "lineMissingMulti": "{a} – {b} is missing in the multi-line diagram.",
   "@lineMissingMulti": {
     "placeholders": {
       "a": {
@@ -561,8 +561,8 @@
   "unknownEndpointKind": "Unknown endpoint kind.",
   "unknownCornerOrientation": "Unknown corner orientation.",
   "invalidEndpointKind": "Invalid endpoint kind.",
-  "multiLineSchematic": "Multi-line schematic",
-  "singleLineSchematic": "Single-line schematic",
+  "multiLineSchematic": "Multi-line diagram",
+  "singleLineSchematic": "Single-line diagram",
   "cabinetLayout": "Cabinet layout",
   "form": "Form",
   "unknownSheetType": "Unknown sheet type \"{name}\".",
@@ -1414,7 +1414,7 @@
   "schemaTransaction": "transaction",
   "schemaPositions": "positions",
   "newSchematic": "New schematic",
-  "newSingleLineSchematic": "New single-line schematic",
+  "newSingleLineSchematic": "New single-line diagram",
   "newCabinetLayout": "New cabinet layout",
   "newForm": "New form",
   "firstSchematic": "First schematic",

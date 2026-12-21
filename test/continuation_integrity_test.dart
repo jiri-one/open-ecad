@@ -13,7 +13,7 @@ Future<void> chooseEarth(WidgetTester tester) async {
   await tester.tap(find.text('Značky'));
   await tester.pumpAndSettle();
   final search = find.byWidgetPredicate(
-    (w) => w is TextField && w.decoration?.hintText == 'Najít symbol…',
+    (w) => w is TextField && w.decoration?.hintText == 'Najít značku…',
   );
   await tester.enterText(search, 'Ochranné uzemnění');
   await tester.pumpAndSettle();

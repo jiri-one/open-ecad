@@ -1260,7 +1260,7 @@ const _messages = {
     'invalidDrawingLayer':
         "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
     'invalidDrawingShape': "Zkontrolujte počet bodů, délky, úhly a měřítko.",
-    'invalidFrameLogo': "Logo razítka musí být platný obrázek PNG.",
+    'invalidFrameLogo': "Logo popisového pole musí být platný obrázek PNG.",
     'invalidLanguage': "Nepodporovaný jazyk.",
     'unspecified': "neurčeno",
     'partiallySpecified': "{known} + neurčeno",
@@ -1366,8 +1366,9 @@ const _messages = {
         "Neplatné rozměry v šabloně rámečku „{id}“.",
     'invalidZonesInFrameTemplate': "Neplatné zóny v šabloně rámečku „{id}“.",
     'tooManyTitleBlockItemsIn':
-        "Příliš mnoho položek razítka v šabloně „{id}“.",
-    'invalidTitleBlockLineIn': "Neplatná čára razítka v šabloně „{id}“.",
+        "Příliš mnoho položek popisového pole v šabloně „{id}“.",
+    'invalidTitleBlockLineIn':
+        "Neplatná čára popisového pole v šabloně „{id}“.",
     'invalidFrameFieldId':
         "Neplatné nebo duplicitní ID pole „{fieldId}“ v šabloně „{templateId}“.",
     'invalidFrameFieldGeometry':
@@ -1388,7 +1389,7 @@ const _messages = {
     'invalidFramePaperSize': "Neplatný formát papíru pro rámeček.",
     'frameDoesNotFitThePaperMargins':
         "Rámeček „{id}“ se nevejde mezi okraje papíru.",
-    'titleBlockDoesNotFitThePaper': "Razítko „{id}“ se nevejde na papír.",
+    'titleBlockDoesNotFitThePaper': "Popisové pole „{id}“ se nevejde na papír.",
     'frameLeavesNoUsableContentRectangle':
         "Rámeček „{id}“ nezanechává místo pro obsah.",
     'frameCoordinateZonesAreTooSmall':
@@ -1485,7 +1486,7 @@ const _messages = {
     'invalidEndpointKind': "Neplatný druh koncového bodu.",
     'multiLineSchematic': "Vícepólové schéma",
     'singleLineSchematic': "Jednopólové schéma",
-    'cabinetLayout': "Výstavba rozvaděče",
+    'cabinetLayout': "Výstavba rozváděče",
     'form': "Formulář",
     'unknownSheetType': "Neznámý typ listu „{name}“.",
     'sheetWidthAndHeightMustBePositive': "Šířka i výška listu musí být kladné.",
@@ -1861,7 +1862,7 @@ const _messages = {
     'schemaFrameLine': "čára rámečku",
     'schemaFrameZones': "zóny rámečku",
     'schemaFrameField': "pole rámečku",
-    'schemaTitleBlock': "rohové razítko",
+    'schemaTitleBlock': "popisové pole",
     'schemaFrameTemplate': "šablona rámečku",
     'schemaFrameTemplateEnvelope': "obal šablony rámečku",
     'schemaDocumentFields': "údaje dokumentace",
@@ -1889,7 +1890,7 @@ const _messages = {
     'schemaPositions': "polohy",
     'newSchematic': "Nové schéma",
     'newSingleLineSchematic': "Nové jednopólové schéma",
-    'newCabinetLayout': "Nová výstavba rozvaděče",
+    'newCabinetLayout': "Nová výstavba rozváděče",
     'newForm': "Nový formulář",
     'firstSchematic': "První schéma",
     'newProject': "Nový projekt",
@@ -2095,7 +2096,7 @@ const _messages = {
     'linePaired': "Both views",
     'lineMultiOnly': "Multi-line only",
     'lineMismatch': "Different symbols or terminals",
-    'lineMissingMulti': "{a} – {b} is missing in the multi-line schematic.",
+    'lineMissingMulti': "{a} – {b} is missing in the multi-line diagram.",
     'lineMissingSingle': "{a} – {b} is missing in the single-line diagram.",
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
@@ -2343,8 +2344,8 @@ const _messages = {
     'unknownEndpointKind': "Unknown endpoint kind.",
     'unknownCornerOrientation': "Unknown corner orientation.",
     'invalidEndpointKind': "Invalid endpoint kind.",
-    'multiLineSchematic': "Multi-line schematic",
-    'singleLineSchematic': "Single-line schematic",
+    'multiLineSchematic': "Multi-line diagram",
+    'singleLineSchematic': "Single-line diagram",
     'cabinetLayout': "Cabinet layout",
     'form': "Form",
     'unknownSheetType': "Unknown sheet type \"{name}\".",
@@ -2741,7 +2742,7 @@ const _messages = {
     'schemaTransaction': "transaction",
     'schemaPositions': "positions",
     'newSchematic': "New schematic",
-    'newSingleLineSchematic': "New single-line schematic",
+    'newSingleLineSchematic': "New single-line diagram",
     'newCabinetLayout': "New cabinet layout",
     'newForm': "New form",
     'firstSchematic': "First schematic",
