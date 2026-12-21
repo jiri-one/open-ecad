@@ -1132,6 +1132,7 @@ Future<void> editComponent(
     app,
     (generation) => _ComponentDialog(
       app,
+      resolver,
       initial,
       generation,
       initialContext,
@@ -1144,12 +1145,14 @@ Future<void> editComponent(
 class _ComponentDialog extends StatefulWidget {
   const _ComponentDialog(
     this.app,
+    this.resolver,
     this.component,
     this.generation,
     this.initialContext,
     this.initialArticleId,
     this.cable,
   );
+  final ProjectResolver resolver;
   final CableDraft? cable;
   bool get isCable => cable != null;
   final EditorController app;
@@ -1164,7 +1167,7 @@ class _ComponentDialog extends StatefulWidget {
 
 class _ComponentDialogState extends State<_ComponentDialog> {
   CableDraft? get cable => widget.cable;
-  ProjectResolver get _resolver => cable?.resolver ?? widget.app.resolver;
+  late ProjectResolver _resolver = widget.resolver;
   EcadProject get _inventory => _resolver.project;
   final _errorKey = GlobalKey();
   late final structure = StructureFieldsController(
@@ -1243,6 +1246,9 @@ class _ComponentDialogState extends State<_ComponentDialog> {
               : widget.app.project.componentById(widget.component!.id);
       if (widget.wasExisting && current == null) {
         throw FormatException(l10n.originalComponentNoLongerExists);
+      }
+      if (stripId != null && !identical(_inventory, widget.app.project)) {
+        throw FormatException(l10n.projectOrSheetChangedSelectTheTerminal);
       }
       if (current != null &&
           (current.designationClass != widget.component?.designationClass ||
@@ -1358,10 +1364,27 @@ class _ComponentDialogState extends State<_ComponentDialog> {
     });
   }
 
+  Future<void> _editStrip([TerminalStrip? strip]) async {
+    if (!identical(_inventory, widget.app.project)) {
+      _showError(l10n.projectOrSheetChangedSelectTheTerminal);
+      return;
+    }
+    final id = await editTerminalStrip(context, widget.app, strip: strip);
+    if (!mounted || id == null) return;
+    final updated = widget.app.resolver;
+    if (updated.project.terminalStripById(id) == null) {
+      _showError(l10n.projectOrSheetChangedSelectTheTerminal);
+      return;
+    }
+    setState(() {
+      _resolver = updated;
+      stripId = id;
+    });
+  }
+
   Iterable<Widget> _dimensionFields() sync* {
     final id = articleId;
-    final size =
-        id == null ? null : widget.app.project.articleById(id)?.dimensionsMm;
+    final size = id == null ? null : _inventory.articleById(id)?.dimensionsMm;
     yield _dimensionField(_Field.widthMmOverride, size?.width);
     yield _dimensionField(_Field.heightMmOverride, size?.height);
     yield _dimensionField(_Field.depthMmOverride, size?.depth);
@@ -1438,30 +1461,20 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           isExpanded: true,
           decoration: InputDecoration(labelText: l10n.terminalStripLabel),
           items: [
-            for (final strip in widget.app.project.terminalStrips)
+            for (final strip in _inventory.terminalStrips)
               DropdownMenuItem(
                 value: strip.id,
-                child: Text(widget.app.resolver.addresses.stripLabel(strip)),
+                child: Text(_resolver.addresses.stripLabel(strip)),
               ),
           ],
           onChanged: (v) => setState(() => stripId = v),
         ),
         TextButton(
-          onPressed: () async {
-            final id = await editTerminalStrip(context, widget.app);
-            if (mounted && id != null) setState(() => stripId = id);
-          },
+          onPressed: () => _editStrip(),
           child: Text(l10n.newTerminalStrip),
         ),
         TextButton(
-          onPressed: () async {
-            await editTerminalStrip(
-              context,
-              widget.app,
-              strip: widget.app.project.terminalStripById(stripId!),
-            );
-            if (mounted) setState(() {});
-          },
+          onPressed: () => _editStrip(_inventory.terminalStripById(stripId!)!),
           child: Text(l10n.editTerminalStripDesignation),
         ),
       ] else if (structured)
@@ -1484,7 +1497,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         builder:
             (_, _) => Text(
               stripId != null
-                  ? '${widget.app.resolver.addresses.stripLabel(widget.app.project.terminalStripById(stripId!)!)}:${value(_Field.designation)}'
+                  ? '${_resolver.addresses.stripLabel(_inventory.terminalStripById(stripId!)!)}:${value(_Field.designation)}'
                   : structured
                   ? ComponentReference(
                     context: structure.value,
