@@ -36,8 +36,24 @@ v metrech. Identitu určuje `Component.id` a délku `Component.quantity`.
 odkazuje na instalovaný přístroj, `externalTarget` označuje vnější cíl.
 Na témže konci se vzájemně vylučují. `glandComponentId` odkazuje na jeden
 instalovaný kus materiálu. Průchodka má vlastní záznam v kusovníku.
+Počet otvorů určuje `Component.glandHoles`. Dvojice ID průchodky a čísla
+otvoru `glandHole` smí být obsazena jediným koncem. Zrušení odkazu nebo
+smazání kabelu uvolní otvor.
 Počet žil se nepoužívá k násobení množství. Údaje kabelu vstupují do
 porovnání obsahu přes `Component.toJson()`.
+
+`CableAssignments` pracuje nad fyzickými spoji `WireNumbering`. Každá žíla
+má v uložené tabulce vlastní ID, označení a případně vazbu na úsek vodiče
+a oba fyzické konce. Díky tomu nelze omylem přidělit dva úseky téhož
+spoje dvěma žilám. Bez tabulky jsou všechny žíly volné a číslované od 1.
+`CableShield` nese ID a volbu zakončení. Při kopii schématu se přenesou
+jen úplné spoje. Použití existujícího cíle vyžaduje výslovný výběr.
+
+Úsečka s `DrawingElement.cableId` určuje směr výběru vodičů. Pořadí
+průsečíků vychází z kreslených tras včetně lomů. Přiřazení se uloží
+spolu se značkou po kontrole celé dávky. Ruční polohy popisků se ukládají
+v souřadnicích úsečky podle ID kabelu nebo žíly. Tisk, plátno i zámek
+listu používají stejné popisky z `PrintedAnnotations`.
 
 Kabel zahrnutý do kopie přes vztah dodávky přenáší použité koncové
 přístroje, průchodky a jejich artikly. Kopie přiřadí položkám nová ID
@@ -882,7 +898,7 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   se ignoruje velikost písmen i úvodní nuly v každé skupině číslic. Písmena
   se shodným obrysem v tiskovém písmu sdílejí klíč s registrem adres.
   Lze zadat nejvýše 1 000 pevných čísel a 1 000 rezervací včetně rozsahů.
-- `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
+- `buildWiringTable` vytváří řádky pro osm druhů výkazů. Stejné řádky
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se
   jen nastavení výkazu. Řádek nese klíč zdroje, ID komponent a buňky
