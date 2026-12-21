@@ -184,36 +184,39 @@ class PipeListener implements LocalListener {
   }
 }
 
-LocalPeer connectPipe(String name) => using((arena) {
-  final open = _kernel.lookupFunction<
-    IntPtr Function(
-      Pointer<Utf16>,
-      Uint32,
-      Uint32,
-      Pointer<Void>,
-      Uint32,
-      Uint32,
-      IntPtr,
-    ),
-    int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int)
-  >('CreateFileW');
-  final setMode = _kernel.lookupFunction<
-    Int32 Function(IntPtr, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>),
-    int Function(int, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>)
-  >('SetNamedPipeHandleState');
-  // Limit the server to identifying the client, without impersonation.
-  const identification = 0x00030000;
-  final handle = open(
+typedef _CreateFile =
+    int Function(Pointer<Utf16>, int, int, Pointer<Void>, int, int, int);
+final _createFile = _kernel.lookupFunction<
+  IntPtr Function(
+    Pointer<Utf16>,
+    Uint32,
+    Uint32,
+    Pointer<Void>,
+    Uint32,
+    Uint32,
+    IntPtr,
+  ),
+  _CreateFile
+>('CreateFileW');
+
+LocalPeer connectPipe(String name, {_CreateFile? createFile}) => using((arena) {
+  const securitySqosPresent = 0x00100000;
+  const securityIdentification = 0x00010000;
+  final handle = (createFile ?? _createFile)(
     _path(arena, name),
     0xc0000000,
     0,
     nullptr,
     3,
-    identification,
+    securitySqosPresent | securityIdentification,
     0,
   );
   if (handle == -1) disconnected();
   try {
+    final setMode = _kernel.lookupFunction<
+      Int32 Function(IntPtr, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>),
+      int Function(int, Pointer<Uint32>, Pointer<Uint32>, Pointer<Uint32>)
+    >('SetNamedPipeHandleState');
     final pid = _peerPid(handle, server: false);
     _check(pid);
     _check(setMode(handle, arena<Uint32>()..value = _nowait, nullptr, nullptr));

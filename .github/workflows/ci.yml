@@ -72,7 +72,8 @@ jobs:
         run: |
           dart pub get
           if ($LASTEXITCODE -ne 0) { throw 'Core dependency resolution failed.' }
-          dart test test/mcp_live_test.dart
+          dart test --reporter expanded test/mcp_live_test.dart
+          if ($LASTEXITCODE -ne 0) { throw 'MCP connection tests failed.' }
       - name: Test and build the EDZ converter
         working-directory: native/import
         run: |

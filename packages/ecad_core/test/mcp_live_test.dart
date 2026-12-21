@@ -7,6 +7,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/mcp.dart';
 import 'package:ecad_core/src/mcp/channel.dart' show channelName;
 import 'package:ecad_core/src/mcp/unix_socket.dart' show unixChannelDirectory;
+import 'package:ecad_core/src/mcp/windows_pipe.dart' show connectPipe;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
@@ -440,6 +441,26 @@ void main() {
       expect((await revoked)['code'], 'disconnected');
       expect(session.pending, isNull);
       expect(engine.canUndo, isFalse);
+    },
+  );
+
+  test(
+    'CreateFileW receives explicit identification-only SQOS for the pipe',
+    () {
+      int? flags;
+      expect(
+        () => connectPipe(
+          'test',
+          createFile: (_, _, _, _, _, options, _) {
+            flags = options;
+            return -1;
+          },
+        ),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'disconnected'),
+        ),
+      );
+      expect(flags, 0x00110000);
     },
   );
 
