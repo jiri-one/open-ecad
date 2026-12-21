@@ -93,11 +93,14 @@ Iterable<SingleLinePreview?> _projectSheet(
   }
   final single = source.type == SheetType.multiLine;
   final type = single ? SheetType.singleLine : SheetType.multiLine;
-  final existing = {
-    for (final page in project.pages)
-      if (page.type == type && project.analyses(page))
-        for (final d in page.devices) _key(d),
-  };
+  final existing = <_FunctionKey>{};
+  for (final page in project.pages) {
+    if (page.type != type || !project.analyses(page)) continue;
+    for (final d in page.devices) {
+      existing.add(_key(d));
+      yield null;
+    }
+  }
   final groups = <_FunctionKey, List<Device>>{};
   for (final d in source.devices) {
     if (d.mode == OccurrenceMode.wiring &&
@@ -105,12 +108,14 @@ Iterable<SingleLinePreview?> _projectSheet(
         _candidate(resolver, source, d)) {
       (groups[_key(d)] ??= []).add(d);
     }
+    yield null;
   }
   final circuit = single ? index._multi : index._single;
   final issues = <LineViewIssue>[...?circuit.issuesBySheet[source.id]];
   final devices = <Device>[];
   final origins = <String, Device>{};
   for (final group in groups.values) {
+    yield null;
     final d = group.first;
     final symbol = _powerSymbol(resolver, d);
     if (symbol == null || group.length != 1) {
@@ -166,11 +171,17 @@ Iterable<SingleLinePreview?> _projectSheet(
   if (!project.analyses(page)) {
     throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
   }
-  final graphics = _connectors(page, resolver, circuit, (id, text) {
+  void warn(String id, CoreText text) {
     issues.add(
       LineViewIssue._('incomplete_bundle', text, source.id, origins[id]!.id),
     );
-  });
+  }
+
+  final graphics = <DrawingElement>[];
+  for (final graphic in _connectors(page, resolver, circuit, warn)) {
+    if (graphic != null) graphics.add(graphic);
+    yield null;
+  }
   final sheet = page.copyWith(graphics: graphics);
   final order = [for (final s in project.pages) s.id];
   final position = order.indexOf(source.id) + 1;
@@ -196,20 +207,22 @@ Iterable<SingleLinePreview?> _projectSheet(
   );
 }
 
-List<DrawingElement> _connectors(
+Iterable<DrawingElement?> _connectors(
   Sheet page,
   ProjectResolver resolver,
   _Circuit circuit,
   void Function(String, CoreText) warn,
-) {
+) sync* {
   // A common phase is insufficient. Every pole must have the same net in order.
   final numbers = <ElectricalNode, int>{};
   final bundles = <String, List<TerminalRef>>{};
-  final shared = <int, Set<String>>{};
+  final firstBundle = <int, String>{};
+  final incomplete = <String>{};
   final repeated = <String>{};
-  final byId = {for (final d in page.devices) d.id: d};
+  final byId = <String, Device>{};
   final routingDevices = <Device>[];
   for (final d in page.devices) {
+    byId[d.id] = d;
     final points = <String, List<int>>{};
     for (final p in resolver.ports(d)) {
       final net = circuit.nets.root(p.node);
@@ -220,7 +233,11 @@ List<DrawingElement> _connectors(
       final key = entry.value.join('/');
       if (entry.value.toSet().length != entry.value.length) repeated.add(key);
       for (final n in entry.value) {
-        (shared[n] ??= {}).add(key);
+        final first = firstBundle.putIfAbsent(n, () => key);
+        if (first != key) {
+          incomplete.add(first);
+          incomplete.add(key);
+        }
       }
       (bundles[key] ??= []).add(TerminalRef(deviceId: d.id, portId: entry.key));
     }
@@ -243,13 +260,11 @@ List<DrawingElement> _connectors(
         manualPorts: ManualPorts(points.keys),
       ),
     );
+    yield null;
   }
-  final incomplete = {
-    for (final keys in shared.values)
-      if (keys.length > 1) ...keys,
-  };
   final wires = <Wire>[];
   for (final entry in bundles.entries) {
+    yield null;
     final first = entry.value.first;
     final short = repeated.contains(entry.key);
     if (incomplete.contains(entry.key) || short) {
@@ -263,27 +278,29 @@ List<DrawingElement> _connectors(
     if (short) continue;
     for (final other in entry.value.skip(1)) {
       wires.add(Wire(id: newId('wire'), from: first, to: other));
+      yield null;
     }
   }
-  final routing = SheetRouting(
-    page.copyWith(devices: routingDevices, wires: wires),
-  );
-  final result = <DrawingElement>[];
+  if (wires.isEmpty) return;
+  final drawing = page.copyWith(devices: routingDevices, wires: wires);
+  for (final _ in AutoConnect.prepare(drawing)) {
+    yield null;
+  }
+  // The first route also builds the obstacle index.
+  yield null;
+  final routing = SheetRouting(drawing);
   for (final wire in wires) {
     final route = routing.route(wire);
     if (route.problem case final problem?) throw problem;
     if (route.points.length < 2 || route.selfOverlap != null) {
       throw const EcadException(Msg.lineRoute, code: 'no_route');
     }
-    result.add(
-      drawingFromPoints(
-        newId('graphic'),
-        DrawingGeometry(
-          route.points.length == 2 ? DrawingShape.line : DrawingShape.polyline,
-          route.points,
-        ),
+    yield drawingFromPoints(
+      newId('graphic'),
+      DrawingGeometry(
+        route.points.length == 2 ? DrawingShape.line : DrawingShape.polyline,
+        route.points,
       ),
     );
   }
-  return result;
 }
