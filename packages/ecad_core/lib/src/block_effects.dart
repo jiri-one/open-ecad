@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'engine.dart';
 
-enum BlockTextEffectKind { binding, local, restore, publish }
+enum BlockTextEffectKind { binding, local, restore, publish, output }
 
 final class BlockTextEffect {
   BlockTextEffect._(
@@ -15,6 +15,7 @@ final class BlockTextEffect {
     this.instanceId,
     this.memberId,
     this.rendered,
+    this.previousRendered,
     this.previousRevisionId,
     this.templateId,
   });
@@ -24,7 +25,7 @@ final class BlockTextEffect {
   final BlockTextEffectKind kind;
   final String revisionId, key;
   final String? before, after, sheetId, instanceId, memberId;
-  final String? previousRevisionId, templateId, rendered;
+  final String? previousRevisionId, templateId, previousRendered, rendered;
 
   BlockTextEffect _forProject(EcadProject source) => BlockTextEffect._(
     source,
@@ -37,6 +38,7 @@ final class BlockTextEffect {
     instanceId: instanceId,
     memberId: memberId,
     rendered: rendered,
+    previousRendered: previousRendered,
     previousRevisionId: previousRevisionId,
     templateId: templateId,
   );
@@ -101,7 +103,7 @@ Iterable<EcadProject?> _recordTextEdits(
           continue;
         final prior = oldLabels[id] ?? oldComponents[id]?.description;
         final text = labels[id] ?? components[id]?.description;
-        if (prior != text && text != null) {
+        if (prior != null && prior != text && text != null) {
           (states ??= {...b.textStates})[key] = text;
         }
       }
@@ -119,27 +121,31 @@ Iterable<EcadProject?> _recordTextEdits(
 }
 
 final class _BlockField {
-  const _BlockField(this.definition, this.key, [this.sheet, this.instance]);
+  const _BlockField(
+    this.definition,
+    this.key, {
+    this.sheet,
+    this.instance,
+    this.actual,
+    this.printed = true,
+  });
   final BlockDefinition definition;
   final String key;
   final String? sheet;
   final BlockInstance? instance;
+  final String? actual;
+  final bool printed;
+  bool get present => actual != null;
+  String? get rendered => printed ? actual : null;
   String? get member => instance?.ids[key];
   String? get local =>
       instance == null
           ? definition.initialOverrides[key]
           : instance!.textStates[key];
-  BlockTextTemplate? get binding => definition.templates[key];
+  BlockTextTemplate? get binding =>
+      instance == null || present ? definition.templates[key] : null;
   BlockParameter? get target => definition.targets[key];
   String? get text => local ?? definition.textByKey[key];
-
-  String? get rendered {
-    final b = instance;
-    if (b == null) return null;
-    return local ??
-        binding?.render(b.values, b.languageFor(key), definition.numberKeys) ??
-        text;
-  }
 
   bool sameBinding(_BlockField? prior) {
     final t = binding, previous = prior?.binding;
@@ -155,24 +161,52 @@ final class _BlockField {
   }
 }
 
-typedef _Occurrence = (String, String, String, String);
+typedef _Occurrence = (String, String);
 
 Iterable<_BlockField?> _occurrences(EcadProject? project) sync* {
   if (project == null || project.blockDefinitions.isEmpty) return;
   final definitions = {
     for (final d in project.blockDefinitions) d.revisionId: d,
   };
+  late final components = ProjectResolver(project).components;
   var work = 0;
   for (final page in project.pages) {
+    if (page.blocks.isEmpty) continue;
+    final labels = <String, DrawingElement>{};
+    final placed = <String>{};
+    final printedLayers = {
+      '',
+      for (final layer in page.drawingLayers)
+        if (layer.visible && layer.printable) layer.id,
+    };
+    for (final g in page.graphics) {
+      if (g.kind == DrawingKind.text) labels[g.id] = g;
+      if (++work % 64 == 0) yield null;
+    }
+    for (final device in page.devices) {
+      placed.add(device.componentId);
+      if (++work % 64 == 0) yield null;
+    }
     for (final b in page.blocks) {
       final d = definitions[b.revisionId]!;
-      for (final key in b.textStates.keys) {
+      for (final key in d.textByKey.keys) {
         if (++work % 32 == 0) yield null;
-        yield _BlockField(d, key, page.id, b);
+        final id = b.ids[key]!, label = labels[id];
+        yield _BlockField(
+          d,
+          key,
+          sheet: page.id,
+          instance: b,
+          actual:
+              label?.text ??
+              (placed.contains(id) ? components[id]?.description : null),
+          printed: label == null || printedLayers.contains(label.layerId),
+        );
       }
       for (final key in d.targets.keys) {
-        if (!b.textStates.containsKey(key))
-          yield _BlockField(d, key, page.id, b);
+        if (!d.textByKey.containsKey(key)) {
+          yield _BlockField(d, key, sheet: page.id, instance: b);
+        }
       }
     }
   }
@@ -226,6 +260,7 @@ Iterable<void> _checkBlockEffects(
     final occurrence = published ?? field;
     String? description(_BlockField? value) {
       if (target) return value?.target?.key;
+      if (kind == BlockTextEffectKind.output) return value?.rendered;
       if (kind == BlockTextEffectKind.binding) return value?.binding?.original;
       return value?.text;
     }
@@ -239,6 +274,7 @@ Iterable<void> _checkBlockEffects(
         published?.local ?? description(old),
         description(next),
         rendered: target ? null : next?.rendered,
+        previousRendered: target ? null : old?.rendered,
         sheetId: occurrence.sheet,
         instanceId: occurrence.instance?.id,
         memberId: occurrence.member,
@@ -249,7 +285,10 @@ Iterable<void> _checkBlockEffects(
   }
 
   void compare(_BlockField? old, _BlockField? next) {
-    if (old?.local != next?.local) {
+    final local = old?.local != next?.local;
+    final binding =
+        next == null ? old!.binding != null : !next.sameBinding(old);
+    if (local) {
       require(
         next?.local == null
             ? BlockTextEffectKind.restore
@@ -258,8 +297,12 @@ Iterable<void> _checkBlockEffects(
         next,
       );
     }
-    if (next == null ? old!.binding != null : !next.sameBinding(old)) {
-      require(BlockTextEffectKind.binding, old, next);
+    if (binding) require(BlockTextEffectKind.binding, old, next);
+    if (!local &&
+        !binding &&
+        (old?.rendered != next?.rendered ||
+            (old?.present ?? false) != (next?.present ?? false))) {
+      require(BlockTextEffectKind.output, old, next);
     }
     if (old?.target?.key != next?.target?.key ||
         old?.target?.type != next?.target?.type) {
@@ -270,12 +313,7 @@ Iterable<void> _checkBlockEffects(
   final locals = <(String, String, String), List<_BlockField>>{};
   final members = <String, _BlockField>{};
   final originals = <_Occurrence, _BlockField>{};
-  _Occurrence identity(_BlockField f) => (
-    f.sheet!,
-    f.instance!.id,
-    f.member!,
-    f.key,
-  );
+  _Occurrence identity(_BlockField f) => (f.instance!.id, f.key);
   for (final field in _occurrences(before)) {
     if (field == null) {
       yield null;
@@ -293,7 +331,14 @@ Iterable<void> _checkBlockEffects(
       yield null;
       continue;
     }
-    compare(originals.remove(identity(field)), field);
+    final old = originals.remove(identity(field));
+    if (old != null &&
+        (old.sheet != field.sheet || old.member != field.member)) {
+      compare(old, null);
+      compare(null, field);
+    } else {
+      compare(old, field);
+    }
   }
   var work = 0;
   for (final field in originals.values) {

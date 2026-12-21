@@ -1961,6 +1961,7 @@
   "blockRestoreText": "Obnovit zděděný text",
   "blockBindingChange": "Změna vazby parametru",
   "blockLocalText": "Místní znění",
+  "blockPrintedText": "Tištěný text",
   "blockPublishText": "Zveřejnění místního znění",
   "blockKeepBinding": "Ponechat původní šablonu",
   "blockArticleChanges": "Smazáním artiklu se změní také tyto parametry bloků.",

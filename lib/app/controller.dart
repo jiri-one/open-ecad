@@ -112,6 +112,9 @@ typedef _DevicePlacement =
       List<EcadCommand> commands,
     });
 
+typedef BlockEditReview =
+    void Function(List<BlockTextEffect> effects, VoidCallback apply);
+
 class EditorController extends ChangeNotifier {
   EditorController({
     EcadProject? initialProject,
@@ -1053,11 +1056,51 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  bool _reviewDrawingEdit(
+    List<EcadCommand> commands,
+    LocalizedText label,
+    BlockEditReview? review,
+  ) {
+    final source = project;
+    if (review != null && sheet.blocks.isNotEmpty) {
+      final effects = <BlockTextEffect>[];
+      try {
+        ProjectEngine(source, prepareIndex: false).execute(
+          commands,
+          expectedRevision: source.revision,
+          confirmBlockText: (effect) {
+            effects.add(effect);
+            return effect.confirm();
+          },
+        );
+      } on EcadException catch (error) {
+        reportLocalized(() => error.message);
+        return false;
+      }
+      if (effects.isNotEmpty) {
+        final generation = documentGeneration;
+        final target = activeSheetId;
+        review(effects, () {
+          if (!isDocumentCurrent(generation) ||
+              !identical(source, project) ||
+              activeSheetId != target) {
+            reportLocalized(() => staleBlock.message);
+            return;
+          }
+          confirmBlockEdit(commands, label, expectedRevision: source.revision);
+        });
+        return false;
+      }
+    }
+    return executeEdit(commands, label, expectedRevision: source.revision);
+  }
+
   bool applyDrawingLayers(
     Sheet original,
     List<DrawingLayer> layers,
-    String active,
-  ) {
+    String active, {
+    BlockEditReview? review,
+  }) {
     if (!identical(original, sheet)) {
       reportLocalized(() => l10n.staleGraphic);
       return false;
@@ -1067,18 +1110,22 @@ class EditorController extends ChangeNotifier {
       return true;
     }
     final ids = {for (final layer in layers) layer.id, ''};
-    return executeEdit([
-      UpdateSheet(
-        sheet.copyWith(
-          drawingLayers: layers,
-          activeLayerId: active,
-          graphics: [
-            for (final g in sheet.graphics)
-              ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
-          ],
+    return _reviewDrawingEdit(
+      [
+        UpdateSheet(
+          sheet.copyWith(
+            drawingLayers: layers,
+            activeLayerId: active,
+            graphics: [
+              for (final g in sheet.graphics)
+                ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
+            ],
+          ),
         ),
-      ),
-    ], () => l10n.drawingLayers);
+      ],
+      () => l10n.drawingLayers,
+      review,
+    );
   }
 
   void createGraphic(DrawingElement graphic, {bool repeatText = false}) {
@@ -1453,11 +1500,11 @@ class EditorController extends ChangeNotifier {
     ];
   }
 
-  void deleteSelection() {
+  void deleteSelection({BlockEditReview? review}) {
     if (selectedIds.isEmpty) return;
     final commands = _selectionDeletion();
     if (commands.isNotEmpty) {
-      executeEdit(commands, () => l10n.selectionRemoved);
+      _reviewDrawingEdit(commands, () => l10n.selectionRemoved, review);
     } else if (AutoConnect.automaticWires(
       sheet,
     ).any((w) => selectedIds.contains(w.id))) {

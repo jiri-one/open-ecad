@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/services.dart' show SystemChannels;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -1087,8 +1087,8 @@ void main() {
       expect(sheet.graphicById(copy.id)!.text, r'${V}');
       expect(sheet.graphicById(label.id)!.text, 'Voltage 48 V');
       final beforeUndo = jsonEncode(target.project.toJson());
-      target.undo();
-      target.redo();
+      target.undo(confirmBlockText: (effect) => effect.confirm());
+      target.redo(confirmBlockText: (effect) => effect.confirm());
       expect(
         jsonEncode(
           target.project
@@ -1202,17 +1202,41 @@ void main() {
           }
 
           expect(printed(), expected);
-          target.execute([
+          target.edit([
             UpdateBlock([b.id], values: {'V': '48'}),
           ]);
           expect(printed(), {
             member.id: description ?? 'Pump 48 V',
             graphic.id: label ?? 'Voltage 48 V',
           });
-          target.undo();
+          target.undo(confirmBlockText: (effect) => effect.confirm());
           expect(printed(), expected);
         }
       }
+    },
+  );
+
+  testWidgets(
+    'removing a block label previews the lost print before applying',
+    (tester) async {
+      const local = 'Local drawing text';
+      final initial = _editText(_placed(label: true), null, local);
+      final app = await _openEditor(tester, initial);
+      app.select({initial.pages.single.graphics.single.id});
+      await tester.pumpAndSettle();
+      for (final choice in [l10n.cancel, l10n.apply]) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+        await tester.pumpAndSettle();
+        expect(find.textContaining(l10n.blockPrintedText), findsOneWidget);
+        expect(find.textContaining('“$local” → —'), findsOneWidget);
+        expect(app.project, same(initial));
+        await _tap(tester, find.text(choice));
+      }
+      expect(app.sheet.graphics, isEmpty);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+      app.redo();
+      expect(app.sheet.graphics, isEmpty);
     },
   );
 

@@ -144,6 +144,71 @@ void main() {
     },
   );
 
+  test('apply refuses a batch that removes a block label', () async {
+    final (source, original) = fixture();
+    final selection = original.source;
+    final label = DrawingElement(
+      id: 'label',
+      kind: DrawingKind.text,
+      text: r'Voltage ${V}',
+      position: const Vec2(300, 200),
+      width: 140,
+      height: 30,
+    );
+    final d = original.revise(
+      source: SchematicSelection(
+        selection.data.copyWith(
+          pages: [
+            selection.sheet.copyWith(graphics: [label]),
+          ],
+        ),
+        selection.anchor,
+      ),
+      templates: {
+        ...original.templates,
+        'label': BlockTextTemplate(['Voltage ', ''], ['V']),
+      },
+    );
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 300)),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final graphic = engine.project.pages.single.graphics.single;
+    final commands = File('${directory.path}/commands.json');
+    final output = File('${directory.path}/output.json');
+    await commands.writeAsString(
+      jsonEncode([
+        SetProjectDescription('Atomic'),
+        DeleteGraphics('s', {graphic.id}),
+      ]),
+    );
+    for (final local in [false, true]) {
+      if (local) {
+        engine.execute([
+          UpdateGraphic('s', graphic.copyWith(text: 'Local label')),
+        ], confirmBlockText: (effect) => effect.confirm());
+      }
+      final before = jsonEncode(engine.project);
+      await projectFile.writeAsString(before);
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(result.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), before);
+    }
+  });
+
   test('apply can report a local block edit but cannot approve it', () async {
     final (source, d) = fixture();
     final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
@@ -181,7 +246,7 @@ void main() {
         unbound.revisionId,
         const SymbolTransform(origin: Vec2(500, 200)),
       ),
-    ]);
+    ], confirmBlockText: (effect) => effect.confirm());
     final stale = pinned.project.copyWith(blockDefinitions: [unbound, d]);
     final seeded = d.revise(initialOverrides: {'coil': 'Pump 12 V'});
     final independent = unbound.revise(

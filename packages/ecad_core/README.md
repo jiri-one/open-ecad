@@ -260,16 +260,19 @@ text. For example, `{"literals":["Pump "," V"],"parameters":["V"]}` inserts
 one value between two literal spans. Unbound descriptions and labels are
 literal, including any text that looks like a placeholder.
 `initialOverrides` stores literal local text for newly placed instances.
-`initialRenderings` preserves the captured language and default rendering
-of each template independently. In an instance, `textStates` maps every
+`initialRenderings` records the language of each captured template. It stores
+the original rendering only for inherited fields. An override already holds
+the complete text. In an instance, `textStates` maps every
 text field to `null` for inheritance or to its local string, including an
 empty string. A matching parameter value never clears a local string.
 `renderLanguages` records individual field languages when needed.
 
 Creating, changing, publishing or removing an override and attaching,
-changing or removing a binding require editor confirmation. This includes
-placing or detaching a bound instance, switching pinned revisions, undo
-and redo. The engine checks the combined effect of the transaction.
+changing or removing a binding require editor confirmation. So does any
+change to a printed block field, including its appearance or disappearance.
+The engine compares the actual members before and after the entire transaction,
+including undo and redo. An absent member can retain its override for a later
+refresh without counting as a field on the sheet.
 CLI, MCP and assistant requests cannot supply this confirmation and return
 `block_editor_required` when it is missing.
 

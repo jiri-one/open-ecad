@@ -3927,6 +3927,7 @@
   "blockRestoreText": "Restore inherited text",
   "blockBindingChange": "Change parameter binding",
   "blockLocalText": "Local text",
+  "blockPrintedText": "Printed text",
   "blockPublishText": "Publish local text",
   "blockKeepBinding": "Keep original template",
   "blockArticleChanges": "Removing this article will also update these block parameters.",

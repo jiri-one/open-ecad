@@ -262,7 +262,7 @@ void main() {
     final a = e.project.pages.first.blocks.single,
         b = e.project.pages.last.blocks.single;
     final id = a.ids['c1']!;
-    e.execute([
+    e.edit([
       UpdateBlock([b.id], values: {'V': '48'}),
     ]);
     e.edit([
@@ -391,7 +391,7 @@ void main() {
       fails('duplicate_id'),
     );
     expect(e.project, same(before));
-    e.execute([
+    e.edit([
       DeleteDevices('t', {b.ids['d1']!}),
     ]);
     expect(
@@ -824,11 +824,11 @@ void main() {
           e.project.componentById(a.ids['c2']!)!.copyWith(location: 'L2'),
         ),
       ]);
-      e.execute([
+      e.edit([
         SaveBlock('s', a.id, members: {extra.device.id}),
       ]);
       final saved = e.project;
-      e.execute([
+      e.edit([
         UpdateBlock([b.id]),
       ]);
       final t = e.project.pages.last;
@@ -844,14 +844,14 @@ void main() {
         e.project.componentById(updated.ids['third']!)!.designation,
         isNot('-K33'),
       );
-      e.undo();
+      e.undo(confirmBlockText: (effect) => effect.confirm());
       expect(saved.sameContent(e.project), isTrue);
-      e.redo();
-      e.execute([
+      e.redo(confirmBlockText: (effect) => effect.confirm());
+      e.edit([
         DeleteDevices('s', {'thirdDevice'}),
       ]);
       e.execute([SaveBlock('s', a.id)]);
-      e.execute([
+      e.edit([
         UpdateBlock([b.id]),
       ]);
       expect(e.project.pages.last.devices, hasLength(2));
@@ -894,7 +894,7 @@ void main() {
       );
       engine.edit([DefineBlock(next, basedOn: d.revisionId)]);
       final before = engine.project;
-      engine.execute([
+      engine.edit([
         UpdateBlock(before.pages.last.blocks.map((b) => b.id)),
       ], expectedRevision: before.revision);
       final sheet = engine.project.pages.last;
@@ -912,7 +912,7 @@ void main() {
         hasLength(2),
       );
       expect(engine.project.pages.first.blocks.single.revisionId, d.revisionId);
-      engine.undo();
+      engine.undo(confirmBlockText: (effect) => effect.confirm());
       expect(engine.project.sameContent(before), isTrue);
     },
   );
@@ -946,7 +946,7 @@ void main() {
         {'op': 'save_block', 'instanceId': b.id},
         {'op': 'detach_block', 'instanceId': b.id},
       ]) {
-        if (action['op'] == 'insert_block' || action['op'] == 'detach_block') {
+        if (action['op'] != 'save_block') {
           expect(
             () => read.call('preview_actions', {
               'baseRevision': before.revision,
@@ -1047,7 +1047,7 @@ void main() {
           const SymbolTransform(origin: Vec2(300, 220)),
         ),
       ]) {
-        target.execute([
+        target.edit([
           EcadCommand.fromJson(jsonDecode(jsonEncode(command))),
         ], expectedRevision: target.project.revision);
       }
@@ -1382,7 +1382,7 @@ void main() {
         variantId: d.variantId,
       );
       e.edit([DefineBlock(captured, basedOn: d.revisionId)]);
-      e.execute([
+      e.edit([
         UpdateBlock([a.id]),
       ]);
       expect(page().devices.map((v) => v.position), const [

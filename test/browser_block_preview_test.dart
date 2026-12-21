@@ -90,7 +90,7 @@ EcadProject _largeOccurrence(int count) {
       original.revisionId,
       SymbolTransform(origin: original.source.anchor),
     ),
-  ]);
+  ], confirmBlockText: (effect) => effect.confirm());
   final next = original.revise(
     source: BlockDefinition.withText(original.source, {
       'c0': BlockTextTemplate(['Changed'], []),
@@ -161,8 +161,10 @@ void main() {
           expect(result.changes.members, hasLength(source.pages.length));
           if (i == 0) {
             final engine = ProjectEngine(source);
-            if (count != 360) {
-              expect(result.effects, hasLength(source.pages.length));
+            expect(result.effects, hasLength(source.pages.length));
+            if (count == 360) {
+              expect(result.effects.single.kind, BlockTextEffectKind.output);
+              expect(result.effects.single.rendered, 'Changed');
             }
             engine.execute(
               result.commands,

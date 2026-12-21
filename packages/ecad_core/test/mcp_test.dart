@@ -727,6 +727,16 @@ void main() {
     expect(result['confirmation']['rendered'], 'Pump 12 V');
     expect(result['confirmation']['edited'], 'Pump 12e-3 V');
     expect(result['confirmation']['default'], 'preserve');
+    final deletion = await client.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'selectedDeviceIds': [b.ids['pin']],
+      'actions': [
+        {'op': 'delete_selected'},
+      ],
+    }, 'block_editor_required');
+    expect(deletion['valid'], isFalse);
+    expect(await file.readAsString(), before);
     final literal = d.revise(templates: {});
     final pinned = ProjectEngine(source.copyWith(blockDefinitions: [literal]))
       ..execute([
@@ -735,7 +745,7 @@ void main() {
           literal.revisionId,
           const SymbolTransform(origin: Vec2(500, 300)),
         ),
-      ]);
+      ], confirmBlockText: (effect) => effect.confirm());
     final unbound = pinned.project.copyWith(
       revision: 7,
       blockDefinitions: [literal, d],

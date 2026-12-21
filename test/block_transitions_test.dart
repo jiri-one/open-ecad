@@ -19,16 +19,34 @@ final _editorOnly = throwsA(
 );
 
 typedef _Field = (String, String);
-typedef _State = ({String? local, String? parameter});
+typedef _State = ({String? local, String? parameter, String? printed});
 
 Map<_Field, _State> _states(EcadProject project) {
   final fields = <_Field, _State>{};
-  void add(BlockDefinition d, BlockInstance? b) {
+  void add(BlockDefinition d, BlockInstance? b, [Sheet? sheet]) {
+    final actual = <String, String>{
+      if (sheet != null) ...{
+        for (final g in sheet.graphics)
+          if (g.kind == DrawingKind.text) g.id: g.text,
+        for (final device in sheet.devices)
+          device.componentId:
+              project.componentById(device.componentId)!.description,
+      },
+    };
+    final onPaper = {
+      if (sheet != null) ...{
+        for (final g in sheet.visibleGraphics(printing: true)) g.id,
+        for (final device in sheet.devices) device.componentId,
+      },
+    };
     for (final k in d.textByKey.keys) {
       if (b != null) expect(b.textStates.containsKey(k), isTrue);
+      final id = b?.ids[k];
+      final exists = b == null || actual.containsKey(id);
       fields[(b?.id ?? d.variantId, k)] = (
+        printed: onPaper.contains(id) ? actual[id] : null,
         local: b == null ? d.initialOverrides[k] : b.textStates[k],
-        parameter: switch (d.templates[k]) {
+        parameter: switch (exists ? d.templates[k] : null) {
           null => null,
           final t => jsonEncode([
             d.familyId,
@@ -46,7 +64,7 @@ Map<_Field, _State> _states(EcadProject project) {
   }
   for (final s in project.pages) {
     for (final b in s.blocks) {
-      add(project.blockRevision(b.revisionId), b);
+      add(project.blockRevision(b.revisionId), b, s);
     }
   }
   return fields;
@@ -81,9 +99,20 @@ List<BlockTextEffect> _transaction(
   };
   for (final id in {...a.keys, ...b.keys}) {
     final old = a[id], next = b[id];
-    final kinds = effects
-        .where((e) => (e.instanceId ?? variant[e.revisionId], e.key) == id)
-        .map((e) => e.kind);
+    final matching = effects.where(
+      (e) => (e.instanceId ?? variant[e.revisionId], e.key) == id,
+    );
+    final kinds = matching.map((e) => e.kind);
+    if (old?.printed != next?.printed) {
+      expect(
+        matching.any(
+          (e) =>
+              e.previousRendered == old?.printed && e.rendered == next?.printed,
+        ),
+        isTrue,
+        reason: '$id changed print',
+      );
+    }
     if (old?.local != next?.local) {
       expect(
         kinds,
@@ -257,6 +286,86 @@ void _roundTrip(EcadProject home) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  test('absent and returning labels keep their intent but change print', () {
+    for (final bound in [true, false]) {
+      for (final local in [null, 'Private label', '']) {
+        final engine = placedTextBlock(bound: bound);
+        if (local != null) {
+          _apply(engine, [
+            UpdateGraphic(
+              's',
+              engine.project.pages.single.graphics.single.copyWith(text: local),
+            ),
+          ]);
+        }
+        final original = engine.project;
+        final page = original.pages.single, label = page.graphics.single;
+        final instance = page.blocks.single;
+        final removed = _apply(
+          engine,
+          _batch([
+            DeleteGraphics('s', {label.id}),
+          ]),
+        );
+        expect(removed.single.instanceId, instance.id);
+        expect(removed.single.memberId, label.id);
+        expect(removed.single.previousRendered, label.text);
+        expect(removed.single.rendered, isNull);
+        expect(
+          engine.project.pages.single.blocks.single.textStates,
+          instance.textStates,
+        );
+        final returned = _apply(
+          engine,
+          _batch([
+            AddGraphics('s', [label]),
+          ]),
+        );
+        expect(returned.single.previousRendered, isNull);
+        expect(returned.single.rendered, label.text);
+        expect(engine.project.sameContent(original), isTrue);
+      }
+    }
+  });
+
+  test(
+    'a print layer can hide and reveal a field without dropping its binding',
+    () {
+      final engine = placedTextBlock();
+      final page = engine.project.pages.single;
+      final label = page.graphics.single.copyWith(layerId: 'notes');
+      final exporter = ProjectExportService();
+      for (final (visible, printable) in [
+        (true, false),
+        (true, true),
+        (false, true),
+      ]) {
+        final effects = _apply(
+          engine,
+          _batch([
+            UpdateSheet(
+              page.copyWith(
+                graphics: [label],
+                drawingLayers: [
+                  DrawingLayer(
+                    id: 'notes',
+                    name: 'Notes',
+                    visible: visible,
+                    printable: printable,
+                  ),
+                ],
+              ),
+            ),
+          ]),
+        );
+        final shown = visible && printable;
+        expect(effects.single.kind, BlockTextEffectKind.output);
+        expect(effects.single.rendered, shown ? label.text : null);
+        expect(exporter.svg(engine.project).contains(label.text), shown);
+      }
+    },
+  );
 
   test('captured text stays readable at the parameter and print limits', () {
     for (final (count, local) in [(8, null), (9, 'Local label'), (9, '')]) {
@@ -614,7 +723,7 @@ void main() {
         );
         final order = [
           for (var round = 0; round < 2; round++)
-            ...(List.generate(11, (i) => i)..shuffle(random)),
+            ...(List.generate(13, (i) => i)..shuffle(random)),
         ];
         for (final op in order) {
           final p = engine.project;
@@ -725,6 +834,32 @@ void main() {
               await _print(p);
             case 10:
               _roundTrip(p);
+            case 11:
+            case 12:
+              final delete =
+                  op == 11
+                      ? DeleteGraphics(page.id, {label.id})
+                      : DeleteDevices(page.id, {page.devices.single.id});
+              _apply(
+                engine,
+                _batch([SetProjectDescription('delete-$seed'), delete]),
+              );
+              final deleted = engine.project;
+              _transaction(
+                engine,
+                (confirm) => engine.undo(confirmBlockText: confirm),
+              );
+              expect(engine.project.sameContent(p), isTrue);
+              _transaction(
+                engine,
+                (confirm) => engine.redo(confirmBlockText: confirm),
+              );
+              expect(engine.project.sameContent(deleted), isTrue);
+              _transaction(
+                engine,
+                (confirm) => engine.undo(confirmBlockText: confirm),
+              );
+              expect(engine.project.sameContent(p), isTrue);
           }
         }
       }

@@ -10,6 +10,65 @@ import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
 
+String _describeEffect(BlockTextEffect effect) {
+  final kind = switch (effect.kind) {
+    BlockTextEffectKind.restore => l10n.blockRestoreText,
+    BlockTextEffectKind.binding => l10n.blockBindingChange,
+    BlockTextEffectKind.local => l10n.blockLocalText,
+    BlockTextEffectKind.publish => l10n.blockPublishText,
+    BlockTextEffectKind.output => l10n.blockPrintedText,
+  };
+  String value(String? s) => s == null ? '—' : '“$s”';
+  return [
+    kind,
+    if (effect.instanceId case final id?) id,
+    effect.memberId ?? effect.key,
+    '${value(effect.before)} → ${value(effect.after)}',
+    if (effect.kind != BlockTextEffectKind.output &&
+        effect.previousRendered != effect.rendered)
+      '${l10n.blockPrintedText} · ${value(effect.previousRendered)} → ${value(effect.rendered)}'
+    else if (effect.rendered case final text? when text != effect.after)
+      text,
+  ].join(' · ');
+}
+
+BlockEditReview reviewDrawingChanges(
+  BuildContext context,
+  EditorController app,
+) => (effects, apply) {
+  showDocumentEditorDialog(
+    context,
+    app,
+    (_) => Builder(
+      builder:
+          (context) => AlertDialog(
+            title: Text(l10n.blockReview),
+            content: SizedBox(
+              width: 520,
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: effects.length,
+                itemBuilder: (_, i) => Text(_describeEffect(effects[i])),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  apply();
+                },
+                child: Text(l10n.apply),
+              ),
+            ],
+          ),
+    ),
+  );
+};
+
 Future<void> showLinkedBlocks(
   BuildContext context,
   EditorController app, {
@@ -292,22 +351,6 @@ class _BlocksState extends State<_Blocks> {
     });
   }
 
-  String describeEffect(BlockTextEffect effect) {
-    final kind = switch (effect.kind) {
-      BlockTextEffectKind.restore => l10n.blockRestoreText,
-      BlockTextEffectKind.binding => l10n.blockBindingChange,
-      BlockTextEffectKind.local => l10n.blockLocalText,
-      BlockTextEffectKind.publish => l10n.blockPublishText,
-    };
-    return [
-      kind,
-      if (effect.instanceId case final id?) id,
-      effect.memberId ?? effect.key,
-      '${effect.before ?? '—'} → ${effect.after ?? '—'}',
-      if (effect.rendered case final text? when text != effect.after) text,
-    ].join(' · ');
-  }
-
   void check(
     List<EcadCommand> commands,
     LocalizedText action, {
@@ -339,7 +382,7 @@ class _BlocksState extends State<_Blocks> {
       batch,
       expectedRevision: project.revision,
       confirmBlockText: (effect) {
-        effects.add(describeEffect(effect));
+        effects.add(_describeEffect(effect));
         return effect.confirm();
       },
     );
@@ -373,7 +416,7 @@ class _BlocksState extends State<_Blocks> {
           preview = result.changes;
           pending = result.commands;
           label = action;
-          details = [...info, ...result.effects.map(describeEffect)];
+          details = [...info, ...result.effects.map(_describeEffect)];
         }),
       );
     } catch (e) {

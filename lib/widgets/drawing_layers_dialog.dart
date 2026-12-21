@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import 'linked_blocks.dart' show reviewDrawingChanges;
 
 Widget layerPicker(
   List<DrawingLayer> layers,
@@ -225,7 +226,12 @@ Future<void> showDrawingLayers(
         ),
   );
   if (accepted == true && context.mounted) {
-    controller.applyDrawingLayers(sheet, layers, active);
+    controller.applyDrawingLayers(
+      sheet,
+      layers,
+      active,
+      review: reviewDrawingChanges(context, controller),
+    );
   }
 }
 
