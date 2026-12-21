@@ -115,6 +115,9 @@ void main() {
             key: switch (key) {
               'kind' => 'coil',
               'x' || 'y' => 100,
+              'cores' => [
+                {'position': 1, 'name': 'BN'},
+              ],
               _ => 'K1',
             },
       };
