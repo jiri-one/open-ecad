@@ -5,7 +5,9 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/project_file_lock.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_session.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
@@ -97,6 +99,109 @@ void main() {
       session.dispose();
       await directory.delete(recursive: true);
     });
+
+    test(
+      'the native editor and CLI serialize saves to the same project',
+      () async {
+        final sdk = Platform.environment['FLUTTER_ROOT'];
+        final exe = Platform.isWindows ? 'dart.exe' : 'dart';
+        final process = await Process.start(
+          sdk == null ? exe : '$sdk/bin/cache/dart-sdk/bin/$exe',
+          [
+            '--packages=.dart_tool/package_config.json',
+            'packages/ecad_core/bin/open_ecad.dart',
+            'apply',
+            file.path,
+            '-',
+            file.path,
+          ],
+        );
+        final errors = process.stderr.transform(utf8.decoder).join();
+        final output = process.stdout.transform(utf8.decoder).join();
+        addTearDown(process.kill);
+        // Filling the pipe keeps VM startup outside the lock timeout.
+        process.stdin.add(Uint8List(4 << 20)..fillRange(0, 4 << 20, 32));
+        await process.stdin.flush();
+        session.engine.execute([const RenameProject('Editor')]);
+        late Future<Object> editor;
+        await withProjectFileLock(File(session.currentFile!.path), () async {
+          editor = session.save().then<Object>(
+            (result) => result,
+            onError: (Object error) => error,
+          );
+          process.stdin.write(jsonEncode([const RenameProject('CLI')]));
+          await process.stdin.close();
+          int staged() => directory.listSync().whereType<Directory>().length;
+          final clock = Stopwatch()..start();
+          while (staged() < 2 && clock.elapsed < const Duration(seconds: 3)) {
+            await Future<void>.delayed(const Duration(milliseconds: 20));
+          }
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          expect(staged(), 2);
+          expect(diskName(), 'original');
+        });
+        final result = await editor;
+        final code = await process.exitCode;
+        if (result == DocumentIoResult.saved) {
+          expect(code, 2);
+          expect(await errors, contains('file_conflict'));
+          expect(diskName(), 'Editor');
+        } else {
+          expect(result, isA<ProjectFileConflict>());
+          expect(code, 0, reason: await errors);
+          expect(diskName(), 'CLI');
+          expect(session.dirty, isTrue);
+        }
+        expect(await output, isEmpty);
+        expect(jsonDecode(await file.readAsString())['revision'], 1);
+        expect(directory.listSync().single.uri, file.uri);
+      },
+      timeout: const Timeout(Duration(minutes: 1)),
+    );
+
+    test(
+      'an editor lock timeout does not queue a late save or block other files',
+      () async {
+        final originalLanguage = Languages.current;
+        addTearDown(() => Languages.current = originalLanguage);
+        final other = File('${directory.path}/other.oecad');
+        session.engine.execute([const RenameProject('Editor')]);
+        await withProjectFileLock(File(session.currentFile!.path), () async {
+          final pending = session.save().then<Object>(
+            (result) => result,
+            onError: (Object error) => error,
+          );
+          final writer = PlatformProjectFiles(
+            selectSave: (_, _) async => other.path,
+          );
+          await writer.save(
+            await file.readAsBytes(),
+            suggestedName: 'other.oecad',
+            canCommit: () => true,
+          );
+          expect(await other.exists(), isTrue);
+          final error = await pending;
+          expect(
+            error,
+            isA<EcadException>().having(
+              (e) => e.code,
+              'code',
+              'file_lock_timeout',
+            ),
+          );
+          Languages.current = 'cs';
+          expect(errorText(error), contains('Časový limit'));
+          Languages.current = 'en';
+          expect(errorText(error), contains('Timed out'));
+          expect(session.dirty, isTrue);
+        });
+        await Future<void>.delayed(const Duration(milliseconds: 150));
+        expect(diskName(), 'original');
+        expect(await session.save(), DocumentIoResult.saved);
+        expect(diskName(), 'Editor');
+        expect(directory.listSync(), hasLength(2));
+      },
+    );
 
     for (final saveAs in [false, true]) {
       test(

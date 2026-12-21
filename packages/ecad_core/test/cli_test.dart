@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
@@ -261,7 +262,125 @@ void main() {
     expect(saved.revision, original.revision + 1);
   });
 
-  Future<Process> pendingApply({String? output, String language = 'en'}) async {
+  Map<String, String> userFolders(String path) => {
+    'XDG_RUNTIME_DIR': path,
+    'XDG_CACHE_HOME': path,
+    'HOME': path,
+    'LOCALAPPDATA': path,
+  };
+
+  File lockFile(Directory base, String canonicalPath) {
+    final path =
+        Platform.isWindows
+            ? canonicalPath.replaceAll('\\', '/').toLowerCase()
+            : canonicalPath;
+    final hash = sha256.convert(utf8.encode(path));
+    final folder = Platform.isMacOS ? 'Library/Caches/' : '';
+    return File.fromUri(
+      base.uri.resolve('${folder}open-ecad/locks/$hash.lock'),
+    );
+  }
+
+  test('CLI locks use canonical project paths in user storage only', () async {
+    final profile = await directory.createTemp('profile-');
+    final folder = await directory.createTemp('projects-');
+    final a = File('${folder.path}/first project.oecad');
+    final b = File('${folder.path}/second.oecad');
+    final env = userFolders(profile.path);
+    if (Platform.isLinux) env['XDG_CACHE_HOME'] = '${directory.path}/cache';
+    for (final path in [
+      a.path,
+      '${folder.path}/./first project.oecad',
+      if (!Platform.isWindows)
+        (Link('${directory.path}/alias.oecad')..createSync(a.path)).path,
+      b.path,
+    ]) {
+      final result = await cli.run(['sample', path], environment: env);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+    }
+    expect(
+      folder.listSync().map((f) => f.uri),
+      unorderedEquals([a.uri, b.uri]),
+    );
+    final locks = profile.listSync(recursive: true).whereType<File>();
+    expect(
+      locks.map((f) => f.path),
+      unorderedEquals([
+        for (final f in [a, b])
+          lockFile(profile, f.resolveSymbolicLinksSync()).path,
+      ]),
+    );
+    expect(locks.map((f) => f.lengthSync()), everyElement(0));
+  });
+
+  test(
+    'CLI falls back to the user cache without a runtime directory',
+    () async {
+      final home = await directory.createTemp('home-');
+      final cache = await directory.createTemp('cache-');
+      for (final useCache in [true, false]) {
+        final result = await cli.run(
+          ['sample', projectFile.path],
+          environment: {
+            'XDG_RUNTIME_DIR': '',
+            'XDG_CACHE_HOME': useCache ? cache.path : '',
+            'HOME': home.path,
+          },
+        );
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final root = useCache ? cache : Directory('${home.path}/.cache');
+        expect(
+          await lockFile(root, projectFile.resolveSymbolicLinksSync()).exists(),
+          isTrue,
+        );
+      }
+    },
+    skip: !Platform.isLinux,
+  );
+
+  test(
+    'CLI times out a busy project in either language without a late write',
+    () async {
+      final profile = await directory.createTemp('profile-');
+      final env = userFolders(profile.path);
+      final original = await projectFile.readAsString();
+      final marker = lockFile(profile, projectFile.resolveSymbolicLinksSync());
+      await marker.parent.create(recursive: true);
+      final held = await marker.open(mode: FileMode.append);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode([const RenameProject('CLI')]));
+      final args = ['apply', projectFile.path, commands.path, projectFile.path];
+      try {
+        await held.lock();
+        final clock = Stopwatch()..start();
+        await Future.wait([
+          for (final (language, message) in [
+            ('en', 'Timed out'),
+            ('cs', 'Časový limit'),
+          ])
+            cli.run(['--lang', language, ...args], environment: env).then((
+              result,
+            ) {
+              expect(result.exitCode, 2, reason: result.stderr.toString());
+              expect(result.stderr, startsWith('file_lock_timeout: $message'));
+            }),
+        ]).timeout(const Duration(seconds: 15));
+        expect(clock.elapsed, greaterThanOrEqualTo(const Duration(seconds: 4)));
+      } finally {
+        await held.close();
+      }
+      expect(await projectFile.readAsString(), original);
+      final retry = await cli.run(args, environment: env);
+      expect(retry.exitCode, 0, reason: retry.stderr.toString());
+      expect(jsonDecode(await projectFile.readAsString())['revision'], 1);
+    },
+  );
+
+  Future<Process> pendingApply({
+    String? output,
+    String language = 'en',
+    Map<String, String>? environment,
+  }) async {
     final process = await cli.start([
       '--lang',
       language,
@@ -269,12 +388,45 @@ void main() {
       projectFile.path,
       '-',
       output ?? projectFile.path,
-    ]);
+    ], environment: environment);
     // A full pipe can drain only after the CLI has loaded the project.
     process.stdin.add(Uint8List(4 << 20)..fillRange(0, 4 << 20, 32));
     await process.stdin.flush();
     return process;
   }
+
+  test(
+    'unavailable lock storage still checks the latest file before saving',
+    () async {
+      final unavailable = await File(
+        '${directory.path}/unavailable',
+      ).writeAsString('occupied');
+      final env = userFolders(unavailable.path);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(
+        jsonEncode([const RenameProject('Updated')]),
+      );
+      final process = await pendingApply(environment: env);
+      final errors = process.stderr.transform(utf8.decoder).join();
+      try {
+        final result = await cli.run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          projectFile.path,
+        ], environment: env);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        process.stdin.write(jsonEncode([const RenameProject('Older')]));
+      } finally {
+        await process.stdin.close();
+      }
+      expect(await process.exitCode, 2, reason: await errors);
+      expect(await errors, contains('file_conflict'));
+      expect(jsonDecode(await projectFile.readAsString())['name'], 'Updated');
+      expect(await unavailable.readAsString(), 'occupied');
+      expect(directory.listSync(), hasLength(3));
+    },
+  );
 
   test(
     'in-place apply protects intervening saves for any transaction',

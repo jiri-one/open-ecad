@@ -928,8 +928,10 @@ file. If you see this conflict or the source file is unavailable, choose
 **File → Continue with local project** to keep your edits in a separate
 local project.
 
-The desktop editor and CLI share a lock when saving to the same folder.
-The empty `.open-ecad.lock` file stays in that folder between saves.
+The desktop editor and CLI running under the same user account share a
+local lock for each project in the application's user directory. They wait
+up to five seconds for a busy lock. Retry saving after `file_lock_timeout`.
+If the lock cannot be created, the original file is still checked before saving.
 If the input file changes while `apply` is running, an in-place save
 fails with `file_conflict`. Reload the project and prepare a new proposal.
 

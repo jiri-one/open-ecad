@@ -49,7 +49,6 @@ migrate_working_dir/
 *.pdf
 *.oecad
 *.oecad.json
-.open-ecad.lock
 *.csv
 *.xlsx
 .env

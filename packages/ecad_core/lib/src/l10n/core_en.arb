@@ -1361,6 +1361,7 @@
   "invalidJson": "Invalid JSON input.",
   "fileError": "File operation failed.",
   "cliFileConflict": "The file changed or is no longer available. Reload the project.",
+  "fileLockTimeout": "Timed out waiting for the file lock. Try saving the project again.",
   "pasteWiringConflict": "Pasting here would change the wiring. Choose a clear position.",
   "blockWiringChanged": "This would change the wiring inside the block. Choose another orientation or position.",
   "continuationPairTooLarge": "A pair on the same net can have at most two continuation markers.",

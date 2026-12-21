@@ -398,6 +398,7 @@
   "invalidJson": "Neplatný vstup JSON.",
   "fileError": "Operace se souborem selhala.",
   "cliFileConflict": "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
+  "fileLockTimeout": "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
   "pasteWiringConflict": "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
   "blockWiringChanged": "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
   "continuationPairTooLarge": "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",

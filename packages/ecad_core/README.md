@@ -184,9 +184,16 @@ escapes such as `\x1b`; JSON output escapes DEL and C1 controls as well.
 When `apply` writes to the input file, it checks the saved project content
 and revision again just before replacement. If the file changed or
 disappeared, `apply` exits with code 2 and `file_conflict`. Reload the
-project and prepare a fresh transaction. The CLI and desktop editor share
-an empty `.open-ecad.lock` file in the destination directory. It stays there
-between saves so waiting writers always lock the same file.
+project and prepare a fresh transaction.
+
+The CLI and desktop editor share one local lock per user and project.
+The lock file name is the SHA-256 digest of the canonical absolute path
+followed by `.lock`. Locks live under `open-ecad/locks` in `XDG_RUNTIME_DIR`
+on Linux, falling back to `XDG_CACHE_HOME` or `~/.cache`. Windows uses
+`%LOCALAPPDATA%` and macOS uses `~/Library/Caches`. After five seconds of
+contention, saving fails with `file_lock_timeout` and can be retried.
+When lock storage or file locking is unavailable, the final check of the
+input file still runs. Other users and machines do not share these locks.
 
 `commands.json` accepts an array or a transaction envelope:
 

@@ -919,9 +919,11 @@ ještě před zápisem vašich změn do zdrojového souboru. Při konfliktu nebo
 nedostupném zdrojovém souboru zvolte **Soubor → Pokračovat v místním projektu**.
 Vaše úpravy se uloží do samostatného místního projektu.
 
-Desktopový editor a příkazová řádka používají při ukládání ve stejné složce
-společný zámek. Prázdný soubor `.open-ecad.lock` zůstává ve složce i po
-uložení. Pokud se vstupní soubor během příkazu `apply` změní, zápis do něj
+Desktopový editor a příkazová řádka téhož uživatele sdílejí pro každý projekt
+místní zámek v uživatelském adresáři aplikace. Na obsazený zámek čekají
+nejvýše pět sekund. Po chybě `file_lock_timeout` zkuste uložení znovu.
+Pokud zámek nelze vytvořit, stále se před zápisem kontroluje obsah původního
+souboru. Změní-li se vstupní soubor během příkazu `apply`, zápis do něj
 skončí chybou `file_conflict`. Načtěte projekt znovu a připravte nový návrh.
 
 ### PDF, SVG a CSV
