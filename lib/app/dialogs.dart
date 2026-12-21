@@ -795,9 +795,10 @@ class _CommandPaletteState extends State<_CommandPalette> {
 
   @override
   Widget build(BuildContext context) {
+    final needle = foldForSearch(query);
     final results =
         widget.commands
-            .where((c) => foldForSearch(c.title).contains(foldForSearch(query)))
+            .where((c) => foldForSearch(c.title).contains(needle))
             .toList();
     final c = EcadColors.of(context);
     return Dialog(

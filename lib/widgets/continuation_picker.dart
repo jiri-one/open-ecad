@@ -155,25 +155,14 @@ _Choice<String> _sheetChoice(Sheet sheet) {
 
 String _coordinate(double value) => localDecimal(value.toStringAsFixed(1));
 
-String _fold(String value) {
-  const accents = 'áčďéěíňóřšťúůýž';
-  const plain = 'acdeeinorstuuyz';
-  var result = value.toLowerCase();
-  for (var i = 0; i < accents.length; i++) {
-    result = result.replaceAll(accents[i], plain[i]);
-  }
-  return result;
-}
-
 class _PageMetadata {
   _PageMetadata(Sheet sheet)
     : id = sheet.id,
       structure = sheet.structure,
       title = '${fullPageDesignation(sheet)} · ${sheet.name}',
-      search = _fold(
-        '${fullPageDesignation(sheet)} ${sheet.number} ${sheet.name} ${sheet.id} '
-        '${sheet.structure.paths.expand((path) => path).join(' ')}',
-      );
+      search =
+          '${fullPageDesignation(sheet)} ${sheet.number} ${sheet.name} ${sheet.id} '
+              '${sheet.structure.paths.expand((path) => path).join(' ')}';
 
   final String id, title, search;
   final StructureContext structure;
@@ -189,7 +178,7 @@ class _Choice<T> {
     required String search,
     this.page,
     this.groupBySheet = true,
-  }) : search = _fold(search);
+  }) : search = foldForSearch(search);
 
   final T value;
   final Object identity;
@@ -398,10 +387,9 @@ class _PickerDialogState<T> extends State<_PickerDialog<T>> {
   }
 
   void _filter(String value) {
+    final query = foldForSearch(value).trim();
     final tokens =
-        _fold(
-          value,
-        ).trim().split(RegExp(r'\s+')).where((t) => t.isNotEmpty).toList();
+        query.isEmpty ? const <String>[] : query.split(RegExp(r'\s+'));
     setState(() {
       _searching = tokens.isNotEmpty;
       _matches =

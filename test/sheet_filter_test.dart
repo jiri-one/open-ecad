@@ -16,6 +16,24 @@ final _heating = Sheet(
 );
 
 void main() {
+  test('quick and detailed sheet filters share multilingual search', () {
+    final sheet = _heating.copyWith(
+      name: 'Straße Łódź',
+      structure: StructureContext(
+        functionPath: ['Ľavá'],
+        locationPath: ['Österreich'],
+      ),
+    );
+    expect(
+      SheetFilter(
+        query: 'strasse lodz',
+        function: 'lava',
+        location: 'osterreich',
+      ).matches(sheet),
+      isTrue,
+    );
+  });
+
   test('empty criteria preserve all sheets and whitespace is inactive', () {
     expect(SheetFilter.empty.matches(_heating), isTrue);
     expect(SheetFilter(query: '  ', name: '\n').isActive, isFalse);

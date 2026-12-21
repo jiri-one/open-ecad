@@ -312,6 +312,12 @@ Press **W** for **Wire**. Click the first pin, any bends and the destination
 pin. The preview follows the pointer. **Esc** cancels the unfinished wire.
 One undo removes the completed wire and all its bends.
 
+In **Select** mode, drag a straight section of a manual wire sideways. Both
+pins stay connected. Press **Esc** to cancel. Right-click the wire or open
+**Properties** and choose **Straighten wire** to remove unnecessary bends.
+The wire keeps its chosen detour around obstacles. For an automatic
+connection, choose **Convert to manual wire** before dragging.
+
 Facing pins on a clear horizontal or vertical line can connect automatically.
 Manual wires stay attached when you move or rotate a device. Wires leave pins
 along their outward axes and turn at right angles. Routing assumes 90° rotations.
@@ -344,7 +350,8 @@ Move a device or adjust the bends near the reported coordinates. If several
 pins share a point, the editor asks you to choose another pin. The command-line
 tool reports `ambiguous_port`.
 
-If a move blocks an existing manual wire, it stays connected. A red exclamation
+The editor rejects an edit that would block the new route or skip a bend.
+An existing blocked wire stays connected. A red exclamation
 mark shows the conflict in the schematic, SVG and PDF. Click the mark in the
 editor to select its wire even if no line is visible. If the click also hits
 another mark or the line of a different wire, the editor shows a warning and
@@ -364,6 +371,20 @@ Moving a corner with other objects never cuts a wire. If more than one wire
 passes through the drop point, the editor rejects the move, even for a group.
 A cut keeps only the connections in the directions of the two arms. You can
 undo the corner and the wiring change together.
+
+## Project catalogue
+
+In **Articles**, enter words from a name, part number, manufacturer, ID or
+specification. Each word must match somewhere in the entry. A pattern such
+as `XY-?` matches a whole field, with `?` for one character and `*` for any
+number of characters. Filter by manufacturer or unit, or show missing fields
+and duplicate numbers. Matching numbers under the same manufacturer produce
+one warning. Each article keeps its own component assignments.
+
+Open an article to attach local documents or enter a pack size in pieces or
+metres. The catalogue shows the number of whole packs for the known quantity
+to purchase. For example, 13 pieces in packs of six require three packs.
+The BOM still lists 13 pieces. The project embeds the attached files.
 
 ## Device references
 
@@ -500,7 +521,7 @@ One undo reverses the entire batch.
   project or paste into another project, the editor creates a new net with a
   unique name. Each pasted marker has its own ID.
 - Graphics stay graphics. The drawing clipboard excludes mounting views, BOM
-  reports, project paths and notes.
+  reports, project paths, notes and article attachments.
 - The clipboard holds up to 500 objects including internal wires, 2 MiB of data
   and 10,000 path segments. Images can total up to 16,777,216 pixels.
 

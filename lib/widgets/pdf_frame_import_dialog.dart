@@ -443,7 +443,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
   );
 
   Widget objectList() {
-    final query = search.text.toLowerCase();
+    final query = foldForSearch(search.text);
     final removed = choice.removedIds;
     final graphics =
         sourcePage.graphics
@@ -453,7 +453,7 @@ class _PdfFrameImportDialogState extends State<PdfFrameImportDialog> {
                       removed.contains(g.id)) &&
                   (filter != _ObjectFilter.hit || hits.contains(g.id)) &&
                   (query.isEmpty ||
-                      '${g.id} ${g.text}'.toLowerCase().contains(query)),
+                      foldForSearch('${g.id} ${g.text}').contains(query)),
             )
             .toList();
     return SliverList.builder(

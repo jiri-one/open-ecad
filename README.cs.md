@@ -319,6 +319,12 @@ Klávesou **W** zapněte nástroj **Vodič**. Klikněte na první vývod, příp
 lomové body a cílový vývod. Náhled vede až ke kurzoru. **Esc** rozpracovaný
 spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zpět.
 
+V režimu **Výběr** táhněte úsek ručního vodiče kolmo k jeho směru. Oba
+vývody zůstanou připojené. Klávesou **Esc** úpravu zrušíte. Kliknutím pravým
+tlačítkem na vodič nebo na panelu **Vlastnosti** vyberte **Narovnat vodič**.
+Odstraníte tím zbytečné lomy. Zvolená objížďka kolem překážky zůstane.
+U automatického spoje před tažením zvolte **Převést na ruční vodič**.
+
 Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
 vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu
 nebo otočení přístroje. Vodiče vycházejí z vývodů směrem ven a lomí se
@@ -343,7 +349,8 @@ Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná 
 souřadnic. Pokud je na stejném místě několik vývodů, editor vás vyzve
 k výběru jiného vývodu. Příkazový nástroj ohlásí `ambiguous_port`.
 
-Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
+Editor odmítne úpravu, která by novou trasu zablokovala nebo vynechala
+lomový bod. Dříve zablokovaný vodič zůstává připojený. Ve schématu, SVG i PDF
 označuje místo problému červený vykřičník. Kliknutím na něj v editoru
 vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
 i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
@@ -364,6 +371,20 @@ Při přesunu s dalšími objekty roh vodič nikdy nepřeruší. Pokud místem p
 vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstanou jen
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
+
+## Katalog projektu
+
+Na kartě **Artikly** zadejte slova z názvu, objednacího kódu, výrobce, ID nebo
+specifikace. Každé slovo se musí v artiklu najít. Maska jako `XY-?` platí pro
+celé pole. Znak `?` zastoupí jeden znak, `*` libovolný počet znaků. Ve filtru
+vyberte výrobce, jednotku, chybějící údaje nebo shodné kódy. Na stejný kód
+u téhož výrobce editor upozorní jednou. Každému artiklu zůstanou jeho vazby
+na komponenty.
+
+V detailu artiklu můžete připojit místní dokumenty a zadat velikost balení
+v kusech nebo metrech. Pokud je množství k nákupu známé, katalog zobrazí
+počet celých balení. Například pro 13 kusů po šesti potřebujete tři balení.
+V kusovníku zůstane 13 kusů. Připojené soubory se ukládají do projektu.
 
 ## Odkazy u přístrojů
 
@@ -489,7 +510,7 @@ jediným krokem zpět.
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
   síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
-  sestavy kusovníku, cesty k projektům ani poznámky.
+  sestavy kusovníku, cesty k projektům, poznámky ani přílohy artiklů.
 - Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
   a 10 000 segmentů cest. Obrázky mohou mít dohromady až 16 777 216 pixelů.
 

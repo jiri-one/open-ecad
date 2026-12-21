@@ -64,9 +64,10 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, terminal
-numbering, port blocks, function queries, drawing and export test scenarios are
+numbering, port blocks, function queries, article catalogue, drawing and
+export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
-under the MIT license. The Dart tests use synthetic geometry. Core file
+under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
 the repository root.
 
@@ -92,6 +93,11 @@ the repository root.
 | `test/function_references_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` · `cross_references_name_the_placements_of_a_function_but_no_panel_item` | Keep mounting placements separate from schematic targets in read tools |
 | `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `edits_keep_the_result_equal_to_a_full_build`, `removed_pages_take_their_inputs_and_results_along`, `a_page_that_comes_back_under_its_key_is_indexed_from_its_new_content`, `a_project_replaced_by_a_smaller_one_keeps_nothing_of_the_old_pages` | Compare snapshot queries with reloaded projects across removal, reuse and replacement |
 | `lib/src/resolver.dart`, `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `an_unchanged_project_recomputes_nothing_and_an_unrelated_edit_too`, `an_edit_recomputes_its_page_and_early_cut_off_spares_the_merge` | Reuse occurrence order for unchanged sheets and choose the main occurrence per snapshot |
+| `test/article_catalog_test.dart` | `crates/openecraft-parts/src/text/tests.rs` (4, 26, 38), `crates/openecraft-parts/src/filter/tests.rs` (21, 29, 45, 54) | Natural part number order, wildcard and long input matching, combined criteria, unfiltered results and distinct manufacturers |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (20), `crates/openecraft-analysis/tests/it/check_queries.rs` (75), `crates/openecraft-parts/src/quality/tests.rs` (25, 34, 47, 62, 79, 96) | One localized warning per group of case variants, missing fields, dimensions, quantities and document addresses |
+| `test/article_catalog_test.dart` | `crates/openecraft-core/src/store/parts_index/tests.rs` (182, 210, 327, 376, 391), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Search the current project after an edit and distinguish articles with the same code |
+| `test/article_catalog_test.dart` | `crates/openecraft-analysis/tests/it/integration.rs` (97), `crates/openecraft-core/src/store/parts_folder/tests.rs` (74, 88, 101, 121) | Whole packs based on purchase quantities, local attachment ownership, round trips and name collisions |
+| Widget `test/article_catalog_test.dart` | `crates/openecraft-parts/src/filter/tests.rs` (29, 45), `crates/openecraft-session/src/session/tests.rs` (3147, 3165) | Combine and clear filters, refresh matching articles on edit and undo |
 | `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |
@@ -223,6 +229,10 @@ the repository root.
 | Widget `test/templates_test.dart`, `test/project_template_storage_test.dart` | `openecraft/src/app/pages_ui/tests.rs`, `cli/src/tools/templates/tests.rs`, `cli/src/tools/project/tests.rs` | Undoable page template management, local template names, parameter values and creating an independent project |
 | Widget `test/sheet_document_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/document.rs`, `openecraft/src/app/pages_ui/tests.rs` | Inserting and replacing an attached document, undo and the file name in SVG |
 | `test/sheet_profile_test.dart`, Widget `test/sheet_profile_test.dart` | `crates/openecraft-model/src/model/page_types/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs`, `crates/openecraft-analysis/tests/it/check_queries.rs` | Named sheet types, electrical checks and nets on draft pages, incompatible assignments and type removal |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (261, 1114, 1156, 1179, 1259, 1272) | Flattening steps, keeping branches separate and retaining terminal exits during a segment drag |
+| `test/connect_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (518, 866) | Keeping terminal identities and poles separate while reshaping a wire |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (1139), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1202, 1299), `crates/openecraft-canvas/src/editor/tests.rs` (1500, 1525, 1568) | Dragging from an immutable route, keeping both pins attached and straightening one wire across a save |
+| Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (988) | Completing a wire with Enter at a valid pin |
 
 ```text
 MIT License

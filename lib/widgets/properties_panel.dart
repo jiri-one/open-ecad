@@ -260,19 +260,36 @@ class PropertiesPanel extends StatelessWidget {
     }
     if (selectionCount == 1 && wires.isNotEmpty) {
       final wire = wires.single;
+      final source = controller.project;
+      final blocked = controller.showingProposal || controller.readOnly;
       return ListView(
         padding: const EdgeInsets.all(18),
         children: [
           Text(wireSelectionLabel(controller.resolver, controller.sheet, wire)),
           const SizedBox(height: 12),
           Text(Msg.selectWireEnds.render()),
-          if (wire.isAutomatic)
-            Text(l10n.anAutomaticConnectionCannotBeDeletedAs)
-          else
+          if (wire.isAutomatic) ...[
+            Text(l10n.anAutomaticConnectionCannotBeDeletedAs),
             OutlinedButton(
-              onPressed: () => controller.deleteWire(wire.id),
+              onPressed:
+                  blocked
+                      ? null
+                      : () => controller.makeWireManual(source, wire),
+              child: Text(l10n.makeWireManual),
+            ),
+          ] else ...[
+            Text(l10n.dragWireSegment),
+            if (WireEdit.straighten(controller.sheet, wire) case final edit?)
+              OutlinedButton(
+                onPressed:
+                    blocked ? null : () => controller.editWire(source, edit),
+                child: Text(l10n.straightenWire),
+              ),
+            OutlinedButton(
+              onPressed: blocked ? null : () => controller.deleteWire(wire.id),
               child: Text(l10n.removeWire),
             ),
+          ],
         ],
       );
     }
