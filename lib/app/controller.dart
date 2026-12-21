@@ -2704,7 +2704,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
-    _saveGuard.clear();
+    _saveGuard.dispose();
     _session.dispose();
     _requestId++;
     findings.dispose();

@@ -571,7 +571,10 @@ The status bar shows save progress and lets you retry a failed write. The
 editor waits for pending saves when you close a project or the desktop window.
 If saving fails, you can keep editing, save a copy or close and lose unsaved
 changes. **Before closing a browser tab**, wait for the status bar to confirm
-that each edited project is saved. Closing the tab can interrupt a write.
+that each edited project is saved. The editor asks the browser to confirm
+closing while a save is pending. Browsers can suppress this prompt. If the
+editor finds a later pending revision when restoring a local copy, it warns
+you in the status bar. Check your last changes before continuing.
 
 After a local write error, the editor still tries to update the source file.
 It warns you if the local copy remains out of date. If another window has

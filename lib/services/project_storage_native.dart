@@ -14,6 +14,7 @@ ProjectStorage createProjectStorage() => FileProjectStorage();
 class WorkingCopyGuard {
   void pending(String id, int revision) {}
   void clear() {}
+  void dispose() {}
   bool mayBeOutdated(String id, int revision) => false;
 }
 

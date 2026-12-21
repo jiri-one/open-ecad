@@ -12,11 +12,16 @@ import 'project_storage.dart';
 ProjectStorage createProjectStorage() => BrowserProjectStorage();
 
 class WorkingCopyGuard {
+  WorkingCopyGuard() {
+    web.window.addEventListener('beforeunload', _preventClose);
+  }
+
   static String _prefix(String id) => 'open_ecad.pending.$id.';
   late final _writer = newId('writer');
   String? _key;
-  final _preventClose =
+  late final _preventClose =
       ((web.BeforeUnloadEvent event) {
+        if (_key == null) return;
         event.preventDefault();
         event.returnValue = 'true';
       }).toJS;
@@ -26,7 +31,6 @@ class WorkingCopyGuard {
     if (_key != key) {
       clear();
       _key = key;
-      web.window.addEventListener('beforeunload', _preventClose);
     }
     // A forced close can interrupt IndexedDB even after beforeunload.
     try {
@@ -40,10 +44,14 @@ class WorkingCopyGuard {
     final key = _key;
     if (key == null) return;
     _key = null;
-    web.window.removeEventListener('beforeunload', _preventClose);
     try {
       web.window.localStorage.removeItem(key);
     } catch (_) {}
+  }
+
+  void dispose() {
+    web.window.removeEventListener('beforeunload', _preventClose);
+    clear();
   }
 
   bool mayBeOutdated(String id, int revision) {
@@ -56,6 +64,10 @@ class WorkingCopyGuard {
         final pending = int.tryParse(storage.getItem(key) ?? '');
         if (pending != null && pending > revision) return true;
       }
+      // A full store can allow reads while rejecting pending revision markers.
+      final probe = 'open_ecad.probe.$id.$_writer';
+      storage.setItem(probe, '$revision');
+      storage.removeItem(probe);
       return false;
     } catch (_) {
       return true;

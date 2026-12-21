@@ -3,6 +3,7 @@
 library;
 
 import 'dart:async';
+import 'dart:js_interop';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,8 +55,18 @@ void main() {
       final id = editor.documentSessionId;
       expect(await editor.flushWorkingCopy(), isTrue);
       expect(_wouldPrompt(), isFalse);
+      var prevented = false;
+      final observer =
+          ((web.Event e) {
+            prevented = e.defaultPrevented;
+          }).toJS;
+      web.window.addEventListener('beforeunload', observer);
+      addTearDown(
+        () => web.window.removeEventListener('beforeunload', observer),
+      );
       expect(editor.execute([const RenameProject('First')], 'First'), isTrue);
       expect(_wouldPrompt(), isTrue);
+      expect(prevented, isTrue);
       await storage.writing.future;
       editor.undo();
       expect(_wouldPrompt(), isTrue);
@@ -71,7 +82,9 @@ void main() {
       storage.resume.complete();
       expect(await editor.flushWorkingCopy(), isTrue);
       expect(_wouldPrompt(), isFalse);
-      expect(WorkingCopyGuard().mayBeOutdated(id, 0), isFalse);
+      final guard = WorkingCopyGuard();
+      addTearDown(guard.dispose);
+      expect(guard.mayBeOutdated(id, 0), isFalse);
       expect(await other.restoreWorkingCopy(id), isTrue);
       expect(await other.flushWorkingCopy(), isTrue);
       expect(other.project.revision, 2);
@@ -105,8 +118,8 @@ void main() {
 
   test('writers only release their own document guard', () {
     final first = WorkingCopyGuard(), second = WorkingCopyGuard();
-    addTearDown(first.clear);
-    addTearDown(second.clear);
+    addTearDown(first.dispose);
+    addTearDown(second.dispose);
     final id = newId('session');
     first.pending(id, 4);
     second.pending(id, 3);
