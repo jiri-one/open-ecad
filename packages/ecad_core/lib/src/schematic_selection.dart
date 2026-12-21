@@ -813,7 +813,7 @@ class SchematicSelection {
               ? null
               : [for (final c in project.components) restored[c.id] ?? c],
     );
-    requireValidProject(withIncoming(next, moved));
+    requireValidProject(withIncoming(next, moved), beforePlacement: true);
     return (
       preview: next.copyWith(
         pages: [moved],
@@ -1669,15 +1669,12 @@ class SchematicSelection {
               articles: [...project.articles, ...articles],
               continuationLinks: [...project.continuationLinks, ...links],
             );
-    // AddSheet installs the new profile and conductors in the same transaction.
-    final installsConnections =
-        wholeSheet &&
-        destination.sheetById(cloned.id) == null &&
-        preview.components.any(
-          (c) => c.cable?.rows.any((r) => r.connection != null) == true,
-        );
-    if (!updating && !installsConnections)
-      requireValidProject(withIncoming(destination, cloned));
+    // At their original position the copied contacts can obscure the source wires.
+    if (!updating)
+      requireValidProject(
+        withIncoming(destination, cloned),
+        beforePlacement: true,
+      );
     yield (
       preview: preview,
       destination: destination,

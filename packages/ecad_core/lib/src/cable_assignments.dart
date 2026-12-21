@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'autoconnect.dart';
 import 'commands.dart';
 import 'graphics.dart';
 import 'model.dart';
@@ -9,6 +10,87 @@ import 'wire_numbering.dart';
 
 typedef CoreOwner = ({Component cable, CableCore core});
 typedef CableCrossing = ({Vec2 point, String wireId, double fraction});
+
+final class CopiedCableWires {
+  CopiedCableWires(Sheet source, this._commands) {
+    final attached = <String>{};
+    for (final edit in _commands) {
+      final cable = switch (edit) {
+        AddComponent() => edit.component.cable,
+        UpdateComponent() => edit.component.cable,
+        _ => null,
+      };
+      if (cable == null) continue;
+      for (final row in cable.rows) {
+        if (row.connection case final link?) attached.add(link.wireId);
+      }
+    }
+    if (attached.isEmpty) return;
+    for (final wire in AutoConnect.wires(source)) {
+      if (attached.contains(wire.id)) _contacts[wire.id] = wire.orderedEnds;
+    }
+  }
+
+  final List<EcadCommand> _commands;
+  final _contacts = <String, (WireEndpoint, WireEndpoint)>{};
+
+  List<EcadCommand> commandsOn(Sheet Function() placed) =>
+      _contacts.isEmpty ? _commands : rebindCommands(changesOn(placed()));
+
+  Map<String, String> changesOn(Sheet placed) {
+    if (_contacts.isEmpty) return const {};
+    final ids = <(WireEndpoint, WireEndpoint), String?>{};
+    for (final wire in AutoConnect.wires(placed)) {
+      final pair = wire.orderedEnds;
+      ids[pair] = ids.containsKey(pair) ? null : wire.id;
+    }
+    final changed = <String, String>{};
+    for (final entry in _contacts.entries) {
+      final id = ids[entry.value];
+      if (id == null) throw CableAssignments._stale;
+      if (id != entry.key) changed[entry.key] = id;
+    }
+    return changed;
+  }
+
+  static Component rebind(Component component, Map<String, String> changes) {
+    final cable = component.cable;
+    if (cable == null ||
+        !cable.rows.any((row) => changes.containsKey(row.connection?.wireId))) {
+      return component;
+    }
+    return component.copyWith(
+      cable: cable.copyWith(
+        cores: CableCores([
+          for (final row in cable.rows)
+            if (row.connection case final link?
+                when changes.containsKey(link.wireId))
+              row.assign(
+                CoreConnection(changes[link.wireId]!, link.from, link.to),
+              )
+            else
+              row,
+        ]),
+      ),
+    );
+  }
+
+  List<EcadCommand> rebindCommands(Map<String, String> changes) =>
+      changes.isEmpty
+          ? _commands
+          : [
+            for (final command in _commands)
+              switch (command) {
+                AddComponent() => AddComponent(
+                  rebind(command.component, changes),
+                ),
+                UpdateComponent() => UpdateComponent(
+                  rebind(command.component, changes),
+                ),
+                _ => command,
+              },
+          ];
+}
 
 final class CableAssignments {
   factory CableAssignments(EcadProject project) =>
@@ -263,7 +345,21 @@ final class CableAssignments {
       return after;
     final resolver = ProjectResolver(project);
     final moved = <String, DrawingElement>{};
-    late final wires = {for (final w in resolver.wires(after)) w.id: w};
+    late final afterWires = {for (final w in resolver.wires(after)) w.id: w};
+    final paired = before.continuations.any((m) => m.pairGroup != null);
+    Iterable<PhysicalConnection> parts(String wireId) sync* {
+      if (!paired) {
+        if (PhysicalConnections(before).ofWire(wireId) case final path?)
+          yield path;
+        return;
+      }
+      final target = wires.targetFor(wireId);
+      if (target == null) return;
+      for (final part in target.parts) {
+        if (part.sheet.id == before.id) yield part.path;
+      }
+    }
+
     for (final g in before.graphics) {
       if (g.cableId == null ||
           !identical(g, after.graphicById(g.id)) ||
@@ -274,10 +370,10 @@ final class CableAssignments {
       final routes = <Wire, List<Vec2>>{};
       for (final row in spec.rows) {
         if (row.connection case final link?) {
-          final path = PhysicalConnections(before).ofWire(link.wireId);
-          if (path == null) continue;
-          for (final step in path.steps) {
-            routes[step.wire] = resolver.wirePath(before, step.wire);
+          for (final path in parts(link.wireId)) {
+            for (final step in path.steps) {
+              routes[step.wire] = resolver.wirePath(before, step.wire);
+            }
           }
         }
       }
@@ -289,7 +385,7 @@ final class CableAssignments {
         {for (final entry in routes.entries) entry.key.id: entry.value},
         {
           for (final h in hits)
-            if (wires[h.wireId] case final w?)
+            if (afterWires[h.wireId] case final w?)
               w.id: resolver.wirePath(after, w),
         },
       );

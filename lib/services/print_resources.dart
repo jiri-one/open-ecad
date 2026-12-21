@@ -196,7 +196,17 @@ class _VectorText {
     final fonts = pdf?.assets ?? ExportFonts.loaded;
     late final direct = clusters.map((c) => c.cluster.base).join() == source;
     final out = StringBuffer();
-    if (pdf case final renderer?) {
+    if (fonts == null && run != null && run.source != source) {
+      final wrapper =
+          source.isEmpty
+              ? '<g aria-hidden="true">'
+              : '<g role="img" aria-label="${_escapeXml(source)}">';
+      return '$wrapper<text$data x="${_n(x)}" y="${_n(y)}" font-size="${_n(size)}" '
+          'font-family="${ExportFonts.svgFamily}"$style>${_escapeXml(run.source)}</text></g>';
+    }
+    if (source.isEmpty) {
+      if (pdf == null) out.write('<g><g aria-hidden="true">');
+    } else if (pdf case final renderer?) {
       final needsOutline = !direct || _pdfOutline.hasMatch(source);
       out.write(
         renderer.render(

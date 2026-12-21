@@ -12,6 +12,7 @@ import '../editor/schematic_canvas.dart';
 import '../l10n/language.dart';
 import '../services/wire_hover_info.dart';
 import 'diagnostic_text.dart';
+import 'report_view.dart';
 
 Future<void> showMcpConnection(BuildContext context, EditorController app) =>
     showDialog<void>(
@@ -257,7 +258,7 @@ class _ReviewState extends State<_Review> {
               onPressed: () => setState(() => original = !original),
               child: Text(original ? l10n.mcpAfter : l10n.mcpBefore),
             ),
-            if (!mounting) ...[
+            if (!mounting && view.sheet.report == null) ...[
               IconButton(
                 tooltip: l10n.zoomOut,
                 onPressed: viewport.zoomOut,
@@ -283,6 +284,12 @@ class _ReviewState extends State<_Review> {
                     resolver: view.resolver,
                     sheet: view.sheet,
                     palette: EcadColors.of(context).canvasPalette,
+                  )
+                  : view.sheet.report != null
+                  ? ReportPreview(
+                    key: ObjectKey(view.project),
+                    project: view.project,
+                    sheetId: view.sheet.id,
                   )
                   : SchematicCanvas(
                     sheet: view.sheet,
@@ -367,6 +374,7 @@ class _ReviewState extends State<_Review> {
       'component' => l10n.component,
       'duct' => Msg.cableDuct.render(),
       'cabinetWiring' => Msg.cabinetWiring.render(),
+      'report' => Msg.reportTemplate.render(),
       'device' => l10n.mcpDevice,
       'terminal' => l10n.terminal,
       'function' => l10n.mcpFunction,
@@ -454,6 +462,12 @@ class _Labels {
           '${l10n.ductLimit} ${number(d.limitPercent)}',
         ].join(' · ');
       }
+    }
+    if (item.type == 'report') {
+      return sheet.report!
+          .visibleColumns(project)
+          .map((c) => c.title(project.documentLanguage))
+          .join(' · ');
     }
     if (item.type == 'terminal' || item.type == 'function') {
       if (parts[item.id] case (final component, final part)) {

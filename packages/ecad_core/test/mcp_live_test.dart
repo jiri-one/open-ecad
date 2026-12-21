@@ -125,6 +125,83 @@ void main() {
   });
 
   test(
+    'a report template stays pending until approval and undoes in one step',
+    () async {
+      final initial = DemoProject.create().copyWith(id: engine.project.id);
+      engine = ProjectEngine(initial);
+      const id = 'sheet_components';
+      const action = {
+        'op': 'set_report_template',
+        'template': {
+          'columns': [
+            {'field': 'device', 'header': 'ID', 'width': 20},
+            {'field': 'quantity', 'alignment': 'right'},
+          ],
+          'groupBy': 'location',
+          'totals': true,
+        },
+      };
+      final change = {
+        ..._batch(status),
+        'sheetId': id,
+        'actions': [action],
+      };
+      final invalid = await session.call('propose_actions', {
+        ...change,
+        'requestId': 'mixed',
+        'actions': [action, action],
+      });
+      expect(invalid['code'], 'invalid_schema');
+      final overflowing = await session.call('propose_actions', {
+        ...change,
+        'requestId': 'overflow',
+        'actions': [
+          {
+            'op': 'set_report_template',
+            'template': {
+              'columns': [
+                {'field': 'device', 'header': 'W\n' * 59},
+              ],
+            },
+          },
+        ],
+      });
+      expect(
+        overflowing['code'],
+        'invalid_report_layout',
+        reason: '$overflowing',
+      );
+      expect(session.pending, isNull);
+      final proposed = await session.call('propose_actions', change);
+      expect(proposed['status'], 'pending', reason: '$proposed');
+      expect(engine.canUndo, isFalse);
+      final pending = session.pending!;
+      expect(pending.plan.commands.single, isA<UpdateSheet>());
+      expect(
+        pending.after.sheetById(id)!.report!.template!.toJson(),
+        action['template'],
+      );
+      expect(
+        session.approve(pending, () {
+          engine.execute(
+            pending.plan.commands,
+            expectedRevision: pending.before.revision,
+          );
+          return true;
+        }),
+        isTrue,
+      );
+      expect(engine.undoHistory, hasLength(1));
+      expect(
+        (await session.call('list_report_rows', {'sheetId': id}))['fields'],
+        ['device', 'quantity'],
+      );
+      expect(engine.undo(), isTrue);
+      expect(engine.project.sameContent(initial), isTrue);
+    },
+  );
+
+  test(
     'a proposed insertion cannot change a locked component report',
     () async {
       final initial = _empty();

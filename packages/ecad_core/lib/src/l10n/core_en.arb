@@ -1621,7 +1621,7 @@
   "sheets": "Sheets",
   "components": "Components",
   "description": "Description",
-  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
   "@cliUsage": {
     "placeholders": {
       "languages": {
@@ -2269,7 +2269,7 @@
   "listConnectorPinsHelp": "List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.",
   "listTerminalStripsHelp": "List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.",
   "listTerminalLevelsHelp": "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
-  "listReportRowsHelp": "Read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
+  "listReportRowsHelp": "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
   "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
   "listComponentsHelp": "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
   "listBomItemsHelp": "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
@@ -2311,7 +2311,7 @@
   "describeActionsHelp": "Read the editor assistant’s action schemas. Supply standalone actions alone. On a mounting sheet use set_duct with stock in metres and the axis start in mm. Omit ductId to insert, pass it to replace. Use delete_duct to remove a cut and set_cabinet_wiring to set a door hinge, loop and reserve. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.",
   "previewActionsHelp": "Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.",
   "editorStatusHelp": "Request pairing and check editor confirmation. Once connected, read documentId, sessionId, revision and now (Unix milliseconds).",
-  "proposeActionsHelp": "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable, set_cable_cores and cabinet wiring actions individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
+  "proposeActionsHelp": "Submit one batch for user review in the editor. Submit refresh_line_view, mark_cable, set_cable_cores, set_report_template and cabinet wiring actions individually. Only the user can apply it. Use a unique requestId, issuedAt from editor_status.now (valid for two minutes), the current revision, sheet and an explicit selection. Retry unchanged with the same ID or use proposal_status.",
   "proposalStatusHelp": "Check the outcome of an earlier proposal in this document and session.",
   "documentCharacters": "The text contains a character that cannot be printed.",
   "captionCharacters": "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
@@ -2794,5 +2794,73 @@
       }
     }
   },
-  "ductViewRequired": "Select a mounting view to edit ducts."
+  "ductViewRequired": "Select a mounting view to edit ducts.",
+  "reportTemplate": "Report template",
+  "reportSelectColumn": "Select at least one report column.",
+  "invalidReportColumn": "Column “{field}” is invalid for this report or appears twice.",
+  "@invalidReportColumn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidReportOptions": "Check the filter, sort and group columns for this report.",
+  "reportTotalRows": "Total · row count {count}",
+  "@reportTotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportSubtotalRows": "Subtotal · row count {count}",
+  "@reportSubtotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportGroupValue": "Group · {column} · {value}",
+  "@reportGroupValue": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportGroupEmpty": "No value",
+  "reportPartsQuantity": "Assembly parts · {value}",
+  "@reportPartsQuantity": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportFilterSummary": "Filter · {column} · {pattern}",
+  "@reportFilterSummary": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "reportProjectSummary": "Entire project · {summary}",
+  "@reportProjectSummary": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTemplateAlone": "Submit the report template change separately.",
+  "purchaseNoPrice": "No price"
 }

@@ -210,6 +210,47 @@ void main() {
     },
   );
 
+  test(
+    'a saved wiring template shows route length or the labelled estimate',
+    () {
+      final p = routedPanel();
+      final sheet = Sheet(
+        id: 'list',
+        name: 'Wiring',
+        number: '3',
+        type: SheetType.billOfMaterials,
+        report: BomTableSpec(
+          kind: BomReportKind.wiring,
+          template: ReportTemplate(
+            columns: const [
+              ReportColumn(ReportField.wireLength),
+              ReportColumn(ReportField.from),
+            ],
+          ),
+        ),
+      );
+      final layout = p.mountingLayouts.single;
+      for (final mounted in [true, false]) {
+        final project = p.copyWith(
+          pages: [...p.pages, sheet],
+          mountingLayouts: [mounted ? layout : layout.copyWith(placements: [])],
+        );
+        final report = buildReport(project, sheet);
+        final cells = report.rows.single.cells;
+        expect(cells.first, mounted ? '290.0' : contains('estimate'));
+        expect(
+          buildReport(project, sheet, forCsv: true).rows.single.cells,
+          cells,
+        );
+        final result = ProjectReadTools(
+          project,
+        ).call('list_report_rows', {'sheetId': sheet.id});
+        expect(result['fields'], ['wireLength', 'from']);
+        expect(((result['items'] as List).single as Map)['cells'], cells);
+      }
+    },
+  );
+
   for (final (y, gap, length) in [
     (115.0, 0.0, 296.0),
     (117.0, 0.0, 300.0),

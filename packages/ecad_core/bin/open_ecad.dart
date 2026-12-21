@@ -152,10 +152,18 @@ Future<int> _run(List<String> arguments) async {
       return errors == 0 ? 0 : 1;
     case 'report':
       final csv = args.remove('--csv');
-      if (args.length != 2) _usageError();
-      final kind = BomReportKind.parseWiringReport(args.last);
+      final bySheet = args.length == 3 && args[1] == '--sheet';
+      if (!bySheet && args.length != 2) _usageError();
+      final kind = bySheet ? null : BomReportKind.parseWiringReport(args.last);
       final project = EcadProject.fromJson(await _readJson(args.first));
-      final table = buildWiringTable(project, kind);
+      final ReportTable table =
+          kind == null
+              ? buildReport(
+                project,
+                project.sheetById(args.last) ?? (throw missingSheet(args.last)),
+                forCsv: csv,
+              )
+              : buildWiringTable(project, kind);
       if (csv) {
         final output = reportCsv(table.columns, table.rows);
         stdout.add(

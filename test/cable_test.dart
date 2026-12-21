@@ -5,6 +5,8 @@ import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -20,6 +22,9 @@ import 'package:open_ecad/widgets/inventory.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cable_fixture.dart';
+import '../packages/ecad_core/test/support.dart'
+    show block, syntheticComponent, terminalProject;
+import 'clipboard_service_test.dart' show capture, prepare;
 import 'localization_test.dart' show pdfText;
 import 'mirror_test.dart' show mountEditor, rightClick, screenPoint;
 
@@ -73,9 +78,188 @@ Future<void> _enter(WidgetTester tester, String label, String value) async {
 Future<void> _save(WidgetTester tester) =>
     _tap(tester, find.widgetWithText(FilledButton, l10n.save));
 
+EcadProject _wiredTerminals({bool manual = false}) {
+  final base = terminalProject(const {
+    'a': Vec2(200, 100),
+    'b': Vec2(200, 350),
+  });
+  final sheet = base.pages.single;
+  final auto = AutoConnect.automaticWires(sheet).single;
+  final p = base.copyWith(
+    components: [
+      ...base.components,
+      const Component(
+        id: 'lead',
+        designation: '-W5',
+        kind: ComponentKind.material,
+        quantity: Quantity.millimetres(null),
+        cable: CableSpec(type: 'Control', coreCount: 2),
+      ),
+    ],
+    pages: [
+      sheet.copyWith(
+        wires: [if (manual) Wire(id: 'wire', from: auto.from, to: auto.to)],
+        graphics: [
+          drawingFromPoints(
+            'mark',
+            DrawingGeometry(DrawingShape.line, const [
+              Vec2(125, 215),
+              Vec2(275, 215),
+            ]),
+          ),
+        ],
+      ),
+    ],
+  );
+  final edit = CableAssignments(p).across('lead', sheet.id, 'mark');
+  return (ProjectEngine(p)..execute(edit.commandsFor(p))).project;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+  testWidgets(
+    'a blocked paste over an assigned auto wire recovers on moving away',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final base = _wiredTerminals();
+      final sheet = base.pages.single;
+      final wall = block('wall', const Vec2(680, 220), PortSide.top);
+      final p = base.copyWith(
+        components: [...base.components, syntheticComponent(wall)],
+        pages: [
+          sheet.copyWith(devices: [...sheet.devices, wall]),
+        ],
+      );
+      var text = '';
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          text = (call.arguments as Map)['text'] as String;
+        }
+        if (call.method == 'Clipboard.getData') return {'text': text};
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      final app = await mountEditor(tester, p);
+      app.select({'wall'});
+      await app.copySelectionToClipboard();
+      await app.beginClipboardPaste();
+      await tester.pumpAndSettle();
+      final preview = app.pastePreview!;
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final free = screenPoint(tester, app, const Vec2(480, 220));
+      await mouse.addPointer(location: free);
+      await tester.pump();
+      await mouse.moveTo(screenPoint(tester, app, const Vec2(200, 280)));
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      expect(find.text(l10n.occupiedChooseAClearPosition), findsOneWidget);
+      expect(app.project, same(p));
+      await mouse.moveTo(free);
+      await tester.pump();
+      expect(find.text(l10n.occupiedChooseAClearPosition), findsNothing);
+      expect(app.pastePreview, same(preview));
+      expect(
+        app.placeClipboard(app.viewport.pastePosition!),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.sheet.devices, hasLength(4));
+      await mouse.removePointer();
+    },
+  );
+
+  test('an assigned automatic wire can be duplicated on its own sheet', () {
+    final p = _wiredTerminals();
+    final fragment = capture(p, {'a', 'b', 'mark'});
+    final copy = prepare(fragment, p);
+    final engine = ProjectEngine(p)
+      ..execute(copy.commandsAt(copy.anchor + const Vec2(350, 0)));
+    final wires = AutoConnect.automaticWires(engine.project.pages.single);
+    expect(wires, hasLength(2));
+    final index = CableAssignments(engine.project);
+    expect(wires.map((w) => index.owner(w.id)!.cable.id).toSet(), hasLength(2));
+    final response = ProjectReadTools(p).call('preview_actions', {
+      'sheetId': 'sheet',
+      'baseRevision': p.revision,
+      'selectedDeviceIds': ['a', 'b'],
+      'actions': [
+        {'op': 'duplicate_selected', 'count': 1},
+      ],
+    });
+    expect(response['valid'], isTrue, reason: response.toString());
+  });
+
+  test(
+    'rotated terminal copies keep the actual automatic wire in the preview and commit',
+    () {
+      final p = _wiredTerminals();
+      final fragment = capture(p, {'a', 'b', 'mark'});
+      const position = Vec2(530, 380);
+      for (final existing in [false, true]) {
+        final target = EcadProject(
+          id: 'other',
+          name: 'Test',
+          pages: [Sheet(id: 'new', number: '1', name: 'Empty')],
+          components: [
+            if (existing)
+              p
+                  .componentById('lead')!
+                  .copyWith(
+                    id: 'target',
+                    cable: const CableSpec(type: 'Control', coreCount: 2),
+                  ),
+          ],
+        );
+        final initial = fragment.prepare(
+          project: target,
+          target: target.pages.single,
+          sessionId: 'target',
+          instanceId: 'instance',
+          generation: 1,
+          cableTargets: {if (existing) 'lead': 'target'},
+        );
+        for (final angle in [90.0, 180.0, 270.0, 0.0]) {
+          final copy = initial.transformed(SymbolTransform(rotation: angle));
+          final placed = copy.previewAt(position);
+          expect(placed.layout.cableLabels, hasLength(2));
+          final engine = ProjectEngine(target)
+            ..execute(copy.commandsAt(position));
+          for (final doc in [copy.preview, placed.project, engine.project]) {
+            final wire = AutoConnect.automaticWires(doc.pages.single).single;
+            final owner = CableAssignments(doc).owner(wire.id)!;
+            expect(owner.core.connection!.wireId, wire.id);
+            if (existing) expect(owner.cable.id, 'target');
+          }
+        }
+      }
+    },
+  );
+
+  test('two copies of an assigned manual wire commit and undo as a batch', () {
+    final initial = _wiredTerminals(manual: true);
+    final numbered = ProjectEngine(initial)
+      ..execute([WireNumbering(initial).preview(start: 101).command]);
+    final p = numbered.project;
+    final copy = multipleSchematicCopies(
+      p,
+      p.pages.single,
+      {'a', 'b', 'mark'},
+      2,
+      const Vec2(220, 40),
+    );
+    final engine = ProjectEngine(p)..execute(copy.commands);
+    final wires = engine.project.pages.single.wires;
+    expect(wires, hasLength(3));
+    expect(copy.commands.whereType<NumberPastedWires>(), isEmpty);
+    final index = CableAssignments(engine.project);
+    expect(wires.map((w) => index.owner(w.id)!.cable.id).toSet(), hasLength(3));
+    expect(engine.undo(), isTrue);
+    expect(engine.project.sameContent(p), isTrue);
+  });
   DrawingElement line() => drawingFromPoints(
     'line',
     DrawingGeometry(DrawingShape.line, const [Vec2(240, 110), Vec2(240, 240)]),
@@ -385,12 +569,11 @@ void main() {
       final key = ('line', rows.first.id);
       final original = layout().cableLabels[key]!;
       expect(original.text, 'Ftw-22');
-      final label = SchematicLabel(
-        'line',
-        LabelPart.cable,
-        original.bounds,
-        portId: rows.first.id,
-      );
+      final label = layout().labels
+          .query(original.bounds)
+          .singleWhere(
+            (l) => l.part == LabelPart.cable && l.portId == rows.first.id,
+          );
       expect(label.hasAnchor(sheet()), isFalse);
       engine.execute([label.move(sheet(), const Offset(400, 270))]);
       expect(label.hasAnchor(sheet()), isTrue);

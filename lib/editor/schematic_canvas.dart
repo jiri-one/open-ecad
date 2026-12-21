@@ -1110,8 +1110,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     final preview = widget.pastePreview, position = _pastePosition;
     if (preview != null && position != null) {
-      return _scene.occupancy.blocksPaste(preview.previewAt(position)) ||
-          !preview.allowsPosition(position);
+      return _scene.occupancy.blocksPaste(preview.previewAt(position));
     }
     return _previewPositions.isNotEmpty &&
         _scene.occupancy.blocksMove(

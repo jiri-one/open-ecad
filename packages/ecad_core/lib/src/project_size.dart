@@ -158,7 +158,7 @@ class _FileSize {
             f.titles.byType.values.fold<int>(0, (n, id) => n + 32 + _size(id)),
       SheetDocument d => 32 + _size(d.name) + d.encodedLength,
       MountingView m => 512 + _size(m.layoutId),
-      BomTableSpec r => 96 + _size(r.title) + _size(r.note),
+      BomTableSpec r => _size(r.toJson()),
       Map<Object?, Object?> map => map.entries.fold<int>(
         2,
         (n, e) => n + _size(e.key) + 2 + _size(e.value),
