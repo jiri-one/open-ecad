@@ -8,6 +8,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/live_findings.dart';
@@ -147,7 +148,7 @@ void _insideOwner(Rect ink, Rect body, String reason) {
 }
 
 class _Drawing {
-  _Drawing(String svg, Sheet sheet) {
+  _Drawing(this.svg, Sheet sheet) {
     final start = svg.indexOf('<svg data-sheet="${sheet.id}"');
     final end = svg.indexOf('</svg>', start);
     final page = XmlDocument.parse(svg.substring(start, end + 6)).rootElement;
@@ -343,6 +344,7 @@ class _Drawing {
     }
   }
 
+  final String svg;
   late final Rect clip, paper;
   final bodies = <String, Rect>{};
   final markClips = <Rect>{};
@@ -559,41 +561,88 @@ _Drawing _checkDrawing(
   return drawing;
 }
 
+Map<String, Object> _regions(Sheet sheet, _Drawing drawing) {
+  final paper = SheetTransform(sheet);
+  List<double> at(Offset p) {
+    final r = paper.toPdfPoints(Vec2(p.dx, p.dy));
+    return [r.x, r.y];
+  }
+
+  List<double> box(Rect r) => [...at(r.topLeft), ...at(r.bottomRight)];
+  return {
+    'window': box(drawing.clip),
+    'rows': [
+      for (final row in drawing.textRows) [row.text, box(row.bounds)],
+    ],
+    'strokes': [
+      for (final l in drawing.lines)
+        if (_isMark(l.kind) || l.kind.endsWith('-leader'))
+          [
+            '${l.kind} ${l.id}',
+            [...at(l.a), ...at(l.b)],
+          ],
+    ],
+    'interiors': {
+      for (final e in drawing.interiors.entries)
+        if (!e.value.isEmpty) e.key: box(e.value),
+    },
+    'exclusions': {
+      for (final e in drawing.exclusions.entries) e.key: box(e.value),
+    },
+    'marks': [
+      for (final r in drawing.markClips) box(r),
+      for (final row in drawing.textRows)
+        if (row.kind == 'mounting-label') box(row.bounds.inflate(1)),
+    ],
+  };
+}
+
 Future<void> _checkPdf(
   EcadProject project,
   _Drawing drawing, {
   ExportOptions options = const ExportOptions(),
+}) => _checkPages(project, [drawing], options: options);
+
+Future<void> _checkPages(
+  EcadProject project,
+  List<_Drawing> pages, {
+  required ExportOptions options,
+  bool blank = false,
 }) async {
   final pdf = await ProjectExportService().pdf(project, options: options);
   expect(pdf, isNotEmpty);
   final python = Platform.environment['ECAD_PDF_PYTHON'];
   if (python == null) return;
-  final process = await Process.start(python, [
-    '-I',
-    '-c',
-    r'''
-import json, sys, pymupdf
-doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
-page = doc[0]
-print(json.dumps({
-    "rects":[[*p["rect"],p["width"]] for p in page.get_drawings() if p["color"]],
-    "clips":[list(p["scissor"]) for p in page.get_drawings(extended=True) if p["type"]=="clip"],
-    "rings":[[*p["rect"],p["width"]] for p in page.get_drawings() if p["color"] and
-             any(s[0]=="c" for s in p["items"])],
-    "lines":[[*s[1],*s[2],path["width"] or 0] for path in page.get_drawings()
-             for s in path["items"] if s[0]=="l"],
-    "texts":[[s["text"], *s["bbox"]] for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT | pymupdf.TEXT_PRESERVE_SPANS | pymupdf.TEXT_INHIBIT_SPACES)["blocks"]
-             for line in b.get("lines", []) for s in line["spans"]],
-}))
-''',
-  ]);
+  expect(pages, hasLength(project.pages.length));
+  final process = await Process.start(python, ['-I', 'test/cabinet_ink.py']);
   final text = process.stdout.transform(utf8.decoder).join();
   final error = process.stderr.transform(utf8.decoder).join();
-  process.stdin.add(pdf);
+  process.stdin
+    ..writeln(
+      jsonEncode({
+        'length': pdf.length,
+        'blank': blank,
+        'pages': [
+          for (final (i, sheet) in project.pages.indexed)
+            _regions(sheet, pages[i]),
+        ],
+      }),
+    )
+    ..add(pdf)
+    ..add(utf8.encode(pages.first.svg));
   await process.stdin.close();
   expect(await process.exitCode, 0, reason: await error);
-  final data = jsonDecode(await text) as Map<String, dynamic>;
-  final paper = SheetTransform(project.pages.first);
+  final data = jsonDecode(await text) as List;
+  for (final (i, sheet) in project.pages.indexed) {
+    _checkVectors(SheetTransform(sheet), pages[i], data[i]);
+  }
+}
+
+void _checkVectors(
+  SheetTransform paper,
+  _Drawing drawing,
+  Map<String, dynamic> data,
+) {
   Offset point(Offset p) {
     final r = paper.toPdfPoints(Vec2(p.dx, p.dy));
     return Offset(r.x, r.y);
@@ -915,7 +964,9 @@ EcadProject _twoViews(CableEntry? entry) {
   return EcadProject.fromJson(jsonDecode(jsonEncode(engine.project.toJson())));
 }
 
-void _checkIds(String svg) {
+void _checkIds(EcadProject project, String svg) {
+  final layout = layoutDocument(project);
+  final resolver = ProjectResolver(project);
   final document = XmlDocument.parse(svg);
   final ids = <String, XmlElement>{};
   for (final e in document.descendants.whereType<XmlElement>()) {
@@ -928,6 +979,9 @@ void _checkIds(String svg) {
   final pages = document.findAllElements('svg').skip(1);
   expect(pages, hasLength(2));
   for (final (i, page) in pages.indexed) {
+    final source = layout.pages[i];
+    final guides = CabinetGuides.forSheet(resolver, source.sheet);
+    var frameIndex = 0;
     for (final node in page.descendants.whereType<XmlElement>()) {
       for (final attr in node.attributes) {
         for (final ref in RegExp(r'url\(#([^)]+)\)').allMatches(attr.value)) {
@@ -945,10 +999,28 @@ void _checkIds(String svg) {
                   ? 'viewport'
                   : 'mark';
           expect(id, startsWith('p${i}_${role}_'));
+          final Rect expected;
+          if (frame) {
+            expected = source.frame.lines[frameIndex++].clip;
+          } else if (role == 'viewport') {
+            expected = guides.printWindow;
+          } else {
+            final key = node.attributes.singleWhere(
+              (a) => a.name.local.startsWith('data-'),
+            );
+            final kind = key.name.local.substring(5).replaceFirst('-ring', '');
+            expected = guides.markClip(kind, key.value)!;
+          }
+          final rect = target.getElement('rect')!;
+          expect(_number(rect, 'x'), closeTo(expected.left, .001));
+          expect(_number(rect, 'y'), closeTo(expected.top, .001));
+          expect(_number(rect, 'width'), closeTo(expected.width, .001));
+          expect(_number(rect, 'height'), closeTo(expected.height, .001));
           used.add(id);
         }
       }
     }
+    expect(frameIndex, source.frame.lines.length);
   }
   expect(used, unorderedEquals(ids.keys));
 }
@@ -965,7 +1037,8 @@ void main() {
     for (final entry in [null, CableEntry.top]) {
       final project = _twoViews(entry);
       final svg = ProjectExportService().svg(project, options: options);
-      _checkIds(svg);
+      _checkIds(project, svg);
+      final drawings = <_Drawing>[];
       for (final sheet in project.pages) {
         final drawing = _checkDrawing(
           project,
@@ -975,7 +1048,9 @@ void main() {
         );
         expect(drawing.texts.single.text, '-K0');
         if (entry != null) expect(drawing.markClips, isNotEmpty);
+        drawings.add(drawing);
       }
+      await _checkPages(project, drawings, options: options);
     }
   });
 
@@ -1021,6 +1096,101 @@ void main() {
       }
     }
   });
+
+  for (final language in ['cs', 'en']) {
+    test(
+      'omitted ink has a localized reason in each view ($language)',
+      () async {
+        final original = Languages.current;
+        addTearDown(() => Languages.current = original);
+        Languages.current = language;
+        final base = _scene(
+          [(80, 50, 20, 36, CableEntry.unknown)],
+          const Rect.fromLTWH(78.25, 48.5, 2, 2),
+          a4: true,
+          rail: true,
+          dimensions: true,
+          language: language,
+        );
+        final sheet = base.pages.single;
+        final project = base.copyWith(
+          pages: [
+            for (var i = 0; i < 2; i++)
+              sheet.copyWith(
+                id: 'crop$i',
+                number: '${61 + i}',
+                showFrame: false,
+                drawingLayers: const [
+                  DrawingLayer(id: 'backdrop', name: 'Guides'),
+                ],
+                graphics: [
+                  _block('block$i', 0, 1100).copyWith(fill: '#ffffff'),
+                ],
+                mountingView: sheet.mountingView!.copyWith(
+                  showSurfaceDimensions: false,
+                  originMm: Vec2(78.25 + i, 48.5 + i),
+                ),
+              ),
+          ],
+        );
+        const options = ExportOptions(
+          minimumWidthMm: .5,
+          mode: PrintMode.monochrome,
+        );
+        final svg = ProjectExportService().svg(project, options: options);
+        final resolver = ProjectResolver(project);
+        final live = LiveFindings(project);
+        addTearDown(live.dispose);
+        await live.refresh();
+        final pages = <_Drawing>[];
+        for (final page in project.pages) {
+          final drawing = _checkDrawing(
+            project,
+            page.number,
+            svg: svg,
+            page: page,
+          );
+          pages.add(drawing);
+          expect(drawing.texts, isEmpty);
+          expect(drawing.markClips, isEmpty);
+          final view = page.mountingView!;
+          for (final (code, message) in [
+            ('mounting_designation_omitted', Msg.mountMissingLabel),
+            ('mounting_marker_omitted', Msg.mountMissingIndex),
+            ('mounting_entry_mark_omitted', Msg.mountMissingEntryMark),
+            ('mounting_entry_label_omitted', Msg.mountMissingEntry),
+            ('mounting_dimensions_omitted', Msg.mountMissingDimensions),
+            (
+              'mounting_rail_label_omitted',
+              Msg.mountMissingRailLabel('Profile upper'),
+            ),
+          ]) {
+            final finding = live.current!.items.singleWhere(
+              (w) => w.key.code == code && w.sheetId == page.id,
+            );
+            final label = findingLabel(resolver, finding)();
+            expect(label, contains(l10n.sheetAddress(page.number)));
+            if (code != 'mounting_rail_label_omitted') {
+              expect(label, contains('-K0'));
+            }
+            expect(
+              label,
+              contains(
+                Msg.mountViewOmission(
+                  message,
+                  'Test plate',
+                  view.originMm.x,
+                  view.originMm.y,
+                  2.0,
+                ).render(language),
+              ),
+            );
+          }
+        }
+        await _checkPages(project, pages, options: options, blank: true);
+      },
+    );
+  }
 
   test('a tip cannot touch the ink of an overlapping neighbour', () async {
     final p = _printCase(
@@ -1145,9 +1315,13 @@ void main() {
             const Rect.fromLTWH(20, 20, 145, 48),
             scale: scale,
             origin:
-                i.isEven
-                    ? Offset(1100 - 165 / scale, 135)
-                    : const Offset(90, 85),
+                [
+                  Offset(1100 - 165 / scale, 135),
+                  Offset(-60 / scale, 135),
+                  Offset(90, -30 / scale),
+                  Offset(90, 780 - 58 / scale),
+                  const Offset(90, 85),
+                ][i],
             angles: [for (var k = 0; k < 4; k++) ((i + k) % 4) * 90.0],
             numeric: true,
             structured: true,
