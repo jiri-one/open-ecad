@@ -644,10 +644,19 @@ class ProjectReadTools {
             window,
             sheetId == null
                 ? assignments
-                : assignments.where((row) => row.target.sheet.id == sheetId),
+                : assignments.where(
+                  (row) => row.target.sheets.any((s) => s.id == sheetId),
+                ),
           ),
           (row) => {
             'sheetId': row.target.sheet.id,
+            if (row.target.parts.length > 1) ...{
+              'sheetIds': [for (final s in row.target.sheets) s.id],
+              if (!row.target.path.closed) ...{
+                'fromSheetId': row.target.parts.first.sheet.id,
+                'toSheetId': row.target.parts.last.sheet.id,
+              },
+            },
             'firstWireId': row.target.firstWireId,
             'stepCount': row.target.path.steps.length,
             'closed': row.target.path.closed,

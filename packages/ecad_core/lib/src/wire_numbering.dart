@@ -4,14 +4,27 @@ import 'physical_connections.dart';
 import 'sheet_routing.dart';
 
 typedef FixedWireNumber = ({String wireId, String number});
+typedef WireRunPart = ({Sheet sheet, PhysicalConnection path});
 
 final class WireNumberTarget {
-  WireNumberTarget._(this.sheet, this.path, this.position, this.address);
+  WireNumberTarget._(
+    this.sheet,
+    this.path,
+    this.position,
+    this.address, [
+    this._parts,
+  ]);
 
   final Sheet sheet;
   final PhysicalConnection path;
   final Vec2 position;
   final FrameAddress? address;
+  final List<WireRunPart>? _parts;
+  late final List<WireRunPart> parts =
+      _parts ?? List.unmodifiable([(sheet: sheet, path: path)]);
+  late final List<Sheet> sheets = List.unmodifiable({
+    for (final part in parts) part.sheet,
+  });
   String get firstWireId => path.steps.first.wire.id;
 }
 
@@ -60,8 +73,20 @@ final class WireNumbering {
     if (_targets != null) return;
     final targets = <WireNumberTarget>[];
     final byWire = <String, WireNumberTarget>{};
+    final paired = {
+      for (final link in project.continuationLinks)
+        if (link.mode == ContinuationMode.pairs) link.id,
+    };
+    final groups = <(String, String), List<ContinuationRef>>{};
+    final endpoints = <ContinuationRef, WireNumberTarget?>{};
     for (final sheet in project.pages) {
       if (!project.analyses(sheet)) continue;
+      for (final m in sheet.continuations) {
+        if (m.pairGroup == null || !paired.contains(m.linkId)) continue;
+        (groups[(m.linkId, m.pairGroup!)] ??= []).add(
+          ContinuationRef(markerId: m.id),
+        );
+      }
       final rows = <WireNumberTarget>[];
       final ports = SheetRouting(sheet).ports;
       yield null;
@@ -91,6 +116,12 @@ final class WireNumbering {
           if (first == null || _compare(row, first) < 0) first = row;
         }
         rows.add(first!);
+        for (final end in [path.from, path.to]) {
+          if (end is ContinuationRef) {
+            // A second lead on either marker makes it a branch.
+            endpoints[end] = endpoints.containsKey(end) ? null : first;
+          }
+        }
         for (final step in path.steps) {
           if (++work % 128 == 0) yield null;
           byWire[step.wire.id] = first;
@@ -100,8 +131,74 @@ final class WireNumbering {
       targets.addAll(rows..sort(_compare));
       yield null;
     }
+    final links = <WireEndpoint, ContinuationRef>{};
+    for (final group in groups.values) {
+      if (group case [final a, final b]) {
+        final left = endpoints[a], right = endpoints[b];
+        if (left == null || right == null || left.sheet == right.sheet)
+          continue;
+        links[a] = b;
+        links[b] = a;
+      }
+    }
+    final joined = <WireNumberTarget>[];
+    final used = <WireNumberTarget>{};
+    if (links.isNotEmpty) {
+      for (final anchor in targets) {
+        if (!used.add(anchor)) continue;
+        if (!links.containsKey(anchor.path.from) &&
+            !links.containsKey(anchor.path.to)) {
+          joined.add(anchor);
+          continue;
+        }
+        final left = <WireRunPart>[], right = <WireRunPart>[];
+        var closed = false;
+        for (final side in WireSide.values) {
+          final before = side == WireSide.from;
+          var end = before ? anchor.path.from : anchor.path.to;
+          while (true) {
+            final next = links[end];
+            if (next == null) break;
+            final part = endpoints[next]!;
+            if (!used.add(part)) {
+              closed = true;
+              break;
+            }
+            final path =
+                (part.path.to == next) == before
+                    ? part.path
+                    : part.path.reversed;
+            (before ? left : right).add((sheet: part.sheet, path: path));
+            end = before ? path.from : path.to;
+            yield null;
+          }
+          if (closed) break;
+        }
+        final parts = List<WireRunPart>.unmodifiable([
+          ...left.reversed,
+          ...anchor.parts,
+          ...right,
+        ]);
+        final path = joinPhysicalPaths(
+          parts.map((p) => p.path),
+          closed: closed,
+        );
+        final row = WireNumberTarget._(
+          anchor.sheet,
+          path,
+          anchor.position,
+          anchor.address,
+          parts,
+        );
+        for (final step in path.steps) {
+          byWire[step.wire.id] = row;
+        }
+        joined.add(row);
+        yield null;
+      }
+    }
     if (_targets != null) return;
-    _targets = List.unmodifiable(targets);
+    _targets = List.unmodifiable(links.isEmpty ? targets : joined);
     _byWire = byWire;
   }
 

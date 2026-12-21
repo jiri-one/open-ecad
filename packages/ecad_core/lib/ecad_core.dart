@@ -35,7 +35,7 @@ export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
-export 'src/physical_connections.dart';
+export 'src/physical_connections.dart' hide joinPhysicalPaths;
 export 'src/potentials.dart' hide reuseWirePotentials;
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';

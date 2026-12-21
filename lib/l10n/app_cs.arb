@@ -1651,7 +1651,7 @@
   "wireConnectedValue": "{value} · list {sheet} ({sheetId}) · vodič {wire}",
   "wireConflictingValue": "Rozpor s údajem {source}",
   "wireNumberPreview": "Náhled čísel vodičů",
-  "wireNumberHint": "Každý fyzický spoj na listu má vlastní číslo. Na odbočce nebo značce pokračování spoj končí. Zavřením náhledu čísla zahodíte.",
+  "wireNumberHint": "Jedno číslo na fyzický vodič. Listy propojí jen výslovný pár značek bez odbočení. Zavřením náhledu čísla zahodíte.",
   "wireNumberPrefix": "Předpona",
   "wireNumberDigits": "Nejméně číslic",
   "wireNumberReserved": "Rezervovaná čísla oddělená čárkami",

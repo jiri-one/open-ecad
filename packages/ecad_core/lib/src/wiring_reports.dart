@@ -45,7 +45,8 @@ final class MarkingSource {
   final String? number;
 }
 
-typedef WireSection = ({PhysicalStep step, WireProperties properties});
+typedef WireSection =
+    ({Sheet sheet, PhysicalStep step, WireProperties properties});
 
 final class WiringConnection {
   WiringConnection._(
@@ -56,8 +57,13 @@ final class WiringConnection {
     this.to,
     WirePropertyIndex properties,
   ) : sections = List.unmodifiable([
-        for (final step in target.path.steps)
-          (step: step, properties: properties.ofWire(step.wire.id)),
+        for (final part in target.parts)
+          for (final step in part.path.steps)
+            (
+              sheet: part.sheet,
+              step: step,
+              properties: properties.ofWire(step.wire.id),
+            ),
       ]);
 
   final WireNumberTarget target;
@@ -120,7 +126,7 @@ final class WiringNet {
   String get netId => connections.first.netId;
   NetPotential? get potential => connections.first.potential;
   late final List<Sheet> sheets = List.unmodifiable({
-    for (final row in connections) row.sheet,
+    for (final row in connections) ...row.target.sheets,
   });
   late final List<WiringAddress> points = List.unmodifiable({
     for (final row in connections)

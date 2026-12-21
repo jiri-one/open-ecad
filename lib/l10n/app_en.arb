@@ -3412,7 +3412,7 @@
     }
   },
   "wireNumberPreview": "Preview wire numbers",
-  "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
+  "wireNumberHint": "One number per physical wire. Only an explicit pair of markers without branches joins sheets. Closing this preview discards the numbers.",
   "wireNumberPrefix": "Prefix",
   "wireNumberDigits": "Minimum digits",
   "wireNumberReserved": "Reserved numbers, separated by commas",

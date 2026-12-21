@@ -919,7 +919,7 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Simulate one project-wide series on analysed sheets, one number per local physical connection. Branches and continuation markers end a path. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      'Simulate one project-wide series on analysed sheets. Only explicitly paired, unbranched markers on different sheets join local paths. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
       optional: {
         'sheetId': _lookupId,
         'start': _numberingValue,
@@ -953,7 +953,14 @@ final tools = {
           'fixed': _bool,
           'position': _point,
         },
-        {'address': _string, 'from': _endpoint, 'to': _endpoint},
+        {
+          'address': _string,
+          'from': _endpoint,
+          'to': _endpoint,
+          'fromSheetId': _id,
+          'toSheetId': _id,
+          'sheetIds': {'type': 'array', 'items': _id},
+        },
       ),
     ),
     Tool(
