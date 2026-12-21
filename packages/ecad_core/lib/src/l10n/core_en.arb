@@ -1621,7 +1621,7 @@
   "sheets": "Sheets",
   "components": "Components",
   "description": "Description",
-  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+  "cliUsage": "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
   "@cliUsage": {
     "placeholders": {
       "languages": {
@@ -2269,7 +2269,7 @@
   "listConnectorPinsHelp": "List connector contacts in physical order, including unplaced contacts. A counterpart without a matching pin has no counterpartTerminalId.",
   "listTerminalStripsHelp": "List physical terminal strips including empty strips. Width sums known body widths only. Contact counts use wiring symbols on analysed sheets.",
   "listTerminalLevelsHelp": "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
-  "listReportRowsHelp": "Read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
+  "listReportRowsHelp": "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
   "listPropertiesHelp": "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
   "listComponentsHelp": "Find components by full designation, strip and terminal number, article or BOM row. Set cable to true for type, count, ends, core assignments and shield. Without cores, all positions are free and numbered from 1. Gland holes default to 1. Resolve each end or gland by componentId. A cable and a device may share a designation. represented selects components with or without a drawing or mounting view. Auxiliary copies without a main function have auxiliaryOnly true and no BOM rowKey. Use componentId for further lookups.",
   "listBomItemsHelp": "List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.",
@@ -2704,5 +2704,73 @@
   "cableLengthM": "Length (m)",
   "cableGlandFrom": "Start gland / hole",
   "cableGlandTo": "End gland / hole",
-  "cableMarkLabelOmitted": "Cable or core label omitted because it overlaps another object or leaves the printable area."
+  "cableMarkLabelOmitted": "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+  "reportTemplate": "Report template",
+  "reportSelectColumn": "Select at least one report column.",
+  "invalidReportColumn": "Column “{field}” is invalid for this report or appears twice.",
+  "@invalidReportColumn": {
+    "placeholders": {
+      "field": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidReportOptions": "Check the filter, sort and group columns for this report.",
+  "reportTotalRows": "Total · row count {count}",
+  "@reportTotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportSubtotalRows": "Subtotal · row count {count}",
+  "@reportSubtotalRows": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "reportGroupValue": "Group · {column} · {value}",
+  "@reportGroupValue": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportGroupEmpty": "No value",
+  "reportPartsQuantity": "Assembly parts · {value}",
+  "@reportPartsQuantity": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "reportFilterSummary": "Filter · {column} · {pattern}",
+  "@reportFilterSummary": {
+    "placeholders": {
+      "column": {
+        "type": "String"
+      },
+      "pattern": {
+        "type": "String"
+      }
+    }
+  },
+  "reportProjectSummary": "Entire project · {summary}",
+  "@reportProjectSummary": {
+    "placeholders": {
+      "summary": {
+        "type": "String"
+      }
+    }
+  },
+  "reportTemplateAlone": "Submit the report template change separately.",
+  "purchaseNoPrice": "No price"
 }

@@ -8,6 +8,7 @@ import 'inventory.dart';
 import 'structure_fields.dart';
 import 'structure_areas.dart';
 import 'frame_settings.dart';
+import 'report_template_editor.dart';
 import 'frame_settings_draft.dart';
 
 export 'continuation_editor.dart' show editContinuation;
@@ -68,8 +69,7 @@ Future<void> editSheetSettings(
       e.key: TextEditingController(text: e.value),
   };
   var nameEdited = false;
-  var reportKind = sheet.report?.kind ?? BomReportKind.articles;
-  var showPrices = sheet.report?.showPrices ?? false;
+  var report = sheet.report ?? const BomTableSpec(kind: BomReportKind.articles);
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
@@ -80,9 +80,7 @@ Future<void> editSheetSettings(
     paperSizeMm: paper,
     report:
         sheet.type == SheetType.billOfMaterials
-            ? BomTableSpec(
-              kind: reportKind,
-              showPrices: showPrices,
+            ? report.copyWith(
               title: fields[_Field.reportTitle]!.text.trim(),
               note: fields[_Field.reportNote]!.text.trim(),
             )
@@ -283,7 +281,7 @@ Future<void> editSheetSettings(
                             DropdownButtonFormField<BomReportKind>(
                               itemHeight: null,
                               isExpanded: true,
-                              initialValue: reportKind,
+                              initialValue: report.kind,
                               decoration: InputDecoration(
                                 labelText: l10n.reportContent,
                               ),
@@ -314,20 +312,42 @@ Future<void> editSheetSettings(
                               ],
                               onChanged:
                                   (v) => refresh(() {
-                                    reportKind = v!;
-                                    if (v != BomReportKind.purchase) {
-                                      showPrices = false;
-                                    }
+                                    report = report.copyWith(kind: v!);
                                   }),
                             ),
-                            if (reportKind == BomReportKind.purchase)
+                            if (report.kind == BomReportKind.purchase)
                               CheckboxListTile(
-                                value: showPrices,
+                                value: report.showPrices,
                                 title: Text(l10n.showPurchasePrices),
                                 subtitle: Text(l10n.purchasePriceHint),
                                 onChanged:
-                                    (v) => refresh(() => showPrices = v!),
+                                    (v) => refresh(
+                                      () =>
+                                          report = report.copyWith(
+                                            showPrices: v!,
+                                          ),
+                                    ),
                               ),
+                            OutlinedButton.icon(
+                              onPressed: () async {
+                                final draft = proposedProject();
+                                final result = await showDialog<BomTableSpec>(
+                                  context: ctx,
+                                  builder:
+                                      (_) => ReportTemplateEditor(
+                                        project: draft,
+                                        sheetId: sheet.id,
+                                        spec:
+                                            draft.sheetById(sheet.id)!.report!,
+                                      ),
+                                );
+                                if (ctx.mounted && result != null) {
+                                  refresh(() => report = result);
+                                }
+                              },
+                              icon: const Icon(Icons.view_column_outlined),
+                              label: Text(l10n.reportTemplateEdit),
+                            ),
                             formField(
                               l10n.reportTitle,
                               fields[_Field.reportTitle]!,

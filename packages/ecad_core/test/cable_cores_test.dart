@@ -74,6 +74,124 @@ EcadProject assigned(EcadProject p) {
 }
 
 void main() {
+  test('cable totals use only filtered rows and preserve unknown lengths', () {
+    final seed = assigned(runs(3, wires: 2));
+    final sheet = Sheet(
+      id: 'list',
+      name: 'Cables',
+      number: '2',
+      type: SheetType.billOfMaterials,
+      report: BomTableSpec(
+        kind: BomReportKind.cables,
+        template: ReportTemplate(
+          columns: const [
+            ReportColumn(ReportField.cableLength, header: 'm'),
+            ReportColumn(ReportField.cable),
+            ReportColumn(ReportField.assigned),
+            ReportColumn(ReportField.cores),
+          ],
+          filterBy: ReportField.cableType,
+          filter: 'Cont*',
+          totals: true,
+        ),
+      ),
+    );
+    final p = seed.copyWith(
+      components: [
+        ...seed.components,
+        cable(
+          1,
+          id: 'spare',
+        ).copyWith(quantity: const Quantity.millimetres(2750)),
+        cable(
+          4,
+          id: 'power',
+        ).copyWith(cable: const CableSpec(type: 'Power', coreCount: 4)),
+      ],
+      pages: [...seed.pages, sheet],
+    );
+    requireValidProject(p);
+    final data = buildReport(p, sheet);
+    expect(data.columns.first, 'm');
+    expect(data.rows.map((r) => r.sourceKey), [
+      'cable:lead',
+      'cable:spare',
+      '@total',
+    ]);
+    expect(data.rows.first.cells.skip(1), ['-lead', '2', '3']);
+    expect(data.rows.last.cells, [
+      Msg.partiallySpecified('2.75 m').render('en'),
+      Msg.reportTotalRows(2).render('en'),
+      '2 ${Msg.pcs.render('en')}',
+      '4 ${Msg.pcs.render('en')}',
+    ]);
+    expect(buildReport(p, sheet, forCsv: true), same(data));
+    final result = ProjectReadTools(
+      p,
+    ).call('list_report_rows', {'sheetId': sheet.id});
+    expect(
+      result['availableFields'],
+      containsAll(['glandFrom', 'glandTo', 'shield']),
+    );
+    expect(result['items'], [for (final row in data.rows) row.toJson()]);
+  });
+
+  test('a core template keeps one page per cable when numbering is added', () {
+    final seed = assigned(runs(2, wires: 1));
+    final sheet = Sheet(
+      id: 'cores',
+      name: 'Cores',
+      number: '2',
+      type: SheetType.billOfMaterials,
+      report: BomTableSpec(
+        kind: BomReportKind.cableCores,
+        template: ReportTemplate(
+          columns: const [
+            ReportColumn(ReportField.core, header: 'ID'),
+            ReportColumn(ReportField.to),
+            ReportColumn(ReportField.from),
+            ReportColumn(ReportField.wireNumber),
+          ],
+          groupBy: ReportField.cable,
+          pagePerGroup: true,
+        ),
+      ),
+    );
+    final p = seed.copyWith(
+      components: [...seed.components, cable(1, id: 'spare')],
+      pages: [...seed.pages, sheet],
+    );
+    final engine = ProjectEngine(p);
+    engine.execute([
+      WireNumbering(
+        p,
+      ).preview(fixed: [(wireId: 'wire1', number: '106')]).command,
+    ], expectedRevision: p.revision);
+    for (final project in [p, engine.project]) {
+      final raw = buildWiringTable(project, BomReportKind.cableCores);
+      final data = buildReport(project, sheet);
+      final row = data.rows[1];
+      expect(row.componentIds, raw.rows.first.componentIds);
+      expect(row.cells, [
+        raw.rows.first.cells[1],
+        '-R1:port',
+        '-L1:port',
+        project.wireNumbers == null ? '' : '106',
+      ]);
+      expect(data.rows[2].cells[2], 'Free');
+      final printed = PrintedDocument(project).sheet(sheet);
+      expect(printed.report, same(data));
+      expect(printed.reportPages.map((p) => p.number), ['2', '2.2']);
+      expect(printed.reportPages.last.rowFragments.first.sourceKey, '@group:2');
+      expect(buildReport(project, sheet, forCsv: true), same(data));
+      final result = ProjectReadTools(
+        project,
+      ).call('list_report_rows', {'sheetId': sheet.id});
+      expect(result['fields'], ['core', 'to', 'from', 'wireNumber']);
+      expect(result['items'], [for (final r in data.rows) r.toJson()]);
+    }
+  });
+
   test(
     'aligned core names follow their intersections after a swap and a move',
     () {

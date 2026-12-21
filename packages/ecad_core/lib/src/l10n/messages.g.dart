@@ -1855,6 +1855,26 @@ abstract final class Msg {
   static const cableGlandFrom = CoreText._('cableGlandFrom');
   static const cableGlandTo = CoreText._('cableGlandTo');
   static const cableMarkLabelOmitted = CoreText._('cableMarkLabelOmitted');
+  static const reportTemplate = CoreText._('reportTemplate');
+  static const reportSelectColumn = CoreText._('reportSelectColumn');
+  static CoreText invalidReportColumn(String field) =>
+      CoreText._('invalidReportColumn', {'field': field});
+  static const invalidReportOptions = CoreText._('invalidReportOptions');
+  static CoreText reportTotalRows(int count) =>
+      CoreText._('reportTotalRows', {'count': count});
+  static CoreText reportSubtotalRows(int count) =>
+      CoreText._('reportSubtotalRows', {'count': count});
+  static CoreText reportGroupValue(String column, String value) =>
+      CoreText._('reportGroupValue', {'column': column, 'value': value});
+  static const reportGroupEmpty = CoreText._('reportGroupEmpty');
+  static CoreText reportPartsQuantity(String value) =>
+      CoreText._('reportPartsQuantity', {'value': value});
+  static CoreText reportFilterSummary(String column, String pattern) =>
+      CoreText._('reportFilterSummary', {'column': column, 'pattern': pattern});
+  static CoreText reportProjectSummary(String summary) =>
+      CoreText._('reportProjectSummary', {'summary': summary});
+  static const reportTemplateAlone = CoreText._('reportTemplateAlone');
+  static const purchaseNoPrice = CoreText._('purchaseNoPrice');
 }
 
 const _messages = {
@@ -2586,7 +2606,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report projekt.ecad.json --sheet ID_listu [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -3006,7 +3026,7 @@ const _messages = {
     'listTerminalLevelsHelp':
         "Vypíše izolovaná patra v pořadí svorkovnice. Každé componentId označuje jedno fyzické těleso, i když se jeho šířka nebo artikl opakuje u více pater. Počet kontaktů odpovídá počtu fyzických konců vodičů.",
     'listReportRowsHelp':
-        "Přečte výkaz zapojení, svorek, připojovacích míst, potenciálů, štítků či montážního materiálu, seznam kabelů nebo plán žil bez přidání listu. Buňky odpovídají sloupcům v jazyce dokumentu. Štítky obsahují text k tisku. Pro objednání použijte jen evidovaná množství. Materiál a díly sestav se mohou překrývat. Pokud řádek obsahuje nextPartOffset, zopakujte dotaz se stejnou hodnotou offset a hodnotou nextPartOffset v partOffset. Připojte další componentIds a spojte části buněk po sloupcích. Jakmile nextPartOffset ve výsledku chybí, pokračujte podle nextOffset.",
+        "Pro uložený výkaz včetně šablony, skupin a součtů zadejte sheetId. Pro změnu šablony použijte klíče z availableFields a jedinou akci set_report_template v preview_actions. Prázdný objekt šablony obnoví výchozí nastavení. Šířky jsou poměrné. Filtry porovnávají text dokumentu pomocí * a ?. Pro výkaz zapojení, svorek, připojovacích míst, potenciálů, štítků či montážního materiálu, seznam kabelů nebo plán žil bez vlastního listu zadejte místo sheetId parametr kind. Buňky odpovídají sloupcům v jazyce dokumentu. Štítky obsahují text k tisku. Pro objednání použijte jen evidovaná množství. Materiál a díly sestav se mohou překrývat. Pokud řádek obsahuje nextPartOffset, zopakujte dotaz se stejnou hodnotou offset a hodnotou nextPartOffset v partOffset. Připojte další componentIds a spojte části buněk po sloupcích. Jakmile nextPartOffset ve výsledku chybí, pokračujte podle nextOffset.",
     'listPropertiesHelp':
         "Čte sdílené vlastní vlastnosti kusu. Pro hodnoty výskytu zadejte sheetId i deviceId. U chybějících hodnot se pole value vynechá. Změnu povolených vlastností kusu navrhněte samostatně pomocí set_property nebo reset_property. Použijte logické hodnoty a celá čísla JSON. Desetinné hodnoty zadávejte jako řetězce s volitelnou jednotkou.",
     'listComponentsHelp':
@@ -3311,6 +3331,21 @@ const _messages = {
     'cableGlandTo': "Průchodka a otvor na konci",
     'cableMarkLabelOmitted':
         "Označení kabelu nebo žíly se vynechalo kvůli kolizi nebo přesahu mimo tisknutelnou plochu.",
+    'reportTemplate': "Šablona výkazu",
+    'reportSelectColumn': "Vyberte alespoň jeden sloupec výkazu.",
+    'invalidReportColumn':
+        "Sloupec „{field}“ není pro tento výkaz platný nebo se opakuje.",
+    'invalidReportOptions':
+        "Zkontrolujte sloupce pro filtr, řazení a skupiny výkazu.",
+    'reportTotalRows': "Celkem · počet řádků {count}",
+    'reportSubtotalRows': "Mezisoučet · počet řádků {count}",
+    'reportGroupValue': "Skupina · {column} · {value}",
+    'reportGroupEmpty': "Bez hodnoty",
+    'reportPartsQuantity': "Díly sestav · {value}",
+    'reportFilterSummary': "Filtr · {column} · {pattern}",
+    'reportProjectSummary': "Celý projekt · {summary}",
+    'reportTemplateAlone': "Změnu šablony výkazu zadejte samostatně.",
+    'purchaseNoPrice': "Bez ceny",
   },
   'en': {
     'invalidWireLookup':
@@ -4046,7 +4081,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials|cables|cableCores> [--csv]\n  dart run ecad_core:open_ecad report project.ecad.json --sheet sheetId [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -4464,7 +4499,7 @@ const _messages = {
     'listTerminalLevelsHelp':
         "List isolated levels in strip order. Each componentId represents one physical body, even if its width or article appears on several levels. Contacts count physical wire ends.",
     'listReportRowsHelp':
-        "Read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without adding a sheet. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
+        "Pass sheetId for a saved report with its columns, template, groups and totals. To replace the template, use availableFields in set_report_template alone in preview_actions. An empty template resets it. Column widths are relative. Filters match document text with * and ?. To read a wiring, terminal, connection point, potential, label, mounting material, cable or cable core report without a sheet, pass kind instead. Cells follow the columns in the document language. Labels provide text for printing. Only use recorded quantities for ordering. Material entries and assembly parts can overlap. If an item has nextPartOffset, repeat its offset with partOffset set to that cursor. Append componentIds and concatenate each cell by column until the cursor disappears, then follow nextOffset.",
     'listPropertiesHelp':
         "Read shared custom properties of a component. Supply both sheetId and deviceId for occurrence values. Missing values omit value. For proposable fields use set_property or reset_property on the component in a separate proposal. Use JSON booleans and integers, and decimal strings with an optional unit.",
     'listComponentsHelp':
@@ -4775,6 +4810,21 @@ const _messages = {
     'cableGlandTo': "End gland / hole",
     'cableMarkLabelOmitted':
         "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+    'reportTemplate': "Report template",
+    'reportSelectColumn': "Select at least one report column.",
+    'invalidReportColumn':
+        "Column “{field}” is invalid for this report or appears twice.",
+    'invalidReportOptions':
+        "Check the filter, sort and group columns for this report.",
+    'reportTotalRows': "Total · row count {count}",
+    'reportSubtotalRows': "Subtotal · row count {count}",
+    'reportGroupValue': "Group · {column} · {value}",
+    'reportGroupEmpty': "No value",
+    'reportPartsQuantity': "Assembly parts · {value}",
+    'reportFilterSummary': "Filter · {column} · {pattern}",
+    'reportProjectSummary': "Entire project · {summary}",
+    'reportTemplateAlone': "Submit the report template change separately.",
+    'purchaseNoPrice': "No price",
   },
 };
 const _symbols = {

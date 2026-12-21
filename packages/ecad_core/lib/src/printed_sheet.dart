@@ -78,7 +78,8 @@ void reusePrintedReports(
       next.forSheet(page)._geometry = geometry;
     }
     final source = cached._report;
-    if (source == null) continue;
+    if (source == null || edit != null && page.report?.template != null)
+      continue;
     try {
       next.forSheet(page).report!.reuseCells(source);
     } on EcadException {
@@ -470,7 +471,7 @@ class _Drawing {
 
   bool get listsOccurrences => sheet.report?.kind == BomReportKind.components;
   String? reportComponent(int index) {
-    if (!listsOccurrences) return null;
+    if (!listsOccurrences || report!.data.deviceColumn < 0) return null;
     return report!.data.rows[index].componentIds.singleOrNull;
   }
 
@@ -506,13 +507,10 @@ class _Drawing {
             for (final box in page.boxes)
               (box.rect.topLeft, box.rect.bottomRight, box.header),
             for (final fragment in page.rowFragments)
-              if (reportComponent(fragment.rowIndex) case final id?)
-                if (navigation(id).singleOrNull case final target?)
-                  (
-                    fragment.referenceBounds.topLeft,
-                    fragment.referenceBounds.bottomRight,
-                    _target(target),
-                  ),
+              if (fragment.referenceBounds case final reference?)
+                if (reportComponent(fragment.rowIndex) case final id?)
+                  if (navigation(id).singleOrNull case final target?)
+                    (reference.topLeft, reference.bottomRight, _target(target)),
           ],
     ] else ...[
       if (sheet.mountingView != null) mounting._parts,

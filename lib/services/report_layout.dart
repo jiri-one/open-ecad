@@ -108,6 +108,8 @@ class LabelLayout {
 class ReportText {
   const ReportText({
     required this.text,
+    required this.source,
+    required this.object,
     required this.run,
     required this.x,
     required this.baseline,
@@ -119,7 +121,8 @@ class ReportText {
   });
   final String text;
   final PrintedRun run;
-  String get source => run.source;
+  final String source;
+  final int object;
   final double x, baseline, width, ascent, fontSize;
   final bool bold;
   final Color color;
@@ -145,7 +148,8 @@ class ReportRowFragment {
   final int rowIndex, startLine, endLine, lineCount;
   final String sourceKey;
   final List<List<String>> cells;
-  final Rect bounds, referenceBounds;
+  final Rect bounds;
+  final Rect? referenceBounds;
   bool get continuesBefore => startLine > 0;
   bool get continuesAfter => endLine < lineCount;
 }
@@ -192,7 +196,8 @@ Iterable<ReportComponentLink> reportComponentLinks(
 ) sync* {
   for (final fragment in page.rowFragments) {
     final id = layout.printed.reportComponent(fragment.rowIndex);
-    if (id != null) yield (bounds: fragment.referenceBounds, componentId: id);
+    final bounds = fragment.referenceBounds;
+    if (id != null && bounds != null) yield (bounds: bounds, componentId: id);
   }
 }
 
@@ -243,6 +248,8 @@ ReportPage _measurePage(PrintedReportPage page) {
     final ascent = frameTextAscent(item.fontSize, height: 1.25);
     return ReportText(
       text: item.run.clusters.map((c) => c.cluster.text).join(),
+      source: item.source,
+      object: item.object,
       run: item.run,
       x: item.x,
       baseline: item.top + ascent,
@@ -274,7 +281,8 @@ ReportPage _measurePage(PrintedReportPage page) {
           lineCount: f.lineCount,
           cells: f.cells,
           bounds: rect(f.bounds),
-          referenceBounds: rect(f.referenceBounds),
+          referenceBounds:
+              f.referenceBounds == null ? null : rect(f.referenceBounds!),
         ),
     ],
   );

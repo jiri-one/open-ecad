@@ -7,7 +7,12 @@ abstract final class AssistantActions {
   static const maxCommands = 100;
   static const editorOnly = {'undo', 'redo', 'validate'};
   static const cableEdits = {'set_cable_cores', 'mark_cable'};
-  static const standalone = {...editorOnly, 'refresh_line_view', ...cableEdits};
+  static const standalone = {
+    ...editorOnly,
+    'refresh_line_view',
+    ...cableEdits,
+    'set_report_template',
+  };
 
   static InputField _withMessage(
     InputField field,
@@ -145,6 +150,39 @@ abstract final class AssistantActions {
     'none',
     for (final side in ShieldTermination.values) side.name,
   ];
+
+  static final _fieldSchema = {
+    'enum': [for (final field in ReportField.values) field.name],
+  };
+  static final reportTemplateSchema = {
+    'type': 'object',
+    'additionalProperties': false,
+    'properties': {
+      'columns': {
+        'type': 'array',
+        'minItems': 1,
+        'maxItems': 12,
+        'items': {
+          'type': 'object',
+          'required': ['field'],
+          'additionalProperties': false,
+          'properties': {
+            'field': _fieldSchema,
+            'header': {'type': 'string', 'maxLength': 120},
+            'width': {'type': 'integer', 'minimum': 0, 'maximum': 100},
+            'alignment': {
+              'enum': [for (final a in ReportAlignment.values) a.name],
+            },
+          },
+        },
+      },
+      'filter': {'type': 'string', 'maxLength': 200},
+      for (final key in ['filterBy', 'sortBy', 'groupBy']) key: _fieldSchema,
+      for (final key in ['descending', 'pagePerGroup', 'totals'])
+        key: {'type': 'boolean'},
+    },
+  };
+
   static final _operations = Map.fromEntries([
     _operation(
       'set_cable_cores',
@@ -160,6 +198,15 @@ abstract final class AssistantActions {
     _operation(
       'mark_cable',
       required: {'cableId': _text(128), 'graphicId': _text(128)},
+    ),
+    _operation(
+      'set_report_template',
+      required: {
+        'template': InputField(
+          reportTemplateSchema,
+          (_, value) => ReportTemplate.fromJson(value),
+        ),
+      },
     ),
     for (final name in ['insert_device', 'insert_into_wire'])
       _operation(
@@ -276,6 +323,13 @@ abstract final class AssistantActions {
     if (actions.length > 1 &&
         actions.any((fields) => cableEdits.contains(fields['op']))) {
       throw const EcadException(Msg.cableEditAlone, code: 'invalid_schema');
+    }
+    if (actions.length > 1 &&
+        actions.any((a) => a['op'] == 'set_report_template')) {
+      throw const EcadException(
+        Msg.reportTemplateAlone,
+        code: 'invalid_schema',
+      );
     }
     if (actions.length > 1 &&
         actions.any((fields) => fields['op'] == 'refresh_line_view')) {

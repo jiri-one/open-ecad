@@ -149,6 +149,9 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         report = step;
       }
     }
+    for (final column in report.columns) {
+      yield* check(_Source.report, sheet.id, column);
+    }
     for (final row in report.rows) {
       yield null;
       for (final value in row.cells) {

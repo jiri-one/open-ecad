@@ -1408,6 +1408,9 @@ class _Validation {
         sheetId: s.id,
       );
     if (s.report case final report?) {
+      if (report.template?.error(report) case final error?) {
+        add('invalid_report', error, sheetId: s.id);
+      }
       if (report.showPrices && report.kind != BomReportKind.purchase) {
         add('invalid_report', Msg.pricesRequirePurchase, sheetId: s.id);
       }

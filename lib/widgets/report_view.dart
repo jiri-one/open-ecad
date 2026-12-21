@@ -458,3 +458,82 @@ class _ReportPainter extends CustomPainter {
       appearance != oldDelegate.appearance ||
       activeLink != oldDelegate.activeLink;
 }
+
+class ReportPreview extends StatefulWidget {
+  const ReportPreview({
+    super.key,
+    required this.project,
+    required this.sheetId,
+  });
+  final EcadProject project;
+  final String sheetId;
+  @override
+  State<ReportPreview> createState() => _ReportPreviewState();
+}
+
+class _ReportPreviewState extends State<ReportPreview> {
+  final document = EditorDocument();
+  int index = 0;
+
+  @override
+  void dispose() {
+    document.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final DocumentLayout? layout;
+    try {
+      layout = document.read(widget.project, () {
+        if (mounted) setState(() {});
+      });
+    } on Exception catch (e) {
+      return Center(child: Text(errorText(e)));
+    }
+    if (layout == null) return const Center(child: CircularProgressIndicator());
+    final pages =
+        layout.pages.where((p) => p.sheet.id == widget.sheetId).toList();
+    final page = pages[index.clamp(0, pages.length - 1)];
+    if (page.layoutError case final error?) return Center(child: Text(error));
+    return Column(
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            IconButton(
+              tooltip: l10n.previousReportPage,
+              onPressed: index == 0 ? null : () => setState(() => index--),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Flexible(
+              child: Text('${page.number} · ${index + 1}/${pages.length}'),
+            ),
+            IconButton(
+              tooltip: l10n.nextReportPage,
+              onPressed:
+                  index + 1 >= pages.length
+                      ? null
+                      : () => setState(() => index++),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        Expanded(
+          child: InteractiveViewer(
+            key: ObjectKey(page),
+            maxScale: 12,
+            child: Center(
+              child: AspectRatio(
+                aspectRatio: page.sizeMm.width / page.sizeMm.height,
+                child: CustomPaint(
+                  painter: _ReportPainter(page, null, EcadAppearance.studio),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

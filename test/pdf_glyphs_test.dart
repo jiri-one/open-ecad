@@ -217,25 +217,20 @@ void main() {
         project,
       ).where((d) => d.code == 'pdf_missing_glyph');
       expect(warnings.single.parameters['character'], location);
-      final cells = layoutReport(
-        project,
-        sheet,
-      ).pages.single.texts.where((t) => location.contains(t.source));
-      expect(cells.map((t) => t.text).join(), '�' * 7);
-      final fragments = cells.map((t) => t.source);
-      expect(fragments.length, greaterThan(1));
-      expect(fragments.join(), location);
+      final texts = layoutReport(project, sheet).pages.single.texts;
+      final cell = texts.singleWhere((t) => t.source == location);
+      final lines = texts.where((t) => t.object == cell.object);
+      expect(lines.length, greaterThan(1));
+      expect(lines.map((t) => t.text).join(), '�' * 7);
+      expect(lines.map((t) => t.run.source).join(), location);
+      expect(lines.skip(1).map((t) => t.source), everyElement(isEmpty));
       final svg = exporter.svg(project);
-      for (final fragment in fragments) {
-        expect(svg, contains('aria-label="$fragment"'));
-      }
+      expect('aria-label="$location"'.allMatches(svg), hasLength(1));
       final pdf = await exporter.pdf(project);
       expect(pdf, isNotEmpty);
       if (python != null) {
         final text = await _inspectPdf(pdf, python);
-        for (final fragment in fragments) {
-          expect(text, contains(fragment));
-        }
+        expect(location.allMatches(text), hasLength(1));
       }
     },
   );

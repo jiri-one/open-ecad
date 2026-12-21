@@ -243,10 +243,11 @@ class ProjectReadTools {
     }
     _checkIds(args);
     if (name == 'list_report_rows') {
-      for (final _ in prepareWiringTable(
-        project,
-        args['kind']! as BomReportKind,
-      )) {
+      final steps =
+          sheet == null
+              ? prepareWiringTable(project, args['kind']! as BomReportKind)
+              : prepareReport(project, sheet);
+      for (final _ in steps) {
         yield null;
       }
     }
@@ -321,6 +322,7 @@ class ProjectReadTools {
     final cells = List<String>.filled(row.cells.length, '');
     final result = <String, Object>{
       'sourceKey': row.sourceKey,
+      if (row.kind != ReportRowKind.item) 'rowKind': row.kind.name,
       'componentIds': selected,
       'cells': cells,
       'partOffset': start,
@@ -569,7 +571,10 @@ class ProjectReadTools {
                 ? _strips.layouts.expand((s) => s.rows)
                 : _strips.layout(stripId).rows;
       case 'list_report_rows':
-        final table = buildWiringTable(project, args['kind']! as BomReportKind);
+        final ReportTable table =
+            sheet == null
+                ? buildWiringTable(project, args['kind']! as BomReportKind)
+                : buildReport(project, sheet);
         result.addAll(table.header);
         final start = args['partOffset'] as int;
         final source = QueryPage.fromRows(

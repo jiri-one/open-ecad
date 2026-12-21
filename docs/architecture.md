@@ -23,7 +23,8 @@ Formát v6 odděluje artikl (`Article`), fyzickou komponentu nebo materiál
 funkcí a výskytů; kusovník se počítá z komponent, nikoli ze značek. Materiál může
 mít kusové množství, přesnou metráž nebo neurčené množství. JSON ukládá desetinné
 množství jako řetězec s tečkou; české formuláře a množstevní buňky reportů používají
-čárku. CSV šesti výkazů zapojení přebírá lokalizované buňky. Ostatní CSV mají
+čárku. CSV výkazů zapojení a výkazů s vlastní šablonou přebírá lokalizované
+buňky. Ostatní CSV mají
 přeložené hlavičky a čísla se zapisují s desetinnou
 tečkou bez oddělovačů tisíců. Jednotky, použití a zdroj používají identifikátory
 z JSON. Neurčené množství má prázdnou buňku, částečný součet příponu ` + ?`. Text začínající znakem vzorce nebo tabulátorem či koncem řádku dostane
@@ -910,6 +911,14 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
   `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
   každá buňka se složí ze svých textových částí.
+- `BomTableSpec.template` určuje pořadí a úpravu sloupců podle `ReportField`.
+  `prepareReport` nejprve získá společné řádky výkazu pro daný snímek,
+  filtruje je a seřadí podle skupiny a vybraného pole. Ze zdrojových
+  množství a částek vypočítá součty pro viditelné sloupce. Jeden
+  `ReportData` sdílí plátno, tisk, CSV a čtení přes `sheetId`.
+  `ReportPrint` rozděluje řádky do pracovního prostoru rámu a opakuje
+  záhlaví. Fyzické stránky a řádky se neukládají. Akce
+  `set_report_template` připraví jediný příkaz `UpdateSheet`.
 - `ProjectResolver.addresses` sdílí mezi kresbou, hledáním a výkazy
   jeden registr pro snímek projektu. Připojovací místo má ID vývodu a strany.
   Katalog a značky určují strany před přiřazením výskytů a vodičů. Blok
