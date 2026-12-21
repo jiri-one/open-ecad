@@ -244,6 +244,13 @@ cíle odkazů, viditelnost v montážním výřezu, svázané rámy a fyzické s
 výkazů. Zámek chrání kresbu při stejném výběru stran a volbách exportu.
 Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
 
+Změna odstupu kresby může ovlivnit umístění textu, obrazu kontaktů nebo
+celého výkazu. Rám se porovnává podle tahů, loga a vysázených řádků.
+Při změně pracovní oblasti se porovnají také výsledné polohy popisků a obrazů
+na schématu. `PrintedAnnotations` je počítá v jádru se stejnými překážkami,
+jaké používá editor při výběru kresby. Plátno a export převezmou hotové polohy.
+Prázdný vydaný formulář tím nebrání změně odstupu.
+
 `SchematicIndex` čte zdroje přímo z tiskových objektů, včetně odkazových
 výskytů, montáží a účinných polí razítka po místním přepsání.
 `SchematicDelta.affectedLockedSheets` při místní úpravě vybírá závislé listy.

@@ -105,7 +105,7 @@ void main() {
         const SetDocumentLanguage('cs'),
         SetProjectDocumentFields({...p.documentFields, 'drawnBy': 'Designer'}),
         SetProjectFrame(const FrameChoice.none()),
-        UpdateFrameTemplate(frame.copyWith(contentPaddingMm: 8)),
+        UpdateFrameTemplate(frame.copyWith(strokeWidthMm: .5)),
         ReorderSheets(['b', 'a', 'c', 'd']),
         AddSheet(Sheet(id: 'e', name: 'Extra', number: 'E')),
       ]) {
@@ -119,6 +119,34 @@ void main() {
       }
     },
   );
+
+  test('an issued form can change the clearance of its empty working area', () {
+    final form = Sheet(
+      id: 'form',
+      name: 'Form',
+      number: '1',
+      type: SheetType.form,
+      locked: true,
+    );
+    final before = EcadProject(id: 'forms', name: 'Forms', pages: [form]);
+    final frame = FrameTemplates.builtin;
+    final engine = ProjectEngine(before)..execute([
+      UpdateFrameTemplate(
+        frame.copyWith(contentPaddingMm: frame.contentPaddingMm + 1),
+      ),
+    ]);
+    final after = engine.project;
+    final a = PrintedDocument(before).sheet(form);
+    final b = PrintedDocument(after).sheet(after.pages.single);
+    expect(a.content.toJson(), isNot(b.content.toJson()));
+    expect(a.sameFramesAs(b), isTrue);
+    expect(a.sameAs(b), isTrue);
+    expect(after.pages.single.locked, isTrue);
+    engine.undo();
+    expect(engine.project.sameContent(before), isTrue);
+    engine.redo();
+    expect(engine.project.sameContent(after), isTrue);
+  });
 
   test('locked report and mounting links protect the exact destination', () {
     final seed = DemoProject.create();

@@ -8,6 +8,7 @@ import 'catalog.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
 import 'model.dart';
+import 'printed_annotations.dart';
 import 'report_pagination.dart';
 import 'resolver.dart';
 import 'terminal_symbol_geometry.dart';
@@ -282,7 +283,6 @@ final class PrintedSheet {
   }
 
   late final _frameParts = [
-    geometry.contentRectMm.toJson(),
     geometry.logo?.toJson(),
     for (final stroke in geometry.strokesMm)
       (stroke.fromMm, stroke.toMm, stroke.widthMm),
@@ -301,13 +301,24 @@ final class PrintedSheet {
     return true;
   }
 
+  bool _samePositions(PrintedSheet other) {
+    if (sheet.devices.isEmpty && sheet.continuations.isEmpty) return true;
+    final a = geometry.contentRectMm, b = other.geometry.contentRectMm;
+    if (identical(a, b) || sameJson(a.toJson(), b.toJson())) return true;
+    return sameJson(
+      PrintedAnnotations(this).positions.toList(),
+      PrintedAnnotations(other).positions.toList(),
+    );
+  }
+
   // Local geometry is immutable and can contain millions of path segments.
   bool sameAs(PrintedSheet other) =>
       (identical(sheet, other.sheet) ||
           sheet.sameContent(other.sheet, includeFrameAndReport: false)) &&
       sameFramesAs(other) &&
       (identical(_drawing, other._drawing) ||
-          sameJson(_drawing._parts, other._drawing._parts));
+          sameJson(_drawing._parts, other._drawing._parts) &&
+              _samePositions(other));
 }
 
 class _Drawing {

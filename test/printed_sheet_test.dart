@@ -246,6 +246,93 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  test(
+    'a change in clearance protects only the pages that actually move',
+    () async {
+      const bottom = ContactImageSettings(place: ContactImagePlace.bottom);
+      final seed = contactProject(image: bottom);
+      final form = Sheet(
+        id: 'form',
+        number: '3',
+        name: 'Form',
+        type: SheetType.form,
+      );
+      final table = Sheet(
+        id: 'list',
+        name: 'List',
+        type: SheetType.billOfMaterials,
+        number: '4',
+        report: const BomTableSpec(kind: BomReportKind.components),
+      );
+      final base = seed.copyWith(pages: [...seed.pages, form, table]);
+      final frame = FrameTemplates.builtin;
+      final edit = UpdateFrameTemplate(
+        frame.copyWith(contentPaddingMm: frame.contentPaddingMm + 1),
+      );
+      final changed = ProjectEngine(base)..execute([edit]);
+      final before = _lock(base), after = _lock(changed.project);
+      final original = await _pdf(before), current = await _pdf(after);
+      final affected = <String>[];
+      for (final sheet in before.pages) {
+        final id = sheet.id;
+        final moved = _svg(before, id) != _svg(after, id);
+        expect(
+          current[id],
+          moved ? isNot(equals(original[id])) : equals(original[id]),
+          reason: 'PDF $id',
+        );
+        expect(_same(before, after, id), !moved, reason: 'print $id');
+        if (moved) affected.add(sheet.number);
+      }
+      expect(affected, ['1', '4']);
+      _checkEngine(before, after, [edit], affected, 'clearance');
+    },
+  );
+
+  test('only automatic continuation text follows the inner edge', () async {
+    final frame = FrameTemplates.builtin;
+    final blank = Sheet(id: 's', name: 'Source', number: '1');
+    final content = frameContentUnits(
+      blank,
+      layoutFrameGeometry(blank.paperSizeMm, ResolvedFrame(frame)),
+    );
+    final x = ((content.x + content.width) / 10).floor() * 10.0 - 10;
+    for (final manual in [false, true]) {
+      final marker = ContinuationMarker(
+        id: 'm',
+        linkId: 'line',
+        position: Vec2(x, 210),
+        direction: PortSide.right,
+        nameAnchor: manual ? const Vec2(-120, -40) : null,
+        referenceAnchor: manual ? const Vec2(-120, 40) : null,
+      );
+      final base = EcadProject(
+        id: 'continuations',
+        name: 'Continuation',
+        continuationLinks: const [
+          ContinuationLink(id: 'line', label: 'Line to motor'),
+        ],
+        pages: [
+          blank.copyWith(continuations: [marker]),
+          Sheet(
+            id: 'target',
+            name: 'Target',
+            number: '2',
+            continuations: [
+              marker.copyWith(id: 'other', position: const Vec2(200, 200)),
+            ],
+          ),
+        ],
+      );
+      final edit = UpdateFrameTemplate(frame.copyWith(contentPaddingMm: 8));
+      final changed = ProjectEngine(base)..execute([edit]);
+      final before = _lock(base), after = _lock(changed.project);
+      await _compare(before, after, 's', changed: !manual);
+      await _compare(before, after, 'target', changed: false);
+      _checkEngine(before, after, [edit], manual ? [] : ['1'], 'marker');
+    }
+  });
+
   test('issued sheets change exactly when their SVG or PDF changes', () async {
     final random = Random(2319);
     var equal = 0, changed = 0;

@@ -42,6 +42,7 @@ final class LayoutRect {
   final double left, top, right, bottom;
   double get width => right - left;
   double get height => bottom - top;
+  LayoutSize get size => LayoutSize(width, height);
   double get shortestSide => math.min(width.abs(), height.abs());
   bool get isEmpty => left >= right || top >= bottom;
   Vec2 get center => Vec2((left + right) / 2, (top + bottom) / 2);

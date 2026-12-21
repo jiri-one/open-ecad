@@ -17,5 +17,5 @@ double frameTextWidth(String text, double size, bool bold) {
   return width / 65536;
 }
 
-double frameTextAscent(double size) =>
-    size * 1.2 * _ascent / (_ascent - _descent);
+double frameTextAscent(double size, {double height = 1.2}) =>
+    size * height * _ascent / (_ascent - _descent);

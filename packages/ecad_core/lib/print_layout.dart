@@ -2,3 +2,4 @@
 export 'src/drawing_ink.dart';
 export 'src/print_geometry.dart';
 export 'src/print_metrics.dart' show frameTextWidth;
+export 'src/printed_annotations.dart';
