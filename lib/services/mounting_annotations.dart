@@ -42,20 +42,16 @@ String mountingSurfaceCaption(MountingLayout layout, String language) =>
 class MountingAnnotation {
   const MountingAnnotation({
     required this.placementId,
-    required this.text,
+    required this.layout,
     required this.bounds,
-    required this.textSize,
-    required this.baseline,
     required this.rotated,
-    this.clip,
     this.leaderStart,
     this.leaderEnd,
   });
-  final String placementId, text;
+  final String placementId;
+  final LabelLayout layout;
+  String get text => layout.text;
   final Rect bounds;
-  final Rect? clip;
-  final Size textSize;
-  final double baseline;
   final bool rotated;
   final Offset? leaderStart, leaderEnd;
 
@@ -84,24 +80,14 @@ void paintMountingAnnotations(
       canvas.drawRect(a.bounds.inflate(1), Paint()..color = paper);
     }
     canvas.save();
-    if (a.clip case final area?) canvas.clipRect(area);
     canvas.translate(a.textOrigin.dx, a.textOrigin.dy);
     if (a.rotated) canvas.rotate(-math.pi / 2);
-    final painter = reportTextPainter(a.text, mountingLabelSize, bold: true);
-    painter.text = TextSpan(
-      text: a.text,
-      style: (painter.text! as TextSpan).style!.copyWith(
-        decoration:
-            a.placementId == activePlacementId
-                ? TextDecoration.underline
-                : null,
-        color:
-            a.placementId == activePlacementId ? const Color(0xff1976d2) : ink,
-      ),
+    final active = a.placementId == activePlacementId;
+    a.layout.paint(
+      canvas,
+      active ? const Color(0xff1976d2) : ink,
+      underline: active,
     );
-    painter.layout();
-    painter.paint(canvas, Offset.zero);
-    painter.dispose();
     canvas.restore();
   }
 }

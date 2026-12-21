@@ -232,41 +232,59 @@ class _Drawing {
           exclusions[key.value] = bodies[key.value]!.inflate(margin);
           continue;
         }
-        final t = g.getElement('text')!;
-        final painter = reportTextPainter(
-          t.innerText,
-          _number(t, 'font-size'),
-          bold: t.getAttribute('font-weight') == '600',
+        expect(
+          g.ancestors.whereType<XmlElement>().where(
+            (e) => e.getAttribute('clip-path') != null,
+          ),
+          isEmpty,
+          reason: 'clipped $kind',
         );
-        final width = _number(t, 'textLength') * values[3];
-        final y =
-            _number(t, 'y') -
-            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-        final x = _number(t, 'x');
-        final bounds =
-            vertical
-                ? Rect.fromLTWH(
-                  origin.dx + y,
-                  origin.dy - x - width,
-                  painter.height,
-                  width,
-                )
-                : Rect.fromLTWH(
-                  origin.dx + x,
-                  origin.dy + y,
-                  width,
-                  painter.height,
-                );
-        painter.dispose();
-        if (kind == 'component-index' ||
-            kind == 'mounting-label' && bodies[key.value]!.overlaps(bounds)) {
-          checkClip(key.value, g.parentElement!, bounds);
+        final rows = <_Text>[];
+        for (final t in g.findElements('text')) {
+          expect(t.innerText, isNot(contains('\n')));
+          expect(t.getAttribute('lengthAdjust'), 'spacingAndGlyphs');
+          final painter = reportTextPainter(
+            t.innerText,
+            _number(t, 'font-size'),
+            bold: t.getAttribute('font-weight') == '600',
+          );
+          final width = _number(t, 'textLength');
+          expect(width, closeTo(painter.width, .01));
+          final y =
+              _number(t, 'y') -
+              painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+          final x = _number(t, 'x');
+          final bounds =
+              vertical
+                  ? Rect.fromLTWH(
+                    origin.dx + y,
+                    origin.dy - x - width,
+                    painter.height,
+                    width,
+                  )
+                  : Rect.fromLTWH(
+                    origin.dx + x,
+                    origin.dy + y,
+                    width,
+                    painter.height,
+                  );
+          painter.dispose();
+          expect(rows.every((r) => !r.bounds.overlaps(bounds)), isTrue);
+          rows.add((
+            id: key.value,
+            kind: kind,
+            text: t.innerText,
+            bounds: bounds,
+          ));
         }
+        textRows.addAll(rows);
         texts.add((
           id: key.value,
           kind: kind,
-          text: t.innerText,
-          bounds: bounds,
+          text: rows.map((r) => r.text).join('\n'),
+          bounds: rows
+              .map((r) => r.bounds)
+              .reduce((a, b) => a.expandToInclude(b)),
         ));
       }
     }
@@ -332,6 +350,7 @@ class _Drawing {
   final exclusions = <String, Rect>{};
   final rings = <(String, String), ({Rect ink, double width})>{};
   final texts = <_Text>[];
+  final textRows = <_Text>[];
   final lines = <_Stroke>[];
 
   void check(String reason) {
@@ -361,13 +380,41 @@ class _Drawing {
           reason: '$reason $t / $other',
         );
       }
+      final inside =
+          t.kind == 'component-index' ||
+          t.kind == 'mounting-label' && bodies[t.id]!.overlaps(ink);
+      final leader = switch (t.kind) {
+        'mounting-label' when !inside => 'designation-leader',
+        'component-dimensions' => 'component-leader',
+        'entry-label' => 'entry-leader',
+        _ => null,
+      };
+      if (leader != null) {
+        final line = lines.singleWhere((l) => l.id == t.id && l.kind == leader);
+        final body = bodies[t.id]!;
+        _insideOwner(ink, clip, reason);
+        expect(body.inflate(.01).contains(line.a), isTrue);
+        expect(body.deflate(.01).contains(line.a), isFalse);
+        expect(ink.inflate(4).contains(line.b), isTrue, reason: '$line / $ink');
+        final corridor = Rect.fromPoints(
+          line.a,
+          line.b,
+        ).inflate(line.width / 2);
+        for (final other in lines) {
+          if (other == line || !other.kind.endsWith('-leader')) continue;
+          expect(
+            corridor.overlaps(
+              Rect.fromPoints(other.a, other.b).inflate(other.width / 2),
+            ),
+            isFalse,
+            reason: '$reason $line / $other',
+          );
+        }
+      }
       for (final body in bodies.entries) {
-        if (body.key == t.id) {
-          if (t.kind == 'mounting-label') continue;
-          if (t.kind == 'component-index') {
-            _insideOwner(t.bounds, body.value, reason);
-            continue;
-          }
+        if (body.key == t.id && inside) {
+          _insideOwner(ink, interiors[t.id]!, reason);
+          continue;
         }
         expect(
           ink.overlaps(exclusions[body.key]!),
@@ -395,7 +442,7 @@ class _Drawing {
       if (_isMark(line.kind)) {
         _insideOwner(
           Rect.fromPoints(line.a, line.b).inflate(line.width / 2),
-          bodies[line.id]!,
+          interiors[line.id]!,
           reason,
         );
       }
@@ -636,7 +683,7 @@ print(json.dumps({
   }
   final rings = (data['rings'] as List).cast<List<dynamic>>();
   final indexes = <String, String>{};
-  for (final t in drawing.texts) {
+  for (final t in drawing.textRows) {
     final expected = box(t.bounds);
     final matches = spans
         .where((s) => flat(s[0]) == flat(t.text))
@@ -894,8 +941,7 @@ void _checkIds(String svg) {
           final role =
               frame
                   ? 'frame'
-                  : node.name.local == 'g' &&
-                      node.parentElement!.getAttribute('clip-path') == null
+                  : node.name.local == 'g'
                   ? 'viewport'
                   : 'mark';
           expect(id, startsWith('p${i}_${role}_'));
@@ -929,6 +975,49 @@ void main() {
         );
         expect(drawing.texts.single.text, '-K0');
         if (entry != null) expect(drawing.markClips, isNotEmpty);
+      }
+    }
+  });
+
+  test('multiline designations keep the distinguishing second line', () async {
+    final base = _printCase(
+      [(41, 58, 34, 30, null), (79, 58, 34, 30, null)],
+      const Rect.fromLTWH(0, 0, 180, 120),
+      full: true,
+      angles: [90, 180],
+    );
+    final engine = ProjectEngine(base);
+    engine.execute([
+      UpdateComponent(base.components[3].copyWith(designation: '-K\nI')),
+      UpdateComponent(base.components[4].copyWith(designation: '-K')),
+    ]);
+    final project = EcadProject.fromJson(
+      jsonDecode(jsonEncode(engine.project.toJson())),
+    );
+    final drawing = await _checkPrint(project, 'two lines');
+    expect(drawing.textRows.map((r) => r.text), ['-K', 'I', '-K']);
+    final left = drawing.textRows.where((r) => r.id == 'part0');
+    expect(
+      left.last.bounds.top,
+      greaterThanOrEqualTo(left.first.bounds.bottom - .01),
+    );
+    final guides = CabinetGuides.forSheet(
+      ProjectResolver(project),
+      project.pages.single,
+    );
+    expect(
+      guides.warnings.where((w) => w.code == 'mounting_designation_omitted'),
+      isEmpty,
+    );
+    for (final a in guides.annotations) {
+      expect(a.leaderStart, isNull);
+      final rows =
+          drawing.textRows.where((r) => r.id == a.placementId).toList();
+      for (final (i, row) in a.layout.at(a.textOrigin).indexed) {
+        expect(
+          (row.bounds.center - rows[i].bounds.center).distance,
+          lessThan(.01),
+        );
       }
     }
   });

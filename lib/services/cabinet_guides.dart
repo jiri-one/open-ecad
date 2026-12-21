@@ -22,18 +22,17 @@ class GuideLabel {
   const GuideLabel(
     this.kind,
     this.id,
-    this.text,
-    this.origin,
-    this.baseline, {
-    this.fontSize = CabinetGuides.labelSize,
+    this.layout,
+    this.origin, {
     this.vertical = false,
     required this.bounds,
     this.outside = false,
     this.ring,
   });
-  final String kind, id, text;
+  final String kind, id;
+  final LabelLayout layout;
+  String get text => layout.text;
   final Offset origin;
-  final double baseline, fontSize;
   final bool vertical, outside;
   final Rect bounds;
   final double? ring;
@@ -203,7 +202,7 @@ class CabinetGuides {
   final _fonts = ExportFonts.loaded;
   final double minimumStroke;
   late final _DrawingObstacles _background;
-  late final Map<(String, bool, double), _Caption> _metrics;
+  late final Map<(String, bool, double), LabelLayout> _metrics;
   final annotations = <MountingAnnotation>[];
   final lines = <GuideLine>[];
   final labels = <GuideLabel>[];
@@ -296,31 +295,27 @@ class CabinetGuides {
     final span = analysis.space(r).longest;
     if (span == null) return null;
     final text = r.name.replaceAll(RegExp(r'\s+'), ' ');
-    final painter = reportTextPainter(text, labelSize);
-    try {
-      if (painter.width + 4 > (span.end - span.start) * _view.unitsPerMm ||
-          painter.height + 1 > r.widthMm * _view.unitsPerMm * 0.72) {
-        return null;
-      }
-      final center = _at(r.point((span.start + span.end) / 2));
-      final bounds = Rect.fromCenter(
-        center: center,
-        width: r.vertical ? painter.height : painter.width,
-        height: r.vertical ? painter.width : painter.height,
-      );
-      if (!bounds.overlaps(_clip)) return null;
-      return GuideLabel(
-        'rail-label',
-        r.id,
-        text,
-        r.vertical ? bounds.bottomLeft : bounds.topLeft,
-        painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-        vertical: r.vertical,
-        bounds: bounds,
-      );
-    } finally {
-      painter.dispose();
+    final layout = LabelLayout(text, labelSize);
+    final size = layout.size;
+    if (size.width + 4 > (span.end - span.start) * _view.unitsPerMm ||
+        size.height + 1 > r.widthMm * _view.unitsPerMm * 0.72) {
+      return null;
     }
+    final center = _at(r.point((span.start + span.end) / 2));
+    final bounds = Rect.fromCenter(
+      center: center,
+      width: r.vertical ? size.height : size.width,
+      height: r.vertical ? size.width : size.height,
+    );
+    if (!bounds.overlaps(_clip)) return null;
+    return GuideLabel(
+      'rail-label',
+      r.id,
+      layout,
+      r.vertical ? bounds.bottomLeft : bounds.topLeft,
+      vertical: r.vertical,
+      bounds: bounds,
+    );
   }
 
   Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
@@ -346,6 +341,9 @@ class CabinetGuides {
   }
 
   void paint(Canvas canvas, Color ink, Color muted, {bool? entries}) {
+    canvas
+      ..save()
+      ..clipRect(printWindow);
     final pen = Paint()..strokeWidth = .9;
     for (final line in lines) {
       final entry = foregroundGuide(line.kind);
@@ -366,6 +364,7 @@ class CabinetGuides {
       }
       if (crop != null) canvas.restore();
     }
+    canvas.restore();
     paintLabels(canvas, ink, muted, entries: entries);
   }
 
@@ -380,11 +379,11 @@ class CabinetGuides {
       if (label.outside != outside) continue;
       final entry = foregroundGuide(label.kind);
       if (entries != null && entries != entry) continue;
-      canvas.save();
-      if (markClip(label.kind, label.id) case final crop?) {
-        canvas.clipRect(crop);
-      }
       if (label.ring case final radius?) {
+        canvas.save();
+        if (markClip(label.kind, label.id) case final crop?) {
+          canvas.clipRect(crop);
+        }
         canvas.drawCircle(
           label.bounds.center,
           radius,
@@ -393,17 +392,12 @@ class CabinetGuides {
             ..strokeWidth = .9
             ..style = PaintingStyle.stroke,
         );
+        canvas.restore();
       }
+      canvas.save();
       canvas.translate(label.origin.dx, label.origin.dy);
       if (label.vertical) canvas.rotate(-math.pi / 2);
-      final painter = reportTextPainter(label.text, label.fontSize);
-      painter.text = TextSpan(
-        text: label.text,
-        style: painter.text!.style!.copyWith(color: entry ? ink : muted),
-      );
-      painter.layout();
-      painter.paint(canvas, Offset.zero);
-      painter.dispose();
+      label.layout.paint(canvas, entry ? ink : muted);
       canvas.restore();
     }
   }

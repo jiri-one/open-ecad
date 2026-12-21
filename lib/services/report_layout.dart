@@ -14,21 +14,82 @@ const reportMuted = Color(0xff526276);
 const reportGrid = Color(0xffbdc7d3);
 const reportHeader = Color(0xffedf1f5);
 
-TextPainter reportTextPainter(String text, double size, {bool bold = false}) =>
-    TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          color: reportInk,
-          height: 1.25,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-      textScaler: TextScaler.noScaling,
-    )..layout();
+TextPainter reportTextPainter(
+  String text,
+  double size, {
+  bool bold = false,
+  Color color = reportInk,
+  bool underline = false,
+}) => TextPainter(
+  text: TextSpan(
+    text: text,
+    style: TextStyle(
+      fontFamily: 'NotoSans',
+      fontSize: size,
+      fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
+      color: color,
+      decoration: underline ? TextDecoration.underline : null,
+      height: 1.25,
+    ),
+  ),
+  textDirection: TextDirection.ltr,
+  textScaler: TextScaler.noScaling,
+)..layout();
+
+typedef LabelLine =
+    ({String text, Rect bounds, double baseline, double size, bool bold});
+
+class LabelLayout {
+  LabelLayout(this.text, this.fontSize, {bool bold = false}) {
+    var top = 0.0, width = 0.0;
+    for (final row in text.split(_break)) {
+      final painter = reportTextPainter(row, fontSize, bold: bold);
+      lines.add((
+        text: row,
+        bounds: Offset(0, top) & painter.size,
+        baseline:
+            top +
+            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
+        size: fontSize,
+        bold: bold,
+      ));
+      top += painter.height;
+      width = math.max(width, painter.width);
+      painter.dispose();
+    }
+    size = Size(width, top);
+  }
+
+  static final _break = RegExp(r'\r\n|[\n\r\u0085\u2028\u2029]');
+  final String text;
+  final double fontSize;
+  final lines = <LabelLine>[];
+  late final Size size;
+
+  Iterable<LabelLine> at(Offset origin) => lines.map(
+    (row) => (
+      text: row.text,
+      bounds: row.bounds.shift(origin),
+      baseline: origin.dy + row.baseline,
+      size: row.size,
+      bold: row.bold,
+    ),
+  );
+
+  void paint(Canvas canvas, Color color, {bool underline = false}) {
+    for (final row in lines) {
+      final painter = reportTextPainter(
+        row.text,
+        fontSize,
+        bold: row.bold,
+        color: color,
+        underline: underline,
+      );
+      painter.paint(canvas, row.bounds.topLeft);
+      painter.dispose();
+    }
+  }
+}
 
 class ReportText {
   const ReportText({

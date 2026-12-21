@@ -119,7 +119,12 @@ Kosočtverec uvnitř obrysu označuje nepotvrzený směr. Objeví se i u svorky 
 kabelem k vnějšímu cíli, pokud směr chybí. Směr platí pro celé osazení,
 takže více kabelů na stejné svorce má společnou značku.
 
-Je-li ve výřezu místo, odkazová čára spojuje popisek s obrysem přístroje.
+Uvnitř obrysu se tisknou jen celé popisky a značky, které se vejdou
+do viditelné části přístroje s odstupem od tahů obrysu i sousedů.
+Víceřádkové označení zachovává řádky také v SVG a PDF.
+Vnější popisek zůstává celý čitelný, nepřekrývá kresbu jiných přístrojů
+a k vlastnímu obrysu ho přiřazuje nepřerušená odkazová čára.
+Pokud na ni není místo, hledejte označení v legendě podle číselného klíče.
 Když se značka vstupu nevejde, vyhledejte v legendě stejné číslo
 v kružnici jako v obrysu přístroje. Číslice bez kružnice patří k označení
 přístroje. Podle označení tam najdete také rozměry, které

@@ -889,7 +889,11 @@ class _MountingPainter extends CustomPainter {
         );
       }
     }
+    canvas.restore();
     guides.paint(canvas, palette.ink, palette.muted, entries: false);
+    canvas
+      ..save()
+      ..clipRect(guides.printWindow);
     for (final p in guides.visible) {
       final dimensions = app.resolver.dimensionsFor(
         app.resolver.components[p.componentId]!,
@@ -914,6 +918,7 @@ class _MountingPainter extends CustomPainter {
       );
       canvas.restore();
     }
+    canvas.restore();
     paintMountingAnnotations(
       canvas,
       annotations,
@@ -923,7 +928,6 @@ class _MountingPainter extends CustomPainter {
       muted: palette.muted,
     );
     guides.paint(canvas, palette.ink, palette.muted, entries: true);
-    canvas.restore();
     guides.paintLabels(canvas, palette.ink, palette.muted, outside: true);
     if (view.showSurfaceDimensions) {
       text(

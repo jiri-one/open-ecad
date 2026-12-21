@@ -256,15 +256,19 @@ void main() {
   test('canvas, SVG and PDF use every line of the same manual caption', () async {
     await ExportFonts.load();
     final export = ProjectExportService();
-    for (final description in [
-      'Sample function',
-      'One longer description with enough words to wrap across several lines in the exported drawing',
+    for (final (name, description) in [
+      ('-K1', 'Sample function'),
+      ('-K\nI', 'Sample function'),
+      (
+        '-K1',
+        'One longer description with enough words to wrap across several lines in the exported drawing',
+      ),
     ]) {
       final seed = createBuiltinComponent(
         componentId: 'component',
         deviceId: 'device',
         kind: DeviceKind.coil,
-        designation: '-K1',
+        designation: name,
         position: const Vec2(300, 250),
         description: description,
       );
@@ -291,7 +295,7 @@ void main() {
       final center = layout.captions[d.id]!.center;
       expect(center, const Offset(640, 330));
       final lines = [
-        '-K1',
+        ...name.split('\n'),
         seed.component.electrical!.functionById(d.functionId)!.nameFor('en'),
         ...wrapSchematicText(description, 42),
       ];
@@ -320,7 +324,7 @@ void main() {
           final painter = reportTextPainter(
             line,
             double.parse(match[3]!),
-            bold: i == 0,
+            bold: placed[i].bold,
           );
           final baseline = painter.computeDistanceToActualBaseline(
             TextBaseline.alphabetic,

@@ -426,6 +426,21 @@ class _PageRenderer {
     flush();
   }
 
+  String _labelSvg(LabelLine line, {String? ink}) {
+    if (line.text.isEmpty || line.bounds.width == 0) return '';
+    final width = line.bounds.width;
+    final measured = measureText?.call(line.text, line.bold, line.size).width;
+    // The PDF SVG reader ignores textLength.
+    final scale = measured == null || measured == 0 ? 1.0 : width / measured;
+    final element =
+        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"'
+        '${line.bold ? ' font-weight="600"' : ''}${ink == null ? '' : ' fill="$ink"'}'
+        ' textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(line.text)}</text>';
+    if (scale == 1) return element;
+    final left = line.bounds.left;
+    return '<g transform="translate(${_n(left)} 0) scale(${_n(scale)} 1) translate(${_n(-left)} 0)">$element</g>';
+  }
+
   String _deviceSvg(
     ProjectResolver resolver,
     Device device,
@@ -443,13 +458,7 @@ class _PageRenderer {
           quarterTurns: device.rotation ~/ 90,
           mirrored: device.mirrored,
         );
-        final texts =
-            layout.terminals[device.id]!
-                .map(
-                  (label) =>
-                      '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="${_n(label.size)}"${label.bold ? ' font-weight="600"' : ''}>${_xml(label.text)}</text>',
-                )
-                .join();
+        final texts = layout.terminals[device.id]!.map(_labelSvg).join();
         return '<g data-device="${_xml(device.id)}" stroke="$_symbol" stroke-width="${_width(SymbolDefinition.strokeWidth)}" fill="none">'
             '${terminal.arms.map((a) => '<line x1="${_n(a.start.x)}" y1="${_n(a.start.y)}" x2="${_n(a.end.x)}" y2="${_n(a.end.y)}"/>').join()}'
             '<circle cx="${_n(terminal.center.x)}" cy="${_n(terminal.center.y)}" r="${_n(terminal.radius)}" fill="#ffffff"/>'
@@ -485,9 +494,7 @@ class _PageRenderer {
       }
     }
     for (final line in layout.captionLines[device.id]!) {
-      buffer.writeln(
-        '<text x="${_n(line.bounds.left)}" y="${_n(line.baseline)}" font-size="${_n(line.size)}"${line.bold ? ' font-weight="600"' : ' fill="$_muted"'}>${_xml(line.text)}</text>',
-      );
+      buffer.writeln(_labelSvg(line, ink: line.bold ? null : _muted));
     }
     buffer.write(_deviceReferencesSvg(layout, device));
     return buffer.toString();
@@ -570,6 +577,7 @@ class _PageRenderer {
           ..writeln(
             '<rect data-surface="${_xml(layout.id)}" x="${_n(origin.x)}" y="${_n(origin.y)}" width="${_n(layout.widthMm * scale)}" height="${_n(layout.heightMm * scale)}" fill="none" stroke="${resources.ink('#6b7c91')}" stroke-width="${_width(1.2)}"/>',
           );
+    buffer.writeln('</g>');
     final clips = <Rect, String>{};
     String markClip(String kind, String id) {
       final r = guides.markClip(kind, id);
@@ -585,6 +593,7 @@ class _PageRenderer {
     }
 
     void drawGuides({required bool entries, bool outside = false}) {
+      if (!outside) buffer.writeln('<g clip-path="url(#$clipId)">');
       for (final line in guides.lines) {
         if (outside || foregroundGuide(line.kind) != entries) continue;
         final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
@@ -593,6 +602,7 @@ class _PageRenderer {
           '<path data-${line.kind}="${_xml(line.id)}"${markClip(line.kind, line.id)} d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
         );
       }
+      if (!outside) buffer.writeln('</g>');
       for (final label in guides.labels) {
         if (outside != label.outside ||
             foregroundGuide(label.kind) != entries) {
@@ -605,19 +615,15 @@ class _PageRenderer {
             '<circle data-${label.kind}-ring="${_xml(label.id)}"${markClip(label.kind, label.id)} cx="${_n(center.dx)}" cy="${_n(center.dy)}" r="${_n(radius)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"/>',
           );
         }
-        final width = label.vertical ? label.bounds.height : label.bounds.width;
-        final measured =
-            measureText?.call(label.text, false, label.fontSize).width;
-        final correction =
-            measured == null || measured == 0 ? 1.0 : width / measured;
         buffer.writeln(
-          '<g${markClip(label.kind, label.id)}><g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0}) scale(${_n(correction)} 1)">'
-          '<text x="0" y="${_n(label.baseline)}" font-family="Noto Sans" textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" font-size="${_n(label.fontSize)}" fill="$ink">${_xml(label.text)}</text></g></g>',
+          '<g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0})">'
+          '${label.layout.lines.map((l) => _labelSvg(l, ink: ink)).join()}</g>',
         );
       }
     }
 
     drawGuides(entries: false);
+    buffer.writeln('<g clip-path="url(#$clipId)">');
     for (final placement in guides.visible) {
       final component = resolver.components[placement.componentId]!;
       final size = resolver.dimensionsFor(component);
@@ -642,6 +648,7 @@ class _PageRenderer {
         );
       }
     }
+    buffer.writeln('</g>');
     for (final a in annotations) {
       final placement = placements[a.placementId]!;
       final target = resolver.schematicOccurrence(placement.componentId);
@@ -664,17 +671,13 @@ class _PageRenderer {
           '<rect x="${_n(b.left)}" y="${_n(b.top)}" width="${_n(b.width)}" height="${_n(b.height)}" fill="#ffffff"/>',
         );
       }
-      final measured = measureText?.call(a.text, true, mountingLabelSize).width;
-      final correction =
-          measured == null || measured == 0 ? 1.0 : a.textSize.width / measured;
       final at = a.textOrigin;
       buffer.writeln(
-        '<g${markClip('mounting-label', a.placementId)}><g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0}) scale(${_n(correction)} 1)">'
-        '<text x="0" y="${_n(a.baseline)}" font-family="Noto Sans" font-size="${_n(mountingLabelSize)}" font-weight="600" textLength="${_n(a.textSize.width)}" lengthAdjust="spacingAndGlyphs">${_xml(a.text)}</text></g></g>',
+        '<g data-mounting-label="${_xml(a.placementId)}" transform="translate(${_n(at.dx)} ${_n(at.dy)}) rotate(${a.rotated ? -90 : 0})">'
+        '${a.layout.lines.map(_labelSvg).join()}</g>',
       );
     }
     drawGuides(entries: true);
-    buffer.writeln('</g>');
     drawGuides(entries: true, outside: true);
     if (view.showSurfaceDimensions) {
       final caption = mountingSurfaceCaption(

@@ -195,12 +195,15 @@ class SchematicLayout {
         portId: l.port.ref.portId,
       );
     }
-    for (final l in terminals[id] ?? const <SchematicTextLine>[]) {
-      yield SchematicLabel(
-        id,
-        l.bold ? LabelPart.caption : LabelPart.number,
-        l.bounds,
-      );
+    if (terminals[id] case final lines?) {
+      final areas = <LabelPart, Rect>{};
+      for (final line in lines) {
+        final part = line.bold ? LabelPart.caption : LabelPart.number;
+        areas[part] = areas[part]?.expandToInclude(line.bounds) ?? line.bounds;
+      }
+      for (final entry in areas.entries) {
+        yield SchematicLabel(id, entry.key, entry.value);
+      }
     }
     if (markerLabels[id] case final label?) {
       yield SchematicLabel(id, LabelPart.name, label.nameBounds);
@@ -269,7 +272,7 @@ class SchematicLayout {
         preview != null || identical(resolver.sheets[sheet.id], sheet)
             ? schematicContent(resolver.project, preview?.sheet ?? sheet)
             : Rect.largest;
-    final measure = _CaptionMetrics();
+    final metrics = <(String, bool), LabelLayout>{};
     void placeCaption(Device d) {
       final body = bodies[d.id]!.single;
       final labels = ports[d.id] ?? const <PortAnnotation>[];
@@ -291,18 +294,26 @@ class SchematicLayout {
                   resolver.articles[component.articleId],
                   language,
                 );
-        lines.add(
-          measure.line(
-            component == null
-                ? ''
-                : resolver.fullDesignation(component, functionId: d.functionId),
-            x,
-            d.position.y - 5,
-            bold: true,
-          ),
+        var baseline = d.position.y - 5;
+        void add(String text, {bool bold = false}) {
+          final layout = metrics.putIfAbsent((
+            text,
+            bold,
+          ), () => LabelLayout(text, bold ? 12 : 9, bold: bold));
+          lines.addAll(
+            layout.at(Offset(x, baseline - layout.lines.first.baseline)),
+          );
+          baseline = lines.last.baseline + (bold ? 16 : 13);
+        }
+
+        add(
+          component == null
+              ? ''
+              : resolver.fullDesignation(component, functionId: d.functionId),
+          bold: true,
         );
-        for (final (i, text) in details.indexed) {
-          lines.add(measure.line(text, x, d.position.y + 11 + i * 13));
+        for (final text in details) {
+          add(text);
         }
       }
       final refs = _references(resolver, d, x, lines.lastOrNull?.bounds.bottom);
@@ -581,39 +592,7 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
   return sheet == null ? null : SchematicLayout(resolver, sheet);
 }
 
-class _CaptionMetrics {
-  final _sizes = <(String, bool), ({Size size, double ascent})>{};
-
-  SchematicTextLine line(
-    String text,
-    double x,
-    double baseline, {
-    bool bold = false,
-  }) {
-    final size = bold ? 12.0 : 9.0;
-    final metrics = _sizes.putIfAbsent((text, bold), () {
-      final painter = reportTextPainter(text, size, bold: bold);
-      final result = (
-        size: painter.size,
-        ascent: painter.computeDistanceToActualBaseline(
-          TextBaseline.alphabetic,
-        ),
-      );
-      painter.dispose();
-      return result;
-    });
-    return (
-      text: text,
-      bounds: Offset(x, baseline - metrics.ascent) & metrics.size,
-      baseline: baseline,
-      size: size,
-      bold: bold,
-    );
-  }
-}
-
-typedef SchematicTextLine =
-    ({String text, Rect bounds, double baseline, double size, bool bold});
+typedef SchematicTextLine = LabelLine;
 
 Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,
@@ -660,7 +639,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
       lastStrip = terminal.stripId;
       result[device.id] = [
         if ((first || device.labels.caption != null) && !spec.hideStripLabel)
-          _placeTerminalLabel(
+          ..._placeTerminalLabel(
             occupied,
             device.position,
             resolver.terminalStripLabel(component),
@@ -671,7 +650,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
                     ? null
                     : _center(device.transform, device.labels.caption!),
           ),
-        _placeTerminalLabel(
+        ..._placeTerminalLabel(
           occupied,
           device.position,
           resolver.terminalKey(component, device.functionId),
@@ -686,7 +665,7 @@ Map<String, List<SchematicTextLine>> _layoutTerminals(
   return result;
 }
 
-SchematicTextLine _placeTerminalLabel(
+Iterable<SchematicTextLine> _placeTerminalLabel(
   SpatialIndex<Rect> occupied,
   Vec2 center,
   String text, {
@@ -695,11 +674,12 @@ SchematicTextLine _placeTerminalLabel(
   Offset? manual,
 }) {
   final size = designation ? 11.0 : 9.0;
-  final painter = reportTextPainter(text, size, bold: designation);
-  final right = Offset(center.x + 4, center.y - 2 - painter.height);
-  var bounds = right & painter.size;
+  final layout = LabelLayout(text, size, bold: designation);
+  final right = Offset(center.x + 4, center.y - 2 - layout.size.height);
+  var bounds = right & layout.size;
   if (designation) {
-    final left = Offset(center.x - 7 - painter.width, right.dy) & painter.size;
+    final left =
+        Offset(center.x - 7 - layout.size.width, right.dy) & layout.size;
     bounds =
         !vertical && occupied.query(left).isEmpty
             ? left
@@ -708,7 +688,7 @@ SchematicTextLine _placeTerminalLabel(
   if (manual != null) bounds = bounds.shift(manual - bounds.center);
   var conflicts = manual == null ? occupied.query(bounds) : <Rect>{};
   if (!designation && conflicts.isNotEmpty) {
-    final below = Offset(right.dx, center.y + 2) & painter.size;
+    final below = Offset(right.dx, center.y + 2) & layout.size;
     if (occupied.query(below).isEmpty) {
       bounds = below;
       conflicts = {};
@@ -720,17 +700,7 @@ SchematicTextLine _placeTerminalLabel(
     conflicts = occupied.query(bounds);
   }
   occupied.insert(bounds, bounds);
-  final baseline =
-      bounds.top +
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-  painter.dispose();
-  return (
-    text: text,
-    bounds: bounds,
-    baseline: baseline,
-    size: size,
-    bold: designation,
-  );
+  return layout.at(bounds.topLeft);
 }
 
 double captionX(Rect body, List<PortAnnotation> ports) => ports.fold<double>(

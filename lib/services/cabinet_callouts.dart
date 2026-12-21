@@ -1,19 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_guides.dart';
 
-class _Caption {
-  _Caption(this.text, this.fontSize, {required bool designation}) {
-    final painter = reportTextPainter(text, fontSize, bold: designation);
-    size = painter.size;
-    baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
-    painter.dispose();
-  }
-
-  final String text;
-  final double fontSize;
-  late final Size size;
-  late final double baseline;
-
+extension on LabelLayout {
   GuideLabel label(
     String kind,
     String id,
@@ -23,11 +11,9 @@ class _Caption {
   }) => GuideLabel(
     kind,
     id,
-    text,
+    this,
     origin,
-    baseline,
     bounds: origin & size,
-    fontSize: fontSize,
     outside: outside,
     ring: ring,
   );
@@ -165,16 +151,16 @@ class _CabinetCallouts {
   String _name(MountingPlacement p) =>
       resolver.fullDesignation(resolver.components[p.componentId]!);
 
-  _Caption _measure(
+  LabelLayout _measure(
     String text, {
     bool designation = false,
     double fontSize = CabinetGuides.labelSize,
   }) {
     final size = designation ? mountingLabelSize : fontSize;
-    return drawing._metrics[(text, designation, size)] ??= _Caption(
+    return drawing._metrics[(text, designation, size)] ??= LabelLayout(
       text,
       size,
-      designation: designation,
+      bold: designation,
     );
   }
 
@@ -339,16 +325,13 @@ class _CabinetCallouts {
     final vertical = body.height > body.width;
     for (final rotated in inside ? [false, true] : [vertical, !vertical]) {
       final size = rotated ? name.size.flipped : name.size;
-      bool place(Rect box, _Leader? leader, {Rect? area}) {
+      bool place(Rect box, _Leader? leader) {
         drawing.annotations.add(
           MountingAnnotation(
             placementId: p.id,
-            text: name.text,
+            layout: name,
             bounds: box,
-            textSize: name.size,
-            baseline: name.baseline,
             rotated: rotated,
-            clip: area,
             leaderStart: leader?.start,
             leaderEnd: leader?.end,
           ),
@@ -367,10 +350,8 @@ class _CabinetCallouts {
           width: size.width,
           height: size.height,
         );
-        final area = printable[p.id]!.fit(box.inflate(1));
-        if (area != null) {
-          drawing._clips[('mounting-label', p.id)] = area;
-          return place(box, null, area: area);
+        if (printable[p.id]!.fit(box.inflate(1)) != null) {
+          return place(box, null);
         }
       } else {
         for (final box in space.candidates(
@@ -423,7 +404,7 @@ class _CabinetCallouts {
     return true;
   }
 
-  bool _callout(String id, _Caption caption, {required bool entry}) {
+  bool _callout(String id, LabelLayout caption, {required bool entry}) {
     final kind = entry ? 'entry' : 'component';
     for (final slot in space.candidates(
       bodies[id]!,
@@ -611,7 +592,7 @@ class _CabinetCallouts {
         if (slot == null) return false;
         (external != null ? outside : space).reserve(slot);
         if (key != null) {
-          final number = _measure(key.text, fontSize: key.fontSize);
+          final number = _measure(key.text, fontSize: key.layout.fontSize);
           final centre = slot.centerLeft + Offset(diameter / 2, 0);
           drawing.labels.add(
             number.label(
