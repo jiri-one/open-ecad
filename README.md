@@ -482,6 +482,27 @@ When editing a component, use **Remove override** on a dimension to follow
 the article again. Other dimensions keep their overrides. The canvas, SVG
 and PDF use the same caption lines and positions, including manual placement.
 
+## Single-line and multi-line diagrams
+
+Open a schematic and choose **Devices → Compare schematics**. The list pairs
+power functions by component and function ID across sheets included in
+electrical analysis. Select a sheet to jump to the symbol. A discrepancy
+points to the physical terminals involved. A line between two groups of
+stacked ports represents one conductor per pole in the comparison. The
+groups must have the same size and the order of the ports matters.
+
+Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
+to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
+missing functions from the current sheet in one undo step. The new symbols refer
+to the same components, descriptions and terminals. Their connecting lines
+are a snapshot drawn as graphics. They add no wires or parts and stay in
+place if you change the wiring. Existing sheets keep their layout.
+
+Run `dart run ecad_core:open_ecad single-line project.oecad --preview <sheet-id>`
+to include an edit in the JSON comparison. Pass its `transaction` object to
+`apply` to create the sheet. The read-only MCP tools are `list_single_line`,
+`list_line_differences` and `preview_line_view`.
+
 ## Continuation links
 
 Choose **Insert continuation** and click in the schematic. Name a new net

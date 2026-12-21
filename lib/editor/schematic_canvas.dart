@@ -453,6 +453,20 @@ class SchematicViewportController extends ChangeNotifier {
   }
 
   void reportZoom(double zoom) => _update(zoom, 0, 0);
+
+  void panBy(Offset pixels) {
+    final canvas = _canvas;
+    final view = canvas?._currentView;
+    if (canvas == null || view == null || hasActiveGesture) return;
+    remember(continuous: true);
+    canvas._restoreView((
+      sheetId: view.sheetId,
+      page: view.page,
+      zoom: view.zoom,
+      center: view.center + pixels / view.zoom,
+    ));
+  }
+
   void zoomIn() {
     if (_externalZoom != null) {
       remember();

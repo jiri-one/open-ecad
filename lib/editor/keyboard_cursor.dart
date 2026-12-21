@@ -96,6 +96,7 @@ extension _CursorInput on _SchematicCanvasState {
   );
 
   bool get _acceptsPoints =>
+      !(widget.readOnly && widget.mode == CanvasMode.pan) &&
       !_viewport.isEmpty &&
       _activePointer == null &&
       _drag == _DragKind.none &&

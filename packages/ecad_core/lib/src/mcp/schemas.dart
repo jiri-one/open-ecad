@@ -3,6 +3,7 @@ import '../assistant_actions.dart';
 import '../input_fields.dart';
 import '../model.dart';
 import '../physical_connections.dart';
+import '../single_line.dart';
 import '../validation.dart';
 import '../wire_numbering.dart';
 
@@ -444,6 +445,13 @@ class Tool {
   };
 }
 
+final _lineIssue = _object({
+  'code': _string,
+  'message': _string,
+  'sheetId': _id,
+  'deviceId': _id,
+});
+
 final tools = {
   for (final tool in [
     Tool(
@@ -766,6 +774,40 @@ final tools = {
         },
         {'address': _string, 'from': _endpoint, 'to': _endpoint},
       ),
+    ),
+    Tool(
+      'list_single_line',
+      'Compare feeder functions on analysed single-line and multi-line sheets. Paired means both views exist. Reference symbols contribute no wires.',
+      item: _object(
+        {
+          'componentId': _id,
+          'functionId': _id,
+          'designation': _string,
+          'status': _enum(LineViewStatus.values),
+        },
+        {
+          'singleSheetId': _id,
+          'singleDeviceId': _id,
+          'multiSheetId': _id,
+          'multiDeviceId': _id,
+        },
+      ),
+    ),
+    Tool(
+      'list_line_differences',
+      'List mismatched pole counts and missing electrical connections between physical terminals represented in both schematics.',
+      item: _lineIssue,
+    ),
+    Tool(
+      'preview_line_view',
+      'Preview the opposite diagram for a sheet. Count reference symbols and non-electrical drawing lines and list skipped or incomplete connections. No changes are saved.',
+      required: {'sheetId': _lookupId},
+      result: {
+        'sheetType': _enum(SheetType.values),
+        'symbols': _integer,
+        'lines': _integer,
+      },
+      item: _lineIssue,
     ),
     Tool(
       'preview_device_numbering',
