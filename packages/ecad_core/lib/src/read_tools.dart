@@ -11,6 +11,7 @@ import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'project_queries.dart';
 import 'resolver.dart';
 import 'routing.dart';
@@ -201,7 +202,15 @@ class ProjectReadTools {
 
     Json portPage(Iterable<_Port> source) {
       final ports = source.toList()..sort(_comparePorts);
-      return page(QueryPage.fromRows(project, window, ports), _portJson);
+      final potentials = PotentialIndex(project);
+      return page(
+        QueryPage.fromRows(project, window, ports),
+        (p) => {
+          ..._portJson(p),
+          if (potentials.at(p.ref) case final value?)
+            'potential': value.toJson(),
+        },
+      );
     }
 
     final componentId = args['componentId'] as String?;
@@ -435,6 +444,7 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
+            if (r.potential case final p?) 'potential': p.toJson(),
             if (r.effectiveCrossSectionMm2 != null)
               'effectiveCrossSectionMm2': r.effectiveCrossSectionMm2,
             'from': r.from.toJson(),
@@ -457,6 +467,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            if (r.potential case final p?) 'potential': p.toJson(),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
             'stepIndex': r.stepIndex,
@@ -497,6 +508,7 @@ class ProjectReadTools {
             'markerId': r.markerId,
             'position': r.position.toJson(),
             'glyph': r.glyph.name,
+            if (r.source case final s?) 'source': s.toJson(),
             'scope': r.scope,
             'mode': r.mode.name,
             'flow': r.flow.name,
@@ -714,6 +726,7 @@ class ProjectReadTools {
       yield {'type': 'corner', ...c.toJson()};
     }
     final routing = SheetRouting(sheet);
+    final potentials = project.analyses(sheet) ? PotentialIndex(project) : null;
     // Routing priority still comes from the original sheet.
     final wires =
         _resolver.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
@@ -722,6 +735,7 @@ class ProjectReadTools {
       yield {
         'type': 'wire',
         ...w.toJson(),
+        if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
         if (ConnectivityIndex.build(_resolver.project).crossSectionMm2(w)
             case final section?)
           'effectiveCrossSectionMm2': section,
@@ -871,6 +885,7 @@ Json _finding(ProjectFinding f) {
     'code': k.code,
     'severity': f.severity.name,
     'message': f.text.render(),
+    if (f.potential case final p?) 'potential': p.toJson(),
     if (f.sheetId != null) 'sheetId': f.sheetId,
     if (f.position != null) 'position': f.position!.toJson(),
     if (f.componentId != null) 'componentId': f.componentId,

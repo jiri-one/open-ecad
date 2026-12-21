@@ -119,6 +119,20 @@ final _endpointInput = InputField(_endpoint, (key, value) {
   return endpoint;
 });
 
+final _source = _object({
+  'netId': _id,
+  'sheetId': _id,
+  'markerId': _id,
+  'linkId': _id,
+  'name': _string,
+  'scope': _string,
+  'protective': _bool,
+});
+final _potential = _object(
+  {'source': _source, 'distance': _integer},
+  {'name': _string, 'conflict': _source},
+);
+
 final _sheetItem = {
   'oneOf': [
     _object({
@@ -184,6 +198,7 @@ final _sheetItem = {
       {
         'crossSectionMm2': _number,
         'effectiveCrossSectionMm2': _number,
+        'potential': _potential,
         'conflict': _point,
         'unverified': _bool,
         'fromLeadLimit': _integer,
@@ -208,6 +223,7 @@ final _port = _object(
     'componentId': _id,
     'terminalId': _id,
     'linkId': _id,
+    'potential': _potential,
   },
 );
 
@@ -230,6 +246,7 @@ final _diagnostic = _object(
     'functionId': _string,
     'articleId': _string,
     'markerId': _string,
+    'potential': _potential,
     'layoutId': _string,
   },
 );
@@ -267,12 +284,15 @@ final _findingKey = _object(
     'relatedId': _id,
   },
 );
-final _finding = _object({
-  'key': _findingKey,
-  'code': _string,
-  'severity': _severity.schema,
-  'message': _string,
-}, _location);
+final _finding = _object(
+  {
+    'key': _findingKey,
+    'code': _string,
+    'severity': _severity.schema,
+    'message': _string,
+  },
+  {..._location, 'potential': _potential},
+);
 final _actions = InputField({
   'type': 'array',
   'minItems': 1,
@@ -641,7 +661,7 @@ final tools = {
     ),
     Tool(
       'list_net_wires',
-      'List manual and automatic wires on a net with endpoints and electrical nodes. terminalId restricts the result to wires directly touching that terminal.',
+      'List manual and automatic wires on a net with endpoints and electrical nodes. Potential distance counts pole pairs from the source. Conflicts report two sources and omit the resolved name. terminalId restricts the result to wires directly touching that terminal.',
       required: {'netId': _lookupId},
       optional: {'terminalId': _lookupId},
       item: _object(
@@ -655,7 +675,7 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {'effectiveCrossSectionMm2': _number},
+        {'effectiveCrossSectionMm2': _number, 'potential': _potential},
       ),
     ),
     Tool(
@@ -677,6 +697,7 @@ final tools = {
           'closed': _bool,
         },
         {
+          'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,
           'fromNode': _node,
@@ -699,7 +720,7 @@ final tools = {
     ),
     Tool(
       'list_continuations',
-      'List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker.',
+      'List continuation markers, optionally for one link. fromMarkerId finds the configured counterparts in the same scope. wired is local to the marker. Only connected potential or earth markers on analysed sheets supply a source.',
       optional: {'linkId': _lookupId, 'fromMarkerId': _lookupId},
       item: _object(
         {
@@ -713,7 +734,7 @@ final tools = {
           'mode': _enum(ContinuationMode.values),
           'wired': _bool,
         },
-        {'netId': _id},
+        {'netId': _id, 'source': _source},
       ),
     ),
     Tool(

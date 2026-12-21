@@ -513,6 +513,31 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
+- `ConnectivityIndex.netId` vrací nejnižší ID zapojeného vývodu, rohu
+  nebo skupiny v síti bez závislosti na pořadí vodičů. `PotentialIndex`
+  používá stejnou identitu sítě jako dotazy na vývody a vodiče.
+  Zdrojem je pouze připojená značka potenciálu nebo země na analyzovaném
+  listu. Šipku lze použít k pokračování téže sítě přes ID skupiny.
+  Shoda názvu nebo rozsahu spojení nevytváří.
+- `SymbolDefinition.potentialPairs` omezuje přenos jména na dvojice pólů
+  určené katalogem pro ochrany a hlavní kontakty. Výpočet postupuje
+  z přímých zdrojů po vrstvách. Zem, PE a PEN dál neposílá. Při odlišných
+  jménech ve stejné nejmenší vzdálenosti uvede dva zdroje
+  a hlásí `potential_conflict` u místní značky nebo u vodiče mezi póly.
+  V diagnostice i `list_findings` má každý z obou zdrojů vlastní
+  `markerId`, `sheetId`, `linkId`, `netId`, jméno a rozsah v polích
+  `potential.source` a `potential.conflict`. Výpočet nemění vodivost,
+  průřezy ani soubor projektu.
+- Dotaz na potenciál projde jen sítě dosažitelné po vodičích, společných
+  vývodech, vazbách pokračování a výslovných průchodech. Před opětovným
+  použitím výsledku ověří účast všech výskytů a názvy a rozsahy zdrojů.
+  Změna průřezu při stejných koncích zachová celý výpočet. Průběžná
+  kontrola může předat řízení po každém listu a každé skupině sítí.
+- `list_continuations` uvádí u každé zdrojové značky `source`.
+  `get_sheet`, `list_net_wires` a `list_physical_connections` u vodičů
+  a `list_ports` a `get_net` u portů vracejí volitelný objekt `potential`.
+  Obsahuje `source` včetně původního `netId`, počet průchodů `distance`
+  a buď jméno `name`, nebo druhý zdroj `conflict`.
 - `PhysicalConnections` sleduje na jednom listu skutečné vodiče přes
   dvě různá obsazená ramena téhož rohu. Na vývodu, pokračovací značce
   nebo při větvení trasa končí. Průchozí svorka může mít oba vývody

@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
+import 'potential_scene.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
 
@@ -936,6 +937,55 @@ void main() {
         })).where((r) => r['id'] == 'wire_coil'),
         hasLength(1),
       );
+      await client.close();
+    },
+  );
+
+  test(
+    'ports and wires report the same potential, source and conflict',
+    () async {
+      final snapshot = potentialChain([
+        DeviceKind.fuse,
+        DeviceKind.breaker,
+        DeviceKind.contactor,
+        DeviceKind.fuse,
+      ], other: 'Other').copyWith(id: project.id, revision: project.revision);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final wires = await client.pages('list_physical_connections');
+      final items = await client.pages('get_sheet', {'sheetId': 'diagram'});
+      final markers = await client.pages('list_continuations');
+      final source =
+          markers.singleWhere((m) => m['markerId'] == 'start')['source'];
+      expect(
+        (source['scope'], source['name'], source['protective']),
+        ('A', 'Supply', false),
+      );
+      for (final wire in wires) {
+        final item = items.singleWhere((row) => row['id'] == wire['wireId']);
+        final net = await client.pages('list_net_wires', {
+          'netId': wire['netId'],
+        });
+        final ports = await client.pages('get_net', {'endpoint': item['from']});
+        expect(ports, hasLength(2));
+        for (final row in [item, net.single, ...ports]) {
+          expect(row['potential'], wire['potential']);
+        }
+      }
+      final tail =
+          wires.singleWhere((w) => w['wireId'] == 'wire1')['potential'];
+      expect((tail['name'], tail['distance']), ('Supply', 1));
+      expect(tail['source'], source);
+      final tie = wires.singleWhere((w) => w['wireId'] == 'wire2')['potential'];
+      expect(tie, isNot(contains('name')));
+      expect(tie['distance'], 2);
+      expect(tie['source']['markerId'], 'end');
+      expect(tie['conflict'], source);
+      final issues = await client.pages('list_findings', {
+        'code': 'potential_conflict',
+      });
+      expect(issues.single['key']['wireId'], 'wire2');
+      expect(issues.single['potential'], tie);
       await client.close();
     },
   );

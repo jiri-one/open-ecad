@@ -473,6 +473,21 @@ class _WireDetails extends StatelessWidget {
     final entries = [
       ...children,
       if (path != null) ...[
+        if (PotentialIndex(controller.project).ofWire(wire) case final p?) ...[
+          const SizedBox(height: 16),
+          Text(l10n.potential, style: Theme.of(context).textTheme.titleSmall),
+          if (p.conflict case final other?)
+            Text(
+              Msg.potentialConflict(p.source.name, other.name).render(),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          for (final source in [
+            p.source,
+            if (p.conflict case final other?) other,
+          ])
+            Text(_sourceLabel(source)),
+          if (p.distance > 0) Text(l10n.potentialPassages(p.distance)),
+        ],
         const SizedBox(height: 16),
         Text(l10n.localWireEnds, style: Theme.of(context).textTheme.titleSmall),
         if (path.closed)
@@ -526,6 +541,17 @@ class _WireDetails extends StatelessWidget {
         return title;
       },
     );
+  }
+
+  String _sourceLabel(PotentialSource source) {
+    final sheet = controller.resolver.sheets[source.sheetId]!;
+    return [
+      source.name,
+      if (source.protective) l10n.protectiveConductor,
+      if (source.scope.isNotEmpty)
+        '${l10n.continuationScope} · ${source.scope}',
+      l10n.potentialSource(fullPageDesignation(sheet), source.markerId),
+    ].join(' · ');
   }
 
   String _label(WireSide side, String value) =>

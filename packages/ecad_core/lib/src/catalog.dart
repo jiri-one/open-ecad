@@ -112,6 +112,18 @@ class SymbolDefinition extends SymbolGeometry {
   }
 
   final String defaultLabel;
+  Iterable<(PortDefinition, PortDefinition)> get potentialPairs =>
+      switch (function) {
+        SymbolFunction.breaker ||
+        SymbolFunction.rcbo ||
+        SymbolFunction.rcd ||
+        SymbolFunction.fuse ||
+        SymbolFunction.overload ||
+        SymbolFunction.motorProtection ||
+        SymbolFunction.mainContact => polePairs,
+        _ => const [],
+      };
+
   final List<SymbolPrimitive> graphics;
   bool get isLogical => category == SymbolCategory.potentials;
   bool get isTerminal => category == SymbolCategory.terminals;

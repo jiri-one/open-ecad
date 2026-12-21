@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'model.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
@@ -28,6 +29,7 @@ typedef ProjectFinding =
       FindingKey key,
       DiagnosticSeverity severity,
       CoreText text,
+      NetPotential? potential,
       String? sheetId,
       String? componentId,
       String? deviceId,
@@ -268,12 +270,13 @@ class _Keys {
         articleId: d.articleId,
         graphicId: d.graphicId,
         layoutId: d.layoutId,
-        relatedId: relatedId ?? d.functionId,
+        relatedId: relatedId ?? d.functionId ?? d.potential?.conflict?.markerId,
         sheetId: duplicate || !anchored ? sheetId : null,
         position: anchored ? null : d.position,
       ),
       severity: d.severity,
       text: d.text,
+      potential: d.potential,
       sheetId: sheetId,
       componentId: componentId,
       deviceId: d.deviceId,

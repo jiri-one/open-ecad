@@ -1180,6 +1180,8 @@ abstract final class Msg {
   static const templateFrequency = CoreText._('templateFrequency');
   static const templateIcc = CoreText._('templateIcc');
   static const templateRatingInvalid = CoreText._('templateRatingInvalid');
+  static CoreText potentialConflict(String first, String second) =>
+      CoreText._('potentialConflict', {'first': first, 'second': second});
   static const templateBoardLocation = CoreText._('templateBoardLocation');
   static const schemaArticleComposition = CoreText._(
     'schemaArticleComposition',
@@ -2009,6 +2011,8 @@ const _messages = {
     'templateFrequency': "Jmenovitý kmitočet (Hz)",
     'templateIcc': "Jmenovitý podmíněný zkratový proud (kA)",
     'templateRatingInvalid': "Pro každý jmenovitý údaj zadejte kladné číslo.",
+    'potentialConflict':
+        "Konflikt potenciálů „{first}“ a „{second}“ na jedné síti.",
     'templateBoardLocation': "+DB1",
     'schemaArticleComposition': "složení artiklu",
     'schemaArticleTemplate': "šablona funkce artiklu",
@@ -2829,6 +2833,8 @@ const _messages = {
     'templateFrequency': "Rated frequency (Hz)",
     'templateIcc': "Rated conditional short-circuit current (kA)",
     'templateRatingInvalid': "Enter a positive number for each rating.",
+    'potentialConflict':
+        "Potential conflict between “{first}” and “{second}” on the same net.",
     'templateBoardLocation': "+DB1",
     'schemaArticleComposition': "article composition",
     'schemaArticleTemplate': "article function template",

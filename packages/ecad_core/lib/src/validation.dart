@@ -6,6 +6,7 @@ import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
 import 'sheet_routing.dart';
@@ -27,6 +28,7 @@ class Diagnostic {
     this.functionId,
     this.articleId,
     this.markerId,
+    this.potential,
     this.layoutId,
     String? orderKey,
   }) : _orderKey =
@@ -53,6 +55,7 @@ class Diagnostic {
   final String? functionId;
   final String? articleId;
   final String? markerId;
+  final NetPotential? potential;
   final String? layoutId;
 
   Map<String, Object?> toJson() => {
@@ -71,6 +74,7 @@ class Diagnostic {
     if (functionId != null) 'functionId': functionId,
     if (articleId != null) 'articleId': articleId,
     if (markerId != null) 'markerId': markerId,
+    if (potential != null) 'potential': potential!.toJson(),
     if (layoutId != null) 'layoutId': layoutId,
   };
   @override
@@ -154,6 +158,7 @@ class _Validation {
     Vec2? position,
     String? graphicId,
     String? markerId,
+    NetPotential? potential,
     String? layoutId,
     String? orderKey,
   }) {
@@ -173,6 +178,7 @@ class _Validation {
         position: position,
         graphicId: graphicId,
         markerId: markerId,
+        potential: potential,
         layoutId: layoutId,
         orderKey: orderKey,
       ),
@@ -1295,6 +1301,20 @@ class _Validation {
         }
       }
       yield null;
+    }
+    final potentials = PotentialIndex(project);
+    yield* potentials.prepareConflicts();
+    for (final issue in potentials.conflicts) {
+      final p = issue.potential;
+      add(
+        'potential_conflict',
+        Msg.potentialConflict(p.source.name, p.conflict!.name),
+        warning: true,
+        sheetId: issue.sheetId,
+        markerId: issue.markerId,
+        potential: p,
+        wireId: issue.wireId,
+      );
     }
     for (final (i, sheet) in analysed.indexed) {
       final data = sheets[i];

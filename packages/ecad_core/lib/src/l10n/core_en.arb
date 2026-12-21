@@ -1573,6 +1573,13 @@
   "templateFrequency": "Rated frequency (Hz)",
   "templateIcc": "Rated conditional short-circuit current (kA)",
   "templateRatingInvalid": "Enter a positive number for each rating.",
+  "potentialConflict": "Potential conflict between “{first}” and “{second}” on the same net.",
+  "@potentialConflict": {
+    "placeholders": {
+      "first": { "type": "String" },
+      "second": { "type": "String" }
+    }
+  },
   "templateBoardLocation": "+DB1",
   "schemaArticleComposition": "article composition",
   "schemaArticleTemplate": "article function template",

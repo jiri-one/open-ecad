@@ -28,6 +28,7 @@ class ElectricalNode {
   final String? componentId;
   final String? terminalId;
   final String? linkId;
+  String get id => terminalId ?? linkId ?? cornerId!;
   @override
   bool operator ==(Object other) =>
       other is ElectricalNode &&
@@ -38,6 +39,12 @@ class ElectricalNode {
   @override
   int get hashCode => Object.hash(componentId, terminalId, linkId, cornerId);
 }
+
+Iterable<String> boundTerminals(Device device) => switch (device.symbol) {
+  BuiltinSymbolSpec(:final bindings) => bindings.values,
+  TerminalSymbolSpec(:final terminalId) => [terminalId],
+  PortBlockSpec(:final ports) => ports.map((p) => p.terminalId),
+};
 
 class ResolvedPort {
   const ResolvedPort({
@@ -595,6 +602,22 @@ class ConnectivityIndex {
   final List<Wire> wires;
   final Map<ElectricalNode, ElectricalNode> _roots;
   final Set<ElectricalNode> wiredNodes;
+
+  // Union roots depend on wire order. Public net IDs must survive reordering.
+  late final _netIds = () {
+    final ids = <ElectricalNode, String>{};
+    for (final node in wiredNodes) {
+      final root = _roots[node]!;
+      final candidate = node.id;
+      final previous = ids[root];
+      if (previous == null || candidate.compareTo(previous) < 0) {
+        ids[root] = candidate;
+      }
+    }
+    return ids;
+  }();
+
+  String? netId(ElectricalNode? node) => _netIds[_roots[node]];
 
   late final _sections = () {
     if (!wires.any((w) => w.crossSectionMm2 != null))

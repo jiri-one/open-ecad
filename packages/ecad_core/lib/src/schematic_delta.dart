@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'commands.dart';
 import 'model.dart';
+import 'potentials.dart';
 import 'resolver.dart';
 
 bool isSchematicEdit(EcadCommand command) => switch (command) {
@@ -158,12 +159,7 @@ class SchematicIndex {
             final devices =
                 c is UpdateDevice ? [c.device] : (c as UpdateDevices).devices;
             for (final d in devices) {
-              final terminals = switch (d.symbol) {
-                BuiltinSymbolSpec(:final bindings) => bindings.values,
-                TerminalSymbolSpec(:final terminalId) => [terminalId],
-                PortBlockSpec(:final ports) => ports.map((p) => p.terminalId),
-              };
-              for (final id in terminals) {
+              for (final id in boundTerminals(d)) {
                 enqueue(ElectricalNode.terminal(d.componentId, id));
               }
             }
@@ -214,6 +210,9 @@ class SchematicDelta {
   final previous = <Sheet>{}, changed = <Sheet>{};
 
   void commit() {
+    if (previous.length == 1 && changed.length == 1) {
+      reuseWirePotentials(before, after, previous.single, changed.single);
+    }
     for (final s in previous) {
       _index._track(s, false);
     }
