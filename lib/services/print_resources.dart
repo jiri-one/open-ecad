@@ -184,12 +184,10 @@ class _PdfFonts {
     for (final (:cluster, :x) in line.clusters) {
       final origin = Offset(x, line.y);
       final base = cluster.base;
-      // The PDF subsetter only synthesizes an empty outline for ASCII space.
-      final blank = base != ' ' && _space.hasMatch(base);
       add(
-        blank ? 32 : base.runes.first,
+        base.runes.first,
         origin,
-        blank || cluster.source != base ? cluster.source : null,
+        cluster.source == base ? null : cluster.source,
       );
       if (!cluster.composite) continue;
       for (final mark in assets.marks(cluster, line.bold)) {
@@ -200,8 +198,6 @@ class _PdfFonts {
     return out.toString();
   }
 }
-
-final _space = RegExp(r'\p{Zs}', unicode: true);
 
 class _PrintLine {
   _PrintLine(
@@ -301,7 +297,7 @@ class _VectorText {
         '${symbol ? ' stroke="none"' : ''}';
     final source = visibleDrawingText(
       text,
-    ).replaceAll(RegExp(r'[\t\n\r]'), ' ');
+    ).replaceAll(drawingLineBreak, ' ').replaceAll('\t', ' ');
     if (source.isEmpty) return '';
     final input = printClusters(source).toList();
     final fonts = pdf?.assets ?? ExportFonts.loaded;

@@ -808,7 +808,7 @@ class _PageRenderer {
           '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
         );
       case DrawingKind.text:
-        final lines = visibleDrawingText(element.text).split('\n');
+        final lines = visibleDrawingText(element.text).split(drawingLineBreak);
         final measurements = [
           for (final line in lines)
             _measureFlutterText(line, element.bold, element.fontSize),

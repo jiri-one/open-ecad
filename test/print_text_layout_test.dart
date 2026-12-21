@@ -26,6 +26,8 @@ const _lines = [
   'A\u200aB C\u202fD E\u00a0F',
   _missing,
   '\u00a0A\u2008B\u2009C\u200a',
+  'M\u2000N\u2001O\u2002Q\u2003W',
+  'U\u2004V\u2005W\u2006X\u2007Y\u205fZ',
   '\ufe0f',
   '\uffff',
 ];
@@ -213,7 +215,7 @@ assert doc.get_toc()[0][1] == "123 · Sheet", doc.get_toc()
 lines = page.get_text(flags=pdf.TEXT_PRESERVE_WHITESPACE).splitlines()
 assert lines == data["lines"], lines
 trace = "".join(chr(c[0]) for s in page.get_texttrace() for c in s["chars"])
-assert trace == "".join(data["drawn"]).translate(dict.fromkeys([0x2008,0x2009,0x200a,0x202f,0xa0],32)), trace
+assert trace == "".join(data["drawn"]).translate(dict.fromkeys([*range(0x2000,0x200b),0x202f,0x205f,0xa0],32)), trace
 
 def ink(pix):
     grey = pdf.Pixmap(pdf.csGRAY, pix)

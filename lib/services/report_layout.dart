@@ -259,10 +259,10 @@ class _Metrics {
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
-    for (final paragraph in visibleDrawingText(text).split('\n')) {
+    for (final paragraph in visibleDrawingText(text).split(drawingLineBreak)) {
       var line = '';
       for (var word in paragraph
-          .split(RegExp(r'[ \t\r]+'))
+          .split(RegExp(r'[ \t]+'))
           .where((s) => s.isNotEmpty)) {
         final next = line.isEmpty ? word : '$line $word';
         if (width(next, size, bold) <= available) {

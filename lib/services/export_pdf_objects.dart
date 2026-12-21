@@ -88,6 +88,7 @@ class PositionedPdfFont extends pw.TtfFont {
 class _PositionedFont extends PdfTtfFont {
   _PositionedFont(super.document, super.bytes, this.runs);
   final List<List<PrintedGlyph>> runs;
+  static final _space = RegExp(r'\p{Zs}', unicode: true);
 
   @override
   PdfFontMetrics stringMetrics(String s, {double letterSpacing = 0}) =>
@@ -106,6 +107,8 @@ class _PositionedFont extends PdfTtfFont {
       buffer.clear();
     }
 
+    int advance(int code) => (1000 * glyphMetrics(code).advanceWidth).toInt();
+    late final spaceWidth = advance(32);
     for (final glyph in run) {
       // PDF advances by the truncated widths in the font's W array, in 1/1000 em.
       final x = (1000 * glyph.xEm).round();
@@ -118,20 +121,35 @@ class _PositionedFont extends PdfTtfFont {
         flush();
         stream.putString(' ${cursor - x} ');
       }
-      if (glyph.actualText case final actual?) {
+      final width = advance(glyph.code);
+      final blank =
+          glyph.code > 32 && _space.hasMatch(String.fromCharCode(glyph.code));
+      final actual =
+          glyph.actualText ?? (blank ? String.fromCharCode(glyph.code) : null);
+      if (actual != null) {
         // Readers can infer a space or a line break between displaced accents.
         flush();
         final hex =
             actual.codeUnits
                 .map((n) => n.toRadixString(16).padLeft(4, '0'))
                 .join();
-        stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC [');
-        super.putText(stream, String.fromCharCode(glyph.code));
-        stream.putString(']TJ\nEMC [');
+        stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC ');
+        if (blank) {
+          // The subsetter needs ASCII space, but a shorter advance suggests an extra space.
+          final scale = (100 * width / spaceWidth).toStringAsFixed(6);
+          stream.putString('$scale Tz [');
+          super.putText(stream, ' ');
+          stream.putString(']TJ 100 Tz');
+        } else {
+          stream.putString('[');
+          super.putText(stream, String.fromCharCode(glyph.code));
+          stream.putString(']TJ');
+        }
+        stream.putString('\nEMC [');
       } else {
         buffer.writeCharCode(glyph.code);
       }
-      cursor = x + (1000 * glyphMetrics(glyph.code).advanceWidth).toInt();
+      cursor = x + width;
     }
     flush();
     if (rise != 0) stream.putString(']TJ 0 Ts [');

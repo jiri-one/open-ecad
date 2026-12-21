@@ -118,8 +118,6 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
       ),
     )..layout();
 
-final _lineBreak = RegExp(r'\r\n|[\r\n\u2028\u2029]');
-
 class _TextMetrics {
   _TextMetrics(this.size, this.bold);
   final double size;
@@ -158,7 +156,7 @@ class _TextMetrics {
   List<String> wrap(String text, double available, double availableHeight) {
     final limit = math.max(1, (availableHeight / height).floor()) + 1;
     final result = <String>[];
-    for (final paragraph in text.split(_lineBreak)) {
+    for (final paragraph in text.split(drawingLineBreak)) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r'[ \t]+'))
@@ -207,7 +205,7 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
     // Shrink identifiers as a whole before allowing breaks at minimum size.
     var wrapped =
         field.overflow == FrameTextOverflow.shrink
-            ? text.split(_lineBreak)
+            ? text.split(drawingLineBreak)
             : metrics.wrap(text, box.width, box.height);
     bool fits(_TextMetrics m, List<String> l) =>
         l.length * m.height <= box.height + 1e-6 &&

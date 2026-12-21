@@ -243,6 +243,39 @@ void main() {
     },
   );
 
+  test('line separators never enter the PDF font subset', () async {
+    final project = EcadProject(
+      id: 'notes',
+      name: 'Labels',
+      pages: [
+        Sheet(
+          id: 'notes-page',
+          name: 'Notes',
+          number: '1',
+          showFrame: false,
+          graphics: [
+            DrawingElement(
+              id: 'lines',
+              kind: DrawingKind.text,
+              text: 'A\u2028B\u2029C\r\nD',
+              position: const Vec2(100, 100),
+              width: 20,
+              height: 100,
+            ),
+          ],
+        ),
+      ],
+    );
+    final svg = exporter.svg(project);
+    for (final line in ['A', 'B', 'C', 'D']) {
+      expect(svg, contains('>$line</text>'));
+    }
+    final pdf = await exporter.pdf(project);
+    if (python != null) {
+      expect((await _inspectPdf(pdf, python)).trim(), 'A\nB\nC\nD');
+    }
+  });
+
   test('the validator and both print weights cover the same characters', () {
     final fonts = ExportFonts.loaded!;
     final candidates = String.fromCharCodes(

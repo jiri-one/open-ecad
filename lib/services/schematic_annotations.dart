@@ -947,7 +947,9 @@ List<String> wrapSchematicText(String text, int width) {
   final lines = <String>[];
   var line = '';
   var used = 0;
-  for (final word in visibleDrawingText(text).split(RegExp(r'[ \t\n\r]+'))) {
+  for (final word in visibleDrawingText(
+    text,
+  ).split(RegExp(r'[ \t\n\r\u2028\u2029]+'))) {
     if (word.isEmpty) continue;
     final length = word.characters.length;
     if (used > 0 && used + length + 1 > width) {
