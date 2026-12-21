@@ -67,7 +67,7 @@ void main() {
       final svg = exporter.svg(project, sheetId: 'first');
       final rows =
           RegExp(
-            r'<text data-cross-reference="([^"]+)" x="([^"]+)" y="([^"]+)" font-size="8.5">([^<]+)</text>',
+            r'<text data-cross-reference="([^"]+)" x="([^ "]+)[^"]*" y="([^"]+)" font-size="8.5">([^<]+)</text>',
           ).allMatches(svg).toList();
       expect(rows.map((r) => r[1]), [for (var i = 0; i < 5; i++) 'target-$i']);
       expect(rows.map((r) => r[3]).toSet(), hasLength(5));

@@ -2,6 +2,7 @@
 import 'dart:math' as math;
 
 import 'model.dart';
+import 'print_metrics.dart';
 import 'resolver.dart';
 
 bool mountingOverlap(RectUnits a, RectUnits b) =>
@@ -187,6 +188,33 @@ class CabinetAnalysis {
   bool obstructed(RectUnits box, [DinRail? rail]) {
     final area = rail == null ? box : rail.zoneFootprint(box, rail.line);
     return layout.keepoutsMm.any((z) => mountingOverlap(z, area));
+  }
+
+  static const labelSize = 9.0;
+  ({String text, Vec2 center})? printedRailLabel(
+    DinRail rail,
+    MountingTransform view,
+  ) {
+    final span = space(rail).longest;
+    if (span == null) return null;
+    final text = rail.name.replaceAll(RegExp(r'\s+'), ' ');
+    final width = frameTextWidth(text, labelSize, false);
+    final height = (labelSize * 1.25).roundToDouble();
+    final scale = view.unitsPerMm;
+    if (width + 4 > (span.end - span.start) * scale ||
+        height + 1 > rail.widthMm * scale * .72)
+      return null;
+    final center = rail.point((span.start + span.end) / 2);
+    final w = (rail.vertical ? height : width) / scale;
+    final h = (rail.vertical ? width : height) / scale;
+    final bounds = RectUnits(
+      x: center.x - w / 2,
+      y: center.y - h / 2,
+      width: w,
+      height: h,
+    );
+    if (!visibleInMountingView(bounds, view.sheet)) return null;
+    return (text: text, center: center);
   }
 
   RailSpace space(DinRail rail) {

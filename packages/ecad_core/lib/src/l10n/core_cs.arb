@@ -1,5 +1,99 @@
 {
   "@@locale": "cs",
+  "pdfMissingGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
+  "@pdfMissingGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "compositePrintGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
+  "@compositePrintGlyph": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "character": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "ignoredPrintControl": "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+  "@ignoredPrintControl": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPrintCharacter": "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+  "@invalidPrintCharacter": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "orphanPrintMark": "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
+  "@orphanPrintMark": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
+  "reportColumnIsTooNarrow": "Sloupec výkazu je příliš úzký.",
+  "componentList": "Seznam komponent",
+  "theUsableFrameAreaIsTooSmall": "Využitelná plocha rámečku je pro výkaz příliš malá.",
+  "noItems": "Žádné položky.",
+  "rowContinued": "Řádek {index} - pokračování",
+  "rowContinuesOnTheNextPage": "Řádek {index} pokračuje na další straně",
+  "purchaseReport": "Nákupní seznam",
+  "partsBreakdown": "Díly sestav a příslušenství",
+  "purchasePackHint": "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+  "noTargetLabel": "bez cíle",
+  "seePrefix": "viz ",
+  "surfaceMm": "Plocha {width} × {height} mm",
+  "lockedSheetPrint": "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+  "printReference": "Odkaz",
+  "reportBreakdownHint": "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+  "reportSummary": "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
+  "schemaReferenceSettings": "Nastavení křížových odkazů",
+  "duplicatePreferredOccurrence": "Funkce může mít jen jeden přednostní výskyt.",
   "mcpUnavailable": "Editor je odpojený nebo vypršela platnost párovacího kódu.",
   "mcpConfirm": "Nejprve potvrďte připojení v editoru.",
   "mcpWrongSession": "Požadavek patří jinému dokumentu nebo jiné relaci.",
@@ -69,6 +163,7 @@
   "lineAmbiguous": "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
   "lineIncomplete": "Některé póly u {pin} nelze sdružit do jediné čáry.",
   "lineRoute": "Mezi těmito značkami nelze zakreslit oddělené čáry.",
+  "referenceCaption": "Odkaz",
   "mainFunctionSuffix": " (H)",
   "lockedDrawingLayer": "Objekty skryté nebo zamčené vrstvy nelze měnit.",
   "invalidDrawingLayer": "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
@@ -394,7 +489,7 @@
   "sheets": "Listy",
   "components": "Komponenty",
   "description": "Popis",
-  "cliUsage": "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+  "cliUsage": "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
   "info": "Informace",
   "warning": "Varování",
   "error": "Chyba",
@@ -692,6 +787,135 @@
   "componentRemovalBlocked": "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
   "functionTransferInvalid": "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
   "functionTransferConnected": "Před přenosem funkce odpojte zdrojové i cílové svorky.",
+  "invalidCustomSymbol": "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
+  "symbolNameTaken": "Jiná definice používá název {name}. Ponechte ji, nahraďte ji nebo zvolte nový název a klíč.",
+  "@symbolNameTaken": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolSnapshotOnly": "Značka {key} v knihovně projektu chybí. Výskyt dál používá uloženou kresbu.",
+  "@symbolSnapshotOnly": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "mapSymbolPin": "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
+  "@mapSymbolPin": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidPackage": "Soubor knihovny je neplatný nebo příliš velký.",
+  "invalidLinkedBlock": "Zkontrolujte identifikátory bloku, jeho obsah a vývody rozhraní.",
+  "blockNameConflict": "Název {name} už používá jiný blok. Zvolte, zda ho ponechat, nebo načíst novou revizi.",
+  "@blockNameConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInUse": "Před smazáním definice odpojte propojené bloky na listech {pages}.",
+  "@blockInUse": {
+    "placeholders": {
+      "pages": {
+        "type": "String"
+      }
+    }
+  },
+  "blockLocalConflict": "Člen {key} se změnil ve výskytu i v definici. Vyřešte střet nebo blok odpojte.",
+  "@blockLocalConflict": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockParameter": "Zkontrolujte typ a hodnotu parametru {key}.",
+  "@blockParameter": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockConnection": "Vnější vodič vyžaduje vývod rozhraní. Potvrďte nové připojení pro {key}.",
+  "@blockConnection": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockOutdated": "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
+  "blockNoSelection": "Vyberte na tomto listu propojený blok.",
+  "blockTextConflict": "Text člena {id} se liší od šablony. V Propojených blocích zvlášť potvrďte zachování parametru nebo pevný text.",
+  "@blockTextConflict": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "libraryRevisionRequired": "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
+  "blockNeedsArticle": "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
+  "@blockNeedsArticle": {
+    "placeholders": {
+      "key": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      }
+    }
+  },
+  "blockMissingArticle": "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
+  "@blockMissingArticle": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "page": {
+        "type": "String"
+      },
+      "article": {
+        "type": "String"
+      },
+      "key": {
+        "type": "String"
+      }
+    }
+  },
+  "blockTemplateTokens": "Zkontrolujte části textu a parametry šablony bloku.",
+  "blockDecimalInvalid": "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
+  "@blockDecimalInvalid": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "blockEditorRequired": "Změnu pole {id} potvrďte v editoru bloku.",
+  "@blockEditorRequired": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
   "schemaDinRail": "DIN lišta",
   "schemaMountingMargins": "okrajové odstupy",
   "schemaMountingRequirements": "požadavky na osazení",

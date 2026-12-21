@@ -20,12 +20,52 @@ import 'package:pdf/pdf.dart';
 
 import '../packages/ecad_core/test/contact_image_fixture.dart';
 import 'function_reference_fixture.dart';
+import 'pdf_drawing.dart';
 import 'localization_test.dart' show pdfText;
+import 'mounting_navigation_test.dart' show navigationProject;
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
+
+  test(
+    'a filtered main leaves the visible auxiliary target in both PDF views',
+    () async {
+      final seed = navigationProject(ambiguous: true);
+      final project = seed.copyWith(
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+        referenceSettings: const ReferenceSettings(includeDrafts: false),
+        pages: [
+          for (final s in seed.pages)
+            if (s.id == 'schematic')
+              s.copyWith(
+                profileId: 'draft',
+                devices: [s.devices.single.copyWith(isMainFunction: true)],
+              )
+            else
+              s,
+        ],
+      );
+      final layout = layoutDocument(project);
+      final pdf = PdfDrawing(await exporter.pdf(project));
+      for (final id in ['mounting', 'report']) {
+        final index = layout.firstPageFor(id).index;
+        final targets = pdf.links
+            .where((l) => l.page == index)
+            .map((l) => l.target);
+        expect(targets, contains('aux'), reason: id);
+        expect(targets, isNot(contains('main')), reason: id);
+      }
+    },
+  );
 
   test(
     'each row and both changeover columns link to the exact PDF occurrence',
@@ -40,15 +80,15 @@ void main() {
         final sheet = project.pages.first;
         final layout = SchematicLayout(ProjectResolver(project), sheet);
         final image = layout.contactImages['dev_coil']!;
-        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final pdf = PdfDrawing(await exporter.pdf(project));
         final bytes = await exporter.pdf(
           project,
           options: const ExportOptions(sheetIds: {'control'}),
         );
-        final partial = _PdfNavigation(bytes);
+        final partial = PdfDrawing(bytes);
         if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
           final text = await pdfText(bytes, python);
-          expect(text.contains('Spare'), form == ContactImageForm.mirror);
+          expect(text, contains('Spare'));
           expect(text.contains('1 3 5'), form == ContactImageForm.mirror);
         }
         final region = _paperRect(sheet, image.bounds);
@@ -82,6 +122,58 @@ void main() {
     },
   );
 
+  test(
+    'hidden references leave no text, reserved space or links in any output',
+    () async {
+      final seed = relayViews();
+      for (final (visible, image, expected) in [
+        (false, false, <String>[]),
+        (false, true, ['dev_contact', 'other']),
+        (true, true, ['copy2', 'copy1', 'dev_contact', 'other']),
+      ]) {
+        final p = seed.copyWith(
+          referenceSettings: ReferenceSettings(
+            showReferences: visible,
+            automaticContactImages: image,
+          ),
+        );
+        final page = p.pages.first;
+        final layout = SchematicLayout(ProjectResolver(p), page);
+        const id = 'dev_coil';
+        expect(layout.contactImages.containsKey(id), image);
+        expect(layout.captionAreas[id] == layout.captions[id], !visible);
+        final rows = layout.references[id]!;
+        expect(rows.map((r) => r.target.device.id), expected);
+        if (!visible) expect(rows.every((r) => r.contactImage), isTrue);
+        final svg = exporter.svg(p, sheetId: page.id);
+        expect(
+          RegExp(
+            r'data-cross-reference="([^"]+)"',
+          ).allMatches(svg).map((m) => m[1]),
+          expected,
+        );
+        final pdf = PdfDrawing(await exporter.pdf(p));
+        expect(
+          pdf.links.where((l) => l.page == 0).map((l) => l.target),
+          unorderedEquals(expected),
+        );
+        expect(
+          ProjectQueries(p).referenceRows(id).map((r) => r['deviceId']),
+          expected,
+        );
+      }
+      final alone = seed.copyWith(pages: [seed.pages.first]);
+      final layout = SchematicLayout(ProjectResolver(alone), alone.pages.first);
+      expect(layout.references['dev_coil'], isEmpty);
+      expect(layout.captionAreas['dev_coil'], layout.captions['dev_coil']);
+      expect(
+        exporter.svg(alone, sheetId: 'control'),
+        isNot(contains('data-cross-reference')),
+      );
+      expect(PdfDrawing(await exporter.pdf(alone)).links, isEmpty);
+    },
+  );
+
   test('automatic reference rows at sheet edges stay on the PDF', () async {
     final seed = relayViews();
     final first = seed.pages.first;
@@ -100,7 +192,7 @@ void main() {
       requireValidProject(project);
       expect(frameAddress(project, sheet, point, clamp: false), isNotNull);
       final layout = SchematicLayout(ProjectResolver(project), sheet);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final links = pdf.links.where((l) => l.page == 0);
       expect(
         links.map((l) => l.target),
@@ -129,7 +221,7 @@ void main() {
             wrap: true,
           );
           final resolver = ProjectResolver(project);
-          final pdf = _PdfNavigation(await exporter.pdf(project));
+          final pdf = PdfDrawing(await exporter.pdf(project));
           for (final (index, sheet) in project.pages.indexed) {
             final layout = SchematicLayout(resolver, sheet);
             final links = pdf.links.where((l) => l.page == index);
@@ -172,7 +264,7 @@ void main() {
     'omitted function drawings have no active rectangle in a partial PDF',
     () async {
       final project = relayViews();
-      final pdf = _PdfNavigation(
+      final pdf = PdfDrawing(
         await exporter.pdf(
           project,
           options: const ExportOptions(sheetIds: {'control', 'overview'}),
@@ -233,7 +325,7 @@ void main() {
       );
   test('selected PDF pages link only to other included destinations', () async {
     final project = group(4, 1);
-    final pdf = _PdfNavigation(
+    final pdf = PdfDrawing(
       await exporter.pdf(
         project,
         options: const ExportOptions(sheetIds: {'s3', 's1'}),
@@ -269,7 +361,7 @@ void main() {
         final layout = SchematicLayout(ProjectResolver(project), sheet);
         final runs = layout.markerLabels['source']!.references;
         expect(runs, hasLength(2));
-        final links = _PdfNavigation(
+        final links = PdfDrawing(
           await exporter.pdf(project),
         ).links.where((link) => link.page == 0);
         for (final run in runs) {
@@ -320,7 +412,7 @@ void main() {
       expect(label.referenceBounds.top, greaterThanOrEqualTo(paper.top));
       expect(label.nameBounds.top, greaterThanOrEqualTo(paper.top));
       expect(label.nameBounds.overlaps(label.referenceBounds), isFalse);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       expect(
         pdf.links.where((l) => l.page == 0).map((l) => l.target),
         unorderedEquals(['m1-0', 'm2-0']),
@@ -332,7 +424,7 @@ void main() {
     () async {
       final project = group(20, 5);
       final resolver = ProjectResolver(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final graph = <String, Set<String>>{};
       for (final (index, sheet) in project.pages.indexed) {
         final paper = schematicContent(project, sheet);
@@ -391,7 +483,7 @@ void main() {
         ).allMatches(svg).map((m) => m[1]),
         expected,
       );
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final rows =
           pdf.links
               .where((r) => r.page == 0 && expected.contains(r.target))
@@ -409,7 +501,7 @@ void main() {
       final layout = layoutDocument(project);
       expect(layout.pages.length, greaterThan(project.pages.length));
       final bytes = await exporter.pdf(project);
-      final pdf = _PdfNavigation(bytes);
+      final pdf = PdfDrawing(bytes);
       expect(pdf.pages.length, layout.pages.length);
       for (var i = 0; i < layout.pages.length; i++) {
         final sheet = layout.pages[i].sheet;
@@ -445,12 +537,13 @@ void main() {
   );
 
   test(
-    'device references preserve every appearance and wrapped label fragment',
+    'a contact links to the main coil, which also links to its other views',
     () async {
       final project = _project();
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final first = pdf.links.where((l) => l.page == 0).toList();
-      for (final id in ['main', 'repeat', 'terminal-2']) {
+      expect(first.where((l) => l.target == 'repeat'), isEmpty);
+      for (final id in ['main', 'terminal-2']) {
         expect(first.where((l) => l.target == id), isNotEmpty);
       }
       final mainPage = layoutDocument(
@@ -466,9 +559,7 @@ void main() {
       );
       final source = project.pages.first.devices.first;
       final sourcePoint = _paperPoint(project.pages.first, source.position);
-      for (final link in first.where(
-        (l) => ['main', 'repeat'].contains(l.target),
-      )) {
+      for (final link in first.where((l) => l.target == 'main')) {
         expect(
           link.rect.contains(Offset(sourcePoint.x, sourcePoint.y)),
           isFalse,
@@ -482,7 +573,7 @@ void main() {
     'single-sheet export links every local peer and omits excluded sheets',
     () async {
       final project = _project();
-      final pdf = _PdfNavigation(await exporter.pdf(project, sheetId: 'first'));
+      final pdf = PdfDrawing(await exporter.pdf(project, sheetId: 'first'));
       expect(pdf.pages, hasLength(1));
       expect(pdf.links.map((l) => l.target).toSet(), {
         'same-a',
@@ -507,7 +598,7 @@ void main() {
           ...project.pages.skip(1),
         ],
       );
-      final ambiguousPdf = _PdfNavigation(
+      final ambiguousPdf = PdfDrawing(
         await exporter.pdf(ambiguous, sheetId: 'first'),
       );
       expect(ambiguousPdf.links.map((l) => l.target).toSet(), {
@@ -546,7 +637,7 @@ void main() {
           ),
         ],
       );
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final fragments =
           pdf.links
               .where((l) => l.page == 0 && l.target == 'third-peer')
@@ -600,7 +691,7 @@ void main() {
               ),
           ],
         );
-        final pdf = _PdfNavigation(await exporter.pdf(project));
+        final pdf = PdfDrawing(await exporter.pdf(project));
         final links =
             SchematicLayout(
               ProjectResolver(project),
@@ -658,7 +749,7 @@ void main() {
           ...source.pages.skip(1),
         ],
       );
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       expect(
         pdf.links.where((l) => l.page == 0 && l.target == 'peer'),
         isEmpty,
@@ -681,12 +772,65 @@ void main() {
   );
 
   test(
+    'report and mounting PDF targets follow the same draft filter',
+    () async {
+      final seed = navigationProject();
+      for (final explicit in [false, true]) {
+        for (final include in [false, true]) {
+          final project = seed.copyWith(
+            sheetProfiles: const [
+              SheetProfile(
+                id: 'draft',
+                name: 'Draft',
+                base: SheetType.multiLine,
+                analysed: false,
+              ),
+            ],
+            referenceSettings: ReferenceSettings(includeDrafts: include),
+            pages: [
+              for (final sheet in seed.pages)
+                if (sheet.id == 'auxiliary')
+                  sheet.copyWith(
+                    profileId: 'draft',
+                    devices: [
+                      sheet.devices.single.copyWith(
+                        mode: OccurrenceMode.wiring,
+                        isMainFunction: explicit,
+                      ),
+                    ],
+                  )
+                else if (sheet.id == 'schematic')
+                  sheet.copyWith(
+                    devices: [
+                      sheet.devices.single.copyWith(isMainFunction: false),
+                    ],
+                  )
+                else
+                  sheet,
+            ],
+          );
+          final expected = include ? 'aux' : 'main';
+          final document = layoutDocument(project);
+          final pdf = PdfDrawing(await exporter.pdf(project));
+          for (final id in ['mounting', 'report']) {
+            final index = document.firstPageFor(id).index;
+            final links = pdf.links.where((l) => l.page == index);
+            expect(links.map((l) => l.target).where({'main', 'aux'}.contains), [
+              expected,
+            ]);
+          }
+        }
+      }
+    },
+  );
+
+  test(
     'mounting and terminal plans link exact labels to designated schematic identities',
     () async {
       final project = _project();
       final resolver = ProjectResolver(project);
       final layout = layoutDocument(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       for (final sheet in project.pages.where((p) => p.mountingView != null)) {
         final page = layout.pages.indexWhere((p) => p.sheet.id == sheet.id);
         final links = pdf.links.where((l) => l.page == page).toList();
@@ -703,7 +847,7 @@ void main() {
           final placement = placements.singleWhere(
             (p) => p.id == annotation.placementId,
           );
-          final target = resolver.schematicOccurrence(placement.componentId);
+          final target = resolver.navigationTarget(placement.componentId);
           if (target == null) continue;
           final viewport = sheet.mountingView!.viewport;
           final bounds = annotation.bounds.intersect(
@@ -720,14 +864,14 @@ void main() {
           );
         }
       }
-      expect(resolver.schematicOccurrence('relay')!.device.id, 'main');
+      expect(resolver.navigationTarget('relay')!.device.id, 'main');
       expect(
-        resolver.schematicOccurrence('relay')!.device.mode,
+        resolver.navigationTarget('relay')!.device.mode,
         OccurrenceMode.reference,
       );
-      expect(resolver.schematicOccurrence('ambiguous'), isNull);
+      expect(resolver.navigationTarget('ambiguous'), isNull);
       expect(
-        _PdfNavigation(await exporter.pdf(project, sheetId: 'mounting')).links,
+        PdfDrawing(await exporter.pdf(project, sheetId: 'mounting')).links,
         isEmpty,
       );
     },
@@ -737,9 +881,8 @@ void main() {
     'component report fragments use paper coordinates and omit unresolved rows',
     () async {
       final project = _project();
-      final resolver = ProjectResolver(project);
       final document = layoutDocument(project);
-      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final pdf = PdfDrawing(await exporter.pdf(project));
       final sheet = project.sheetById('bom')!;
       final layout = layoutReport(project, sheet);
       var count = 0;
@@ -748,7 +891,7 @@ void main() {
           (p) => p.sheet.id == sheet.id && p.report!.index == report.index,
         );
         final links = pdf.links.where((l) => l.page == page).toList();
-        final expected = layoutReportNavigationLinks(resolver, layout, report);
+        final expected = layoutReportNavigationLinks(layout, report);
         expect(links.length, expected.length);
         for (var i = 0; i < expected.length; i++) {
           expect(links[i].target, expected[i].target.device.id);
@@ -767,7 +910,7 @@ void main() {
       }
       expect(count, greaterThanOrEqualTo(3));
       expect(
-        _PdfNavigation(await exporter.pdf(project, sheetId: 'bom')).links,
+        PdfDrawing(await exporter.pdf(project, sheetId: 'bom')).links,
         isEmpty,
       );
     },
@@ -1060,65 +1203,6 @@ EcadProject _project() {
   );
 }
 
-typedef _Destination = ({int page, double x, double y});
-typedef _Link = ({int page, String target, Rect rect});
-
-class _PdfNavigation {
-  _PdfNavigation(List<int> bytes) {
-    final raw = latin1.decode(bytes);
-    final objects = {
-      for (final m in RegExp(
-        r'(\d+) 0 obj\s*([\s\S]*?)\s*endobj',
-      ).allMatches(raw))
-        int.parse(m[1]!): m[2]!,
-    };
-    pages.addAll(
-      objects.entries
-          .where((e) => RegExp(r'/Type\s*/Page\b').hasMatch(e.value))
-          .map((e) => e.key),
-    );
-    for (final m in RegExp(
-      r'\(ecad:([^)]*)\)\s*<<\s*/D\[(\d+) 0 R\s*/XYZ\s+([\d.-]+)\s+([\d.-]+)\s+null\]\s*>>',
-    ).allMatches(raw)) {
-      destinations[m[1]!] = (
-        page: pages.indexOf(int.parse(m[2]!)),
-        x: double.parse(m[3]!),
-        y: double.parse(m[4]!),
-      );
-    }
-    for (final object in objects.entries.where(
-      (e) => RegExp(r'/Subtype\s*/Link\b').hasMatch(e.value),
-    )) {
-      final value = object.value;
-      expect(value, contains('/S/GoTo'));
-      expect(value, contains('/Border[0 0 0]'));
-      final page = pages.indexOf(
-        int.parse(RegExp(r'/P\s*(\d+) 0 R').firstMatch(value)![1]!),
-      );
-      expect(page, isNonNegative);
-      expect(
-        objects[pages[page]],
-        contains(RegExp('/Annots\\[[^\\]]*\\b${object.key} 0 R')),
-      );
-      final target = RegExp(r'/D\(ecad:([^)]*)\)').firstMatch(value)![1]!;
-      expect(destinations, contains(target));
-      expect(destinations[target]!.page, isNonNegative);
-      final coords =
-          RegExp(r'/Rect\[([^\]]+)\]')
-              .firstMatch(value)![1]!
-              .split(RegExp(r'\s+'))
-              .map(double.parse)
-              .toList();
-      final rect = Rect.fromLTRB(coords[0], coords[1], coords[2], coords[3]);
-      expect(rect.isEmpty, isFalse);
-      links.add((page: page, target: target, rect: rect));
-    }
-  }
-  final pages = <int>[];
-  final destinations = <String, _Destination>{};
-  final links = <_Link>[];
-}
-
 Vec2 _paperPoint(Sheet sheet, Vec2 p) {
   final scale = math.min(
     sheet.paperSizeMm.width / sheet.width,
@@ -1139,7 +1223,7 @@ Rect _paperRect(Sheet sheet, Rect r) {
 }
 
 void _expectDestination(
-  _PdfNavigation pdf,
+  PdfDrawing pdf,
   String id,
   int page,
   Sheet sheet,

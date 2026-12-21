@@ -218,6 +218,20 @@ final class MountingMeasure {
   }
 
   Vec2 get lineEnd => lineStart + span;
+  List<({String kind, Vec2 a, Vec2 b})> strokes(double unitsPerMm, int lane) {
+    final v = span / lengthMm;
+    final shift = Vec2(-v.y, v.x) * (lane * 24 / unitsPerMm);
+    final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / unitsPerMm);
+    final a = lineStart + shift, b = lineEnd + shift;
+    return [
+      (kind: 'measure-line', a: a, b: b),
+      if (fromMm != a) (kind: 'measure-extension', a: fromMm, b: a),
+      if (toMm != b) (kind: 'measure-extension', a: toMm, b: b),
+      for (final point in [a, b])
+        (kind: 'measure-tick', a: point - tick, b: point + tick),
+    ];
+  }
+
   MountingMeasure remap(String newId) => MountingMeasure(
     id: newId,
     fromMm: fromMm,

@@ -291,6 +291,86 @@ or projection leaves the shared `layout` unchanged.
   members through intermediate suppliers with no separate mass. Power losses
   remain separate contributions.
 
+For symbol library edits, symbol replacements and linked block operations,
+`apply` requires `--expected-revision` or `expectedRevision` in the transaction.
+
+`installSymbol` accepts a custom IEC drawing in `symbol`. On a conflict, pass
+`conflict` as `keep` or `replace` after reviewing the drawings. `moveSymbol`
+changes the order within a library. `moveSymbolLibrary` takes a library name in
+`library` and a zero-based `index`. `removeSymbol` leaves existing snapshots in place.
+To update selected occurrences as part of the same transaction, include one
+`replaceSymbols` command per sheet with `snapshot` and the old-to-new `ports` map.
+
+`defineBlock` stores the `definition` from an `.oecadblock` package. Pass
+`basedOn` with the current revision ID when replacing a variant. When importing
+a pinned revision of that variant, set `historical` to true and pass the same
+`basedOn` to leave the active revision unchanged. The combination of
+`sourceFamilyId`, `sourceVariantId` and `sourceRevisionId` identifies a
+transferred revision. Each omitted field defaults to the corresponding
+local ID. Instances refer to the local `revisionId`. Editing an adopted variant
+retains its source family and variant, with a new revision ID. Sheet and
+clipboard transfers reuse an exact source revision after checking its contents.
+Only missing revisions need a choice of variant.
+
+The definition's `templates` object maps stable member keys to structured
+text. For example, `{"literals":["Pump "," V"],"parameters":["V"]}` inserts
+one value between two literal spans. Unbound descriptions and labels are
+literal, including any text that looks like a placeholder.
+`initialOverrides` stores literal local text for newly placed instances.
+`initialRenderings` records the language of each captured template. It stores
+the original rendering only for inherited fields. An override already holds
+the complete text. In an instance, `textStates` maps every
+text field to `null` for inheritance or to its local string, including an
+empty string. A matching parameter value never clears a local string.
+`renderLanguages` records individual field languages when needed.
+
+When a capture or save takes a local value into a definition, `textOrigins`
+records its source project, sheet, instance, pinned revision, field key and
+member ID. A new library default can match an existing local value without
+publishing it. The editor reports publication only for the recorded source
+while that member still has the recorded value.
+
+Creating, changing, publishing or removing an override and attaching,
+changing or removing a binding require editor confirmation. So does any
+change to a printed block field, including its appearance or disappearance.
+The engine compares the exported text before and after the entire transaction,
+including undo and redo. Descriptions, article subtitles and individual pin
+labels have separate identities. A drawing label prints only when it exists,
+its layer is visible and printable, and its opacity is positive.
+
+Removing a label preserves its local value or inheritance. Restoring it with
+different text also creates a local override. Applying parameters to a current
+instance confirms their expansion in that instance. Changes to other instances,
+bindings, inheritance, revisions, members or connections still open a review.
+CLI, MCP and assistant requests cannot supply this confirmation and return
+`block_editor_required` when it is missing.
+
+Use decimal strings for numeric defaults and values, including in CLI,
+MCP and assistant requests. For example, `"12,0"` and `"1.2e1"` both become
+`"12"`. The absolute value must be zero or between `5e-324` and
+`9007199254740990` inclusive. A JSON number can lose precision before
+validation and is rejected.
+
+Send each operation below as the only command in a revision-checked transaction.
+
+- `insertBlock` takes `revisionId`, `sheetId`, `position`, optional `rotation`,
+  `mirrored` and a `values` object keyed by parameter name.
+- `saveBlock` takes `sheetId` and `instanceId`. Optional `members` lists extra
+  drawing object IDs to include in the new revision. Each local change to
+  parameterised text needs a separate decision in the editor. A pending
+  decision raises `block_text_conflict`. Confirmation is bound to the project,
+  revision, instance and field and cannot be supplied in JSON.
+- `updateBlock` takes an array of `instances` and optional `values` and `ports`
+  maps. Use `ports` to confirm a new interface key for an occupied pin.
+  Omit a key to keep its current value. Set optional text or an optional
+  article value to `""` to clear it. List parameter keys in
+  `defaults` to restore the current definition's defaults on existing instances.
+  The editor uses `restoreText` with stable member keys to return local fields
+  to inheritance after review.
+
+`detachBlock` removes the link for one `sheetId` and `instanceId`. `deleteBlock`
+takes a `variantId` and rejects a variant in use unless `detach` is true.
+
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`
 (`automatic`, `incoming`, `outgoing`) independently of port direction.

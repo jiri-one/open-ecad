@@ -249,7 +249,8 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Otázka | Nástroje a parametry |
 |---|---|
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
-| Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Všechny ostatní výskyty včetně konceptů a skrytých cílů najde `list_cross_references` podle `deviceId` značky. |
+| Které odkazy jsou na výkresu? | Zavolejte `list_reference_rows` s `deviceId`. Za textovými odkazy následují řádky obrazu kontaktů (`mirror` nebo `cross`). Řádky s cílem obsahují přesné `sheetId`, `deviceId` a text `reference` v jazyce dokumentu. Nepoužité kontakty nemají cíl. |
 | Které otvory, kóty a přípojnice jsou na ploše? | Předejte její `layoutId` nástroji `list_drilling`, `list_mounting_dimensions` nebo `list_busbars`. |
 | Kolik váží skříň a jaké má vnitřní ztráty? | Součty jsou v `cabinetTotals` u `list_mounting_layouts`. Chybějící údaje dohledáte v `list_cabinet_items` se stejným `layoutId`. |
 | Kolik místa zbývá na liště? | Z `list_mounting_layouts` získejte `layoutId` a předejte ho nástroji `list_din_rails`. Pro každý řez zjistíte celkovou volnou délku, nejdelší úsek i jeho začátek v mm. Bez `layoutId` dostanete lišty všech ploch. |
@@ -276,8 +277,13 @@ v pořadí výkresu. V každé skupině rozhoduje kód, ID v klíči a poté akt
 ID objektů. Když dva vodiče soutěží o jedinou volnou trasu, `list_findings`
 ohlásí závadu `no_route` u pozdějšího vodiče v pořadí dokumentu.
 
-`list_cross_references` uvede hlavní výskyt jako první. U dalších rozhoduje
-pořadí listů, souřadnice Y, souřadnice X a ID přístroje. `list_ports` a
+`list_cross_references` uvede hlavní výskyt jako první. Další cíle řadí podle
+nastavení projektu. Ve výchozím stavu rozhoduje pořadí listů, souřadnice Y,
+souřadnice X a ID přístroje. `isPreferred` označuje přednostní výskyt každé
+funkce. Viditelné řádky vypíše také příkaz
+`dart run ecad_core:open_ecad references projekt.oecad <id-výskytu>`.
+
+`list_ports` a
 `get_net` řadí podle úplného označení a poté podle ID připojovacího bodu.
 Rohy bez označení jsou na konci. `get_sheet` vypisuje postupně přístroje,
 pokračovací značky, rohy a vodiče. Přístroje řadí podle úplného označení
@@ -624,22 +630,41 @@ přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
 
 V panelu vlastností zvolte **Nastavit jako hlavní funkci**. Cílem odkazů
 se stane konkrétní obrázek. Ostatní zobrazení téže funkce ukážou, kde je
-hlavní výskyt. Bez výslovné volby má zapojovací zobrazení přednost před referenčním.
-V každé skupině rozhoduje pořadí funkcí v definici komponenty (u relé nejprve
-cívka) a poté ID přístroje. Volba nemění režim zobrazení ani počet kusů
-v kusovníku.
+hlavní výskyt. Výchozí volba upřednostní zapojovací zobrazení na vyhodnocovaných
+listech, pak rozhodne pořadí funkcí v definici kusu. Každá funkce má přednostní
+výskyt, zpočátku první zapojovací podle pořadí listů včetně konceptů. Po vynechání
+konceptů vede odkaz na další dostupný výskyt. Uložená volba se zachová. U hlavní
+funkce se změnou přednostního výskytu přesune i hlavní cíl. Režim zobrazení ani
+počet kusů v kusovníku se nezmění.
 
-U značky jsou odkazy na další elektrická zobrazení téhož fyzického přístroje.
-Každý uvádí plné označení listu a souřadnice X/Y. **(H)** označuje hlavní funkci.
+Ve vlastnostech otevřete **Křížové odkazy a obraz kontaktů**. Výchozí výpis
+obsahuje všechny cíle včetně konceptů. Můžete vynechat koncepty, řadit podle
+definice funkcí nebo přirozeného pořadí čísel prvních svorek a zobrazit jen první
+výskyt každé funkce pro každý typ listu a režim zobrazení. Cívka uvádí každý
+kontakt zvlášť i ve stejné zóně. Kontakt odkazuje na hlavní výskyt a vlastní
+další zobrazení. Samostatná kopie má vlastní odkazy.
+
+Ve stejné sekci a struktuře se uvádí místní číslo listu a při odlišném kódu
+dokumentu také tento kód. Pokud by zkrácením číslo zmizelo nebo by se dalo
+zaměnit s jiným, zůstane celé. Jinde je označení úplné. Adresu doplňuje zóna
+výkresu, při vypnutých zónách souřadnice X/Y. **(H)** označuje hlavní výskyt.
 Podržením **Ctrl** odkaz podtrhnete. **Ctrl + kliknutí** otevře cílový list,
-vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. Přejít
-na něj můžete i z panelu vlastností. Shodné označení různých kusů ani grafika
-importovaná z PDF odkazy nevytvoří.
+vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. I po
+skrytí textu zůstává ve vlastnostech úplný seznam. Zděděnou viditelnost textu
+lze změnit u kusu, funkce i výskytu.
+
+Automatický obraz kontaktů u hlavních cívek a nadproudových relé je ve výchozím
+stavu vypnutý. Zapnete ho pro projekt nebo přímo u přístroje, kde lze nastavit
+i výjimku. Obraz odkazuje u každé kontaktní funkce na přednostní výskyt. Z textu
+zmizí jen tyto cíle. Skrytí textu ponechá obraz viditelný. **Řádky s vývody**
+i **Kříž s odkazy** uvádějí na konci nepoužité kontakty v pořadí funkcí bez
+odkazů. Obě podoby zachovávají čísla svorek. Automatický obraz můžete přesunout
+nebo obnovit jeho výchozí polohu. Viditelnost se dál dědí.
 
 **Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
-otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.
-Koncepty zůstávají v seznamu cílů. Při více možnostech
-vyberte funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
+použije stejný přednostní výskyt i filtr konceptů jako výkres. Když není
+výslovně určený hlavní výskyt a zbývá víc zapojovacích funkcí, vyberte
+funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
 zvýrazní umístění kusu. Pokud ho ukazuje více pohledů, vyberte jeden z nich.
 
 Smazáním značky zmizí i její vodiče, kus s funkcemi, artiklem a montáží zůstane.
@@ -882,7 +907,11 @@ nebo smažete. Kopie získá nová ID objektů a označení kusů. Při kopírov
 nebo vložení šablony dostanou značky se společným pokračovacím odkazem nový
 společný odkaz. Zkopírovaný obvod zůstane oddělený od původního. Každou úpravu
 listu vrátíte jedním krokem. Před změnou kresby, čísla nebo sdíleného montážního
-rozložení list odemkněte.
+rozložení list odemkněte. Zámek chrání také tištěná pole, odkazy a výkazy.
+Pokud změna zasáhne víc zamčených listů, editor je vypíše. Po odemčení zůstane
+listu vydané číslo. Podle potřeby listy přečíslujte samostatně. Pokud zamčený
+rámeček uvádí celkový počet stran, můžete jiné výkazy upravovat, dokud se tento
+počet nezmění. Tištěné pořadí stránky závisí na počtu fyzických stran před listem.
 
 Máte-li otevřené dva projekty, zvolte v nabídce zdrojového listu
 **Kopírovat list do projektu…**. Vyberte cílový projekt. Kopie se otevře

@@ -10,7 +10,9 @@ import 'package:test/test.dart';
 import 'cabinet_fixture.dart';
 import 'mechanics_fixture.dart';
 import 'cable_fixture.dart';
+import 'block_command_fixture.dart';
 import 'cli_support.dart';
+import 'contact_image_fixture.dart' as contacts;
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
@@ -42,6 +44,7 @@ const _reads = <String, Json>{
   'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
+  'list_reference_rows': {'deviceId': 'dev_coil'},
   'list_mounting_layouts': {},
   'list_mounting_zones': {'layoutId': 'layout_demo'},
   'list_drilling': {'layoutId': 'layout_demo'},
@@ -179,11 +182,11 @@ void main() {
   });
   tearDown(() => directory.delete(recursive: true));
 
-  Future<_Client> start({String? language = 'en'}) async {
+  Future<_Client> start({String? language = 'en', File? input}) async {
     final process = await cli.start(
       [
         'mcp',
-        file.path,
+        (input ?? file).path,
         if (language != null) ...['--lang', language],
       ],
       environment: {'LC_ALL': 'cs_CZ.UTF-8'},
@@ -193,6 +196,33 @@ void main() {
     });
     return _Client(process);
   }
+
+  test('MCP cannot approve the printed part and signal', () async {
+    final source = placedCommandBlocks(printed: true).copyWith(revision: 7);
+    final page = source.pages.last;
+    final before = jsonEncode(source);
+    await file.writeAsString(before);
+    final client = await start();
+    for (final values in [
+      {'PART': 'partB'},
+      {'SIGNAL': 'AfterSignal'},
+    ]) {
+      final result = await client.call('preview_actions', {
+        'sheetId': page.id,
+        'baseRevision': source.revision,
+        'actions': [
+          {
+            'op': 'update_block',
+            'instanceId': page.blocks.first.id,
+            'values': values,
+          },
+        ],
+      }, 'block_editor_required');
+      expect(result['valid'], isFalse);
+      expect(await file.readAsString(), before);
+    }
+    await client.close();
+  });
 
   test(
     'physical details and totals are paged by layout, independent of view',
@@ -511,6 +541,53 @@ void main() {
     },
   );
 
+  test(
+    'CLI and MCP return the same visible contact and text targets',
+    () async {
+      final snapshot = contacts
+          .contactProject(image: null)
+          .copyWith(
+            id: project.id,
+            revision: 7,
+            referenceSettings: const ReferenceSettings(
+              automaticContactImages: true,
+            ),
+          );
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start(language: 'cs');
+      const device = {'deviceId': 'dev_coil'};
+      final rows = await client.pages('list_reference_rows', device);
+      expect(rows.map((r) => r['deviceId']), [
+        'dev_other',
+        'dev_power',
+        'dev_open',
+        'dev_closed',
+        'dev_change',
+        null,
+      ]);
+      expect(rows.first['kind'], 'text');
+      expect(rows.last, {
+        'kind': 'mirror',
+        'functionId': 'reserve',
+        'symbol': DeviceKind.contactNc.name,
+        'left': '41',
+        'right': '42',
+      });
+      expect(rows[2]['reference'], startsWith('2 · '));
+      expect(
+        (await client.pages(
+          'list_cross_references',
+          device,
+        )).every((o) => o['isPreferred'] == true),
+        isTrue,
+      );
+      final output = await cli.run(['references', file.path, 'dev_coil']);
+      expect(output.exitCode, 0, reason: output.stderr.toString());
+      expect(jsonDecode(output.stdout as String)['items'], rows);
+      await client.close();
+    },
+  );
+
   test('only modern discovery and tool listings carry caching hints', () async {
     final client = await start();
     for (final method in ['server/discover', 'tools/list']) {
@@ -600,6 +677,8 @@ void main() {
         'list_line_differences',
         'preview_line_view',
         'preview_device_numbering',
+        'list_blocks',
+        'list_block_instances',
         'list_symbols',
         'list_symbol_replacements',
         'validate',
@@ -803,6 +882,162 @@ void main() {
       expect(directory.listSync(), hasLength(1));
     },
   );
+
+  test('stdio leaves block text decisions to the editor', () async {
+    final pair = createBuiltinComponent(
+      componentId: 'original',
+      deviceId: 'pin',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 200),
+      description: r'Pump ${V} V',
+    );
+    final source = EcadProject(
+      id: project.id,
+      name: 'Wiring',
+      components: [pair.component],
+      pages: [
+        Sheet(id: 's', name: 'Sheet', number: '1', devices: [pair.device]),
+      ],
+    );
+    final d = BlockDefinition.capture(
+      source,
+      source.pages.single,
+      {'pin'},
+      name: 'Pump',
+      variant: 'A',
+      templates: {
+        'original': BlockTextTemplate(['Pump ', ' V'], ['V']),
+      },
+      parameters: const [BlockParameter('V', BlockValue.number, initial: '12')],
+    );
+    final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 300)),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final b = engine.project.pages.single.blocks.single;
+    final id = b.ids['original']!;
+    engine.execute([
+      UpdateComponent(
+        engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
+      ),
+    ], confirmBlockText: (effect) => effect.confirm());
+    final before = jsonEncode(engine.project.copyWith(revision: 7));
+    await file.writeAsString(before);
+    final client = await start();
+    Json request(Json extra) => {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'actions': [
+        {'op': 'save_block', 'instanceId': b.id, ...extra},
+      ],
+    };
+    final result = await client.call(
+      'preview_actions',
+      request({}),
+      'block_text_conflict',
+    );
+    expect(result['valid'], isFalse);
+    expect(result['confirmation']['template'], r'Pump ${V} V');
+    expect(result['confirmation']['rendered'], 'Pump 12 V');
+    expect(result['confirmation']['edited'], 'Pump 12e-3 V');
+    expect(result['confirmation']['default'], 'preserve');
+    final deletion = await client.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'selectedDeviceIds': [b.ids['pin']],
+      'actions': [
+        {'op': 'delete_selected'},
+      ],
+    }, 'block_editor_required');
+    expect(deletion['valid'], isFalse);
+    expect(await file.readAsString(), before);
+    final literal = d.revise(templates: {});
+    final pinned = ProjectEngine(source.copyWith(blockDefinitions: [literal]))
+      ..execute([
+        InsertBlock(
+          's',
+          literal.revisionId,
+          const SymbolTransform(origin: Vec2(500, 300)),
+        ),
+      ], confirmBlockText: (effect) => effect.confirm());
+    final unbound = pinned.project.copyWith(
+      revision: 7,
+      blockDefinitions: [literal, d],
+    );
+    final input = File('${directory.path}/unbound.oecad');
+    await input.writeAsString(jsonEncode(unbound));
+    final separate = await start(input: input);
+    final denied = await separate.call('preview_actions', {
+      'baseRevision': 7,
+      'sheetId': 's',
+      'actions': [
+        {
+          'op': 'update_block',
+          'instanceId': unbound.pages.single.blocks.single.id,
+        },
+      ],
+    }, 'block_editor_required');
+    expect(denied['valid'], isFalse);
+    await separate.close();
+    expect(await input.readAsString(), jsonEncode(unbound));
+    for (final input in [
+      '1e309',
+      '1,25e-325',
+      '4.9e-324',
+      '9007199254740990.1',
+    ]) {
+      final failed = await client.call('preview_actions', {
+        'sheetId': 's',
+        'baseRevision': 7,
+        'actions': [
+          {
+            'op': 'update_block',
+            'instanceId': b.id,
+            'values': {'V': input},
+          },
+        ],
+      }, 'block_decimal');
+      expect(failed['valid'], isFalse);
+    }
+    final list = await client.send('tools/list');
+    final tool = (list['tools'] as List).singleWhere(
+      (t) => t['name'] == 'preview_actions',
+    );
+    final failure = tool['outputSchema']['oneOf'][1];
+    final confirmation = failure['properties']['confirmation'];
+    expect(failure['required'], isNot(contains('confirmation')));
+    expect(confirmation['required'], ['kind', 'instanceId', 'memberId']);
+    expect(
+      (confirmation['properties'] as Map).keys,
+      unorderedEquals((result['confirmation'] as Map).keys),
+    );
+    for (final fields in [
+      {
+        'preserveText': [id],
+      },
+      {
+        'literalText': [id],
+      },
+      {
+        'templates': {id: r'${V}'},
+      },
+    ]) {
+      final failed = await client.call(
+        'preview_actions',
+        request(fields),
+        'invalid_schema',
+      );
+      expect(failed['valid'], isFalse);
+      expect(failed.containsKey('confirmation'), isFalse);
+    }
+    await client.close();
+    expect(await file.readAsString(), before);
+  });
 
   test(
     'preview_actions simulates one transaction without changing the snapshot or file',
@@ -1915,6 +2150,7 @@ void main() {
           'missing_device',
         ),
         ('list_cross_references', {'deviceId': 'missing'}, 'missing_device'),
+        ('list_reference_rows', {'deviceId': 'missing'}, 'missing_device'),
         ('list_mounting', {'componentId': 'missing'}, 'missing_component'),
         ('list_terminals', {'componentId': 'missing'}, 'missing_component'),
         (
@@ -2444,7 +2680,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(14 + _reads.length),
+      hasLength(16 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},

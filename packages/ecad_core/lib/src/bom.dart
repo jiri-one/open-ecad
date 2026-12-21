@@ -102,6 +102,13 @@ class ComponentRow {
     required this.includedInDesignation,
   }) : occurrences = List.unmodifiable(occurrences),
        mountingSheetIds = List.unmodifiable(mountingSheetIds);
+  ComponentRow._withText(ComponentRow row, this.component)
+    : article = row.article,
+      occurrences = row.occurrences,
+      mountingSheetIds = row.mountingSheetIds,
+      layoutId = row.layoutId,
+      placementId = row.placementId,
+      includedInDesignation = row.includedInDesignation;
   final Component component;
   final Article? article;
   final List<({String sheetId, String deviceId})> occurrences;
@@ -118,24 +125,66 @@ class BomProjection {
     this._project, {
     required List<BomArticleRow> articles,
     required List<ComponentRow> components,
-    required List<Diagnostic> diagnostics,
   }) : articles = List.unmodifiable(articles),
-       components = List.unmodifiable(components),
-       diagnostics = List.unmodifiable(diagnostics);
+       components = List.unmodifiable(components);
+  BomProjection._reuse(this._project, BomProjection old, Component? edit)
+    : articles = old.articles,
+      _purchase = old._purchase,
+      _breakdown = old._breakdown,
+      components =
+          edit == null
+              ? old.components
+              : List.unmodifiable([
+                for (final row in old.components)
+                  if (row.component.id == edit.id)
+                    ComponentRow._withText(row, edit)
+                  else
+                    row,
+              ]);
   final EcadProject _project;
   int get sourceRevision => _project.revision;
   final List<BomArticleRow> articles;
   final List<ComponentRow> components;
-  final List<Diagnostic> diagnostics;
-  late final PurchaseSummary purchase = PurchaseSummary._(articles);
-  late final List<ArticleRequirement> breakdown = List.unmodifiable(
-    ArticleRelations(_project).requirements(_project.components)..sort((a, b) {
+  // Checking printable characters reads the report cells before validation ends.
+  late final List<Diagnostic> diagnostics = List.unmodifiable(
+    validateProject(_project),
+  );
+  PurchaseSummary? _purchase;
+  PurchaseSummary get purchase {
+    for (final _ in _preparePurchase()) {}
+    return _purchase!;
+  }
+
+  Iterable<void> _preparePurchase() sync* {
+    if (_purchase != null) return;
+    final summary = PurchaseSummary._();
+    yield* summary._prepare(articles);
+    _purchase ??= summary;
+  }
+
+  List<ArticleRequirement>? _breakdown;
+  List<ArticleRequirement> get breakdown {
+    for (final _ in _prepareBreakdown()) {}
+    return _breakdown!;
+  }
+
+  Iterable<void> _prepareBreakdown() sync* {
+    if (_breakdown != null) return;
+    final rows = <ArticleRequirement>[];
+    for (final row in ArticleRelations(
+      _project,
+    ).requirementSteps(_project.components)) {
+      if (row != null) rows.add(row);
+      yield null;
+    }
+    yield* _sortRows(rows, (a, b) {
       final order = _compareArticles(a.article, b.article);
       if (order != 0) return order;
       final id = a.article.id.compareTo(b.article.id);
       return id != 0 ? id : a.role.index.compareTo(b.role.index);
-    }),
-  );
+    });
+    _breakdown ??= List.unmodifiable(rows);
+  }
 }
 
 class _Total {
@@ -184,17 +233,23 @@ class _ArticleRow {
     }
   }
 
+  Iterable<Null> sortMembers() sync* {
+    if (ids.length < 2) return;
+    yield* _sortRows(ids, (a, b) => a.compareTo(b));
+    yield* _sortRows(purchaseIds, (a, b) => a.compareTo(b));
+    yield* _sortRows(designations, (a, b) {
+      final n = naturalCompare(a, b);
+      return n != 0 ? n : a.compareTo(b);
+    });
+  }
+
   BomArticleRow build() => BomArticleRow(
     rowKey: key,
     article: article,
     unit: unit,
-    componentIds: ids..sort(),
-    purchaseComponentIds: purchaseIds..sort(),
-    designations:
-        designations..sort((a, b) {
-          final n = naturalCompare(a, b);
-          return n != 0 ? n : a.compareTo(b);
-        }),
+    componentIds: ids,
+    purchaseComponentIds: purchaseIds,
+    designations: designations,
     installed: installed.build(),
     spare: spare.build(),
     available: available.build(),
@@ -206,16 +261,174 @@ class _ArticleRow {
 
 final _projections = Expando<BomProjection>();
 
-BomProjection buildBom(EcadProject project) =>
-    _projections[project] ??= _buildBom(project);
+typedef BomChange = ({BomArticleRow row, String before, String after});
 
-BomProjection _buildBom(EcadProject project) {
-  final diagnostics = validateProject(project);
-  final errors = diagnostics.where(
-    (d) => d.severity == DiagnosticSeverity.error,
-  );
-  if (errors.isNotEmpty)
-    throw EcadException(errors.first.text, code: errors.first.code);
+Iterable<BomChange> bomChanges(EcadProject before, EcadProject after) =>
+    bomChangeSteps(before, after).whereType<BomChange>();
+
+void _addToBill(
+  Map<String, _ArticleRow> grouped,
+  Component c,
+  Article? article,
+  String label,
+) {
+  if (c.auxiliaryOnly) return;
+  final key =
+      article == null
+          ? 'component:${c.id}'
+          : 'article:${article.id}:${c.quantity.unit.name}';
+  grouped
+      .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
+      .add(c, label);
+}
+
+Iterable<BomChange?> bomChangeSteps(
+  EcadProject before,
+  EcadProject after,
+) sync* {
+  if (identical(before, after)) return;
+  final old = <String, _ArticleRow>{}, next = <String, _ArticleRow>{};
+  var work = 0;
+  for (final (project, rows) in [(before, old), (after, next)]) {
+    for (final _ in validateProjectStructure(project)) {
+      yield null;
+    }
+    final resolver = ProjectResolver(project);
+    for (final c in project.components) {
+      _addToBill(
+        rows,
+        c,
+        resolver.articles[c.articleId],
+        resolver.fullDesignation(c),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+  }
+  String amount(_ArticleRow? row) =>
+      row == null ? '0' : row.total.build().display(row.unit);
+  final previousRows = <BomChange>[], addedRows = <BomChange>[];
+  for (final key in {...old.keys, ...next.keys}) {
+    if (++work % 32 == 0) yield null;
+    final previous = old[key], current = next[key];
+    if (previous != null &&
+        current != null &&
+        previous.unit == current.unit &&
+        previous.total.known == current.total.known &&
+        previous.total.unknown.isEmpty == current.total.unknown.isEmpty)
+      continue;
+    final a = amount(previous), b = amount(current);
+    if (a == b) continue;
+    final row = current ?? previous!;
+    yield* row.sortMembers();
+    (previous == null ? addedRows : previousRows).add((
+      row: row.build(),
+      before: a,
+      after: b,
+    ));
+  }
+  for (final changes in [previousRows, addedRows]) {
+    yield* _sortRows(changes, (a, b) => _compareRows(a.row, b.row));
+    yield* changes;
+  }
+}
+
+String _componentCell(
+  ProjectResolver resolver,
+  Component component, {
+  bool unassigned = false,
+}) {
+  final label = resolver.fullDesignation(component);
+  final designation = unassigned ? label.trim() : label;
+  return [
+    if (unassigned && designation.isEmpty) component.id else designation,
+    unassigned ? component.description.trim() : component.description,
+  ].where((s) => s.isNotEmpty).join(' · ');
+}
+
+void reuseReportData(EcadProject before, EcadProject after, Component? edit) {
+  final old = _projections[before];
+  if (old == null) return;
+  final projection =
+      _projections[after] ??= BomProjection._reuse(after, old, edit);
+  final cached = _reportData[before];
+  if (cached == null) return;
+  final next = _reportData[after] ??= {};
+  final resolver = ProjectResolver(after);
+  for (final entry in cached.entries) {
+    final data = entry.value;
+    var rows = data.rows;
+    if (edit != null && !edit.auxiliaryOnly) {
+      final kind = data.spec.kind;
+      final parts = kind == BomReportKind.components;
+      if (parts ||
+          (kind != BomReportKind.breakdown && edit.articleId == null)) {
+        final key = parts ? edit.id : 'component:${edit.id}';
+        final index = rows.indexWhere((r) => r.sourceKey == key);
+        if (index >= 0) {
+          final row = rows[index];
+          final cells = [...row.cells];
+          cells[parts ? 0 : 2] = _componentCell(
+            resolver,
+            edit,
+            unassigned: !parts,
+          );
+          if (parts) cells.last = edit.note;
+          if (!sameJson(row.cells, cells)) {
+            final changed = [...rows];
+            changed[index] = ReportRow(
+              sourceKey: key,
+              componentIds: row.componentIds,
+              cells: cells,
+            );
+            rows = List.unmodifiable(changed);
+          }
+        }
+      }
+    }
+    next[entry.key] = ReportData._reuse(projection, data, rows);
+  }
+}
+
+BomProjection buildBom(EcadProject project) {
+  if (_projections[project] == null) {
+    for (final _ in _prepareBom(project)) {}
+  }
+  return _projections[project]!;
+}
+
+// One uncancellable sort of a large parts list can block a complete frame.
+Iterable<Null> _sortRows<T>(List<T> rows, Comparator<T> compare) sync* {
+  const block = 128;
+  if (rows.length <= block) {
+    rows.sort(compare);
+    return;
+  }
+  for (var start = 0; start < rows.length; start += block) {
+    final end = (start + block).clamp(0, rows.length);
+    rows.setRange(start, end, rows.sublist(start, end)..sort(compare));
+    yield null;
+  }
+  final scratch = rows.toList();
+  for (var width = block; width < rows.length; width *= 2) {
+    for (var start = 0; start + width < rows.length; start += 2 * width) {
+      final mid = start + width;
+      final end = (mid + width).clamp(0, rows.length);
+      var left = start, right = mid;
+      for (var i = start; i < end; i++) {
+        scratch[i] =
+            right == end || left < mid && compare(rows[left], rows[right]) <= 0
+                ? rows[left++]
+                : rows[right++];
+        if (i % block == block - 1) yield null;
+      }
+      rows.setRange(start, end, scratch, start);
+    }
+  }
+}
+
+Iterable<void> _prepareBom(EcadProject project) sync* {
+  if (_projections[project] != null) return;
+  yield* validateProjectStructure(project);
   final resolver = ProjectResolver(project);
   final articles = resolver.articles;
   final components = resolver.components;
@@ -225,6 +438,7 @@ BomProjection _buildBom(EcadProject project) {
   final placements = <String, ({String layoutId, String placementId})>{};
   for (final sheet in project.pages) {
     for (final device in sheet.devices) {
+      yield null;
       occurrences.putIfAbsent(device.componentId, () => []).add((
         sheetId: sheet.id,
         deviceId: device.id,
@@ -232,9 +446,11 @@ BomProjection _buildBom(EcadProject project) {
     }
     if (sheet.mountingView case final view?)
       views.putIfAbsent(view.layoutId, () => []).add(sheet);
+    yield null;
   }
   for (final layout in project.mountingLayouts) {
     for (final p in layout.placements) {
+      yield null;
       placements[p.componentId] = (layoutId: layout.id, placementId: p.id);
       final bounds = resolver.mountingBounds(p)!;
       visiblePlacements[p.componentId] = [
@@ -278,17 +494,10 @@ BomProjection _buildBom(EcadProject project) {
   final rows = <ComponentRow>[];
   final labels = <String, String>{};
   for (final c in project.components) {
+    yield null;
     final label = labels[c.id] = resolver.fullDesignation(c);
     final article = articles[c.articleId];
-    if (!c.auxiliaryOnly) {
-      final key =
-          article == null
-              ? 'component:${c.id}'
-              : 'article:${article.id}:${c.quantity.unit.name}';
-      grouped
-          .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-          .add(c, label);
-    }
+    _addToBill(grouped, c, article, label);
     final placement = placements[c.id];
     rows.add(
       ComponentRow(
@@ -307,33 +516,40 @@ BomProjection _buildBom(EcadProject project) {
                 ),
       ),
     );
+    yield null;
   }
-  rows.sort((a, b) {
+  yield* _sortRows(rows, (a, b) {
     final order = naturalCompare(
       labels[a.component.id]!,
       labels[b.component.id]!,
     );
     return order != 0 ? order : a.component.id.compareTo(b.component.id);
   });
-  final result =
-      grouped.values.map((r) => r.build()).toList()..sort((a, b) {
-        if (a.article == null && b.article != null) return 1;
-        if (a.article != null && b.article == null) return -1;
-        final item = _compareArticles(a.article, b.article);
-        if (item != 0) return item;
-        final order = naturalCompare(
-          a.designations.join(','),
-          b.designations.join(','),
-        );
-        if (order != 0) return order;
-        return a.rowKey.compareTo(b.rowKey);
-      });
-  return BomProjection._(
+  final result = <BomArticleRow>[];
+  for (final row in grouped.values) {
+    yield null;
+    yield* row.sortMembers();
+    result.add(row.build());
+  }
+  yield* _sortRows(result, _compareRows);
+  _projections[project] ??= BomProjection._(
     project,
     articles: result,
     components: rows,
-    diagnostics: diagnostics,
   );
+}
+
+int _compareRows(BomArticleRow a, BomArticleRow b) {
+  if (a.article == null && b.article != null) return 1;
+  if (a.article != null && b.article == null) return -1;
+  final item = _compareArticles(a.article, b.article);
+  if (item != 0) return item;
+  final order = naturalCompare(
+    a.designations.join(','),
+    b.designations.join(','),
+  );
+  if (order != 0) return order;
+  return a.rowKey.compareTo(b.rowKey);
 }
 
 int _compareArticles(Article? a, Article? b) {
@@ -397,29 +613,41 @@ class ReportRow {
 }
 
 class ReportData {
-  ReportData({
-    required this.sourceRevision,
+  ReportData._(
+    this._source, {
     required this.sheetId,
     required this.spec,
     required List<String> columns,
     required List<ReportRow> rows,
-    required List<Diagnostic> diagnostics,
   }) : columns = List.unmodifiable(columns),
        rows = List.unmodifiable(rows),
-       diagnostics = List.unmodifiable(diagnostics);
-  ReportData._forSheet(ReportData data, Sheet sheet)
+       sourceRevision = _source.sourceRevision;
+  ReportData._forSheet(ReportData data, Sheet sheet, this.sourceRevision)
     : sheetId = sheet.id,
       spec = sheet.report!,
-      sourceRevision = data.sourceRevision,
+      _source = data._source,
       columns = data.columns,
-      rows = data.rows,
-      diagnostics = data.diagnostics;
+      rows = data.rows;
+  ReportData._reuse(this._source, ReportData old, this.rows)
+    : sheetId = old.sheetId,
+      spec = old.spec,
+      sourceRevision = _source.sourceRevision,
+      columns = old.columns;
+  final BomProjection _source;
   final int sourceRevision;
   final String sheetId;
   final BomTableSpec spec;
   final List<String> columns;
   final List<ReportRow> rows;
-  final List<Diagnostic> diagnostics;
+  List<Diagnostic> get diagnostics => _source.diagnostics;
+
+  ReportData forRevision(EcadProject project, Sheet sheet) {
+    if (!identical(project.drawingKey, _source._project.drawingKey))
+      throw ArgumentError.value(project);
+    return sourceRevision == project.revision && sheet.id == sheetId
+        ? this
+        : ReportData._forSheet(this, sheet, project.revision);
+  }
 }
 
 // Titles and notes affect pagination only.
@@ -430,6 +658,14 @@ ReportData buildReport(
   Sheet sheet, {
   bool forCsv = false,
 }) {
+  return prepareReport(project, sheet, forCsv: forCsv).last!;
+}
+
+Iterable<ReportData?> prepareReport(
+  EcadProject project,
+  Sheet sheet, {
+  bool forCsv = false,
+}) sync* {
   final spec = sheet.report;
   if (spec == null ||
       sheet.type != SheetType.billOfMaterials ||
@@ -439,20 +675,15 @@ ReportData buildReport(
       code: 'invalid_report',
     );
   final key = (spec.kind, spec.showPrices, forCsv);
-  final data = (_reportData[project] ??= {}).putIfAbsent(
-    key,
-    () => _buildReport(project, sheet, forCsv: forCsv),
-  );
-  return data.sheetId == sheet.id ? data : ReportData._forSheet(data, sheet);
-}
-
-ReportData _buildReport(
-  EcadProject project,
-  Sheet sheet, {
-  bool forCsv = false,
-}) {
+  final reports = _reportData[project] ??= {};
+  if (reports[key] case final data?) {
+    yield data.forRevision(project, sheet);
+    return;
+  }
+  for (final _ in _prepareBom(project)) {
+    yield null;
+  }
   final language = project.documentLanguage;
-  final spec = sheet.report!;
   final bom = buildBom(project);
   final resolver = ProjectResolver(project);
   final articleReport = spec.kind == BomReportKind.articles;
@@ -469,20 +700,24 @@ ReportData _buildReport(
           : u == QuantityUnit.piece
           ? Msg.pcs.render(language)
           : 'm';
-  String unassignedName(String id) {
-    final component = resolver.components[id]!;
-    final designation = resolver.fullDesignation(component).trim();
-    return [
-      if (designation.isNotEmpty) designation else id,
-      component.description.trim(),
-    ].where((s) => s.isNotEmpty).join(' · ');
-  }
+  String unassignedName(String id) =>
+      _componentCell(resolver, resolver.components[id]!, unassigned: true);
 
   if (spec.kind == BomReportKind.breakdown) {
-    return _partsReport(bom, sheet, language, forCsv);
+    for (final _ in bom._prepareBreakdown()) {
+      yield null;
+    }
+    for (final step in _partsReport(bom, sheet, language, forCsv)) {
+      if (step != null) reports[key] = step;
+      yield step;
+    }
+    return;
   }
   if (spec.kind == BomReportKind.purchase) {
-    return _purchaseReport(
+    for (final _ in bom._preparePurchase()) {
+      yield null;
+    }
+    for (final step in _purchaseReport(
       bom,
       sheet,
       language,
@@ -490,13 +725,84 @@ ReportData _buildReport(
       unassignedName,
       unit,
       total,
-    );
+    )) {
+      if (step != null) reports[key] = step;
+      yield step;
+    }
+    return;
   }
-  return ReportData(
-    sourceRevision: project.revision,
+  final rows = <ReportRow>[];
+  if (articleReport) {
+    for (final r in bom.articles) {
+      yield null;
+      rows.add(
+        ReportRow(
+          sourceKey: r.rowKey,
+          componentIds: r.componentIds,
+          cells: [
+            r.article?.manufacturer ?? '',
+            r.article?.partNumber ?? '',
+            r.article == null
+                ? unassignedName(r.componentIds.single)
+                : _partName(r.article!),
+            unit(r.unit),
+            total(r.installed, r.unit),
+            total(r.spare, r.unit),
+            total(r.available, r.unit),
+            total(r.included, r.unit),
+            total(r.toPurchase, r.unit),
+          ],
+        ),
+      );
+    }
+  } else {
+    for (final r in bom.components) {
+      if (r.component.auxiliaryOnly) continue;
+      yield null;
+      rows.add(
+        ReportRow(
+          sourceKey: r.component.id,
+          componentIds: [r.component.id],
+          cells: [
+            _componentCell(resolver, r.component),
+            r.article?.name ?? (forCsv ? '' : Msg.noArticle.render(language)),
+            forCsv
+                ? r.component.quantity.amount ?? ''
+                : _quantityCell(r.component.quantity.amount, language),
+            unit(r.component.quantity.unit),
+            forCsv
+                ? r.component.usage.name
+                : r.component.usage == ComponentUsage.installed
+                ? Msg.installed.render(language)
+                : Msg.spare.render(language),
+            forCsv
+                ? r.component.procurement.source.name
+                : switch (r.component.procurement.source) {
+                  ProcurementSource.available => Msg.available.render(language),
+                  ProcurementSource.included => Msg.included.render(language),
+                  ProcurementSource.purchase => Msg.toPurchase.render(language),
+                },
+            r.includedInDesignation ??
+                r.component.procurement.includedInComponentId ??
+                '',
+            r.component.location,
+            {
+              for (final id in [
+                ...r.occurrences.map((o) => o.sheetId),
+                ...r.mountingSheetIds,
+              ])
+                fullPageDesignation(project.sheetById(id)!),
+            }.join(', '),
+            r.component.note,
+          ],
+        ),
+      );
+    }
+  }
+  yield reports[key] = ReportData._(
+    bom,
     sheetId: sheet.id,
     spec: spec,
-    diagnostics: bom.diagnostics,
     columns:
         articleReport
             ? [
@@ -522,78 +828,6 @@ ReportData _buildReport(
               Msg.sheets.render(language),
               Msg.note.render(language),
             ],
-    rows:
-        articleReport
-            ? [
-              for (final r in bom.articles)
-                ReportRow(
-                  sourceKey: r.rowKey,
-                  componentIds: r.componentIds,
-                  cells: [
-                    r.article?.manufacturer ?? '',
-                    r.article?.partNumber ?? '',
-                    r.article == null
-                        ? unassignedName(r.componentIds.single)
-                        : _partName(r.article!),
-                    unit(r.unit),
-                    total(r.installed, r.unit),
-                    total(r.spare, r.unit),
-                    total(r.available, r.unit),
-                    total(r.included, r.unit),
-                    total(r.toPurchase, r.unit),
-                  ],
-                ),
-            ]
-            : [
-              for (final r in bom.components.where(
-                (r) => !r.component.auxiliaryOnly,
-              ))
-                ReportRow(
-                  sourceKey: r.component.id,
-                  componentIds: [r.component.id],
-                  cells: [
-                    [
-                      resolver.fullDesignation(r.component),
-                      r.component.description,
-                    ].where((s) => s.isNotEmpty).join(' · '),
-                    r.article?.name ??
-                        (forCsv ? '' : Msg.noArticle.render(language)),
-                    forCsv
-                        ? r.component.quantity.amount ?? ''
-                        : _quantityCell(r.component.quantity.amount, language),
-                    unit(r.component.quantity.unit),
-                    forCsv
-                        ? r.component.usage.name
-                        : r.component.usage == ComponentUsage.installed
-                        ? Msg.installed.render(language)
-                        : Msg.spare.render(language),
-                    forCsv
-                        ? r.component.procurement.source.name
-                        : switch (r.component.procurement.source) {
-                          ProcurementSource.available => Msg.available.render(
-                            language,
-                          ),
-                          ProcurementSource.included => Msg.included.render(
-                            language,
-                          ),
-                          ProcurementSource.purchase => Msg.toPurchase.render(
-                            language,
-                          ),
-                        },
-                    r.includedInDesignation ??
-                        r.component.procurement.includedInComponentId ??
-                        '',
-                    r.component.location,
-                    {
-                      for (final id in [
-                        ...r.occurrences.map((o) => o.sheetId),
-                        ...r.mountingSheetIds,
-                      ])
-                        fullPageDesignation(project.sheetById(id)!),
-                    }.join(', '),
-                    r.component.note,
-                  ],
-                ),
-            ],
+    rows: rows,
   );
 }

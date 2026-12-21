@@ -36,18 +36,15 @@ class _ContactText {
 }
 
 class _ContactBlock {
-  _ContactBlock(this.resolver);
+  _ContactBlock(this.printed);
 
-  final ProjectResolver resolver;
+  final PrintedSymbol printed;
   final graphics = <SymbolPrimitive>[];
   final cells = <(_ContactText, Offset, double)>[];
   double width = 0, height = 0;
 
   _ContactText reference(ContactRow row) {
-    final target = row.target;
-    return target == null
-        ? _ContactText(translations(resolver.project.documentLanguage).spare)
-        : _ContactText(resolver.referenceText(target), target: target);
+    return _ContactText(printed.contacts[row]!, target: row.target);
   }
 
   void symbol(DeviceKind kind, double x, double y) {
@@ -156,7 +153,7 @@ class _ContactBlock {
 }
 
 Iterable<ContactImageLayout?> _contactImage(
-  ProjectResolver resolver,
+  PrintedSymbol printed,
   Device device,
   Rect body,
   List<PortAnnotation> ports,
@@ -165,10 +162,10 @@ Iterable<ContactImageLayout?> _contactImage(
   _LabelObstacles occupied,
   VoidCallback onOmitted,
 ) sync* {
-  final settings = device.labels.contactImage!;
-  final rows = resolver.contactRows(device);
+  final settings = printed.display.image!;
+  final rows = printed.display.contacts;
   if (rows.isEmpty) return;
-  final block = _ContactBlock(resolver);
+  final block = _ContactBlock(printed);
   switch (settings.form) {
     case ContactImageForm.mirror:
       block.mirror(rows);

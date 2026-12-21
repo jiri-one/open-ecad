@@ -43,13 +43,7 @@ String mountingSurfaceCaption(
   String language, [
   MountingProjection projection = MountingProjection.front,
 ]) {
-  final text = translations(language).surfaceMm(
-    localDecimal(layout.widthMm.toString(), language),
-    localDecimal(layout.heightMm.toString(), language),
-  );
-  return projection == MountingProjection.front || projection.holesOnly
-      ? text
-      : '${mountingViewTitle(projection, language)} · $text';
+  return PrintedMounting.surfaceCaption(layout, language, projection);
 }
 
 class MountingAnnotation {

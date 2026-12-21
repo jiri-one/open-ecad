@@ -114,6 +114,78 @@ class _UnrelatedSheet extends Sheet {
 }
 
 void main() {
+  test('unused and placed blocks keep device edits and history local', () {
+    final other = _UnrelatedSheet();
+    final coil = createBuiltinComponent(
+      componentId: 'c',
+      deviceId: 'd',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 100),
+    );
+    final sheet = Sheet(
+      id: 's',
+      name: 'S',
+      number: '1',
+      devices: [coil.device],
+    );
+    final base = EcadProject(
+      id: 'p',
+      name: 'P',
+      components: [coil.component],
+      pages: [sheet, other],
+    );
+    final d = BlockDefinition.capture(
+      base,
+      sheet,
+      {'d'},
+      name: 'Coil',
+      variant: 'A',
+    );
+    final engine = ProjectEngine(base.copyWith(blockDefinitions: [d]));
+    other.reads = 0;
+    engine.execute([
+      UpdateSheet(moveSchematicSelection(sheet, const {'d': Vec2(220, 100)})),
+    ]);
+    engine.execute([
+      MoveDevices('s', const {'d': Vec2(240, 100)}),
+    ]);
+    engine.undoSteps(2);
+    engine.redoSteps(2);
+    expect(other.reads, 0);
+    final original = engine.project;
+    final instance = BlockInstance(
+      id: 'group',
+      revisionId: d.revisionId,
+      textStates: {for (final key in d.textByKey.keys) key: null},
+      transform: const SymbolTransform(origin: Vec2(240, 100)),
+      ids: {for (final key in d.members) key: key},
+      values: {},
+    );
+    final linked = original.pages.first.copyWith(blocks: [instance]);
+    final editor = ProjectEngine(original.copyWith(pages: [linked, other]));
+    other.reads = 0;
+    editor.execute([
+      UpdateSheet(moveSchematicSelection(linked, const {'d': Vec2(260, 100)})),
+    ]);
+    expect(
+      editor.project.pages.first.blocks.single.transform.origin,
+      const Vec2(260, 100),
+    );
+    editor.undo();
+    editor.redo();
+    expect(other.reads, 0);
+
+    for (final id in [d.variantId, d.familyId, d.revisionId]) {
+      expect(
+        _attempt(engine, [
+          UpdateSheet(sheet.copyWith(devices: [coil.device.copyWith(id: id)])),
+        ]),
+        isNotNull,
+      );
+    }
+  });
+
   test('a rejected copy leaves the index ready for an explicit connection', () {
     final copy = block('copy', const Vec2(200, 300), PortSide.right);
     final peer = block('peer', const Vec2(800, 300), PortSide.left);
@@ -174,6 +246,7 @@ void main() {
       id: 'other_sheet',
       name: 'Other',
       number: '7',
+      frame: const FrameChoice.inherit(titleBlock: false),
       locked: true,
     );
     final commands = SingleLineIndex(base).preview(source.id).commands;
@@ -524,7 +597,18 @@ void main() {
             ContinuationLink(id: 'line', label: 'Line'),
           ],
         );
-        final move = MoveDevices(sheet.id, const {'b': Vec2(300, 300)});
+        const positions = {'b': Vec2(300, 300)};
+        final drag = MovePreview(sheet, positions);
+        for (final remote in [via, via.copyWith(profileId: _draft.id)]) {
+          final source = project.copyWith(
+            sheetProfiles: const [_draft],
+            pages: [sheet, remote, end],
+          );
+          final local = PreviewNets.forSheet(ProjectResolver(source), sheet);
+          expect(local.accepts(drag), connected);
+          expect(local.accepts(drag), PreviewNets(source).accepts(drag));
+        }
+        final move = MoveDevices(sheet.id, positions);
         for (final full in [true, false]) {
           expect(
             _attempt(ProjectEngine(project), [

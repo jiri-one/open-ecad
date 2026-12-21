@@ -256,7 +256,7 @@ class CabinetGuides {
     yield* _CabinetCallouts(this).layout(original, changed);
   }
 
-  static const labelSize = 9.0;
+  static const labelSize = CabinetAnalysis.labelSize;
   final ProjectResolver _resolver;
   final MountingLayout layout;
   final MountingTransform _view;
@@ -376,16 +376,11 @@ class CabinetGuides {
   }
 
   GuideLabel? _railLabel(DinRail r, CabinetAnalysis analysis) {
-    final span = analysis.space(r).longest;
-    if (span == null) return null;
-    final text = r.name.replaceAll(RegExp(r'\s+'), ' ');
-    final layout = LabelLayout(text, labelSize);
+    final label = analysis.printedRailLabel(r, _view);
+    if (label == null) return null;
+    final layout = LabelLayout(label.text, labelSize);
     final size = layout.size;
-    if (size.width + 4 > (span.end - span.start) * _view.unitsPerMm ||
-        size.height + 1 > r.widthMm * _view.unitsPerMm * 0.72) {
-      return null;
-    }
-    final center = _at(r.point((span.start + span.end) / 2));
+    final center = _at(label.center);
     final bounds = Rect.fromCenter(
       center: center,
       width: r.vertical ? size.height : size.width,

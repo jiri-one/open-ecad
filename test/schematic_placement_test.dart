@@ -140,7 +140,7 @@ void main() {
       for (final pin in [a, b]) {
         expect(pin.bounds.overlaps(stroke), isFalse);
         final match = RegExp(
-          '<text x="([^"]+)" y="([^"]+)" font-size="9" fill="#26374d">${pin.text}</text>',
+          '<text x="([^ "]+)[^"]*" y="([^"]+)" font-size="9" fill="#26374d">${pin.text}</text>',
         ).allMatches(svg);
         expect(
           match.any(
@@ -174,7 +174,9 @@ void main() {
       expect(area.overlaps(symbolBounds(right)), isFalse);
       final svg = ProjectExportService().svg(app.project);
       final description =
-          RegExp('<text x="([^"]+)" [^>]+>Jistič zásuvkového').firstMatch(svg)!;
+          RegExp(
+            '<text x="([^ "]+)[^"]*" [^>]+>Jistič zásuvkového',
+          ).firstMatch(svg)!;
       expect(double.parse(description[1]!), closeTo(area.left, .001));
       app.undo();
       expect(
@@ -213,7 +215,7 @@ void main() {
       final svg = ProjectExportService().svg(app.project, sheetId: 's');
       final ref =
           RegExp(
-            '<text data-cross-reference="[^"]+" x="([^"]+)" y="([^"]+)" [^>]+>viz 020225-CH1',
+            '<text data-cross-reference="[^"]+" x="([^ "]+)[^"]*" y="([^"]+)" [^>]+>viz 020225-CH1',
           ).firstMatch(svg)!;
       expect(double.parse(ref[1]!), closeTo(link.bounds.left, .001));
       expect(double.parse(ref[2]!), closeTo(link.baseline, .001));

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
-import 'catalog.dart';
 import 'commands.dart';
 import 'engine.dart';
 import 'model.dart';
@@ -50,7 +49,7 @@ final class ArticleFit {
       return template.kind.function == SymbolFunction.terminal;
     if (symbol is! BuiltinSymbolSpec || symbol.resolvedKind == null)
       return true;
-    final definition = definitionFor(symbol.kind);
+    final definition = device.symbolDrawing;
     if (template.kind.function != definition.function) return false;
     final ids = function.terminalIds;
     if (definition.isFeedthrough) return ids.length == 1;

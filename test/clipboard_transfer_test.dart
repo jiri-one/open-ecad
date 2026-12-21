@@ -1647,9 +1647,14 @@ void main() {
               showFrame: false,
               width: 301,
               height: 300,
+              paperSizeMm: const SizeMm(width: 301, height: 300),
             ),
           ],
         ),
+      );
+      expect(
+        symbolBounds(source.sheet.devices.single).right,
+        greaterThan(schematicContent(target.project, target.sheet).right),
       );
       await target.beginClipboardPaste();
       expect(target.pastePreview, isNotNull);

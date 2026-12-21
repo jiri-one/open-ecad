@@ -14,7 +14,7 @@ class ExportOptions {
     this.minimumWidthMm = 0,
   });
 
-  static const maximumWidthMm = .70;
+  static const maximumWidthMm = PrintedMounting.maximumStrokeMm;
   static const minimumWidthsMm = [.25, .35, .50, maximumWidthMm];
   final Set<String>? sheetIds;
   final PrintMode mode;

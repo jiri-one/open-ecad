@@ -10,7 +10,6 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   intl: ^0.20.3
-  unorm_dart: ^0.3.4
   flutter:
     sdk: flutter
   cupertino_icons: ^1.0.8
@@ -46,3 +45,12 @@ flutter:
         - asset: assets/fonts/NotoSans-Regular.ttf
         - asset: assets/fonts/NotoSans-SemiBold.ttf
           weight: 600
+    - family: EcadSymbols
+      fonts:
+        - asset: assets/fonts/EcadSymbols.ttf
+    - family: EcadMath
+      fonts:
+        - asset: assets/fonts/EcadMath.ttf
+    - family: EcadSigns
+      fonts:
+        - asset: assets/fonts/EcadSigns.ttf

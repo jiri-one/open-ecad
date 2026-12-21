@@ -109,28 +109,11 @@ extension _MechanicalPrint on _CabinetCallouts {
     final projection = drawing._view.view.projection;
     final index = 'M${i + 1}';
     final v = m.span / m.lengthMm;
-    final axis = Vec2(-v.y, v.x);
-    final scale = drawing._view.unitsPerMm;
-    final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / scale);
     final from = drawing._at(m.fromMm), to = drawing._at(m.toMm);
-    List<GuideLine> at(int lane) {
-      final shift = axis * (lane * 24 / scale);
-      final a = m.lineStart + shift, b = m.lineEnd + shift;
-      final start = drawing._at(a), end = drawing._at(b);
-      return [
-        _segment('measure-line', m.id, start, end),
-        if (from != start) _segment('measure-extension', m.id, from, start),
-        if (to != end) _segment('measure-extension', m.id, to, end),
-        for (final p in [a, b])
-          _segment(
-            'measure-tick',
-            m.id,
-            drawing._at(p - tick),
-            drawing._at(p + tick),
-          ),
-      ];
-    }
-
+    List<GuideLine> at(int lane) => [
+      for (final line in m.strokes(drawing._view.unitsPerMm, lane))
+        _segment(line.kind, m.id, drawing._at(line.a), drawing._at(line.b)),
+    ];
     final original = at(0);
     final window = drawing._viewport.inflate(layer.stroke / 2);
     if (!original.any((l) => drawing._visibleSpan(l, window: window) != null)) {

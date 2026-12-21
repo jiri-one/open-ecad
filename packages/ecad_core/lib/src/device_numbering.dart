@@ -105,6 +105,7 @@ final class DeviceNumbering {
       locked.add(id);
       yield null;
     }
+    final resolver = ProjectResolver(project);
     final occurrences = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
       for (final device in sheet.devices) {
@@ -132,7 +133,7 @@ final class DeviceNumbering {
           views == null)
         continue;
       final prefix = numbered.firstMatch(reference.localDesignation)?.group(1);
-      final main = ProjectResolver.chooseMainOccurrence(component, views);
+      final main = resolver.chooseMainOccurrence(component, views);
       if (prefix == null || !project.analyses(main.sheet)) continue;
       (bySheet[main.sheet.id] ??= []).add((
         reference: reference,

@@ -99,14 +99,10 @@ void main() {
           final service = ProjectExportService();
           final svg = service.svg(p, options: options);
           final pdf = await service.pdf(p, options: options);
+          final rows = printedRows(svg).toList();
           for (final line in ['I 7', 'I 8', 'Note', 'Two']) {
             final visible = width == .50 || line.startsWith('I');
-            expect(
-              svg,
-              visible
-                  ? contains('>$line</text>')
-                  : isNot(contains('>$line</text>')),
-            );
+            expect(rows.contains(line), visible, reason: line);
           }
           if (width == .50 && Platform.environment['ECAD_PDF_PYTHON'] != null) {
             List<double> bounds(Rect r) => [

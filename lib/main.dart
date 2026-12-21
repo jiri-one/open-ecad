@@ -14,7 +14,10 @@ SemanticsHandle? _webSemantics;
 
 Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
-  await InterfacePreferences.initializeLanguage();
+  await Future.wait([
+    InterfacePreferences.initializeLanguage(),
+    ExportFonts.load(),
+  ]);
   await DesktopWindow.initialize();
   if (kIsWeb) _webSemantics ??= SemanticsBinding.instance.ensureSemantics();
   final options = StartupOptions.parse(args, isWeb: kIsWeb);

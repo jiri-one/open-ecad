@@ -111,7 +111,14 @@ final _symbol = _object(
     'ports': _integer,
     'occurrences': _integer,
   },
-  {'poles': _integer, 'overcurrentPoles': _integer, 'switchedNeutral': _bool},
+  {
+    'revision': _integer,
+    'scale': _integer,
+    'library': _string,
+    'poles': _integer,
+    'overcurrentPoles': _integer,
+    'switchedNeutral': _bool,
+  },
 );
 
 final _bridgeEnd = _object({
@@ -407,6 +414,7 @@ final _occurrence = _object({
   'position': _point,
   'mode': _enum(OccurrenceMode.values),
   'isMain': _bool,
+  'isPreferred': _bool,
 });
 final _terminal = _object(
   {'componentId': _id, 'terminalId': _id, 'designation': _string},
@@ -475,6 +483,7 @@ class Tool {
     this.live = false,
     this.result = const {},
     this.error = const {},
+    this.optionalError = const {},
     this.item,
     List<String> alternatives = const [],
   }) : input = InputObject(
@@ -494,6 +503,7 @@ class Tool {
   final bool live;
   final Json result;
   final Json error;
+  final Json optionalError;
   final Json? item;
 
   Json toJson() => {
@@ -525,7 +535,7 @@ class Tool {
             ...error,
             'code': _string,
             'message': _string,
-          }),
+          }, optionalError),
         ],
       },
   };
@@ -827,9 +837,33 @@ final tools = {
     ),
     Tool(
       'list_cross_references',
-      'List the other schematic occurrences of the same component as this device. The main occurrence comes first, then the others in drawing order by sheet, Y, X and device ID.',
+      'List every other occurrence of this component, including drafts and hidden references. Main first, then the project order. isPreferred identifies the preferred occurrence of its function. For visible text and contact images use list_reference_rows.',
       required: {'deviceId': _lookupId},
       item: _occurrence,
+    ),
+    Tool(
+      'list_reference_rows',
+      'Read the visible references at a device in document language. Text targets precede contact image rows. Mirror rows include terminal labels. Unused contacts have no deviceId, sheetId or reference. A changeover in a cross has one row shared by both columns.',
+      required: {'deviceId': _lookupId},
+      item: _object(
+        {
+          'kind': {
+            'enum': [
+              'text',
+              ...ContactImageForm.values.map((form) => form.name),
+            ],
+          },
+          'functionId': _id,
+        },
+        {
+          'sheetId': _id,
+          'deviceId': _id,
+          'reference': _string,
+          'symbol': _string,
+          'left': _string,
+          'right': _string,
+        },
+      ),
     ),
     Tool(
       'list_mounting_layouts',
@@ -1215,6 +1249,46 @@ final tools = {
       ),
     ),
     Tool(
+      'list_blocks',
+      'List current block variants, revision IDs and typed parameters. Use the revision ID with insert_block in preview_actions.',
+      item: _object({
+        'familyId': _id,
+        'variantId': _id,
+        'revisionId': _id,
+        'name': _string,
+        'variant': _string,
+        'parameters': {
+          'type': 'array',
+          'items': _object(
+            {'key': _id, 'type': _string, 'required': _bool},
+            {
+              'target': _id,
+              'initial': {
+                'type': ['string', 'boolean'],
+              },
+            },
+          ),
+        },
+        'pins': {'type': 'array', 'items': _id},
+      }),
+    ),
+    Tool(
+      'list_block_instances',
+      'List linked instances and their interface pins. Pass instanceId and sheetId to a single update_block, save_block or detach_block preview.',
+      optional: {'sheetId': _lookupId},
+      item: _object({
+        'instanceId': _id,
+        'revisionId': _id,
+        'variantId': _id,
+        'sheetId': _id,
+        'outdated': _bool,
+        'pins': {
+          'type': 'array',
+          'items': _object({'key': _id, 'deviceId': _id, 'portId': _id}),
+        },
+      }),
+    ),
+    Tool(
       'list_symbols',
       'List IEC symbols in library order with usage counts. Filter by library key or set usedOnly for placed symbols. kind is the command value.',
       optional: {'key': _lookupId, 'usedOnly': _flag},
@@ -1250,7 +1324,7 @@ final tools = {
     ),
     Tool(
       'preview_actions',
-      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
+      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
       required: {'baseRevision': _revision, 'actions': _actions},
       optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
       result: {
@@ -1259,12 +1333,42 @@ final tools = {
         'newRevision': _integer,
         'createdIds': {'type': 'array', 'items': _string},
         'affected': {'type': 'array', 'items': _affected},
+        'bomChanges': {
+          'type': 'array',
+          'items': _object(
+            {
+              'rowKey': _string,
+              'unit': _string,
+              'before': _string,
+              'after': _string,
+            },
+            {'articleId': _id, 'name': _string},
+          ),
+        },
         'introduced': {'type': 'array', 'items': _finding},
         'resolved': {'type': 'array', 'items': _finding},
         'persisting': _integer,
       },
       error: {
         'valid': {'const': false},
+      },
+      optionalError: {
+        'confirmation': _object(
+          {
+            'kind': {'const': 'block_text'},
+            'instanceId': _id,
+            'memberId': _id,
+          },
+          {
+            'template': _string,
+            'rendered': _string,
+            'edited': _string,
+            'default': {'const': 'preserve'},
+            'choices': {
+              'const': ['preserve', 'literal'],
+            },
+          },
+        ),
       },
     ),
   ])

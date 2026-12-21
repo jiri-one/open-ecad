@@ -20,6 +20,7 @@ import 'continuation_editor.dart';
 import 'wire_numbering.dart';
 import 'wire_properties.dart';
 import 'frame_settings_draft.dart';
+import 'reference_settings.dart';
 
 Future<void> showDeviceProperties(
   BuildContext context,
@@ -228,6 +229,13 @@ class PropertiesPanel extends StatelessWidget {
             onPressed: () => editSheetSettings(context, controller),
             child: Text(l10n.numberPaperAndSheetProperties),
           ),
+          OutlinedButton(
+            onPressed:
+                controller.readOnly || controller.showingProposal
+                    ? null
+                    : () => showReferenceSettings(context, controller),
+            child: Text(l10n.referenceSettings),
+          ),
           if (controller.sheet.type == SheetType.cabinetLayout) ...[
             OutlinedButton(
               onPressed: () => editMountingView(context, controller),
@@ -350,6 +358,7 @@ class PropertiesPanel extends StatelessWidget {
               contentPadding: EdgeInsets.zero,
               leading: SymbolPreview(
                 kind: device.kind ?? DeviceKind.terminal,
+                snapshot: device.snapshot,
                 palette: c.canvasPalette,
                 size: 28,
               ),
@@ -366,7 +375,7 @@ class PropertiesPanel extends StatelessWidget {
               subtitle: Text(
                 device.kind == null
                     ? l10n.genericBlock
-                    : SymbolCatalog.definitionFor(device.kind!).label,
+                    : device.symbolDrawing.label,
                 style: const TextStyle(fontSize: 12),
               ),
               onTap: () => controller.select({device.id}),
@@ -640,7 +649,8 @@ mixin _CoordinateFields<T extends StatefulWidget> on State<T> {
 
 class _DeviceInspectorState extends State<_DeviceInspector>
     with _CoordinateFields {
-  late final component = widget.controller.componentFor(widget.device);
+  late final component = guard.app.componentFor(widget.device);
+  late final guard = FrameEditGuard(widget.controller, sheetId: widget.sheetId);
   late int level =
       component.electrical!.functionById(widget.device.functionId)!.level;
   late final initialDesignation =
@@ -650,8 +660,10 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
   late ContactImageSettings? image = widget.device.labels.contactImage;
-  late final imageX = coordinate(widget.device.labels.contactImage?.anchor?.x);
-  late final imageY = coordinate(widget.device.labels.contactImage?.anchor?.y);
+  late final imageX = coordinate(widget.device.labels.imageAnchor?.x);
+  late final imageY = coordinate(widget.device.labels.imageAnchor?.y);
+  bool get automaticImage =>
+      widget.controller.resolver.automaticImageFor(widget.device);
   bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
 
   void resetImagePosition() {
@@ -674,16 +686,25 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   }
 
   void save() {
+    if (!guard.current) {
+      setState(() => error = () => FrameEditGuard.staleMessage);
+      return;
+    }
     try {
+      final labels = widget.device.labels;
       final next = widget.device.copyWith(
-        labels: widget.device.labels.copyWith(
-          contactImage: image?.copyWith(
-            anchor:
-                manualImage
-                    ? Vec2(parseDecimal(imageX.text), parseDecimal(imageY.text))
-                    : null,
-          ),
-        ),
+        labels:
+            image == null && !automaticImage
+                ? labels.copyWith(contactImage: null)
+                : labels.positionImage(
+                  image,
+                  manualImage
+                      ? Vec2(
+                        parseDecimal(imageX.text),
+                        parseDecimal(imageY.text),
+                      )
+                      : null,
+                ),
         symbol: switch (widget.device.symbol) {
           TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
           _ => null,
@@ -694,28 +715,32 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           component.terminal == null
               ? component
               : component.withTerminalLevel(widget.device.functionId, level);
-      final ok = widget.controller.executeEdit([
-        UpdateComponent(
-          current.copyWith(
-            designation:
-                component.reference == null && component.terminal == null
-                    ? designation.text.trim()
-                    : component.legacyDesignation,
-            reference:
-                component.reference == null
-                    ? null
-                    : ComponentReference(
-                      context: component.reference!.context,
-                      localDesignation: designation.text,
-                    ),
-            terminal: component.terminal?.copyWith(
-              number: designation.text.trim(),
+      final ok = widget.controller.confirmBlockEdit(
+        [
+          UpdateComponent(
+            current.copyWith(
+              designation:
+                  component.reference == null && component.terminal == null
+                      ? designation.text.trim()
+                      : component.legacyDesignation,
+              reference:
+                  component.reference == null
+                      ? null
+                      : ComponentReference(
+                        context: component.reference!.context,
+                        localDesignation: designation.text,
+                      ),
+              terminal: component.terminal?.copyWith(
+                number: designation.text.trim(),
+              ),
+              description: description.text.trim(),
             ),
-            description: description.text.trim(),
           ),
-        ),
-        UpdateDevice(widget.sheetId, next),
-      ], () => l10n.propertiesUpdated);
+          UpdateDevice(widget.sheetId, next),
+        ],
+        () => l10n.propertiesUpdated,
+        expectedRevision: guard.project.revision,
+      );
       if (!ok) setState(() => error = widget.controller.statusText);
     } catch (e) {
       setState(() => error = () => errorText(e));
@@ -726,8 +751,9 @@ class _DeviceInspectorState extends State<_DeviceInspector>
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
-    final contacts = app.resolver.contactRows(device);
-    final main = app.resolver.mainOccurrence(component.id);
+    final resolver = app.resolver;
+    final contacts = resolver.contactRows(device);
+    final main = resolver.mainOccurrence(component.id);
     final mountingRow =
         app.bom.components
             .where(
@@ -743,7 +769,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           level == function.level &&
           image?.form == saved?.form &&
           image?.place == saved?.place &&
-          (image == null ||
+          (image == null && !automaticImage ||
               coordinateUnchanged(imageX) && coordinateUnchanged(imageY)) &&
           description.text == component.description &&
           coordinateUnchanged(x) &&
@@ -761,19 +787,15 @@ class _DeviceInspectorState extends State<_DeviceInspector>
       padding: const EdgeInsets.all(18),
       children: [
         Text(
-          app.resolver.fullDesignation(
-            component,
-            functionId: device.functionId,
-          ),
+          resolver.fullDesignation(component, functionId: device.functionId),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         Text(function.name),
-        if (device.symbol case BuiltinSymbolSpec(
-          :final kind,
-        ) when definitionFor(kind).label != function.name)
-          Text(l10n.drawnWithSymbol(definitionFor(kind).label)),
+        if (device.symbol is BuiltinSymbolSpec &&
+            device.symbolDrawing.label != function.name)
+          Text(l10n.drawnWithSymbol(device.symbolDrawing.label)),
         Text(
-          app.resolver.isMainFunction(device)
+          resolver.isMainFunction(device)
               ? l10n.mainFunction
               : l10n.auxiliaryFunction,
           key: const ValueKey('device-function-role'),
@@ -787,7 +809,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               app.navigateToDevice(main.sheet.id, main.device.id);
             },
             child: Text(
-              l10n.mainOccurrenceAt(occurrenceAddress(app.resolver, main)),
+              l10n.mainOccurrenceAt(occurrenceAddress(resolver, main)),
             ),
           ),
         if (!device.isMainFunction)
@@ -798,7 +820,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           ),
         Text(
           l10n.onThisSheet(
-            app.resolver.relativeDesignation(
+            resolver.relativeDesignation(
               component,
               app.project.sheetById(widget.sheetId)!.structure,
               functionId: device.functionId,
@@ -848,7 +870,6 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                 if (ModalRoute.of(context) is DialogRoute) {
                   Navigator.pop(context);
                 }
-                final resolver = app.resolver;
                 final strip = component.terminal!.stripId;
                 app.cancelTool();
                 app.select({
@@ -870,12 +891,25 @@ class _DeviceInspectorState extends State<_DeviceInspector>
         formField(l10n.xPosition, x),
         const SizedBox(height: 12),
         formField(l10n.yPosition, y),
+        OutlinedButton(
+          onPressed:
+              app.readOnly || app.showingProposal
+                  ? null
+                  : () {
+                    if (ready(() => l10n.applyBeforeReferenceSettings)) {
+                      showReferenceSettings(context, app, source: device);
+                    }
+                  },
+          child: Text(l10n.referenceSettings),
+        ),
         if (contacts.isNotEmpty || device.labels.contactImage != null)
           CheckboxListTile(
             key: const ValueKey('contact-image'),
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
-            title: Text(l10n.contactImage),
+            title: Text(
+              automaticImage ? l10n.customContactImage : l10n.contactImage,
+            ),
             value: image != null,
             onChanged:
                 (enabled) => setState(() {
@@ -899,7 +933,6 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               ),
               DropdownMenuItem(
                 value: ContactImageForm.cross,
-                enabled: contacts.any((row) => row.target != null),
                 child: Text(l10n.contactImageCross),
               ),
             ],
@@ -923,6 +956,8 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                   resetImagePosition();
                 }),
           ),
+        ],
+        if (image != null || automaticImage && contacts.isNotEmpty) ...[
           for (final (label, controller) in [
             (l10n.contactImageOffsetX, imageX),
             (l10n.contactImageOffsetY, imageY),
@@ -1026,7 +1061,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               ),
           child: Text(l10n.anotherViewOfThisComponent),
         ),
-        for (final port in app.resolver.ports(device))
+        for (final port in resolver.ports(device))
           ListTile(
             dense: true,
             title: Text('${port.label} · ${port.signal}'),
@@ -1034,7 +1069,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               port.connectable ? l10n.wiringTerminal : l10n.referenceTerminal,
             ),
           ),
-        for (final occurrence in app.resolver.otherOccurrences(device))
+        for (final occurrence in resolver.otherOccurrences(device))
           TextButton(
             onPressed: () {
               if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
@@ -1042,13 +1077,12 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             },
             child: Text(
               l10n.occurrenceDetails(
-                app.resolver.isMainFunction(occurrence.device)
+                resolver.isMainFunction(occurrence.device)
                     ? l10n.main
                     : l10n.auxiliary,
                 [
                   fullPageDesignation(occurrence.sheet),
-                  if (app.resolver.occurrenceZone(occurrence)
-                      case final address?)
+                  if (resolver.occurrenceZone(occurrence) case final address?)
                     address.label,
                 ].join(' · '),
                 occurrence.sheet.name,

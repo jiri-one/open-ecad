@@ -15,6 +15,8 @@ import 'frame_layout.dart';
 import 'print_bitmap_native.dart'
     if (dart.library.js_interop) 'print_bitmap_web.dart';
 import 'graphic_text.dart';
+import 'drawing_text.dart' as vectors;
+import 'package:ecad_core/print_layout.dart' show PrintedRun;
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
@@ -27,7 +29,7 @@ part 'print_drawing.dart';
 
 class DocumentPage {
   DocumentPage._({
-    required this.sheet,
+    required this.printed,
     required ProjectResolver resolver,
     required this.minimumWidthMm,
     required this.mode,
@@ -37,7 +39,8 @@ class DocumentPage {
     this.report,
   }) : _resolver = resolver,
        _prepareFrame = prepareFrame;
-  final Sheet sheet;
+  final PrintedSheet printed;
+  Sheet get sheet => printed.sheet;
   final ProjectResolver _resolver;
   final double minimumWidthMm;
   final PrintMode mode;
@@ -156,6 +159,10 @@ class DocumentPage {
     if (_diagnostics.containsKey(language)) return;
     yield* _prepareReadability(schedule);
     final messages = <String>[];
+    for (final warning in pdfGlyphWarnings(_resolver, sheet)) {
+      if (warning != null) messages.add(warning.message);
+      yield null;
+    }
     for (final message in layoutMessages) {
       messages.add(message);
       yield null;
@@ -345,83 +352,44 @@ Iterable<DocumentLayout?> _layoutDocument(
     return;
   }
   final reports = <String, ReportLayout>{};
-  final geometries = <String, FrameGeometry>{};
-  final drafts = <({Sheet sheet, ReportPage? report, LocalizedText? error})>[];
-  for (final sheet in project.pages) {
-    geometries[sheet.id] = layoutFrameGeometry(
-      sheet.paperSizeMm,
-      resolveSheetFrame(project, sheet),
-    );
-    if (sheet.report != null) {
-      try {
-        final report = layoutReport(
-          project,
-          sheet,
-          data:
-              reportSource == null ||
-                      reportSource.documentLanguage != project.documentLanguage
-                  ? null
-                  : buildReport(
-                    reportSource,
-                    reportSource.sheetById(sheet.id)!,
-                  ),
-        );
-        reports[sheet.id] = report;
-        drafts.addAll(
-          report.pages.map((p) => (sheet: sheet, report: p, error: null)),
-        );
-      } on FormatException catch (error) {
-        drafts.add((sheet: sheet, report: null, error: () => error.message));
-      }
-    } else {
-      drafts.add((sheet: sheet, report: null, error: null));
-    }
-    yield null;
-  }
   final resolver = ProjectResolver(project);
+  final document = PrintedDocument(project, reportSource: reportSource);
   final pages = <DocumentPage>[];
-  for (final (index, draft) in drafts.indexed) {
-    final sheet = draft.sheet, report = draft.report;
-    final geometry = geometries[sheet.id]!;
-    final page = DocumentPage._(
-      sheet: sheet,
-      resolver: resolver,
-      minimumWidthMm: minimumWidthMm,
-      index: index,
-      mode: mode,
-      report: report,
-      prepareFrame: () {
-        try {
-          return (
-            frame: prepareFrameLayout(
-              bindFrame(
-                geometry,
-                project,
-                sheet,
-                FramePageContext(
-                  number: report?.number ?? fullPageDesignation(sheet),
-                  documentIndex: index + 1,
-                  documentCount: drafts.length,
-                  sheetPageIndex: (report?.index ?? 0) + 1,
-                  sheetPageCount: reports[sheet.id]?.pages.length ?? 1,
-                ),
-              ),
-            ),
-            error: draft.error,
-          );
-        } on EcadException catch (failure) {
-          return (
-            frame: prepareFrameLayout(
-              FrameLayout(geometry: geometry, texts: const []),
-            ),
-            error:
-                () => l10n.couldNotPrepareFrameTextShortenField(failure.code),
-          );
-        }
-      },
-    );
-    pages.add(page);
-    yield null;
+  for (final sheet in project.pages) {
+    final printed = document.sheet(sheet);
+    if (printed.report != null && printed.reportError == null) {
+      reports[sheet.id] = prepareReport(printed);
+    }
+    for (var i = 0; i < printed.physicalCount; i++) {
+      final index = i;
+      pages.add(
+        DocumentPage._(
+          printed: printed,
+          index: pages.length,
+          report: reports[sheet.id]?.pages[index],
+          prepareFrame: () {
+            final bound = printed.frame(index);
+            final error = bound.error;
+            return (
+              frame: prepareFrameLayout(bound.layout),
+              error:
+                  error?.code == 'invalid_frame_layout'
+                      ? () => error!.message
+                      : error != null
+                      ? () =>
+                          l10n.couldNotPrepareFrameTextShortenField(error.code)
+                      : printed.reportError == null
+                      ? null
+                      : () => printed.reportError!.message,
+            );
+          },
+          resolver: resolver,
+          minimumWidthMm: minimumWidthMm,
+          mode: mode,
+        ),
+      );
+      yield null;
+    }
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {

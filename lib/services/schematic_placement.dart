@@ -26,8 +26,9 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
   EcadProject project,
   Sheet sheet,
   DeviceKind kind,
-  Vec2 position,
-) {
+  Vec2 position, {
+  CustomSymbol? snapshot,
+}) {
   final prefix = project.designationProfile.prefix(
     kind.function,
     SymbolCatalog.definitionFor(kind).prefix,
@@ -38,6 +39,7 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
     deviceId: newId('device'),
     kind: kind,
     designation: designation,
+    snapshot: snapshot,
     position: position,
   );
   return (
@@ -93,33 +95,46 @@ Iterable<_Area> _areas(SchematicLayout layout) sync* {
   }
 }
 
-bool fitsDrawingArea(
-  EcadProject project,
-  Sheet target,
-  EcadProject preview,
-  Vec2 delta,
-) {
-  final area = schematicContent(
-    project,
-    target,
-  ).shift(Offset(-delta.x, -delta.y));
-  final source = preview.pages.single;
-  final layout = SchematicLayout(ProjectResolver(preview), source);
-  bool fits(Rect rect) =>
-      rect.left >= area.left &&
-      rect.right <= area.right &&
-      rect.top >= area.top &&
-      rect.bottom <= area.bottom;
-  return _areas(
-        layout,
-      ).where((a) => a.part != _Part.spacing).every((a) => fits(a.rect)) &&
-      source.graphics.every((g) {
-        final visible = target.drawingLayer(g.layerId)?.resolve(g) ?? g;
-        final visual = DrawingVisual(visible);
-        final inside = fits(visual.inkBounds);
-        visual.dispose();
-        return inside;
-      });
+class SchematicPastePreview {
+  SchematicPastePreview(EcadProject destination, this.incoming)
+    : project = SchematicSelection.withIncoming(destination, incoming);
+
+  final Sheet incoming;
+  final EcadProject project;
+  late final sheet = project.sheetById(incoming.id)!;
+  late final layout = SchematicLayout(ProjectResolver(project), sheet);
+  late final ids = {
+    for (final d in incoming.devices) d.id,
+    for (final m in incoming.continuations) m.id,
+    for (final c in incoming.corners) c.id,
+  };
+
+  bool includesWire(Wire wire) =>
+      ids.contains(wire.from.ownerId) && ids.contains(wire.to.ownerId);
+
+  bool get fitsDrawingArea {
+    final area = schematicContent(project, sheet);
+    final printed = {
+      ...ids,
+      for (final w in layout.routes.keys)
+        if (includesWire(w)) w.id,
+    };
+    bool fits(Rect rect) =>
+        rect.left >= area.left &&
+        rect.right <= area.right &&
+        rect.top >= area.top &&
+        rect.bottom <= area.bottom;
+    return _areas(layout)
+            .where((a) => printed.contains(a.id) && a.part != _Part.spacing)
+            .every((a) => fits(a.rect)) &&
+        incoming.graphics.every((g) {
+          final visible = sheet.drawingLayer(g.layerId)?.resolve(g) ?? g;
+          final visual = DrawingVisual(visible);
+          final inside = fits(visual.inkBounds);
+          visual.dispose();
+          return inside;
+        });
+  }
 }
 
 class SchematicOccupancy {
@@ -230,14 +245,9 @@ class SchematicOccupancy {
     throw const EcadException(Msg.clearSegment, code: 'invalid_wire_insertion');
   }
 
-  bool blocksPaste(SchematicOccupancy source, Offset offset) {
-    for (final entry in source.layout.bodies.entries) {
-      for (final body in entry.value) {
-        if (_blocksBody(body.shift(offset))) return true;
-      }
-    }
-    return false;
-  }
+  bool blocksPaste(SchematicPastePreview preview) => preview.ids.any(
+    (id) => preview.layout.bodies[id]!.any((rect) => _blocksBody(rect)),
+  );
 
   bool blocksMove(
     Map<String, Vec2> positions, {
@@ -412,13 +422,8 @@ void checkSchematicPlacement(
   for (final sheet in after.pages) {
     final previous = original.sheets[sheet.id];
     if (identical(previous, sheet)) continue;
-    // Wire edits leave all body bounds intact, even when labels move.
-    if (previous != null &&
-        listEquals(previous.devices, sheet.devices) &&
-        listEquals(previous.continuations, sheet.continuations) &&
-        listEquals(previous.corners, sheet.corners)) {
-      continue;
-    }
+    // Background validation returns fresh objects even for unchanged devices.
+    if (previous != null && previous.sameSchematicBodies(sheet)) continue;
     final old =
         previous == null ? null : SchematicOccupancy(previous, original);
     final next = SchematicOccupancy(sheet, current);

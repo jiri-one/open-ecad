@@ -201,16 +201,22 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
               ],
             ),
           };
-          success = app.updateDevice(
-            device.copyWith(
-              componentId: component.id,
-              functionId: function.id,
-              symbol: symbol,
-              mode: mode,
-              isMainFunction:
-                  component.id == device.componentId && device.isMainFunction,
-            ),
-            sheetId: widget.sheetId,
+          final next = device.copyWith(
+            componentId: component.id,
+            functionId: function.id,
+            symbol: symbol,
+            mode: mode,
+            preferred:
+                component.id == device.componentId &&
+                function.id == device.functionId &&
+                device.preferred,
+            isMainFunction:
+                component.id == device.componentId && device.isMainFunction,
+          );
+          success = app.executeEdit(
+            [UpdateDevice(widget.sheetId, next)],
+            () => l10n.devicePropertiesUpdated,
+            expectedRevision: initialProject.revision,
           );
         } else {
           if (!identical(initialProject, app.project)) {
@@ -674,7 +680,7 @@ class _PortsDialogState extends State<_PortsDialog> {
           manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
         );
       }
-      final ok = widget.app.executeEdit([
+      final ok = widget.app.confirmBlockEdit([
         UpdateComponent(updated),
         UpdateDevice(widget.sheetId, device),
       ], () => l10n.terminalsAndFunctionsUpdated);

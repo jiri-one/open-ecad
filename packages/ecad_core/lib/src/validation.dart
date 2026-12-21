@@ -13,6 +13,7 @@ import 'graphics.dart';
 import 'function_placement.dart';
 import 'model.dart';
 import 'potentials.dart';
+import 'pdf_glyph_check.dart';
 import 'link_index.dart';
 import 'resolver.dart';
 import 'schematic_delta.dart';
@@ -39,6 +40,7 @@ class Diagnostic {
     this.articleId,
     this.markerId,
     this.potential,
+    this.sourceKey,
     this.layoutId,
     this.railId,
     this.mechanicalId,
@@ -70,6 +72,7 @@ class Diagnostic {
   final String? articleId;
   final String? markerId;
   final NetPotential? potential;
+  final String? sourceKey;
   final String? layoutId;
   final String? railId;
   final String? mechanicalId;
@@ -81,6 +84,7 @@ class Diagnostic {
     'parameters': parameters,
     'message': message,
     if (sheetId != null) 'sheetId': sheetId,
+    if (sourceKey != null) 'sourceKey': sourceKey,
     if (deviceId != null) 'deviceId': deviceId,
     if (portLabel != null) 'portLabel': portLabel,
     if (wireId != null) 'wireId': wireId,
@@ -137,7 +141,14 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
     yield* check.structure();
   }
   if (!check.diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
+    _validated[project] ??= List.unmodifiable(check.diagnostics);
     yield* check.connectivityWarnings();
+    for (final sheet in project.pages) {
+      for (final warning in pdfGlyphWarnings(check.resolver, sheet)) {
+        if (warning != null) check.diagnostics.add(warning);
+        yield null;
+      }
+    }
     yield* check.orderWarnings();
   }
   _projectDiagnostics[project] ??= List.unmodifiable(check.diagnostics);
@@ -152,6 +163,7 @@ class _Validation {
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
   final _pairCounts = <(String, String), int>{};
+  final _preferred = <(String, String)>{};
   ArticleRelations? _articleRelations;
   final _fits = <String, ArticleFit?>{};
 
@@ -172,6 +184,7 @@ class _Validation {
     });
   }
 
+  late final _symbolKeys = project.customSymbols.map((s) => s.key).toSet();
   void add(
     String code,
     CoreText text, {
@@ -263,6 +276,16 @@ class _Validation {
   Iterable<void> structure() sync* {
     id(project.id);
     try {
+      checkLibrary(project.customSymbols);
+      for (final d in project.blockDefinitions) {
+        id(d.revisionId);
+      }
+      for (final page in project.pages) {
+        for (final b in page.blocks) {
+          id(b.id);
+        }
+      }
+      yield* validateBlockSteps(project);
       yield* validateFrameSteps(project);
       if (project.sheetTemplates.length > ProjectLimits.maxPages) {
         add('limit_exceeded', Msg.invalidSheetTemplate);
@@ -299,17 +322,8 @@ class _Validation {
       }
       final tree = SectionTree(project.sections, project.pageSeparator);
       for (final sheet in project.pages) {
-        if (sheet.sectionId.isEmpty) continue;
-        final prefix = tree.prefix(sheet.sectionId);
-        if (!sheet.locked &&
-            (!sheet.number.startsWith(prefix) ||
-                sheet.number.length == prefix.length)) {
-          add(
-            'invalid_section_number',
-            Msg.invalidSectionNumber,
-            sheetId: sheet.id,
-          );
-        }
+        // An issued number survives unlocking until the next numbering operation.
+        tree.fullNumber(sheet.sectionId);
       }
     } on EcadException catch (error) {
       add(error.code, error.text);
@@ -727,6 +741,10 @@ class _Validation {
     }
   }
 
+  bool validComponentText(Component c) =>
+      text(c.description, ProjectLimits.maxComponentDescription) &&
+      text(c.note, 8192);
+
   void validateComponent(Component c) {
     if (c.designationClass != null &&
         !DesignationProfile.classes.contains(c.designationClass)) {
@@ -759,8 +777,7 @@ class _Validation {
           64,
           required: c.kind == ComponentKind.physical,
         ) ||
-        !text(c.description, ProjectLimits.maxComponentDescription) ||
-        !text(c.note, 8192) ||
+        !validComponentText(c) ||
         !text(c.location, ProjectLimits.maxComponentLocation))
       add(
         'invalid_metadata',
@@ -1060,6 +1077,10 @@ class _Validation {
         d.isMainFunction &&
         resolver.mainOccurrence(d.componentId)?.device.id != d.id) {
       issue('duplicate_main_function', Msg.aComponentCanHaveOnlyOneMain);
+    } else if (checkMain &&
+        d.preferred &&
+        !_preferred.add((d.componentId, d.functionId))) {
+      issue('duplicate_preferred_occurrence', Msg.duplicatePreferredOccurrence);
     }
     if (!point(d.position) || !rotation(d.rotation))
       issue('invalid_geometry', Msg.occurrenceRequiresAFinitePositionAndA);
@@ -1133,7 +1154,20 @@ class _Validation {
         );
         return;
       case BuiltinSymbolSpec(:final kind, bindings: final map):
-        final definition = definitionFor(kind);
+        final definition = d.symbolDrawing;
+        if (d.snapshot case final snapshot?) {
+          if (snapshot.kind != kind)
+            issue('invalid_symbol', Msg.invalidCustomSymbol);
+          if (!_symbolKeys.contains(snapshot.key))
+            add(
+              'missing_project_symbol',
+              Msg.symbolSnapshotOnly(snapshot.key),
+              warning: true,
+              sheetId: sheet.id,
+              deviceId: d.id,
+              position: d.position,
+            );
+        }
         if (definition.isLogical)
           issue('logical_symbol', Msg.useAContinuationMarkerForLogicalSymbols);
         final expected = definition.ports.map((p) => p.id).toSet();
@@ -1186,9 +1220,10 @@ class _Validation {
     final labels = d.labels;
     final image = labels.contactImage;
     if (labels.caption != null && !point(labels.caption!) ||
-        image != null &&
-            (d.symbol is TerminalSymbolSpec ||
-                image.anchor != null && !point(image.anchor!)) ||
+        image != null && labels.automaticImageAnchor != null ||
+        (image != null || labels.automaticImageAnchor != null) &&
+            d.symbol is TerminalSymbolSpec ||
+        labels.imageAnchor != null && !point(labels.imageAnchor!) ||
         labels.number != null &&
             (d.symbol is! TerminalSymbolSpec || !point(labels.number!)) ||
         labels.pins.entries.any(
@@ -1203,6 +1238,7 @@ class _Validation {
   }
 
   Iterable<void> validateSheet(Sheet s) sync* {
+    var work = 0;
     final profile = project.profileOf(s);
     if ((s.profileId.isNotEmpty && profile == null) ||
         (profile != null &&
@@ -1307,10 +1343,11 @@ class _Validation {
         );
     }
     for (final d in s.devices) {
-      yield null;
+      if (++work % 32 == 0) yield null;
       validateDevice(s, d);
     }
     for (final corner in s.corners) {
+      if (++work % 32 == 0) yield null;
       id(corner.id);
       if (corner.manualPorts.ids.any((id) => !corner.arms.contains(id))) {
         add('invalid_corner_endpoint', Msg.invalidJunction, sheetId: s.id);
@@ -1325,6 +1362,7 @@ class _Validation {
       }
     }
     for (final m in s.continuations) {
+      if (++work % 32 == 0) yield null;
       id(m.id);
       if (m.pairGroup case final group?) {
         if (!ProjectLimits.identifier.hasMatch(group)) {
@@ -1374,7 +1412,7 @@ class _Validation {
     final markerMap = {for (final m in s.continuations) m.id: m};
     final connections = <(WireEndpoint, WireEndpoint), String>{};
     for (final w in s.wires) {
-      yield null;
+      if (++work % 32 == 0) yield null;
       id(w.id);
       if (w.crossSectionMm2 case final section? when !positive(section)) {
         add(
@@ -1732,17 +1770,57 @@ bool requiresSymbolRepair(EcadProject project) {
   }
 }
 
-void requireValidEdit(EcadProject project, SchematicDelta? delta) {
+bool _validAppend(EcadProject project, SchematicIndex index) {
+  final sheet = project.pages.last;
+  if (sheet.documentFields.isNotEmpty ||
+      sheet.drawingLayers.isNotEmpty ||
+      sheet.activeLayerId.isNotEmpty ||
+      sheet.sectionId.isNotEmpty ||
+      sheet.frame.mode == FrameMode.template ||
+      !index.available(sheet))
+    return false;
+  final check = _Validation(project, checkMain: false)..validateSheet(sheet);
+  if (check.diagnostics.isNotEmpty) return false;
+  try {
+    layoutFrameGeometry(
+      sheet.paperSizeMm,
+      resolveSheetFrame(project, sheet),
+      allowZoneOverflow: true,
+    );
+  } on EcadException {
+    return false;
+  }
+  return true;
+}
+
+void requireValidEdit(
+  EcadProject project,
+  SchematicDelta? delta, {
+  Component? textOnly,
+  SchematicIndex? append,
+}) {
+  if (textOnly != null && _Validation(project).validComponentText(textOnly) ||
+      append != null && _validAppend(project, append)) {
+    _validEdits[project] = true;
+    return;
+  }
+  if (delta != null && delta.fieldsOnly) {
+    requireValidProject(delta.before);
+    validateSharedFields(project);
+    _validEdits[project] = true;
+    return;
+  }
   if (delta != null && delta.withinLimits()) {
     final validation = _Validation(project, checkMain: false);
-    for (final sheet in delta.changed) {
-      for (final _ in validation.validateSheet(sheet)) {}
+    for (final page in delta.changed) {
+      for (final _ in validation.validateSheet(page)) {}
     }
     validation.validateBlockWiring(delta.relatedSheets());
     if (!validation.diagnostics.any(
           (d) => d.severity == DiagnosticSeverity.error,
         ) &&
         delta.uniqueIds(validation.ids)) {
+      delta.checkBlocks();
       // Only a complete scan can cache diagnostics for the findings panel.
       _validEdits[project] = true;
       return;

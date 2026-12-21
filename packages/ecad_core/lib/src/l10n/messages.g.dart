@@ -3,6 +3,89 @@
 part of 'messages.dart';
 
 abstract final class Msg {
+  static CoreText pdfMissingGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('pdfMissingGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
+  static CoreText compositePrintGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('compositePrintGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
+  static CoreText ignoredPrintControl(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('ignoredPrintControl', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static CoreText invalidPrintCharacter(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('invalidPrintCharacter', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static CoreText orphanPrintMark(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('orphanPrintMark', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static const reportColumnIsTooNarrow = CoreText._('reportColumnIsTooNarrow');
+  static const componentList = CoreText._('componentList');
+  static const theUsableFrameAreaIsTooSmall = CoreText._(
+    'theUsableFrameAreaIsTooSmall',
+  );
+  static const noItems = CoreText._('noItems');
+  static CoreText rowContinued(Object index) =>
+      CoreText._('rowContinued', {'index': index});
+  static CoreText rowContinuesOnTheNextPage(Object index) =>
+      CoreText._('rowContinuesOnTheNextPage', {'index': index});
+  static const purchaseReport = CoreText._('purchaseReport');
+  static const partsBreakdown = CoreText._('partsBreakdown');
+  static const purchasePackHint = CoreText._('purchasePackHint');
+  static const noTargetLabel = CoreText._('noTargetLabel');
+  static const seePrefix = CoreText._('seePrefix');
+  static CoreText surfaceMm(Object width, Object height) =>
+      CoreText._('surfaceMm', {'width': width, 'height': height});
+  static CoreText lockedSheetPrint(String sheets) =>
+      CoreText._('lockedSheetPrint', {'sheets': sheets});
+  static const printReference = CoreText._('printReference');
+  static const reportBreakdownHint = CoreText._('reportBreakdownHint');
+  static CoreText reportSummary(
+    int incomplete,
+    int withoutArticle,
+    int unknown,
+  ) => CoreText._('reportSummary', {
+    'incomplete': incomplete,
+    'withoutArticle': withoutArticle,
+    'unknown': unknown,
+  });
+  static const schemaReferenceSettings = CoreText._('schemaReferenceSettings');
+  static const duplicatePreferredOccurrence = CoreText._(
+    'duplicatePreferredOccurrence',
+  );
   static const mcpUnavailable = CoreText._('mcpUnavailable');
   static const mcpConfirm = CoreText._('mcpConfirm');
   static const mcpWrongSession = CoreText._('mcpWrongSession');
@@ -142,6 +225,7 @@ abstract final class Msg {
   static CoreText lineIncomplete(String pin) =>
       CoreText._('lineIncomplete', {'pin': pin});
   static const lineRoute = CoreText._('lineRoute');
+  static const referenceCaption = CoreText._('referenceCaption');
   static const mainFunctionSuffix = CoreText._('mainFunctionSuffix');
   static const lockedDrawingLayer = CoreText._('lockedDrawingLayer');
   static const invalidDrawingLayer = CoreText._('invalidDrawingLayer');
@@ -1388,6 +1472,48 @@ abstract final class Msg {
   static const functionTransferConnected = CoreText._(
     'functionTransferConnected',
   );
+  static const invalidCustomSymbol = CoreText._('invalidCustomSymbol');
+  static CoreText symbolNameTaken(String name) =>
+      CoreText._('symbolNameTaken', {'name': name});
+  static CoreText symbolSnapshotOnly(String key) =>
+      CoreText._('symbolSnapshotOnly', {'key': key});
+  static CoreText mapSymbolPin(String pin, String id) =>
+      CoreText._('mapSymbolPin', {'pin': pin, 'id': id});
+  static const invalidPackage = CoreText._('invalidPackage');
+  static const invalidLinkedBlock = CoreText._('invalidLinkedBlock');
+  static CoreText blockNameConflict(String name) =>
+      CoreText._('blockNameConflict', {'name': name});
+  static CoreText blockInUse(String pages) =>
+      CoreText._('blockInUse', {'pages': pages});
+  static CoreText blockLocalConflict(String key) =>
+      CoreText._('blockLocalConflict', {'key': key});
+  static CoreText blockParameter(String key) =>
+      CoreText._('blockParameter', {'key': key});
+  static CoreText blockConnection(String key) =>
+      CoreText._('blockConnection', {'key': key});
+  static const blockOutdated = CoreText._('blockOutdated');
+  static const blockNoSelection = CoreText._('blockNoSelection');
+  static CoreText blockTextConflict(String id) =>
+      CoreText._('blockTextConflict', {'id': id});
+  static const libraryRevisionRequired = CoreText._('libraryRevisionRequired');
+  static CoreText blockNeedsArticle(String key, String name, String page) =>
+      CoreText._('blockNeedsArticle', {'key': key, 'name': name, 'page': page});
+  static CoreText blockMissingArticle(
+    String name,
+    String page,
+    String article,
+    String key,
+  ) => CoreText._('blockMissingArticle', {
+    'name': name,
+    'page': page,
+    'article': article,
+    'key': key,
+  });
+  static const blockTemplateTokens = CoreText._('blockTemplateTokens');
+  static CoreText blockDecimalInvalid(String limit) =>
+      CoreText._('blockDecimalInvalid', {'limit': limit});
+  static CoreText blockEditorRequired(String id) =>
+      CoreText._('blockEditorRequired', {'id': id});
   static const schemaDinRail = CoreText._('schemaDinRail');
   static const schemaMountingMargins = CoreText._('schemaMountingMargins');
   static const schemaMountingRequirements = CoreText._(
@@ -1517,6 +1643,40 @@ abstract final class Msg {
 
 const _messages = {
   'cs': {
+    'pdfMissingGlyph':
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
+    'compositePrintGlyph':
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
+    'ignoredPrintControl':
+        "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+    'invalidPrintCharacter':
+        "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+    'orphanPrintMark':
+        "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
+    'reportColumnIsTooNarrow': "Sloupec výkazu je příliš úzký.",
+    'componentList': "Seznam komponent",
+    'theUsableFrameAreaIsTooSmall':
+        "Využitelná plocha rámečku je pro výkaz příliš malá.",
+    'noItems': "Žádné položky.",
+    'rowContinued': "Řádek {index} - pokračování",
+    'rowContinuesOnTheNextPage': "Řádek {index} pokračuje na další straně",
+    'purchaseReport': "Nákupní seznam",
+    'partsBreakdown': "Díly sestav a příslušenství",
+    'purchasePackHint':
+        "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+    'noTargetLabel': "bez cíle",
+    'seePrefix': "viz ",
+    'surfaceMm': "Plocha {width} × {height} mm",
+    'lockedSheetPrint':
+        "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+    'printReference': "Odkaz",
+    'reportBreakdownHint':
+        "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+    'reportSummary':
+        "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
+    'schemaReferenceSettings': "Nastavení křížových odkazů",
+    'duplicatePreferredOccurrence':
+        "Funkce může mít jen jeden přednostní výskyt.",
     'mcpUnavailable':
         "Editor je odpojený nebo vypršela platnost párovacího kódu.",
     'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
@@ -1610,6 +1770,7 @@ const _messages = {
         "Přístroj {device} byl vynechán. Přiřazení svorek je neúplné nebo nejednoznačné.",
     'lineIncomplete': "Některé póly u {pin} nelze sdružit do jediné čáry.",
     'lineRoute': "Mezi těmito značkami nelze zakreslit oddělené čáry.",
+    'referenceCaption': "Odkaz",
     'mainFunctionSuffix': " (H)",
     'lockedDrawingLayer': "Objekty skryté nebo zamčené vrstvy nelze měnit.",
     'invalidDrawingLayer':
@@ -2105,7 +2266,7 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
@@ -2483,6 +2644,42 @@ const _messages = {
         "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
     'functionTransferConnected':
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
+    'invalidCustomSymbol':
+        "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
+    'symbolNameTaken':
+        "Jiná definice používá název {name}. Ponechte ji, nahraďte ji nebo zvolte nový název a klíč.",
+    'symbolSnapshotOnly':
+        "Značka {key} v knihovně projektu chybí. Výskyt dál používá uloženou kresbu.",
+    'mapSymbolPin':
+        "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
+    'invalidPackage': "Soubor knihovny je neplatný nebo příliš velký.",
+    'invalidLinkedBlock':
+        "Zkontrolujte identifikátory bloku, jeho obsah a vývody rozhraní.",
+    'blockNameConflict':
+        "Název {name} už používá jiný blok. Zvolte, zda ho ponechat, nebo načíst novou revizi.",
+    'blockInUse':
+        "Před smazáním definice odpojte propojené bloky na listech {pages}.",
+    'blockLocalConflict':
+        "Člen {key} se změnil ve výskytu i v definici. Vyřešte střet nebo blok odpojte.",
+    'blockParameter': "Zkontrolujte typ a hodnotu parametru {key}.",
+    'blockConnection':
+        "Vnější vodič vyžaduje vývod rozhraní. Potvrďte nové připojení pro {key}.",
+    'blockOutdated':
+        "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
+    'blockNoSelection': "Vyberte na tomto listu propojený blok.",
+    'blockTextConflict':
+        "Text člena {id} se liší od šablony. V Propojených blocích zvlášť potvrďte zachování parametru nebo pevný text.",
+    'libraryRevisionRequired':
+        "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
+    'blockNeedsArticle':
+        "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
+    'blockMissingArticle':
+        "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
+    'blockTemplateTokens':
+        "Zkontrolujte části textu a parametry šablony bloku.",
+    'blockDecimalInvalid':
+        "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
+    'blockEditorRequired': "Změnu pole {id} potvrďte v editoru bloku.",
     'schemaDinRail': "DIN lišta",
     'schemaMountingMargins': "okrajové odstupy",
     'schemaMountingRequirements': "požadavky na osazení",
@@ -2631,6 +2828,40 @@ const _messages = {
         "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
   'en': {
+    'pdfMissingGlyph':
+        "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
+    'compositePrintGlyph':
+        "Sheet {sheet}, object {objectId} — “{character}” ({codePoint}) requires multiple glyphs. The position of its marks may be approximate.",
+    'ignoredPrintControl':
+        "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
+    'invalidPrintCharacter':
+        "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+    'orphanPrintMark':
+        "Sheet {sheet}, object {objectId} — combining mark {codePoint} has no base character. It will be replaced with � in the drawing and print.",
+    'reportColumnIsTooNarrow': "Report column is too narrow.",
+    'componentList': "Component list",
+    'theUsableFrameAreaIsTooSmall':
+        "The usable frame area is too small for the report.",
+    'noItems': "No items.",
+    'rowContinued': "Row {index} - continued",
+    'rowContinuesOnTheNextPage': "Row {index} continues on the next page",
+    'purchaseReport': "Purchase list",
+    'partsBreakdown': "Assembly parts and accessories",
+    'purchasePackHint':
+        "Only purchases are shown. Whole packs are calculated from the total for each article.",
+    'noTargetLabel': "no target",
+    'seePrefix': "see ",
+    'surfaceMm': "Surface {width} × {height} mm",
+    'lockedSheetPrint':
+        "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+    'printReference': "Reference",
+    'reportBreakdownHint':
+        "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+    'reportSummary':
+        "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+    'schemaReferenceSettings': "Cross-reference settings",
+    'duplicatePreferredOccurrence':
+        "A function can have only one preferred occurrence.",
     'mcpUnavailable':
         "The editor is disconnected or the pairing code has expired.",
     'mcpConfirm': "Confirm the connection in the editor first.",
@@ -2727,6 +2958,7 @@ const _messages = {
     'lineIncomplete':
         "Some poles at {pin} cannot be grouped into a single line.",
     'lineRoute': "Cannot draw separate lines between these symbols.",
+    'referenceCaption': "Reference",
     'mainFunctionSuffix': " (M)",
     'lockedDrawingLayer':
         "Objects on hidden or locked layers cannot be edited.",
@@ -3224,7 +3456,7 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
@@ -3600,6 +3832,43 @@ const _messages = {
         "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
     'functionTransferConnected':
         "Disconnect the source and destination terminals before transferring the function.",
+    'invalidCustomSymbol':
+        "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
+    'symbolNameTaken':
+        "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
+    'symbolSnapshotOnly':
+        "The symbol {key} is missing from the project library. The saved drawing is still in use.",
+    'mapSymbolPin':
+        "Map connected pin {pin} on {id} to a free compatible pin first.",
+    'invalidPackage': "The library file is invalid or too large.",
+    'invalidLinkedBlock':
+        "Check the block identities, contents and interface pins.",
+    'blockNameConflict':
+        "A different block already uses the name {name}. Choose whether to keep it or import the new revision.",
+    'blockInUse':
+        "Detach the linked blocks on sheets {pages} before deleting this definition.",
+    'blockLocalConflict':
+        "Both the instance and the definition changed member {key}. Resolve the change or detach the block.",
+    'blockParameter': "Check the type and value of parameter {key}.",
+    'blockConnection':
+        "The external wire needs a declared interface pin. Confirm a new connection for {key}.",
+    'blockOutdated':
+        "A newer block revision exists. Update the instance before saving back.",
+    'blockNoSelection': "Select a linked block on this sheet.",
+    'blockTextConflict':
+        "The text of member {id} differs from its template. In Linked blocks, separately confirm whether to keep the parameter or use fixed text.",
+    'libraryRevisionRequired':
+        "Specify expectedRevision or --expected-revision for symbol and block edits.",
+    'blockNeedsArticle':
+        "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
+    'blockMissingArticle':
+        "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
+    'blockTemplateTokens':
+        "Check the text segments and parameters of the block template.",
+    'blockDecimalInvalid':
+        "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
+    'blockEditorRequired':
+        "Confirm the change to field {id} in the block editor.",
     'schemaDinRail': "DIN rail",
     'schemaMountingMargins': "edge clearances",
     'schemaMountingRequirements': "mounting requirements",

@@ -113,7 +113,7 @@ void main() {
         expect(label.lines.single.width, closeTo(pdfWidth, .02));
         final match =
             RegExp(
-              '<text x="([^"]+)" [^>]*font-size="9"[^>]*>${label.text}</text>',
+              '<text x="([^ "]+)[^"]*" [^>]*font-size="9"[^>]*>${label.text}</text>',
             ).firstMatch(svg)!;
         expect(double.parse(match.group(1)!), closeTo(label.bounds.left, 1e-5));
       }
