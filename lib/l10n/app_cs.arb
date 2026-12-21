@@ -1277,7 +1277,6 @@
   "installedUsage": "instalace",
   "gridSpacing": "10 jednotek",
   "seePrefix": "viz ",
-  "mainFunctionSuffix": " (H)",
   "templateCopy": "{template} – kopie",
   "articleCopy": "{value} — kopie",
   "orderKeyHint": "naprZakazka",

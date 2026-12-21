@@ -2753,7 +2753,6 @@
   "installedUsage": "installed",
   "gridSpacing": "10 units",
   "seePrefix": "see ",
-  "mainFunctionSuffix": " (M)",
   "templateCopy": "{template} – copy",
   "@templateCopy": {
     "placeholders": {

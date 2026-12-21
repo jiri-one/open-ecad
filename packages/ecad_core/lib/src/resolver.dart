@@ -284,27 +284,38 @@ class ProjectResolver {
 
   List<Wire> wires(Sheet sheet) => AutoConnect.wires(sheet);
 
+  static final _bySheet = Expando<List<DeviceOccurrence>>();
+  static List<DeviceOccurrence> _sortedOccurrences(Sheet sheet) {
+    final devices = [...sheet.devices]..sort((a, b) {
+      final row = a.position.y.compareTo(b.position.y);
+      if (row != 0) return row;
+      final column = a.position.x.compareTo(b.position.x);
+      return column != 0 ? column : a.id.compareTo(b.id);
+    });
+    return [for (final device in devices) (sheet: sheet, device: device)];
+  }
+
   late final Map<String, List<DeviceOccurrence>> _occurrences = () {
     final result = <String, List<DeviceOccurrence>>{};
     for (final sheet in project.pages) {
-      final devices = [...sheet.devices]..sort((a, b) {
-        final row = a.position.y.compareTo(b.position.y);
-        if (row != 0) return row;
-        final column = a.position.x.compareTo(b.position.x);
-        return column != 0 ? column : a.id.compareTo(b.id);
-      });
-      for (final device in devices) {
-        result.putIfAbsent(device.componentId, () => []).add((
-          sheet: sheet,
-          device: device,
-        ));
+      final items = _bySheet[sheet] ??= _sortedOccurrences(sheet);
+      for (final item in items) {
+        result.putIfAbsent(item.device.componentId, () => []).add(item);
       }
     }
     return result;
   }();
 
-  late final _mainOccurrences = _occurrences.map((id, occurrences) {
-    if (occurrences.length == 1) return MapEntry(id, occurrences.single);
+  final _mainOccurrences = <String, DeviceOccurrence>{};
+
+  DeviceOccurrence? mainOccurrence(String id) {
+    final occurrences = _occurrences[id];
+    if (occurrences == null) return null;
+    if (occurrences.length == 1) return occurrences.single;
+    return _mainOccurrences[id] ??= _selectMain(id, occurrences);
+  }
+
+  DeviceOccurrence _selectMain(String id, List<DeviceOccurrence> occurrences) {
     final functions = components[id]?.electrical?.functions ?? const [];
     final order = {for (final (i, f) in functions.indexed) f.id: i};
     int rank(Device device) {
@@ -321,14 +332,10 @@ class ProjectResolver {
       return function != 0 ? function : a.id.compareTo(b.id);
     }
 
-    final main = occurrences.reduce(
+    return occurrences.reduce(
       (a, b) => compare(a.device, b.device) <= 0 ? a : b,
     );
-    return MapEntry(id, main);
-  });
-
-  DeviceOccurrence? mainOccurrence(String componentId) =>
-      _mainOccurrences[componentId];
+  }
 
   bool componentInUse(String componentId) =>
       sheets.values.any(
@@ -381,15 +388,27 @@ class ProjectResolver {
     ]);
   }
 
-  String crossReferences(Device device) => otherOccurrences(device)
-      .map((o) {
-        final point = o.device.position;
-        final address =
-            frameAddress(project, o.sheet, point)?.label ??
-            '${point.x}/${point.y}';
-        return '${fullPageDesignation(o.sheet)}${isMainFunction(o.device) ? ' (H)' : ''} · $address';
-      })
-      .join(', ');
+  FrameAddress? occurrenceZone(DeviceOccurrence target) =>
+      frameAddress(project, target.sheet, target.device.position, clamp: false);
+
+  String referenceText(DeviceOccurrence target) {
+    final language = project.documentLanguage;
+    final suffix =
+        isMainFunction(target.device)
+            ? Msg.mainFunctionSuffix.render(language)
+            : '';
+    final page = '${fullPageDesignation(target.sheet)}$suffix';
+    final zone = occurrenceZone(target);
+    if (zone != null) return '$page · ${zone.label}';
+    if (resolveSheetFrame(project, target.sheet)?.zones == true) return page;
+    final p = target.device.position;
+    String coordinate(double value) =>
+        Languages.decimal(value.toStringAsFixed(1), language);
+    return '$page · ${coordinate(p.x)}/${coordinate(p.y)}';
+  }
+
+  String crossReferences(Device device) =>
+      otherOccurrences(device).map(referenceText).join(', ');
 
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>
       SheetRouting(sheet).route(wire).points;

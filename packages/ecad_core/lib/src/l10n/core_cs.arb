@@ -1,5 +1,6 @@
 {
   "@@locale": "cs",
+  "mainFunctionSuffix": " (H)",
   "lockedDrawingLayer": "Objekty skryté nebo zamčené vrstvy nelze měnit.",
   "invalidDrawingLayer": "Vrstvy musí mít jedinečné názvy, platné styly a existující odkazy.",
   "invalidDrawingShape": "Zkontrolujte počet bodů, délky, úhly a měřítko.",
