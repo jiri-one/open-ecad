@@ -16,7 +16,7 @@ String wireNumberKey(String value) =>
 String _checkedKey(String number) {
   if (number.isEmpty ||
       number.runes.length > WireNumbering.maxNumber ||
-      WireNumbering.forbidden.hasMatch(number)) {
+      !isPrintedIdentifier(number)) {
     throw const EcadException(
       Msg.invalidWireNumber,
       code: 'invalid_wire_number',
@@ -74,7 +74,7 @@ final class _NumberPool {
     if (s.digits < 1 ||
         s.digits > WireNumbering.maxDigits ||
         s.prefix.runes.length > WireNumbering.maxPrefix ||
-        WireNumbering.forbidden.hasMatch(s.prefix)) {
+        !isPrintedIdentifier(s.prefix)) {
       throw const EcadException(
         Msg.invalidWireSeries,
         code: 'invalid_numbering',
@@ -83,7 +83,7 @@ final class _NumberPool {
     if (s.fields.toSet().length != s.fields.length ||
         !s.fields.contains(WireNumberField.counter) ||
         s.separator.runes.length > 8 ||
-        WireNumbering.forbidden.hasMatch(s.separator)) {
+        !isPrintedIdentifier(s.separator)) {
       throw const EcadException(
         Msg.wireFormatInvalid,
         code: 'invalid_numbering',
@@ -218,7 +218,7 @@ final class _NumberPool {
     final fields = series.fields;
     final k = fields.indexOf(WireNumberField.counter);
     String part(WireNumberField f) => switch (f) {
-      WireNumberField.sheet => t.sheet.number,
+      WireNumberField.sheet => printedIdentifier(t.sheet.number),
       WireNumberField.column =>
         t.address?.column.toString() ??
             (throw const EcadException(

@@ -39,14 +39,16 @@ final class WireNumberSeries {
     this.start = 1,
     this.step = 1,
     this.digits = 1,
-    this.prefix = '',
+    String prefix = '',
     this.scope = WireNumberScope.project,
-    this.separator = '-',
+    String separator = '-',
     List<WireNumberField> fields = const [WireNumberField.counter],
     List<String> reserved = const [],
     List<WireNumberRange> ranges = const [],
-  }) : fields = List.unmodifiable(fields),
-       reserved = List.unmodifiable(reserved),
+  }) : prefix = printedIdentifier(prefix),
+       separator = printedIdentifier(separator),
+       fields = List.unmodifiable(fields),
+       reserved = List.unmodifiable(reserved.map(printedIdentifier)),
        ranges = List.unmodifiable(
          ranges.toList()..sort((a, b) => a.first.compareTo(b.first)),
        );
@@ -127,12 +129,13 @@ final class WireNumberBinding {
   WireNumberBinding({
     required this.id,
     required this.wireId,
-    required this.number,
+    required String number,
     required this.fixed,
     required this.from,
     required this.to,
     Map<String, Vec2> offsets = const {},
-  }) : offsets = Map.unmodifiable(offsets);
+  }) : number = printedIdentifier(number),
+       offsets = Map.unmodifiable(offsets);
   final int id;
   final String wireId, number;
   final bool fixed;
@@ -235,7 +238,9 @@ final class WireNumberBook {
     List<String> pendingReservations = const [],
   }) : bindings = _ordered(bindings),
        pendingMoves = List.unmodifiable(pendingMoves),
-       pendingReservations = List.unmodifiable(pendingReservations);
+       pendingReservations = List.unmodifiable(
+         pendingReservations.map(printedIdentifier),
+       );
   // A local edit and a full rebuild must serialize the same binding order.
   static List<WireNumberBinding> _ordered(List<WireNumberBinding> values) {
     for (var i = 1; i < values.length; i++) {

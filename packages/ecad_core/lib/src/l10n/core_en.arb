@@ -12,7 +12,7 @@
   "schemaWireRange": "counter range",
   "schemaWireBinding": "physical wire number",
   "wireBindingInvalid": "The wire number does not match its path. Check the endpoints and label position.",
-  "wireFormatInvalid": "Use one counter, at most one sheet and column, and up to 8 separator characters.",
+  "wireFormatInvalid": "Use exactly one counter, each other field at most once and a valid separator of up to 8 characters.",
   "wireRangeInvalid": "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
   "wireNumberReviewRequired": "Review changes to the wire numbers before editing.",
   "wireNumberColumnMissing": "Column numbering requires a frame address for each wire.",
@@ -1791,9 +1791,9 @@
   },
   "articleReserveUnavailable": "Free functions can only be added to installed physical components outside a terminal strip.",
   "articleAssignmentChanged": "The assignment has changed. Open the preview again.",
-  "invalidWireSeries": "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas, invisible or control characters.",
+  "invalidWireSeries": "Choose 1–12 digits. The prefix may contain up to 32 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
   "wireNumberLimit": "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
-  "invalidWireNumber": "Enter a wire number of 1–64 characters without spaces, commas, invisible or control characters.",
+  "invalidWireNumber": "Use 1–64 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
   "wireRouteConflict": "Wire number {number} would be used on both {first} and {second}.",
   "@wireRouteConflict": {
     "placeholders": {

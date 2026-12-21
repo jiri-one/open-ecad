@@ -11,7 +11,46 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
-  test('printed numbers reject invisible characters throughout a series', () {
+  test('fixed and generated labels have one canonical printed form', () {
+    final p = DemoProject.create();
+    final index = WireNumbering(p);
+    final engine = ProjectEngine(p)..execute([
+      index
+          .preview(
+            prefix: ' Z\u030C\u2002 X ',
+            reserved: [' Z\u030C  X01 '],
+            fixed: [(wireId: 'wire_coil', number: '  Z\u030C12 ')],
+          )
+          .command,
+    ]);
+    final data = jsonDecode(jsonEncode(engine.project));
+    final numbers = data['wireNumbers'];
+    expect(numbers['series']['prefix'], 'Ž X');
+    expect(numbers['series']['reserved'], ['Ž X01']);
+    expect(numbers['bindings'][0]['number'], 'Ž12');
+    expect(numbers['bindings'][1]['number'], 'Ž X2');
+    numbers['bindings'][0]['number'] = 'Z\u030C12';
+    final loaded = EcadProject.fromJson(data);
+    expect(loaded.wireNumbers!.bindings.first.number, 'Ž12');
+    final table = buildWiringTable(loaded, BomReportKind.wiring);
+    expect(reportCsv(table.columns, table.rows), contains('"Ž12"'));
+    for (final second in ['Đ017', 'Ɖ17', 'ð17']) {
+      expect(
+        () => index.preview(
+          reserved: ['Ð17'],
+          fixed: [(wireId: 'wire_coil', number: second)],
+        ),
+        _fails('wire_number_in_use'),
+      );
+    }
+    numbers['bindings'][0]['number'] = 'Α17';
+    expect(
+      () => requireValidProject(EcadProject.fromJson(data)),
+      throwsA(isA<EcadException>()),
+    );
+  });
+
+  test('a number rejects invisible characters and unsupported scripts', () {
     final p = DemoProject.create();
     final index = WireNumbering(p);
     for (final invisible in [
@@ -24,6 +63,11 @@ void main() {
       '\uFE0F',
       '\u2800',
       '\u0000',
+      '\n',
+      '\t',
+      'Α',
+      'А',
+      '中',
     ]) {
       final label = '1$invisible';
       expect(

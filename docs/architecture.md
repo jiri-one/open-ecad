@@ -692,8 +692,11 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
-  bez mezer, čárek a řídicích znaků. Lze zadat nejvýše 1 000 pevných čísel
-  a 1 000 rezervací včetně rozsahů.
+  z latinky, číslic 0–9, mezer a oddělovačů `. + - _ / = : ( ) [ ] # @ %`.
+  Uložení sjednotí text na NFC, ořízne okraje a sloučí mezery. Při porovnání
+  se ignoruje velikost písmen i úvodní nuly v každé skupině číslic. Písmena
+  se shodným obrysem v tiskovém písmu sdílejí klíč s registrem adres.
+  Lze zadat nejvýše 1 000 pevných čísel a 1 000 rezervací včetně rozsahů.
 - `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se

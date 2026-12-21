@@ -127,7 +127,7 @@ final class WireNumbering {
   static const maxPrefix = 32;
   static const maxNumber = 64;
   static final forbidden = RegExp(
-    r'[,\s]|' + invisibleCharacters.pattern,
+    r'[,\t-\r]|' + invisibleCharacters.pattern,
     unicode: true,
   );
   final EcadProject project;

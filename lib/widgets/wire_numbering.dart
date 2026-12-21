@@ -101,9 +101,7 @@ class _WireNumbersState extends State<_WireNumbers> {
       prefix: prefix,
       digits: integer(digits),
       reserved:
-          reserved.trim().isEmpty
-              ? const []
-              : reserved.split(',').map((s) => s.trim()).toList(),
+          printedIdentifier(reserved).isEmpty ? const [] : reserved.split(','),
       fixed: [
         for (final entry in fixed.entries)
           (

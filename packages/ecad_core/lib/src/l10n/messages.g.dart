@@ -1486,7 +1486,7 @@ const _messages = {
     'wireBindingInvalid':
         "Číslo vodiče neodpovídá jeho trase. Zkontrolujte vývody a umístění čísla.",
     'wireFormatInvalid':
-        "Použijte právě jeden čítač, nanejvýš jeden list a sloupec a oddělovač do 8 znaků.",
+        "Použijte jeden čítač, každou další položku nejvýše jednou a platný oddělovač do 8 znaků.",
     'wireRangeInvalid':
         "Rozsah čítače musí být od 1 do 999 999 999 999. Rozsahy se nesmí překrývat.",
     'wireNumberReviewRequired': "Před úpravou potvrďte změny čísel vodičů.",
@@ -2405,11 +2405,11 @@ const _messages = {
         "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
     'articleAssignmentChanged': "Přiřazení se změnilo. Otevřete náhled znovu.",
     'invalidWireSeries':
-        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a neviditelných či řídicích znaků.",
+        "Zvolte 1 až 12 číslic. Předpona může mít nejvýše 32 znaků z latinky, číslic 0–9, mezer a oddělovačů . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberLimit':
         "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
     'invalidWireNumber':
-        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a neviditelných či řídicích znaků.",
+        "Použijte 1 až 64 znaků z latinky, číslic 0–9, mezer a oddělovačů . + - _ / = : ( ) [ ] # @ %.",
     'wireRouteConflict':
         "Číslo {number} by se opakovalo na trasách {first} a {second}.",
     'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
@@ -2526,7 +2526,7 @@ const _messages = {
     'wireBindingInvalid':
         "The wire number does not match its path. Check the endpoints and label position.",
     'wireFormatInvalid':
-        "Use one counter, at most one sheet and column, and up to 8 separator characters.",
+        "Use exactly one counter, each other field at most once and a valid separator of up to 8 characters.",
     'wireRangeInvalid':
         "Counter ranges must be between 1 and 999,999,999,999 and must not overlap.",
     'wireNumberReviewRequired':
@@ -3445,11 +3445,11 @@ const _messages = {
     'articleAssignmentChanged':
         "The assignment has changed. Open the preview again.",
     'invalidWireSeries':
-        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas, invisible or control characters.",
+        "Choose 1–12 digits. The prefix may contain up to 32 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
     'wireNumberLimit':
         "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
     'invalidWireNumber':
-        "Enter a wire number of 1–64 characters without spaces, commas, invisible or control characters.",
+        "Use 1–64 Latin letters, digits 0–9, spaces or separators . + - _ / = : ( ) [ ] # @ %.",
     'wireRouteConflict':
         "Wire number {number} would be used on both {first} and {second}.",
     'wireNumberInUse': "Wire number {number} is already in use.",

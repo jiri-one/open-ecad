@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -18,6 +20,7 @@ import 'package:open_ecad/services/report_batch_native.dart'
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 import 'package:open_ecad/widgets/wire_numbering.dart';
+import 'package:pdf/pdf.dart' show TtfParser;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
@@ -68,6 +71,48 @@ Future<void> _input(WidgetTester tester, Finder field, String value) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  test('printed shape keys match both bundled fonts', () async {
+    for (final style in ['Regular', 'SemiBold']) {
+      final font = TtfParser(
+        await rootBundle.load('assets/fonts/NotoSans-$style.ttf'),
+      );
+      final outlines = <String, String>{};
+      for (var code = 33; code <= 0x1eff; code++) {
+        final letter = String.fromCharCode(code);
+        if (!isPrintedIdentifier(letter)) continue;
+        final index = font.charToGlyphIndexMap[code];
+        expect(index, isNot(anyOf(isNull, 0)), reason: '$style $letter');
+        var glyph = font.readGlyph(index!);
+        final data = glyph.data;
+        if (glyph.compounds.length == 1 &&
+            data.length == 16 &&
+            data[14] == 0 &&
+            data[15] == 0) {
+          glyph = font.readGlyph(glyph.compounds.single);
+        }
+        outlines.update(
+          base64Encode(glyph.data),
+          (s) => s + letter,
+          ifAbsent: () => letter,
+        );
+      }
+      expect(
+        outlines.values.where((group) => group.length > 1),
+        unorderedEquals(printedShapeGroups),
+      );
+    }
+  });
+
+  test('SVG uses composed wire numbers', () {
+    final p = DemoProject.create();
+    final engine = ProjectEngine(p)..execute([
+      WireNumbering(
+        p,
+      ).preview(fixed: [(wireId: 'wire_coil', number: 'Z\u030C12')]).command,
+    ]);
+    expect(ProjectExportService().svg(engine.project), contains('>Ž12</text>'));
+  });
 
   test(
     '300-sheet numbering confirmation and colour edits yield to the next event',

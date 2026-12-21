@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 import 'autoconnect.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'printed_text.dart';
 import 'project_ids.dart';
 
 sealed class EcadCommand {
@@ -1527,7 +1528,10 @@ final class RenumberWires extends EcadCommand {
     required this.baseRevision,
     required this.series,
     required Iterable<FixedWireNumber> fixed,
-  }) : fixed = List.unmodifiable(fixed);
+  }) : fixed = List.unmodifiable([
+         for (final pin in fixed)
+           (wireId: pin.wireId, number: printedIdentifier(pin.number)),
+       ]);
   final String projectId;
   final int baseRevision;
   final WireNumberSeries series;

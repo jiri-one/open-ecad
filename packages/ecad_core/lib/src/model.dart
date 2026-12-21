@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:math' as math;
 
 import 'l10n/messages.dart';
+import 'printed_text.dart';
 export 'l10n/messages.dart';
 import 'graphics.dart';
 import 'drawing_frames.dart';

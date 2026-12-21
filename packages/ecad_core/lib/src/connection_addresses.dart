@@ -75,7 +75,7 @@ final class ConnectionAddresses {
   String terminalNumber(String id) => _data.numbers[id]!.text;
   String printedDesignation(String query) {
     final text = printedText(query);
-    return _data.issued[text.toLowerCase()]?.text ?? text;
+    return _data.issued[printedTextKey(text)]?.text ?? text;
   }
 
   Iterable<
@@ -195,7 +195,7 @@ final class ConnectionAddresses {
   static String _labelKey(String label) =>
       printedTextKey(label).replaceFirst(_dashes, '');
   static String _portKey(String address) =>
-      designationKey(printedText(address)).replaceFirst(_dashes, '');
+      designationKey(printedTextKey(address)).replaceFirst(_dashes, '');
 
   List<_Address> _globalOwners(String text) {
     final printed = _data.issued[printedTextKey(text)];
@@ -634,7 +634,7 @@ final class ConnectionAddresses {
     Map<String, _Address> issued,
   ) sync* {
     bool issue(_Address item, String text) {
-      final key = text.toLowerCase();
+      final key = printedTextKey(text);
       final csv = csvCellText(key);
       if (issued.containsKey(key) || issued.containsKey(csv)) return false;
       issued[key] = issued[csv] = item;
@@ -661,8 +661,10 @@ final class ConnectionAddresses {
         collisions.add(item);
         if (item.natural.isNotEmpty &&
             item.qualifier == null &&
-            issued[printedTextKey(item.natural)]?.natural.toLowerCase() ==
-                item.natural.toLowerCase()) {
+            printedTextKey(
+                  issued[printedTextKey(item.natural)]?.natural ?? '',
+                ) ==
+                printedTextKey(item.natural)) {
           _data.renamed.add(item);
         }
       }
