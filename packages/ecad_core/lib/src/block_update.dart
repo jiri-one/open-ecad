@@ -114,9 +114,16 @@ List<EcadCommand> _refresh(
     instance.values,
     language: instance.language,
   );
+  for (final key in request.defaults) {
+    if (request.values.containsKey(key) ||
+        !next.parameters.any((p) => p.key == key)) {
+      throw EcadException(Msg.blockParameter(key), code: 'block_parameter');
+    }
+  }
   final after = projectRevision(next, {
     for (final p in next.parameters)
-      if (instance.values[p.key] case final v?) p.key: v,
+      if (!request.defaults.contains(p.key))
+        if (instance.values[p.key] case final v?) p.key: v,
     ...request.values,
   });
   if (!after.wiring.matches(after.sheet)) throw _wiring;

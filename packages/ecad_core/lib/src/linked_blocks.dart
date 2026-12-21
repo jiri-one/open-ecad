@@ -61,8 +61,20 @@ LinkedPlacement prepareLinkedBlock(
   final mappedArticles = <String, String>{};
   final language = renderLanguage ?? project.documentLanguage;
   final rendered = definition.render(resolved, language);
+  final bound = {
+    for (final p in definition.parameters)
+      if (p.type == BlockValue.article && resolved.containsKey(p.key))
+        p.target!,
+  };
+  final sourceComponents = [
+    for (final c in rendered.data.components)
+      if (bound.contains(definition.key(c.id)))
+        c.copyWith(articleId: null)
+      else
+        c,
+  ];
   final needed = ArticleRelations(rendered.data).usedBy(
-    rendered.data.components,
+    sourceComponents,
     extra:
         definition.parameters
             .where(
@@ -73,6 +85,7 @@ LinkedPlacement prepareLinkedBlock(
   );
   final copy = SchematicSelection(
     rendered.data.copyWith(
+      components: sourceComponents,
       articles: [
         for (final a in rendered.data.articles)
           if (needed.contains(a.id)) a,
@@ -94,6 +107,7 @@ LinkedPlacement prepareLinkedBlock(
     final id = mapped[param.target]!;
     final value = resolved[param.key]! as String;
     if (param.type == BlockValue.article) {
+      if (value.isEmpty) continue;
       if (!values.containsKey(param.key)) {
         final imported = mappedArticles[value] ?? (throw invalidBlock);
         resolved[param.key] = imported;

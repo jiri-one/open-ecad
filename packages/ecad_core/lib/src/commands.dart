@@ -65,7 +65,7 @@ sealed class EcadCommand {
           values: blockValues(map['values'] ?? const {}),
         );
       case 'updateBlock':
-        fields({'instances', 'values', 'ports'});
+        fields({'instances', 'values', 'ports', 'defaults'});
         return UpdateBlock(
           jsonList(
             map,
@@ -73,6 +73,13 @@ sealed class EcadCommand {
             max: ProjectLimits.maxDevices,
           ).map((id) => jsonString({'id': id}, 'id', max: 128)),
           values: blockValues(map['values'] ?? const {}),
+          defaults:
+              jsonList(
+                map,
+                'defaults',
+                max: 128,
+                optional: true,
+              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
           ports: jsonStringMap(
             map['ports'] ?? const {},
             ProjectLimits.maxPorts,
@@ -2032,18 +2039,22 @@ final class InsertBlock extends BlockOperation {
 final class UpdateBlock extends BlockOperation {
   UpdateBlock(
     Iterable<String> instances, {
+    Set<String> defaults = const {},
     Map<String, Object> values = const {},
     Map<String, String> ports = const {},
-  }) : instances = List.unmodifiable(instances),
+  }) : defaults = Set.unmodifiable(defaults),
+       instances = List.unmodifiable(instances),
        values = Map.unmodifiable(values),
        ports = Map.unmodifiable(ports);
   final List<String> instances;
+  final Set<String> defaults;
   final Map<String, Object> values;
   final Map<String, String> ports;
   @override
   Map<String, Object?> toJson() => {
     'type': 'updateBlock',
     'instances': instances,
+    if (defaults.isNotEmpty) 'defaults': defaults.toList(),
     'values': values,
     'ports': ports,
   };

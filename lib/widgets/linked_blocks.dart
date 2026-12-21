@@ -61,12 +61,12 @@ class _Parameter {
     type,
     required: required,
     target: target,
-    initial: _parse(type, raw),
+    initial: raw == '' ? null : _parse(type, raw),
   );
 }
 
 Object? _parse(BlockValue type, Object? value) {
-  if (value == null || value == '') return null;
+  if (value == null || value == '' && type != BlockValue.article) return null;
   if (type == BlockValue.number && value is String) return parseDecimal(value);
   return value;
 }
@@ -367,7 +367,16 @@ class _BlocksState extends State<_Blocks> {
     } else {
       check(
         [
-          UpdateBlock([b.id], values: args, ports: remap),
+          UpdateBlock(
+            [b.id],
+            values: args,
+            ports: remap,
+            defaults: {
+              for (final p in d.parameters)
+                if (p.type == BlockValue.article && inputs[p.key] == null)
+                  p.key,
+            },
+          ),
         ],
         () => l10n.blockRefresh,
         info: summary(d),
@@ -461,11 +470,19 @@ class _BlocksState extends State<_Blocks> {
     void Function(Object?) changed,
   ) {
     if (type == BlockValue.article) {
-      return pick<String>(text, value as String?, {
-        '': l10n.blockUnassigned,
-        for (final a in [...project.articles, ...?source?.data.articles])
-          a.id: '${a.name} · ${a.partNumber ?? a.id}',
-      }, changed);
+      final choosing = proposed != null;
+      const useDefault = '*';
+      return pick<String>(
+        text,
+        (value as String?) ?? (choosing ? useDefault : ''),
+        {
+          if (choosing) useDefault: l10n.blockUseDefault,
+          '': l10n.blockUnassigned,
+          for (final a in [...project.articles, ...?source?.data.articles])
+            a.id: '${a.name} · ${a.partNumber ?? a.id}',
+        },
+        (v) => changed(v == useDefault ? null : v),
+      );
     }
     if (type == BlockValue.boolean) {
       return pick<bool>(text, value as bool?, {

@@ -379,6 +379,99 @@ void main() {
   );
 
   test(
+    'explicitly clearing an optional article differs from restoring its default in the BOM',
+    () {
+      final source = base.copyWith(
+        articles: const [
+          Article(
+            id: 'catalog-article',
+            name: 'Pilot',
+            unit: QuantityUnit.piece,
+          ),
+        ],
+        components: [
+          base.components.first.copyWith(articleId: 'catalog-article'),
+          base.components.last,
+        ],
+      );
+      final d = BlockDefinition.capture(
+        source,
+        source.pages.first,
+        {'d1'},
+        name: 'Pilot',
+        variant: 'A',
+        parameters: const [
+          BlockParameter('V', BlockValue.number, initial: 24),
+          BlockParameter(
+            'PART',
+            BlockValue.article,
+            initial: 'catalog-article',
+            target: 'c1',
+          ),
+        ],
+      );
+      final e = ProjectEngine(base.copyWith(blockDefinitions: [d]));
+      final prepared = prepareLinkedBlock(
+        e.project,
+        e.project.pages.last,
+        d,
+        values: {'PART': ''},
+      );
+      expect(prepared.preview.components.single.articleId, isNull);
+      expect(prepared.dependencies.whereType<AddArticles>(), isEmpty);
+      e.execute(prepared.commands(), expectedRevision: 0);
+      final b = e.project.pages.last.blocks.single;
+      expect(b.values['PART'], '');
+      final reset = UpdateBlock([b.id], defaults: {'PART'});
+      e.execute([
+        EcadCommand.fromJson(reset.toJson()),
+      ], expectedRevision: e.project.revision);
+      final assigned = e.project;
+      expect(
+        assigned
+            .articleById(assigned.componentById(b.ids['c1']!)!.articleId!)!
+            .name,
+        'Pilot',
+      );
+      e.execute([
+        UpdateBlock([b.id], values: {'PART': ''}),
+      ], expectedRevision: e.project.revision);
+      expect(e.project.componentById(b.ids['c1']!)!.articleId, isNull);
+      expect(e.project.pages.last.blocks.single.values['PART'], '');
+      expect(
+        bomChanges(
+          assigned,
+          e.project,
+        ).singleWhere((c) => c.row.article?.name == 'Pilot').after,
+        '0',
+      );
+      e.undo();
+      expect(e.project.sameContent(assigned), isTrue);
+      final required = d.revise(
+        parameters: [
+          d.parameters.first,
+          const BlockParameter(
+            'PART',
+            BlockValue.article,
+            initial: 'catalog-article',
+            target: 'c1',
+            required: true,
+          ),
+        ],
+      );
+      expect(
+        () => prepareLinkedBlock(
+          e.project,
+          e.project.pages.last,
+          required,
+          values: {'PART': ''},
+        ),
+        fails('block_parameter'),
+      );
+    },
+  );
+
+  test(
     'saving a larger variant and then removing a member keeps the other identities',
     () {
       final d = _definition(), e = _setup(d);

@@ -60,7 +60,8 @@ final class BlockParameter {
             value.isFinite &&
             value.abs() <= ProjectLimits.maxRevision,
       BlockValue.boolean => value is bool,
-      BlockValue.article => value is String && _valid(value),
+      BlockValue.article =>
+        value is String && (_valid(value) || !required && value.isEmpty),
     };
     if (!ok) throw _badValue(key);
   }

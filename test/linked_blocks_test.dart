@@ -218,6 +218,46 @@ void main() {
   );
 
   testWidgets(
+    'No article clears an optional default before the preview and placement',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final app = EditorController(
+        initialProject: _library(),
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.widgetWithText(Tab, 'Značky'));
+      await tap(find.byTooltip(l10n.linkedBlocks));
+      await tap(find.widgetWithText(FilledButton, l10n.blockPlace));
+      await tap(find.text(l10n.blockUseDefault).first);
+      await tap(find.text(l10n.blockUnassigned).last);
+      await tap(find.text(l10n.libraryChanges));
+      expect(find.textContaining('Pilot'), findsNothing);
+      await tap(find.widgetWithText(FilledButton, l10n.blockPlace));
+      expect(app.pastePreview!.preview.components.single.articleId, isNull);
+      expect(
+        app.placeClipboard(const Vec2(550, 360)),
+        isTrue,
+        reason: app.status,
+      );
+      expect(app.project.components.single.articleId, isNull);
+      expect(app.sheet.blocks.single.values['PART'], '');
+    },
+  );
+
+  testWidgets(
     'capture, review, rotate, place and detach as independent undo steps',
     (tester) async {
       SharedPreferences.setMockInitialValues({});

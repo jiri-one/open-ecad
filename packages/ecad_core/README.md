@@ -215,6 +215,8 @@ the following operations as the only command in a revision-checked transaction.
   component or graphic ID to `literalText` to accept a fixed value.
 - `updateBlock` takes an array of `instances` and optional `values` and `ports`
   maps. Use `ports` to confirm a new interface key for an occupied pin.
+  Set an optional article value to `""` to clear it. List parameter keys in
+  `defaults` to restore the current definition's defaults on existing instances.
 
 `detachBlock` removes the link for one `sheetId` and `instanceId`. `deleteBlock`
 takes a `variantId` and rejects a variant in use unless `detach` is true.
