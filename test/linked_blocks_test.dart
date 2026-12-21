@@ -15,6 +15,7 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/block_review.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/inventory.dart' show InventoryPanel;
@@ -1214,6 +1215,40 @@ void main() {
       }
     },
   );
+
+  testWidgets('capture never stores the expansion hidden by a local label', (
+    tester,
+  ) async {
+    final library = longLabelLibrary(9, local: 'Local label');
+    final engine = ProjectEngine(library)..edit([
+      InsertBlock(
+        's',
+        library.blockDefinitions.single.revisionId,
+        const SymbolTransform(origin: Vec2(200, 200)),
+      ),
+    ]);
+    final app = await _openEditor(tester, engine.project);
+    app.selectAll();
+    await _tap(tester, find.widgetWithText(Tab, 'Značky'));
+    await _tap(tester, find.byTooltip(l10n.linkedBlocks));
+    await _tap(tester, find.text(l10n.blockCapture));
+    await tester.enterText(find.byType(TextFormField).first, 'Captured');
+    await _tap(tester, find.text(l10n.libraryChanges));
+    await _tap(tester, find.text(l10n.apply));
+    final files = ProjectPersistence();
+    final saved = await files.prepareProject(app.project);
+    final reopened = files.decode(saved.source);
+    expect(reopened.sameContent(app.project), isTrue);
+    expect(reopened.blockDefinitions, hasLength(2));
+    final d = reopened.blockDefinitions.last;
+    final copy = BlockDefinition.decode(d.encode());
+    expect(copy.same(d.portable), isTrue);
+    final label = reopened.pages.single.graphics.single;
+    expect(copy.initialOverrides[label.id], 'Local label');
+    expect(copy.initialRenderings[label.id]!.toJson(), {'language': 'cs'});
+    app.undo();
+    expect(app.project.sameContent(engine.project), isTrue);
+  });
 
   testWidgets(
     'capture shows and retains both local texts before confirmation',

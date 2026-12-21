@@ -9,6 +9,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 
 import 'linked_block_fixture.dart';
@@ -98,7 +99,12 @@ List<BlockTextEffect> _transaction(
       expect(kinds, contains(BlockTextEffectKind.binding), reason: '$id');
     }
   }
-  final reopened = EcadProject.fromJson(jsonDecode(jsonEncode(engine.project)));
+  final files = ProjectPersistence();
+  final reopened = files.decode(files.encode(engine.project));
+  for (final definition in engine.project.blockDefinitions) {
+    final package = BlockDefinition.decode(definition.encode());
+    expect(package.same(definition.portable), isTrue);
+  }
   expect(reopened.sameContent(engine.project), isTrue);
   requireValidProject(reopened);
   return effects;
@@ -251,6 +257,94 @@ void _roundTrip(EcadProject home) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   if (!kIsWeb) setUpAll(ExportFonts.load);
+
+  test('captured text stays readable at the parameter and print limits', () {
+    for (final (count, local) in [(8, null), (9, 'Local label'), (9, '')]) {
+      final base = longLabelLibrary(count, local: local);
+      final engine = ProjectEngine(base);
+      _apply(engine, [
+        InsertBlock(
+          's',
+          base.blockDefinitions.single.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        ),
+      ]);
+      final label = engine.project.pages.single.graphics.single;
+      expect(
+        label.text == (local ?? 'ě' * ProjectLimits.maxDrawingText),
+        isTrue,
+      );
+      _apply(engine, [const SetDocumentLanguage('en')]);
+      final capture = _capture(engine.project);
+      final rendering = capture.initialRenderings[label.id]!;
+      expect(rendering.language, 'cs');
+      expect(
+        rendering.text?.length,
+        local == null ? ProjectLimits.maxDrawingText : null,
+      );
+      expect(capture.initialOverrides[label.id], local);
+      expect(rendering.toJson().containsKey('text'), local == null);
+      _apply(engine, [DefineBlock(capture)]);
+      _apply(engine, [
+        InsertBlock(
+          's',
+          capture.revisionId,
+          const SymbolTransform(origin: Vec2(620, 200)),
+        ),
+      ]);
+      final page = engine.project.pages.single;
+      expect(page.graphics.last.text == label.text, isTrue);
+      if (local != null) {
+        final before = engine.project;
+        expect(
+          () => engine.execute([
+            UpdateBlock([page.blocks.last.id], restoreText: {label.id}),
+          ], confirmBlockText: (e) => e.confirm()),
+          throwsA(isA<EcadException>()),
+        );
+        expect(engine.project, same(before));
+        _apply(engine, [
+          UpdateBlock(
+            [page.blocks.last.id],
+            values: {'V': 'x'},
+            restoreText: {label.id},
+          ),
+        ]);
+        expect(engine.project.pages.single.graphics.last.text, 'x' * count);
+      }
+    }
+  });
+
+  test('model and decoder reject the same invalid field data', () {
+    final engine = placedTextBlock();
+    final block = engine.project.pages.single.blocks.single;
+    final d = engine.project.blockDefinitions.single;
+    final invalid = throwsA(isA<EcadException>());
+    for (final text in ['x' * (ProjectLimits.maxDrawingText + 1), 'ab\x00c']) {
+      expect(() => BlockRendering('cs', text), invalid);
+      expect(
+        () => BlockRendering.fromJson({'language': 'cs', 'text': text}),
+        invalid,
+      );
+      expect(() => d.revise(initialOverrides: {'label': text}), invalid);
+      expect(
+        () => BlockDefinition.fromJson({
+          ...d.toJson(),
+          'initialOverrides': {'label': text},
+        }),
+        invalid,
+      );
+      final states = {...block.textStates, 'label': text};
+      expect(() => block.copyWith(textStates: states), invalid);
+      expect(
+        () => BlockInstance.fromJson({...block.toJson(), 'textStates': states}),
+        invalid,
+      );
+    }
+    expect(() => BlockRendering('other', 'Text'), invalid);
+    expect(() => block.copyWith(values: {'V': '1' * 8193}), invalid);
+    expect(() => d.revise(initialOverrides: {'coil': 'a' * 8193}), invalid);
+  });
 
   test(
     'an equal rendering never changes local state or grants a restoration',

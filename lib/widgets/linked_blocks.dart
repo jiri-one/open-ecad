@@ -546,6 +546,12 @@ class _BlocksState extends State<_Blocks> {
         d?.key(e.key) ?? e.key: e.value.build(),
     };
     final keys = d?.keys ?? const <String, String>{};
+    final overrides = {
+      for (final e in templates.entries)
+        if (!e.value.changed)
+          if (initialOverrides[d?.key(e.key) ?? e.key] case final value?)
+            d?.key(e.key) ?? e.key: value,
+    };
     final definition = BlockDefinition(
       familyId: d?.familyId ?? newId('family'),
       variantId: d == null || newVariant ? newId('variant') : d.variantId,
@@ -565,13 +571,9 @@ class _BlocksState extends State<_Blocks> {
         initialRenderings,
         fields,
         params,
+        overrides,
       ),
-      initialOverrides: {
-        for (final e in templates.entries)
-          if (!e.value.changed)
-            if (initialOverrides[d?.key(e.key) ?? e.key] case final value?)
-              d?.key(e.key) ?? e.key: value,
-      },
+      initialOverrides: overrides,
       name: name.trim(),
       variant: variant.trim(),
       keys: keys,

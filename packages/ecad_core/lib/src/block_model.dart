@@ -30,6 +30,8 @@ bool _name(String name) =>
     name.length <= 128 &&
     !name.contains('\x00');
 const _limit = ProjectLimits.maxTerminalReferences;
+const _maxValue = 8192;
+const _maxParameters = 128;
 
 enum BlockValue { text, number, boolean, article, terminalSignal }
 
@@ -42,7 +44,7 @@ final _invalidDecimal = EcadException(
 );
 
 String blockDecimal(Object? input) {
-  if (input is! String || input.length > 8192) throw _invalidDecimal;
+  if (input is! String || input.length > _maxValue) throw _invalidDecimal;
   final match = _decimalPattern.firstMatch(input.trim());
   if (match == null) throw _invalidDecimal;
   final whole = match[2]!, fraction = match[3] ?? '';
@@ -68,7 +70,7 @@ String blockDecimal(Object? input) {
   }
   final sign = match[1] == '-' ? '-' : '';
   String bounded(String value) {
-    if (value.length > 8192) throw _invalidDecimal;
+    if (value.length > _maxValue) throw _invalidDecimal;
     return value;
   }
 
@@ -107,7 +109,7 @@ final class BlockParameter {
     final ok = switch (type) {
       BlockValue.text || BlockValue.terminalSignal =>
         value is String &&
-            value.length <= (type == BlockValue.text ? 8192 : 200) &&
+            value.length <= (type == BlockValue.text ? _maxValue : 200) &&
             !value.contains('\x00') &&
             (!required || value.trim().isNotEmpty),
       BlockValue.number => value is String && blockDecimal(value) == value,
@@ -290,11 +292,46 @@ Map<String, TerminalRef> freeBlockPins(Sheet sheet) {
   return pins;
 }
 
-final class BlockRendering {
-  const BlockRendering(this.language, this.text);
-  final String language, text;
+String _fieldText(Object? value, [int limit = ProjectLimits.maxDrawingText]) {
+  if (value is! String || value.length > limit || value.contains('\x00')) {
+    throw invalidBlock;
+  }
+  return value;
+}
 
-  Map<String, String> toJson() => {'language': language, 'text': text};
+String _fieldLanguage(Object? value) {
+  final language = _fieldText(value, 16);
+  if (!Languages.supported.contains(language)) throw invalidBlock;
+  return language;
+}
+
+void _checkFieldMap(
+  Map<String, String?> fields, {
+  int limit = ProjectLimits.maxDrawingText,
+}) {
+  if (fields.length > _limit) throw invalidBlock;
+  for (final entry in fields.entries) {
+    if (!_valid(entry.key)) throw invalidBlock;
+    if (entry.value case final text?) _fieldText(text, limit);
+  }
+}
+
+final class BlockRendering {
+  BlockRendering(this.language, this.text) {
+    _checkFormat();
+  }
+  final String language;
+  final String? text;
+
+  void _checkFormat() {
+    _fieldLanguage(language);
+    if (text != null) _fieldText(text);
+  }
+
+  Map<String, String> toJson() {
+    _checkFormat();
+    return {'language': language, if (text case final value?) 'text': value};
+  }
 
   factory BlockRendering.fromJson(Object? value) {
     final m = jsonObject(
@@ -303,8 +340,8 @@ final class BlockRendering {
       allowed: const {'language', 'text'},
     );
     return BlockRendering(
-      jsonString(m, 'language', max: 16),
-      jsonString(m, 'text', max: ProjectLimits.maxDrawingText),
+      _fieldLanguage(m['language']),
+      m.containsKey('text') ? _fieldText(m['text']) : null,
     );
   }
 }
@@ -360,7 +397,6 @@ final class BlockDefinition {
         source.sheet.blocks.isNotEmpty ||
         source.sheet.document != null ||
         source.objectIds.isEmpty ||
-        parameters.length > 128 ||
         !_point(source.anchor))
       throw invalidBlock;
     requireValidProject(data);
@@ -401,16 +437,7 @@ final class BlockDefinition {
         if (!p.binding) p.key,
     };
     final fields = textByKey;
-    for (final entry in initialOverrides.entries) {
-      final limit =
-          components.contains(entry.key)
-              ? ProjectLimits.maxComponentDescription
-              : ProjectLimits.maxDrawingText;
-      if (!fields.containsKey(entry.key) ||
-          entry.value.length > limit ||
-          entry.value.contains('\x00'))
-        throw invalidBlock;
-    }
+    _checkFormat();
     for (final entry in templates.entries) {
       final template = entry.value;
       if (fields[entry.key] != template.original || template.parameters.isEmpty)
@@ -422,9 +449,43 @@ final class BlockDefinition {
     for (final e in initialRenderings.entries) {
       final t = templates[e.key];
       if (t == null ||
-          !Languages.supported.contains(e.value.language) ||
-          t.render(defaultValues, e.value.language, numberKeys) != e.value.text)
+          initialOverrides.containsKey(e.key) != (e.value.text == null)) {
         throw invalidBlock;
+      }
+      if (e.value.text != null &&
+          t.render(defaultValues, e.value.language, numberKeys) !=
+              e.value.text) {
+        throw invalidBlock;
+      }
+    }
+  }
+
+  late final _componentKeys = {
+    for (final c in source.data.components) key(c.id),
+  };
+
+  void _checkLocal(String key, String text) {
+    if (!textByKey.containsKey(key)) throw invalidBlock;
+    _fieldText(
+      text,
+      _componentKeys.contains(key)
+          ? ProjectLimits.maxComponentDescription
+          : ProjectLimits.maxDrawingText,
+    );
+  }
+
+  void _checkFormat() {
+    if (parameters.length > _maxParameters ||
+        members.length > _limit ||
+        initialOverrides.length > _limit ||
+        initialRenderings.length > _limit) {
+      throw invalidBlock;
+    }
+    _checkFieldMap(source.pairs, limit: 128);
+    _checkFieldMap(keys, limit: 128);
+    initialOverrides.forEach(_checkLocal);
+    for (final e in initialRenderings.entries) {
+      if (e.value.text case final text?) _checkLocal(e.key, text);
     }
   }
 
@@ -452,6 +513,14 @@ final class BlockDefinition {
     final inherited = inheritedText(project, page, selection);
     final fields = templates ?? inherited.templates;
     final params = parameters ?? inherited.parameters;
+    final overrides = {
+      for (final e in inherited.overrides.entries)
+        if (sameJson(
+          fields[e.key]?.toJson(),
+          inherited.templates[e.key]?.toJson(),
+        ))
+          e.key: e.value,
+    };
     return BlockDefinition(
       familyId: familyId ?? newId('family'),
       variantId: variantId ?? newId('variant'),
@@ -468,15 +537,9 @@ final class BlockDefinition {
         inherited.renderings,
         fields,
         params,
+        overrides,
       ),
-      initialOverrides: {
-        for (final e in inherited.overrides.entries)
-          if (sameJson(
-            fields[e.key]?.toJson(),
-            inherited.templates[e.key]?.toJson(),
-          ))
-            e.key: e.value,
-      },
+      initialOverrides: overrides,
       pins: pins,
     );
   }
@@ -485,6 +548,7 @@ final class BlockDefinition {
     Map<String, BlockRendering> current,
     Map<String, BlockTextTemplate> templates,
     List<BlockParameter> parameters,
+    Map<String, String> overrides,
   ) {
     if (current.isEmpty) return const {};
     final defaults = {
@@ -498,7 +562,10 @@ final class BlockDefinition {
     return {
       for (final e in current.entries)
         if (templates[e.key] case final t? when t.parameters.isNotEmpty)
-          if (t.render(defaults, e.value.language, numbers) == e.value.text)
+          if (overrides.containsKey(e.key))
+            e.key: BlockRendering(e.value.language, null)
+          else if (e.value.text != null &&
+              t.render(defaults, e.value.language, numbers) == e.value.text)
             e.key: e.value,
     };
   }
@@ -532,7 +599,7 @@ final class BlockDefinition {
         final language = instance.languageFor(e.key);
         renderings[id] = BlockRendering(
           language,
-          binding.render(instance.values, language, definition.numberKeys),
+          local == null ? actual : null,
         );
         final t = binding;
         final renamed = <String, String>{};
@@ -720,13 +787,15 @@ final class BlockDefinition {
         initial
             ? {
               for (final e in initialRenderings.entries)
-                if (useInitialRendering(e.key, values)) e.key: e.value.text,
+                if (e.value.text != null && useInitialRendering(e.key, values))
+                  e.key: e.value.text!,
               ...initialOverrides,
             }
             : {
               for (final e in renderLanguages.entries)
-                if (templates[e.key] case final t?)
-                  e.key: t.render(values, e.value, numberKeys),
+                if (textStates[e.key] == null)
+                  if (templates[e.key] case final t?)
+                    e.key: t.render(values, e.value, numberKeys),
               for (final e in textStates.entries)
                 if (e.value case final text?) e.key: text,
             },
@@ -780,32 +849,37 @@ final class BlockDefinition {
             this.initialRenderings,
             templates ?? this.templates,
             parameters ?? this.parameters,
+            initialOverrides ?? this.initialOverrides,
           ),
     );
   }
 
-  Map<String, Object?> toJson({bool includeContent = true}) => {
-    'familyId': familyId,
-    'variantId': variantId,
-    'revisionId': revisionId,
-    if (sourceFamilyId != familyId) 'sourceFamilyId': sourceFamilyId,
-    if (sourceVariantId != variantId) 'sourceVariantId': sourceVariantId,
-    if (sourceRevisionId != revisionId) 'sourceRevisionId': sourceRevisionId,
-    'name': name,
-    'variant': variant,
-    'content': includeContent ? source.data.toJson() : null,
-    'anchor': source.anchor.toJson(),
-    'pairs': source.pairs,
-    'keys': keys,
-    'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
-    if (initialOverrides.isNotEmpty) 'initialOverrides': initialOverrides,
-    if (initialRenderings.isNotEmpty)
-      'initialRenderings': initialRenderings.map(
-        (k, r) => MapEntry(k, r.toJson()),
-      ),
-    'parameters': parameters.map((v) => v.toJson()).toList(),
-    'pins': pins.map((k, v) => MapEntry(k, v.toJson())),
-  };
+  Map<String, Object?> toJson({bool includeContent = true}) {
+    _checkFormat();
+    return {
+      'familyId': familyId,
+      'variantId': variantId,
+      'revisionId': revisionId,
+      if (sourceFamilyId != familyId) 'sourceFamilyId': sourceFamilyId,
+      if (sourceVariantId != variantId) 'sourceVariantId': sourceVariantId,
+      if (sourceRevisionId != revisionId) 'sourceRevisionId': sourceRevisionId,
+      'name': name,
+      'variant': variant,
+      'content': includeContent ? source.data.toJson() : null,
+      'anchor': source.anchor.toJson(),
+      'pairs': source.pairs,
+      'keys': keys,
+      'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
+      if (initialOverrides.isNotEmpty) 'initialOverrides': initialOverrides,
+      if (initialRenderings.isNotEmpty)
+        'initialRenderings': initialRenderings.map(
+          (k, r) => MapEntry(k, r.toJson()),
+        ),
+      'parameters': parameters.map((v) => v.toJson()).toList(),
+      'pins': pins.map((k, v) => MapEntry(k, v.toJson())),
+    };
+  }
+
   factory BlockDefinition.fromJson(Object? value) {
     final m = jsonObject(
       value,
@@ -859,11 +933,10 @@ final class BlockDefinition {
         m['initialRenderings'] ?? const {},
         Msg.invalidLinkedBlock,
       ).map((k, v) => MapEntry(k, BlockRendering.fromJson(v))),
-      initialOverrides: jsonStringMap(
+      initialOverrides: jsonObject(
         m['initialOverrides'] ?? const {},
-        _limit,
-        maxLength: ProjectLimits.maxDrawingText,
-      ),
+        Msg.invalidLinkedBlock,
+      ).map((key, value) => MapEntry(key, _fieldText(value))),
       templates: jsonObject(
         m['templates'],
         Msg.invalidLinkedBlock,
@@ -872,7 +945,7 @@ final class BlockDefinition {
           jsonList(
             m,
             'parameters',
-            max: 128,
+            max: _maxParameters,
           ).map(BlockParameter.fromJson).toList(),
       pins: jsonObject(m['pins'], Msg.invalidLinkedBlock).map((k, v) {
         final ref = WireEndpoint.fromJson(v);
@@ -1015,12 +1088,18 @@ final class BlockTransferIndex {
 bool _point(Vec2 p) =>
     p.x.abs() <= ProjectLimits.maxCoordinate &&
     p.y.abs() <= ProjectLimits.maxCoordinate;
+void _checkValues(Map<String, Object?> values) {
+  if (values.length > _maxParameters) throw invalidBlock;
+  for (final v in values.values) {
+    // A JSON number may already have underflowed before the parameter type is known.
+    if (v is num) throw _invalidDecimal;
+    if (v is! bool) _fieldText(v, _maxValue);
+  }
+}
+
 Map<String, Object> blockValues(Object? value) {
   final m = jsonObject(value, Msg.invalidLinkedBlock);
-  // A JSON number may already have underflowed before the parameter type is known.
-  if (m.values.any((v) => v is num)) throw _invalidDecimal;
-  if (m.length > 128 || m.values.any((v) => v is! String && v is! bool))
-    throw invalidBlock;
+  _checkValues(m);
   return m.cast<String, Object>();
 }
 
@@ -1038,20 +1117,28 @@ final class BlockInstance {
        textStates = Map.unmodifiable(textStates),
        renderLanguages = Map.unmodifiable(renderLanguages),
        values = Map.unmodifiable(values) {
+    _checkFormat();
     if (!_valid(id) ||
         !_valid(revisionId) ||
-        !Languages.supported.contains(language) ||
-        renderLanguages.entries.any(
-          (e) =>
-              !textStates.containsKey(e.key) ||
-              !Languages.supported.contains(e.value),
-        ) ||
         !_point(transform.origin) ||
         !const {0, 90, 180, 270}.contains(transform.rotation) ||
         ids.values.any((id) => !_valid(id)) ||
         ids.values.toSet().length != ids.length)
       throw invalidBlock;
   }
+
+  void _checkFormat() {
+    _fieldLanguage(language);
+    _checkFieldMap(textStates);
+    _checkValues(values);
+    if (ids.length > _limit || ids.keys.any((k) => !_valid(k)))
+      throw invalidBlock;
+    for (final e in renderLanguages.entries) {
+      if (!textStates.containsKey(e.key)) throw invalidBlock;
+      _fieldLanguage(e.value);
+    }
+  }
+
   final String id, revisionId, language;
   final SymbolTransform transform;
   final Map<String, String> ids;
@@ -1100,20 +1187,24 @@ final class BlockInstance {
         ),
       );
 
-  Map<String, Object?> toJson({bool includeTransform = true}) => {
-    'id': id,
-    'revisionId': revisionId,
-    'ids': ids,
-    'values': values,
-    'language': language,
-    'textStates': textStates,
-    if (renderLanguages.isNotEmpty) 'renderLanguages': renderLanguages,
-    if (includeTransform) ...{
-      'position': transform.origin.toJson(),
-      'rotation': transform.rotation,
-      'mirrored': transform.mirrored,
-    },
-  };
+  Map<String, Object?> toJson({bool includeTransform = true}) {
+    _checkFormat();
+    return {
+      'id': id,
+      'revisionId': revisionId,
+      'ids': ids,
+      'values': values,
+      'language': language,
+      'textStates': textStates,
+      if (renderLanguages.isNotEmpty) 'renderLanguages': renderLanguages,
+      if (includeTransform) ...{
+        'position': transform.origin.toJson(),
+        'rotation': transform.rotation,
+        'mirrored': transform.mirrored,
+      },
+    };
+  }
+
   factory BlockInstance.fromJson(Object? value) {
     final m = jsonObject(
       value,
@@ -1136,20 +1227,15 @@ final class BlockInstance {
       revisionId: _id(m, 'revisionId'),
       ids: jsonStringMap(m['ids'], _limit),
       values: blockValues(m['values']),
-      textStates: jsonObject(m['textStates'], Msg.invalidLinkedBlock).map(
-        (k, v) => MapEntry(
-          k,
-          v == null
-              ? null
-              : jsonString({'v': v}, 'v', max: ProjectLimits.maxDrawingText),
-        ),
-      ),
-      renderLanguages: jsonStringMap(
+      textStates: jsonObject(
+        m['textStates'],
+        Msg.invalidLinkedBlock,
+      ).map((k, v) => MapEntry(k, v == null ? null : _fieldText(v))),
+      renderLanguages: jsonObject(
         m['renderLanguages'] ?? const {},
-        _limit,
-        maxLength: 16,
-      ),
-      language: jsonString(m, 'language', max: 16),
+        Msg.invalidLinkedBlock,
+      ).map((key, value) => MapEntry(key, _fieldLanguage(value))),
+      language: _fieldLanguage(m['language']),
       transform: SymbolTransform(
         origin: Vec2.fromJson(m['position']),
         rotation: jsonNumber(m, 'rotation'),
@@ -1432,10 +1518,7 @@ final class BlockEditIndex {
           if (!instance.textStates.containsKey(key)) throw invalidBlock;
           final id = instance.ids[key] ?? (throw invalidBlock);
           final local = instance.textStates[key];
-          if (local != null &&
-              (local.contains('\x00') ||
-                  local.length > ProjectLimits.maxDrawingText))
-            throw invalidBlock;
+          if (local != null) d._checkLocal(key, local);
           final value = labels[id] ?? components[id]?.description;
           if (value == null) continue;
           final stored =

@@ -114,6 +114,27 @@ ProjectEngine placedTextBlock({
   return ProjectEngine(engine.project);
 }
 
+EcadProject longLabelLibrary(int repetitions, {String? local}) {
+  final base = textBlockProject(language: 'cs');
+  final d = base.blockDefinitions.single;
+  final templates = {
+    'label': BlockTextTemplate(
+      List.filled(repetitions + 1, ''),
+      List.filled(repetitions, 'V'),
+    ),
+  };
+  return base.copyWith(
+    blockDefinitions: [
+      d.revise(
+        source: BlockDefinition.withText(d.source, templates),
+        templates: templates,
+        parameters: [BlockParameter('V', BlockValue.text, initial: 'ě' * 8192)],
+        initialOverrides: {if (local != null) 'label': local},
+      ),
+    ],
+  );
+}
+
 EcadProject manyBlockSheets(int count) {
   final base = blockLibrary();
   final d = base.blockDefinitions.single;
