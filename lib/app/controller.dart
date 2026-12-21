@@ -1733,6 +1733,16 @@ class EditorController extends ChangeNotifier {
         generation: generation,
       );
       if (!current()) return;
+      if (placement.isMounting) {
+        if (executeEdit(
+          placement.commandsAt(placement.anchor),
+          () => l10n.pasteFromClipboard,
+          expectedRevision: revision,
+        )) {
+          select(placement.selectedIds);
+        }
+        return;
+      }
       if (_lastFragment != fragment.sheet.id) {
         _lastFragment = fragment.sheet.id;
         _pastedIds.clear();

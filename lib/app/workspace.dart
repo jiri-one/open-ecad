@@ -1900,12 +1900,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             ),
             PopupMenuItem(
               value: 'cut',
-              enabled: app.selectedIds.isNotEmpty,
+              enabled:
+                  app.selectedIds.isNotEmpty && app.sheet.mountingView == null,
               child: Text(actionLabel(l10n.cutSelection, EditorCommand.cut)),
             ),
             PopupMenuItem(
               value: 'copy',
-              enabled: app.selectedIds.isNotEmpty,
+              enabled:
+                  app.selectedIds.isNotEmpty || app.sheet.mountingView != null,
               child: Text(actionLabel(l10n.copySelection, EditorCommand.copy)),
             ),
             PopupMenuItem(
@@ -2097,7 +2099,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.content_copy,
         actionLabel(l10n.copySelection, EditorCommand.copy),
-        app.selectedIds.isEmpty ? null : copySelection,
+        app.selectedIds.isEmpty && app.sheet.mountingView == null
+            ? null
+            : copySelection,
       ),
       _barButton(
         Icons.delete_outline,

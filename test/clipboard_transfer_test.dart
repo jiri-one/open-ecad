@@ -15,6 +15,8 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/cabinet_fixture.dart';
+import '../packages/ecad_core/test/mechanics_fixture.dart';
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'clipboard_workspace_test.dart' show shortcut;
@@ -53,6 +55,48 @@ void main() {
     addTearDown(app.dispose);
     return app;
   }
+
+  test(
+    'mounting clipboard remaps owners and stock on the chosen surface',
+    () async {
+      final sample = mechanicsProject();
+      final source = open(
+        sample.copyWith(
+          articles: [
+            for (final a in sample.articles) a.copyWith(note: 'Omit this note'),
+          ],
+        ),
+      );
+      source.selectAll();
+      await source.copySelectionToClipboard();
+      expect(text, isNotEmpty, reason: source.status);
+      expect(text, isNot(contains('Omit this note')));
+      final original = cabinetProject(rails: [], placements: []);
+      final target = open(original);
+      await target.beginClipboardPaste();
+      expect(target.pastePreview, isNull);
+      final copied = target.project.mountingLayouts.single;
+      expect(copied.id, 'panel');
+      expect(copied.surfaceComponentId, 'plate');
+      expect(copied.openings, hasLength(3), reason: target.status);
+      final placement = copied.placements.single;
+      expect(placement.id, isNot('first'));
+      expect(placement.railId, copied.rails.first.id);
+      expect(copied.openings.first.ownerId, placement.id);
+      expect(copied.openings[1].ownerId, isNull);
+      expect(copied.openings.last.ownerId, copied.busbars.single.id);
+      expect(copied.measures.single.fromMm, testMeasure.fromMm);
+      expect(copied.busbars.single.id, isNot('bar'));
+      expect(copied.measures.single.id, isNot('span'));
+      final stock =
+          target.project.componentById(
+            copied.busbars.single.materialComponentId!,
+          )!;
+      expect(target.project.articleById(stock.articleId!)!.name, 'Test bar');
+      target.undo();
+      expect(target.project.sameContent(original), isTrue);
+    },
+  );
 
   Sheet page(String id, String number) =>
       Sheet(id: id, name: id, number: number, showFrame: false);

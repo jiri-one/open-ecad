@@ -5,6 +5,8 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/schematic_clipboard.dart';
 
+import '../packages/ecad_core/test/cabinet_fixture.dart';
+import '../packages/ecad_core/test/mechanics_fixture.dart';
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'continuation_fixtures.dart';
@@ -33,6 +35,28 @@ ClipboardPlacement prepare(
 );
 
 void main() {
+  test('an opening selection brings its anchor and no unrelated items', () {
+    final p = mechanicsProject();
+    final fragment = capture(p, {'lug'});
+    final layout = fragment.data.mountingLayouts.single;
+    expect(layout.busbars.single.id, 'bar');
+    expect(layout.openings.single.ownerId, 'bar');
+    expect(layout.rails, isEmpty);
+    expect(layout.placements, isEmpty);
+    expect(fragment.data.components.single.id, 'metal');
+    expect(
+      () => prepare(fragment, continuationProject()),
+      throwsFormatException,
+    );
+    final target = cabinetProject();
+    final copy = prepare(fragment, target, session: 'remote');
+    final engine = ProjectEngine(target)..execute(copy.commandsAt(Vec2.zero));
+    final result = engine.project.mountingLayouts.single;
+    expect(result.placements.single.id, 'first');
+    expect(result.openings.single.ownerId, result.busbars.single.id);
+    expect(result.busbars.single.id, isNot('bar'));
+  });
+
   test(
     'a large paste preview reuses free positions and rechecks the occupied row',
     () {

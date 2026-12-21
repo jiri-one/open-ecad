@@ -3759,5 +3759,6 @@
         "type": "String"
       }
     }
-  }
+  },
+  "copyMountingOnly": "Copy mounting items and paste them at their original coordinates on the selected mounting surface."
 }

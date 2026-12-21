@@ -1811,5 +1811,6 @@
   "removeOpenings": "Odebrat i otvory",
   "keepOpenings": "Přenést na plochu",
   "railOpenings": "Lišta „{rail}“ má vlastní otvory. Co s nimi po odebrání lišty?",
-  "massIncludedIn": "Hmotnost je zahrnuta v sestavě {part}"
+  "massIncludedIn": "Hmotnost je zahrnuta v sestavě {part}",
+  "copyMountingOnly": "Montážní prvky lze kopírovat a vložit v původních souřadnicích na vybranou montážní plochu."
 }
