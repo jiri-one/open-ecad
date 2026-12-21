@@ -488,7 +488,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
                     math.min(8, draft.titleBlock.heightMm - 2),
                   ),
                 ),
-                text: l10n.newField,
+                text: translations(widget.project.documentLanguage).newField,
               );
               setState(() {
                 draft = draft.copyWith(

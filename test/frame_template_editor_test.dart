@@ -275,9 +275,20 @@ void main() {
     'add remove and coordinate editing make actual field and separator definitions',
     (tester) async {
       FrameTemplate? result;
-      await openEditor(tester, (v) => result = v);
+      await openEditor(
+        tester,
+        (v) => result = v,
+        projectData: project(template()).copyWith(documentLanguage: 'en'),
+      );
       await click(tester, 'Pole');
       await click(tester, 'Přidat pole');
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const ValueKey('frame-field-text')))
+            .controller!
+            .text,
+        'New field',
+      );
       await tester.enterText(
         find.byKey(const ValueKey('frame-field-text')),
         'Vlastní text',

@@ -487,7 +487,9 @@ class _InventoryPanelState extends State<InventoryPanel> {
                           app,
                           article: article.copyWith(
                             id: newId('article'),
-                            name: l10n.articleCopy(article.name),
+                            name: translations(
+                              app.project.documentLanguage,
+                            ).articleCopy(article.name),
                           ),
                         );
                       }
