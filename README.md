@@ -1083,6 +1083,11 @@ Linux launcher. For PDF converter tests, install the Python environment in
 `./scripts/run_canvas_benchmark.sh` separately to measure drawing performance
 under Xvfb with software rendering.
 
+To test closing a Linux window, set `ECAD_LINUX_BINARY` to the built
+`open_ecad` executable and run `python3 -I scripts/test_linux_desktop.py`.
+The test uses a separate Xvfb display and a temporary home directory.
+It requires `dbus-run-session`, Xlib and libXtst.
+
 The publication check examines paths in the Git index. Review the content as
 well. To check the history before each push, enable the hook with
 `git config core.hooksPath .githooks`.

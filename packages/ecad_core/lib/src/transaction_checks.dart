@@ -78,7 +78,7 @@ void checkSchematicChanges(
       requested,
     );
   }
-  if (changed)
+  if (changed && !commands.every(_preservesWiring))
     _checkNets(
       before,
       after,
@@ -91,6 +91,19 @@ void checkSchematicChanges(
       delta,
     );
 }
+
+bool _preservesWiring(EcadCommand command) => switch (command) {
+  ReorderSheets() => true,
+  AddSheet(:final sheet, :final electricalLinks) =>
+    electricalLinks.isEmpty &&
+        sheet.wires.isEmpty &&
+        sheet.corners.isEmpty &&
+        sheet.continuations.isEmpty &&
+        sheet.devices.every(
+          (device) => device.mode == OccurrenceMode.reference,
+        ),
+  _ => false,
+};
 
 void _checkDrawingLocks(Sheet before, Sheet after) {
   if (before.drawingLayers.isEmpty && after.drawingLayers.isEmpty) return;

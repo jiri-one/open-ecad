@@ -31,7 +31,7 @@ export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/link_index.dart';
 export 'src/link_report.dart';
-export 'src/engine.dart';
+export 'src/engine.dart' hide prepareSheetAddition;
 export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
@@ -51,7 +51,7 @@ export 'src/symbol_replacement.dart' show symbolReplacements, symbolUpdate;
 export 'src/sheet_templates.dart';
 export 'src/sheet_organizer.dart';
 export 'src/single_line.dart';
-export 'src/validation.dart' hide requireValidEdit;
+export 'src/validation.dart' hide historyRevision, requireValidEdit;
 
 export 'src/bom.dart';
 export 'src/resolver.dart' hide boundTerminals;

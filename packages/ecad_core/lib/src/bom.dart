@@ -276,7 +276,9 @@ BomProjection _buildBom(EcadProject project) {
   }
   final grouped = <String, _ArticleRow>{};
   final rows = <ComponentRow>[];
+  final labels = <String, String>{};
   for (final c in project.components) {
+    final label = labels[c.id] = resolver.fullDesignation(c);
     final article = articles[c.articleId];
     if (!c.auxiliaryOnly) {
       final key =
@@ -285,7 +287,7 @@ BomProjection _buildBom(EcadProject project) {
               : 'article:${article.id}:${c.quantity.unit.name}';
       grouped
           .putIfAbsent(key, () => _ArticleRow(key, article, c.quantity.unit))
-          .add(c, resolver.fullDesignation(c));
+          .add(c, label);
     }
     final placement = placements[c.id];
     rows.add(
@@ -308,8 +310,8 @@ BomProjection _buildBom(EcadProject project) {
   }
   rows.sort((a, b) {
     final order = naturalCompare(
-      resolver.fullDesignation(a.component),
-      resolver.fullDesignation(b.component),
+      labels[a.component.id]!,
+      labels[b.component.id]!,
     );
     return order != 0 ? order : a.component.id.compareTo(b.component.id);
   });
@@ -341,23 +343,45 @@ int _compareArticles(Article? a, Article? b) {
   return part != 0 ? part : naturalCompare(a?.name ?? '', b?.name ?? '');
 }
 
-int naturalCompare(String a, String b) {
-  final parts = RegExp(r'[0-9]+|[^0-9]+');
-  final left = parts.allMatches(a.toLowerCase()).map((m) => m[0]!).toList();
-  final right = parts.allMatches(b.toLowerCase()).map((m) => m[0]!).toList();
-  final numeric = RegExp(r'^[0-9]');
-  final zeroes = RegExp(r'^0+');
-  for (var i = 0; i < left.length && i < right.length; i++) {
-    var order = left[i].compareTo(right[i]);
-    if (numeric.hasMatch(left[i]) && numeric.hasMatch(right[i])) {
-      final ln = left[i].replaceFirst(zeroes, '');
-      final rn = right[i].replaceFirst(zeroes, '');
-      order = ln.length.compareTo(rn.length);
-      if (order == 0) order = ln.compareTo(rn);
-    }
-    if (order != 0) return order;
+bool _digit(int code) => code >= 48 && code <= 57;
+
+int _runEnd(String text, int start, bool numeric) {
+  var end = start + 1;
+  while (end < text.length && _digit(text.codeUnitAt(end)) == numeric) {
+    end++;
   }
-  return left.length.compareTo(right.length);
+  return end;
+}
+
+int naturalCompare(String a, String b) {
+  if (a == b) return 0;
+  final left = a.toLowerCase(), right = b.toLowerCase();
+  var i = 0, j = 0;
+  while (i < left.length && j < right.length) {
+    final numeric = _digit(left.codeUnitAt(i));
+    if (numeric != _digit(right.codeUnitAt(j))) {
+      return left.codeUnitAt(i).compareTo(right.codeUnitAt(j));
+    }
+    final endA = _runEnd(left, i, numeric);
+    final endB = _runEnd(right, j, numeric);
+    if (numeric) {
+      while (i < endA && left.codeUnitAt(i) == 48) {
+        i++;
+      }
+      while (j < endB && right.codeUnitAt(j) == 48) {
+        j++;
+      }
+      final length = (endA - i).compareTo(endB - j);
+      if (length != 0) return length;
+    }
+    while (i < endA && j < endB) {
+      final order = left.codeUnitAt(i++).compareTo(right.codeUnitAt(j++));
+      if (order != 0) return order;
+    }
+    if (i < endA) return 1;
+    if (j < endB) return -1;
+  }
+  return (left.length - i).compareTo(right.length - j);
 }
 
 class ReportRow {

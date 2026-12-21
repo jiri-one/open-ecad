@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
+import ctypes
 import importlib.util
 import os
 from pathlib import Path
+import select
 import shutil
 import subprocess
 import tempfile
@@ -14,6 +16,67 @@ ROOT = Path(__file__).resolve().parent.parent
 SPEC = importlib.util.spec_from_file_location('desktop', ROOT / 'scripts/linux_desktop.py')
 desktop = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(desktop)
+
+
+class WindowCloseTest(unittest.TestCase):
+    @unittest.skipUnless(os.environ.get('ECAD_LINUX_BINARY'), 'Requires a Linux build')
+    def test_close_button(self):
+        executable = Path(os.environ['ECAD_LINUX_BINARY']).resolve(strict=True)
+        directory = ROOT / '.ai/linux-desktop-tests'
+        directory.mkdir(parents=True, exist_ok=True)
+        home = tempfile.TemporaryDirectory(dir=directory)
+        self.addCleanup(home.cleanup)
+        server = subprocess.Popen(
+            ['Xvfb', '-displayfd', '1', '-screen', '0', '1440x900x24', '-nolisten', 'tcp'],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+        )
+        self.addCleanup(server.wait, timeout=10)
+        self.addCleanup(server.terminate)
+        self.addCleanup(server.stdout.close)
+        self.assertTrue(select.select([server.stdout], [], [], 10)[0], 'Xvfb startup timeout')
+        number = server.stdout.readline().strip()
+        self.assertTrue(number.isdigit(), 'Xvfb did not allocate a display')
+        display = b':' + number
+        x11 = ctypes.CDLL('libX11.so.6')
+        xtest = ctypes.CDLL('libXtst.so.6')
+        x11.XOpenDisplay.restype = ctypes.c_void_p
+        connection = ctypes.c_void_p(x11.XOpenDisplay(display))
+        self.assertTrue(connection)
+        self.addCleanup(x11.XCloseDisplay, connection)
+        env = {
+            'HOME': home.name, 'TMPDIR': home.name, 'XDG_RUNTIME_DIR': home.name,
+            'DISPLAY': display.decode(), 'GDK_BACKEND': 'x11', 'LIBGL_ALWAYS_SOFTWARE': '1',
+            'GSETTINGS_BACKEND': 'memory', 'GIO_USE_VFS': 'local',
+            'PATH': os.environ['PATH'],
+        }
+        with tempfile.TemporaryFile(dir=home.name) as log:
+            app = subprocess.Popen(
+                ['dbus-run-session', '--', executable], cwd=home.name, env=env,
+                stdout=log, stderr=subprocess.STDOUT,
+            )
+            self.addCleanup(app.wait, timeout=10)
+            self.addCleanup(app.terminate)
+            # The runner shows its GTK window before Flutter paints the close button.
+            for clicks in range(31):
+                try:
+                    app.wait(timeout=1)
+                    self.assertGreater(clicks, 0, 'Exited before the first click')
+                    break
+                except subprocess.TimeoutExpired:
+                    if clicks == 30:
+                        self.fail('Close button did not exit the application')
+                    xtest.XTestFakeMotionEvent(connection, -1, 1420, 20, 0)
+                    xtest.XTestFakeButtonEvent(connection, 1, True, 0)
+                    xtest.XTestFakeButtonEvent(connection, 1, False, 50)
+                    x11.XSync(connection, False)
+            self.assertEqual(app.returncode, 0)
+            log.seek(0)
+            # Flutter can report a teardown failure even with exit code zero.
+            errors = (b'FlutterEngineRemoveView', b'g_mutex_clear', b'fl_binary_messenger_shutdown',
+                      b'fl_texture_registrar_shutdown', b'Failed to shutdown Flutter engine')
+            for line in log:
+                if any(error in line for error in errors):
+                    self.fail(line.decode(errors='replace').strip())
 
 
 class DesktopTests(unittest.TestCase):

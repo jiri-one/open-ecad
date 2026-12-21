@@ -1040,6 +1040,11 @@ spouštěče. Pro testy převodníku PDF nainstalujte prostředí Pythonu do
 kreslení na Linuxu změříte zvlášť příkazem `./scripts/run_canvas_benchmark.sh`.
 Používá Xvfb a softwarové vykreslování.
 
+Pro otestování zavření okna v Linuxu nastavte `ECAD_LINUX_BINARY` na cestu
+k sestavenému programu `open_ecad` a spusťte `python3 -I scripts/test_linux_desktop.py`.
+Test používá samostatný displej Xvfb a dočasný domovský adresář.
+Vyžaduje `dbus-run-session`, Xlib a libXtst.
+
 Kontrola před zveřejněním ověřuje cesty v indexu Gitu. Zkontrolujte i obsah
 změn. Kontrolu historie před každým pushem zapnete příkazem
 `git config core.hooksPath .githooks`.

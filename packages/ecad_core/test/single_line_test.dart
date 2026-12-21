@@ -150,6 +150,63 @@ void main() {
     );
   }
 
+  test('preview can pause between devices and between graphic routes', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    int drawingSteps(Sheet sheet) {
+      // Stop before candidate validation can contribute unrelated steps.
+      final project = base.copyWith(
+        pages: [sheet],
+        revision: ProjectLimits.maxRevision,
+      );
+      requireValidProject(project);
+      final steps = SingleLineIndex(project).previewSteps(sheet.id);
+      var count = 0;
+      expect(() {
+        for (final step in steps) {
+          expect(step, isNull);
+          count++;
+        }
+      }, failsWith('limit_exceeded'));
+      return count;
+    }
+
+    final disconnected = drawingSteps(source.copyWith(wires: const []));
+    expect(disconnected, greaterThanOrEqualTo(source.devices.length));
+    final routes = SingleLineIndex(base).preview(source.id).sheet.graphics;
+    expect(routes, hasLength(6));
+    expect(
+      drawingSteps(source),
+      greaterThanOrEqualTo(disconnected + routes.length),
+    );
+  });
+
+  test('a sliced preview reuses only the exact source and sheet order', () {
+    final base = feederViews(multi: false);
+    final source = base.pages.single;
+    final tail = Sheet(id: 'tail', name: 'Tail', number: '5');
+    final project = base.copyWith(pages: [source, tail]);
+    final index = SingleLineIndex(project);
+    final steps = index.previewSteps(source.id).iterator;
+    expect(steps.moveNext(), isTrue);
+    expect(steps.current, isNull);
+    final trial = ProjectEngine(project);
+    late SingleLinePreview preview;
+    while (steps.moveNext()) {
+      if (steps.current case final ready?) preview = ready;
+    }
+    expect(trial.project, same(project));
+    preview.apply(trial);
+    expect(trial.project, same(preview.result));
+    expect(trial.project.pages.last, same(tail));
+    final append = ProjectEngine(project)..execute([preview.commands.first]);
+    expect(append.project.pages.last.id, preview.sheet.id);
+    final different = ProjectEngine(project.copyWith(name: 'Different'))
+      ..execute(preview.commands);
+    expect(different.project.name, 'Different');
+    expect(different.project.pages.last, same(tail));
+  });
+
   test('stacked points expand by physical pole without joining phases', () {
     final p = feederViews();
     requireValidProject(p);

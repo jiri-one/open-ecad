@@ -33,12 +33,55 @@ void requireRevision(EcadProject project, int? expectedRevision) {
   }
 }
 
+final _additions =
+    Expando<({EcadProject source, ReorderSheets? order, EcadProject result})>();
+
+Iterable<void> prepareSheetAddition(
+  EcadProject project,
+  AddSheet add,
+  ReorderSheets? order,
+) sync* {
+  yield* validateProjectStructure(project);
+  if (project.revision == ProjectLimits.maxRevision) return;
+  final draft = _Draft(project, batch: order != null);
+  SchematicIndex index() => SchematicIndex(project);
+  draft.apply(add, index);
+  if (order != null) draft.apply(order, index);
+  final result = draft.build(project.revision + 1, local: false);
+  try {
+    yield* validateProjectStructure(result);
+    yield* prepareProjectFileSize(result);
+  } on EcadException {
+    // Let execute check locked sheets before reporting a candidate error.
+    if (!project.pages.any((page) => page.locked)) rethrow;
+    return;
+  }
+  _additions[add] = (source: project, order: order, result: result);
+}
+
+EcadProject? _preparedAddition(
+  EcadProject project,
+  List<EcadCommand> commands,
+) {
+  if (commands.first is! AddSheet || commands.length > 2) return null;
+  final prepared = _additions[commands.first];
+  if (prepared == null || !identical(prepared.source, project)) return null;
+  return identical(prepared.order, commands.elementAtOrNull(1))
+      ? prepared.result
+      : null;
+}
+
 class _HistoryEntry {
-  const _HistoryEntry(this.project, this.renderLabel, this.local);
+  // Keep the shared records without retaining per-project caches for every undo step.
+  _HistoryEntry(EcadProject source, this.renderLabel, this.local)
+    : project = historyRevision(source, source.revision);
   final bool local;
   final EcadProject project;
   final String Function() renderLabel;
   String get label => renderLabel();
+
+  // A closure in execute can also capture the validated candidate.
+  static String Function() fixedLabel(String label) => () => label;
 }
 
 /// An all-or-nothing, UI-independent document editor.
@@ -114,13 +157,20 @@ class ProjectEngine {
       );
     }
     final local =
-        _project.blockDefinitions.isEmpty && commands.every(isSchematicEdit);
+        _project.blockDefinitions.isEmpty &&
+        switch (commands) {
+          [UpdateSheet(:final sheet)] =>
+            _project.sheetById(sheet.id)?.sameDrawingAndMetadata(sheet) == true,
+          _ => commands.every(isSchematicEdit),
+        };
     final draft = _Draft(_project, batch: commands.length > 1);
     for (final command in commands) {
       draft.apply(command, _index);
     }
     final candidate =
-        draft.renumbered ?? draft.build(_project.revision + 1, local: local);
+        draft.renumbered ??
+        _preparedAddition(_project, commands) ??
+        draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -255,7 +305,13 @@ class ProjectEngine {
       delta: delta,
     );
     // Nothing observable changes until every command and the final graph pass.
-    _undo.add(_HistoryEntry(_project, renderLabel ?? () => label, local));
+    _undo.add(
+      _HistoryEntry(
+        _project,
+        renderLabel ?? _HistoryEntry.fixedLabel(label),
+        local,
+      ),
+    );
     if (_undo.length > historyLimit) _undo.removeAt(0);
     _redo.clear();
     if (delta == null) {
@@ -298,10 +354,7 @@ class ProjectEngine {
     _checkRevisionLimit(count);
     final revision = _project.revision + count;
     final boundary = source.length - count;
-    final candidate = EcadProject.sheetRevision(
-      source[boundary].project,
-      revision,
-    );
+    final candidate = historyRevision(source[boundary].project, revision);
     // A longer revision can push an otherwise unchanged snapshot over the limit.
     requireProjectFileSize(candidate);
     final moved = <_HistoryEntry>[];
