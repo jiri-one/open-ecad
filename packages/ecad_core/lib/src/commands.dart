@@ -393,6 +393,12 @@ sealed class EcadCommand {
       case 'removeSymbol':
         fields({'key'});
         return RemoveSymbol(jsonString(map, 'key', max: 128));
+      case 'moveSymbolLibrary':
+        fields({'library', 'index'});
+        return MoveSymbolLibrary(
+          jsonString(map, 'library', max: 128),
+          jsonInteger(map, 'index', max: ProjectLimits.maxDevices),
+        );
       case 'moveSymbol':
         fields({'key', 'index'});
         return MoveSymbol(
@@ -871,6 +877,18 @@ final class RemoveSymbol extends EcadCommand {
   final String key;
   @override
   Map<String, Object?> toJson() => {'type': 'removeSymbol', 'key': key};
+}
+
+final class MoveSymbolLibrary extends EcadCommand {
+  const MoveSymbolLibrary(this.library, this.index);
+  final String library;
+  final int index;
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'moveSymbolLibrary',
+    'library': library,
+    'index': index,
+  };
 }
 
 final class MoveSymbol extends EcadCommand {

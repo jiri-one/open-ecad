@@ -197,4 +197,41 @@ void main() {
     );
     expect(engine.project, same(before));
   });
+
+  test(
+    'library order controls search and MCP independently of pinned drawings',
+    () {
+      final engine = ProjectEngine(_source());
+      final a = coil().copyWith(library: 'A');
+      final b = coil(name: 'Other', key: 'other').copyWith(library: 'B');
+      final c = coil(name: 'Extra', key: 'extra').copyWith(library: 'A');
+      final items = CustomSymbol.decode(CustomSymbol.encode([a, b, c]));
+      engine.execute([for (final item in items) InstallSymbol(item)]);
+      List<String> order() =>
+          engine.project.symbols.take(3).map((s) => s.key).toList();
+      expect(order(), ['local', 'extra', 'other']);
+      final before = engine.project;
+      engine.execute([
+        EcadCommand.fromJson(const MoveSymbolLibrary('B', 0).toJson()),
+        const MoveSymbol('extra', 0),
+      ], expectedRevision: before.revision);
+      expect(order(), ['other', 'extra', 'local']);
+      expect(before.sameContent(engine.project), isFalse);
+      final read = ProjectReadTools(engine.project);
+      final rows = read.call('list_symbols', {'limit': 3})['items'] as List;
+      expect(rows.map((s) => s['library']), ['B', 'A', 'A']);
+      expect(rows.map((s) => s['key']), order());
+      final preview = read.call('preview_actions', {
+        'baseRevision': engine.project.revision,
+        'sheetId': 's0',
+        'actions': [
+          {'op': 'insert_project_symbol', 'key': 'extra', 'x': 700, 'y': 200},
+        ],
+      });
+      expect(preview['valid'], isTrue);
+      expect(engine.project.symbolUses(key: 'extra'), isEmpty);
+      engine.undo();
+      expect(before.sameContent(engine.project), isTrue);
+    },
+  );
 }

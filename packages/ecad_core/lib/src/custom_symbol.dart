@@ -17,6 +17,7 @@ final class CustomSymbol {
     required this.revision,
     required this.drawing,
     this.scale = 1,
+    this.library = '',
   }) {
     final ids = <String>{}, places = <Vec2>{};
     bool within(Vec2 p) => p.x.abs() <= 10000 && p.y.abs() <= 10000;
@@ -43,6 +44,9 @@ final class CustomSymbol {
     final base = definitionFor(kind);
     if (!ProjectLimits.identifier.hasMatch(key) ||
         SymbolCatalog.byKey(key) != null ||
+        library.trim() != library ||
+        library.length > 128 ||
+        library.contains('\x00') ||
         name.isEmpty ||
         name.trim() != name ||
         name.length > 128 ||
@@ -80,7 +84,7 @@ final class CustomSymbol {
     }
   }
 
-  final String key, name;
+  final String key, name, library;
   final int revision, scale;
   final SymbolDefinition drawing;
   DeviceKind get kind => drawing.kind;
@@ -127,12 +131,14 @@ final class CustomSymbol {
   CustomSymbol copyWith({
     String? key,
     String? name,
+    String? library,
     int? revision,
     int? scale,
     SymbolDefinition? drawing,
   }) => CustomSymbol(
     key: key ?? this.key,
     name: name ?? this.name,
+    library: library ?? this.library,
     revision: revision ?? this.revision,
     scale: scale ?? this.scale,
     drawing: drawing ?? this.drawing,
@@ -145,6 +151,7 @@ final class CustomSymbol {
   Map<String, Object?> toJson() => {
     'key': key,
     'name': name,
+    if (library.isNotEmpty) 'library': library,
     'revision': revision,
     'scale': scale,
     'kind': kind.name,
@@ -189,6 +196,7 @@ final class CustomSymbol {
       allowed: const {
         'key',
         'name',
+        'library',
         'revision',
         'scale',
         'kind',
@@ -238,6 +246,7 @@ final class CustomSymbol {
     return CustomSymbol(
       key: jsonString(m, 'key', max: 128),
       name: jsonString(m, 'name', max: 128),
+      library: jsonString(m, 'library', max: 128, fallback: ''),
       revision: jsonInteger(m, 'revision'),
       scale: jsonInteger(m, 'scale'),
       drawing: SymbolDefinition(
@@ -293,6 +302,16 @@ void checkLibrary(List<CustomSymbol> symbols) {
   }
 }
 
+Map<String, List<CustomSymbol>> symbolLibraries(
+  Iterable<CustomSymbol> symbols,
+) {
+  final groups = <String, List<CustomSymbol>>{};
+  for (final s in symbols) {
+    (groups[s.library] ??= []).add(s);
+  }
+  return groups;
+}
+
 extension ProjectSymbols on EcadProject {
   CustomSymbol? customSymbol(String key) =>
       findById(customSymbols, key, (s) => s.key);
@@ -302,7 +321,9 @@ extension ProjectSymbols on EcadProject {
           .where((o) => o.name.toLowerCase() == s.name.toLowerCase())
           .firstOrNull;
   Iterable<SymbolDefinition> get symbols sync* {
-    yield* customSymbols.map((s) => s.definition);
+    for (final library in symbolLibraries(customSymbols).values) {
+      yield* library.map((s) => s.definition);
+    }
     yield* SymbolCatalog.definitions;
   }
 

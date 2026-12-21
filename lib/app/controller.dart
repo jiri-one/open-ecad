@@ -623,6 +623,12 @@ class EditorController extends ChangeNotifier {
   }
 
   void _changed() {
+    if (placingSymbol case final symbol?
+        when !symbol.same(project.customSymbol(symbol.key))) {
+      placingSymbol = null;
+      placingKind = null;
+      mode = CanvasMode.select;
+    }
     _placementSeed = null;
     _startupFailed = false;
     lastOpenError = null;

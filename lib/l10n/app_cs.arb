@@ -1795,5 +1795,7 @@
   },
   "blockInstances": "Výskyty na listech",
   "blockRevisionList": "Uložené revize",
-  "editBlockDefinition": "Upravit definici bloku"
+  "editBlockDefinition": "Upravit definici bloku",
+  "libraryDefault": "Projektová knihovna",
+  "libraryName": "Název knihovny"
 }

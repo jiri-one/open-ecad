@@ -188,6 +188,7 @@ void main() {
     await tester.tap(find.text('Kopírovat značku IEC'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField).first, 'Zkušební vzor');
+    await tester.enterText(find.byType(TextFormField).at(1), 'Zařízení');
     await tester.tap(find.text('Zkontrolovat změny'));
     await tester.pumpAndSettle();
     expect(app.project, same(project));
@@ -196,13 +197,15 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(app.project.customSymbols.single.name, 'Zkušební vzor');
-    await tester.enterText(search, 'Zkušební vzor');
+    expect(app.project.customSymbols.single.library, 'Zařízení');
+    await tester.enterText(search, 'zarizeni');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Zkušební vzor').last);
     await tester.pumpAndSettle();
     expect(app.placingDevice!.snapshot!.name, 'Zkušební vzor');
     app.undo();
     expect(app.project.customSymbols, isEmpty);
+    expect(app.placingDevice, isNull);
   });
 
   testWidgets('canvas and vector export use every IEC primitive', (

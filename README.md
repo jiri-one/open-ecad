@@ -285,7 +285,8 @@ only symbols used in the project, with their counts across all sheets.
 
 Open **Symbols → Project symbols → Copy an IEC symbol** to name a drawing,
 set its scale and edit pin keys and labels. Scale belongs to the definition.
-You can reorder definitions and export them together as an `.oecadsymbols` file.
+Enter a library name to group symbols. Move libraries or individual definitions
+up or down, then export one library or all of them as an `.oecadsymbols` file.
 To bring a drawing into another project, import the file and choose a symbol.
 On a name conflict, keep the local drawing, accept the incoming version or save
 a separately named copy.

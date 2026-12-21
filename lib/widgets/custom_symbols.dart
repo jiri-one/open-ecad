@@ -33,7 +33,8 @@ class _SymbolsState extends State<_Symbols> {
   CustomSymbol? candidate, editing;
   var editor = false;
   var drawing = definitionFor(DeviceKind.coil);
-  String name = '';
+  String name = '', groupName = '';
+  late final groups = symbolLibraries(project.customSymbols).entries.toList();
   int scale = 1;
   var ids = <String>[], labels = <String>[];
   final selected = <String>{};
@@ -65,6 +66,7 @@ class _SymbolsState extends State<_Symbols> {
       copyBuiltin = false;
       chooseDrawing(symbol?.drawing ?? definitionFor(DeviceKind.coil));
       scale = symbol?.scale ?? 1;
+      groupName = symbol?.library ?? '';
       name = copy ? '${symbol!.name} 2' : symbol?.name ?? '';
     });
   }
@@ -103,6 +105,7 @@ class _SymbolsState extends State<_Symbols> {
       final symbol = CustomSymbol(
         key: editing?.key ?? newId('symbol'),
         name: name.trim(),
+        library: groupName.trim(),
         revision: (editing?.revision ?? 0) + 1,
         scale: scale,
         drawing: SymbolDefinition(
@@ -153,13 +156,16 @@ class _SymbolsState extends State<_Symbols> {
     app.setMode(CanvasMode.place, kind: s.kind, snapshot: s);
   }
 
-  Future<void> file({bool save = false}) async {
+  Future<void> file({
+    bool save = false,
+    MapEntry<String, List<CustomSymbol>>? group,
+  }) async {
     try {
       if (save) {
         await saveLibrary(
-          project.name,
+          group == null || group.key.isEmpty ? project.name : group.key,
           'oecadsymbols',
-          CustomSymbol.encode(project.customSymbols),
+          CustomSymbol.encode(group?.value ?? groups.expand((g) => g.value)),
         );
         return;
       }
@@ -195,7 +201,7 @@ class _SymbolsState extends State<_Symbols> {
   }
 
   String summary(CustomSymbol s) =>
-      '${s.name} · ${l10n.symbolRevision(localDecimal(s.revision.toString()))} · ${s.scale}× · ${s.drawing.label}';
+      '${s.library.isEmpty ? '' : '${s.library} / '}${s.name} · ${l10n.symbolRevision(localDecimal(s.revision.toString()))} · ${s.scale}× · ${s.drawing.label}';
   Widget icon(String text, IconData icon, VoidCallback? action) =>
       IconButton(tooltip: text, icon: Icon(icon, size: 19), onPressed: action);
   Widget preview(SymbolDefinition d) => SymbolPreview(
@@ -221,55 +227,89 @@ class _SymbolsState extends State<_Symbols> {
       ],
     ),
     Text(l10n.symbolManageHint),
-    for (final (i, s) in project.customSymbols.indexed)
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        leading: preview(s.definition),
-        title: Text(summary(s)),
-        onTap: () => edit(s),
-        subtitle: Wrap(
+    for (final (index, group) in groups.indexed) ...[
+      if (groups.length > 1 || group.key.isNotEmpty)
+        Row(
           children: [
-            icon(l10n.symbolPlace, Icons.add, () => place(s)),
-            icon(l10n.libraryChanges, Icons.sync, () => compare(s)),
-            icon(l10n.symbolFork, Icons.copy, () => edit(s, copy: true)),
+            Expanded(
+              child: Text(
+                group.key.isEmpty ? l10n.libraryDefault : group.key,
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+            ),
+            icon(
+              l10n.librarySave,
+              Icons.save_alt,
+              () => file(save: true, group: group),
+            ),
             icon(
               l10n.libraryEarlier,
               Icons.arrow_upward,
-              i == 0 ? null : () => commit(() => [MoveSymbol(s.key, i - 1)]),
+              index == 0
+                  ? null
+                  : () =>
+                      commit(() => [MoveSymbolLibrary(group.key, index - 1)]),
             ),
             icon(
               l10n.libraryLater,
               Icons.arrow_downward,
-              i + 1 == project.customSymbols.length
+              index + 1 == groups.length
                   ? null
-                  : () => commit(() => [MoveSymbol(s.key, i + 1)]),
+                  : () =>
+                      commit(() => [MoveSymbolLibrary(group.key, index + 1)]),
             ),
-            icon(l10n.libraryRemove, Icons.delete_outline, () async {
-              final confirmed = await showDialog<bool>(
-                context: context,
-                builder:
-                    (context) => AlertDialog(
-                      title: Text(s.name),
-                      content: Text(l10n.symbolDeletedHint),
-                      actions: [
-                        TextButton(
-                          onPressed: () => Navigator.pop(context),
-                          child: Text(l10n.cancel),
-                        ),
-                        FilledButton(
-                          onPressed: () => Navigator.pop(context, true),
-                          child: Text(l10n.libraryRemove),
-                        ),
-                      ],
-                    ),
-              );
-              if (confirmed == true && mounted) {
-                commit(() => [RemoveSymbol(s.key)]);
-              }
-            }),
           ],
         ),
-      ),
+      for (final (i, s) in group.value.indexed)
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: preview(s.definition),
+          title: Text(summary(s)),
+          onTap: () => edit(s),
+          subtitle: Wrap(
+            children: [
+              icon(l10n.symbolPlace, Icons.add, () => place(s)),
+              icon(l10n.libraryChanges, Icons.sync, () => compare(s)),
+              icon(l10n.symbolFork, Icons.copy, () => edit(s, copy: true)),
+              icon(
+                l10n.libraryEarlier,
+                Icons.arrow_upward,
+                i == 0 ? null : () => commit(() => [MoveSymbol(s.key, i - 1)]),
+              ),
+              icon(
+                l10n.libraryLater,
+                Icons.arrow_downward,
+                i + 1 == group.value.length
+                    ? null
+                    : () => commit(() => [MoveSymbol(s.key, i + 1)]),
+              ),
+              icon(l10n.libraryRemove, Icons.delete_outline, () async {
+                final confirmed = await showDialog<bool>(
+                  context: context,
+                  builder:
+                      (context) => AlertDialog(
+                        title: Text(s.name),
+                        content: Text(l10n.symbolDeletedHint),
+                        actions: [
+                          TextButton(
+                            onPressed: () => Navigator.pop(context),
+                            child: Text(l10n.cancel),
+                          ),
+                          FilledButton(
+                            onPressed: () => Navigator.pop(context, true),
+                            child: Text(l10n.libraryRemove),
+                          ),
+                        ],
+                      ),
+                );
+                if (confirmed == true && mounted) {
+                  commit(() => [RemoveSymbol(s.key)]);
+                }
+              }),
+            ],
+          ),
+        ),
+    ],
   ];
 
   List<Widget> get fields => [
@@ -278,6 +318,14 @@ class _SymbolsState extends State<_Symbols> {
       autofocus: true,
       decoration: InputDecoration(labelText: l10n.name),
       onChanged: (v) => name = v,
+    ),
+    TextFormField(
+      initialValue: groupName,
+      decoration: InputDecoration(
+        labelText: l10n.libraryName,
+        hintText: l10n.libraryDefault,
+      ),
+      onChanged: (v) => groupName = v,
     ),
     Row(
       children: [

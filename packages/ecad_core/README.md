@@ -195,7 +195,8 @@ Deleting devices removes their attached wires in the same transaction.
 
 `installSymbol` accepts a custom IEC drawing in `symbol`. On a conflict, pass
 `conflict` as `keep` or `replace` after reviewing the drawings. `moveSymbol`
-changes the library order and `removeSymbol` leaves existing snapshots in place.
+changes the order within a library. `moveSymbolLibrary` takes a library name in
+`library` and a zero-based `index`. `removeSymbol` leaves existing snapshots in place.
 To update selected occurrences as part of the same transaction, include one
 `replaceSymbols` command per sheet with `snapshot` and the old-to-new `ports` map.
 

@@ -3585,5 +3585,7 @@
   },
   "blockInstances": "Instances on sheets",
   "blockRevisionList": "Saved revisions",
-  "editBlockDefinition": "Edit block definition"
+  "editBlockDefinition": "Edit block definition",
+  "libraryDefault": "Project library",
+  "libraryName": "Library name"
 }

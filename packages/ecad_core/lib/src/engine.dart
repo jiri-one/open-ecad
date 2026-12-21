@@ -506,14 +506,30 @@ class _Draft {
               _symbols[i] = symbol.copyWith(key: _symbols[i].key);
           }
         }
+      case MoveSymbolLibrary(:final library, :final index):
+        final groups = symbolLibraries(_symbols);
+        final entries = groups.remove(library);
+        if (entries == null || index < 0 || index > groups.length)
+          throw invalidPackage;
+        final sorted = groups.values.toList()..insert(index, entries);
+        _symbols
+          ..clear()
+          ..addAll(sorted.expand((group) => group));
       case RemoveSymbol(:final key) || MoveSymbol(:final key):
         final i = _symbols.indexWhere((s) => s.key == key);
         if (i < 0)
           throw EcadException(Msg.missingId(key), code: 'missing_symbol');
-        final entry = _symbols.removeAt(i);
         if (command case MoveSymbol(:final index)) {
-          if (index < 0 || index > _symbols.length) throw invalidPackage;
-          _symbols.insert(index, entry);
+          final groups = symbolLibraries(_symbols);
+          final group = groups[_symbols[i].library]!;
+          if (index < 0 || index >= group.length) throw invalidPackage;
+          group.remove(_symbols[i]);
+          group.insert(index, _symbols[i]);
+          _symbols
+            ..clear()
+            ..addAll(groups.values.expand((items) => items));
+        } else {
+          _symbols.removeAt(i);
         }
       case DefineSheetProfile():
         final profile = command.profile;

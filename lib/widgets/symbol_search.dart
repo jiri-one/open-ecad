@@ -25,9 +25,10 @@ Iterable<SymbolDefinition> searchSymbols(
     final entry = _searchIndex[d.kind]!;
     if (d.snapshot != null) {
       final name = foldForSearch(d.label), key = foldForSearch(d.key);
+      final library = foldForSearch(d.snapshot!.library);
       if (name == text || key == text) {
         exact.add(d);
-      } else if (terms.every('$name $key ${entry.text}'.contains)) {
+      } else if (terms.every('$name $key $library ${entry.text}'.contains)) {
         others.add(d);
       }
     } else if (entry.names.contains(text)) {

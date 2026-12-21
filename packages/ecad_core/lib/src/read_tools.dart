@@ -773,6 +773,7 @@ class ProjectReadTools {
                 if (d.snapshot case final s?) ...{
                   'revision': s.revision,
                   'scale': s.scale,
+                  if (s.library.isNotEmpty) 'library': s.library,
                 },
                 'kind': d.kind.name,
                 'label': d.label,

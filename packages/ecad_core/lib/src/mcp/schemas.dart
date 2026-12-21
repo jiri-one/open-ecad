@@ -112,6 +112,7 @@ final _symbol = _object(
   {
     'revision': _integer,
     'scale': _integer,
+    'library': _string,
     'poles': _integer,
     'overcurrentPoles': _integer,
     'switchedNeutral': _bool,
