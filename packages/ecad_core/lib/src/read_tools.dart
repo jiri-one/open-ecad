@@ -5,6 +5,7 @@ import 'dart:math';
 import 'action_preview.dart';
 import 'article_catalog.dart';
 import 'assistant_actions.dart';
+import 'autoconnect.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
@@ -21,6 +22,7 @@ import 'symbol_replacement.dart';
 import 'terminal_strips.dart';
 import 'validation.dart';
 import 'wire_numbering.dart';
+import 'wire_properties.dart';
 
 class ProjectReadTools {
   ProjectReadTools(this.project, {this.maxPageBytes});
@@ -143,7 +145,11 @@ class ProjectReadTools {
     }
     final args = _arguments(tool, arguments);
     final numberWires = name == 'preview_wire_numbering';
-    if (numberWires) {
+    final readProperties =
+        name == 'get_sheet' ||
+        name == 'list_net_wires' ||
+        name == 'list_physical_connections';
+    if (numberWires || readProperties) {
       yield null;
       for (final _ in validateProjectStructure(project)) {
         yield null;
@@ -151,6 +157,29 @@ class ProjectReadTools {
     }
     final sheetId = args['sheetId'] as String?;
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    var needProperties = readProperties;
+    if (name == 'get_sheet') {
+      final offset = args['offset'] as int;
+      final end = offset + (args['limit'] as int);
+      final firstWire =
+          sheet!.devices.length +
+          sheet.continuations.length +
+          sheet.corners.length;
+      if (end >= firstWire) {
+        for (final _ in AutoConnect.prepare(sheet)) {
+          yield null;
+        }
+      }
+      needProperties =
+          end > firstWire &&
+          max(0, offset - firstWire) <
+              sheet.wires.length + AutoConnect.automaticWires(sheet).length;
+    }
+    if (needProperties) {
+      for (final _ in WirePropertyIndex(project).prepare(sheetId: sheetId)) {
+        yield null;
+      }
+    }
     _checkIds(args);
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
@@ -284,7 +313,10 @@ class ProjectReadTools {
         );
       case 'get_sheet':
         result['sheetId'] = sheet!.id;
-        rows = _items(sheet);
+        return page(
+          QueryPage.fromRows(project, window, _items(sheet)),
+          (encode) => encode(),
+        );
       case 'list_ports':
         return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
@@ -525,8 +557,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'wireId': r.wireId,
             if (r.potential case final p?) 'potential': p.toJson(),
-            if (r.effectiveCrossSectionMm2 != null)
-              'effectiveCrossSectionMm2': r.effectiveCrossSectionMm2,
+            ...r.properties.toJson(),
             'from': r.from.toJson(),
             'to': r.to.toJson(),
             'fromNode': _node(r.fromNode),
@@ -547,6 +578,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            ...r.properties.toJson(),
             if (r.potential case final p?) 'potential': p.toJson(),
             'automatic': r.step.wire.isAutomatic,
             'reversed': r.step.reversed,
@@ -792,14 +824,14 @@ class ProjectReadTools {
     functionId: device.functionId,
   );
 
-  Iterable<Json> _items(Sheet sheet) sync* {
+  Iterable<Json Function()> _items(Sheet sheet) sync* {
     final devices = [for (final d in sheet.devices) (d, _designation(d))]
       ..sort((a, b) {
         final name = a.$2.compareTo(b.$2);
         return name != 0 ? name : a.$1.id.compareTo(b.$1.id);
       });
     for (final (d, designation) in devices) {
-      yield {
+      yield () => {
         'type': 'device',
         'id': d.id,
         'componentId': d.componentId,
@@ -819,7 +851,7 @@ class ProjectReadTools {
       return label != 0 ? label : a.id.compareTo(b.id);
     });
     for (final m in markers) {
-      yield {
+      yield () => {
         'type': 'continuation',
         ...m.toJson(),
         'label': _resolver.links[m.linkId]!.label,
@@ -829,7 +861,7 @@ class ProjectReadTools {
     }
     final corners = [...sheet.corners]..sort((a, b) => a.id.compareTo(b.id));
     for (final c in corners) {
-      yield {'type': 'corner', ...c.toJson()};
+      yield () => {'type': 'corner', ...c.toJson()};
     }
     final routing = SheetRouting(sheet);
     final potentials = project.analyses(sheet) ? PotentialIndex(project) : null;
@@ -837,18 +869,21 @@ class ProjectReadTools {
     final wires =
         _resolver.wires(sheet).toList()..sort((a, b) => a.id.compareTo(b.id));
     for (final w in wires) {
-      final route = routing.route(w);
-      yield {
-        'type': 'wire',
-        ...w.toJson(),
-        if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
-        if (ConnectivityIndex.build(_resolver.project).crossSectionMm2(w)
-            case final section?)
-          'effectiveCrossSectionMm2': section,
-        'automatic': w.isAutomatic,
-        'route': [for (final p in route.points) p.toJson()],
-        if (route.conflict case final conflict?) 'conflict': conflict.toJson(),
-        if (route.unverified) 'unverified': true,
+      yield () {
+        final route = routing.route(w);
+        return {
+          'type': 'wire',
+          ...w.toJson(),
+          if (potentials?.ofWire(w) case final p?) 'potential': p.toJson(),
+          ...WirePropertyIndex(
+            project,
+          ).ofWire(w.id, sheetId: sheet.id).toJson(),
+          'automatic': w.isAutomatic,
+          'route': [for (final p in route.points) p.toJson()],
+          if (route.conflict case final conflict?)
+            'conflict': conflict.toJson(),
+          if (route.unverified) 'unverified': true,
+        };
       };
     }
   }

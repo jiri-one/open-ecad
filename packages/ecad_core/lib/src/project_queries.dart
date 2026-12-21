@@ -8,6 +8,7 @@ import 'physical_connections.dart';
 import 'potentials.dart';
 import 'resolver.dart';
 import 'validation.dart';
+import 'wire_properties.dart';
 
 final class QueryWindow {
   const QueryWindow({this.offset = 0, this.limit = 50});
@@ -142,7 +143,7 @@ typedef NetWire =
       String netId,
       String sheetId,
       String wireId,
-      double? effectiveCrossSectionMm2,
+      WireProperties properties,
       NetPotential? potential,
       WireEndpoint from,
       WireEndpoint to,
@@ -150,6 +151,10 @@ typedef NetWire =
       ElectricalNode toNode,
       bool automatic,
     });
+
+extension NetWireValues on NetWire {
+  double? get effectiveCrossSectionMm2 => properties.crossSectionMm2?.value;
+}
 
 typedef PhysicalWire =
     ({
@@ -160,6 +165,7 @@ typedef PhysicalWire =
       int stepIndex,
       int stepCount,
       PhysicalStep step,
+      WireProperties properties,
       bool closed,
       WireEndpoint? from,
       WireEndpoint? to,
@@ -236,6 +242,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
+  late final _wireProperties = WirePropertyIndex(_project);
   late final _resolver = ProjectResolver(_project);
   late final _devices = {
     for (final s in _project.pages)
@@ -602,7 +609,7 @@ class ProjectQueries {
           netId: netId,
           sheetId: _ownerSheets[w.from.ownerId]!,
           wireId: w.id,
-          effectiveCrossSectionMm2: _index.crossSectionMm2(w),
+          properties: _wireProperties.ofWire(w.id),
           potential: _potentials.forNet(netId),
           from: w.from,
           to: w.to,
@@ -671,6 +678,7 @@ class ProjectQueries {
             stepIndex: i,
             stepCount: path.steps.length,
             step: step,
+            properties: _wireProperties.ofWire(step.wire.id, sheetId: sheet.id),
             closed: path.closed,
             from: path.from,
             to: path.to,

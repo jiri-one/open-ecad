@@ -393,9 +393,8 @@ List<Wire> splitCornerBranches(
     if (!pairs.add((endpoint, target))) continue;
     // Only the arms drawn by the symbol may carry the previous connection.
     retained.add(
-      Wire(
+      wire.copyWith(
         id: retained.isEmpty ? wire.id : splitWireId,
-        crossSectionMm2: wire.crossSectionMm2,
         from: endpoint,
         to: target,
         waypoints: branch.reversed.skip(1).toList(),

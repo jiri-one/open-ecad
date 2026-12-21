@@ -13,6 +13,7 @@ import 'obstacle_routing_test.dart' show barrier, horizontal, row;
 import 'potential_scene.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
+import 'wire_property_scene.dart';
 
 typedef Json = Map<String, dynamic>;
 
@@ -1032,6 +1033,81 @@ void main() {
       expect(issues.single['key']['wireId'], 'wire2');
       expect(issues.single['potential'], tie);
       await client.close();
+    },
+  );
+
+  test(
+    'sheet, net and physical pages agree on wire sources and conflicts',
+    () async {
+      final snapshot = propertyRun(
+        otherColor: 'RD',
+      ).copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(snapshot));
+      final client = await start();
+      final list = await client.send('tools/list');
+      final physical = await client.pages('list_physical_connections', {
+        'wireId': 'middle',
+      });
+      final sheet = await client.pages('get_sheet', {'sheetId': 'sheet'});
+      final net = await client.pages('list_net_wires', {
+        'netId': physical.first['netId'],
+      });
+      expect(physical, hasLength(3));
+      expect(net, hasLength(3));
+      for (final (name, rows) in [
+        ('get_sheet', sheet),
+        ('list_physical_connections', physical),
+        ('list_net_wires', net),
+      ]) {
+        final tool = (list['tools'] as List).singleWhere(
+          (v) => v['name'] == name,
+        );
+        final item =
+            tool['outputSchema']['oneOf'][0]['properties']['items']['items'];
+        final schema =
+            name == 'get_sheet'
+                ? (item['oneOf'] as List).singleWhere(
+                  (v) => v['properties']['type']['const'] == 'wire',
+                )
+                : item;
+        final fields = schema['properties'] as Map;
+        final sources = fields['propertySources'];
+        expect(sources['additionalProperties'], isFalse);
+        final color = sources['properties']['colorCode'];
+        expect(color['additionalProperties'], isFalse);
+        expect(color['properties']['origin']['enum'], [
+          'local',
+          'connected',
+          'conflict',
+        ]);
+        expect(color['properties']['source']['additionalProperties'], isFalse);
+        expect(
+          color['properties']['source']['properties']['value']['maxLength'],
+          ProjectLimits.maxWireColor,
+        );
+        final id = name == 'get_sheet' ? 'id' : 'wireId';
+        final middle = rows.singleWhere((r) => r[id] == 'middle');
+        expect(fields.keys, containsAll(middle.keys));
+        expect(middle['effectiveCrossSectionMm2'], 2.5);
+        expect(middle['effectiveWireClass'], 'Lighting');
+        expect(middle, isNot(contains('effectiveColorCode')));
+        expect(middle['propertySources']['colorCode'], {
+          'origin': 'conflict',
+          'source': {'sheetId': 'sheet', 'wireId': 'left', 'value': 'BN'},
+          'conflict': {'sheetId': 'sheet', 'wireId': 'right', 'value': 'RD'},
+        });
+        expect(middle['propertySources']['wireClass']['origin'], 'connected');
+        final left = rows.singleWhere((r) => r[id] == 'left');
+        expect(left['propertySources']['colorCode']['origin'], 'local');
+        expect(left['effectiveColorCode'], 'BN');
+        if (name == 'get_sheet') {
+          expect(left['colorCode'], 'BN');
+          expect(left['wireClass'], 'Lighting');
+          expect(middle, isNot(contains('wireClass')));
+        }
+      }
+      await client.close();
+      expect(await file.readAsString(), jsonEncode(snapshot));
     },
   );
 

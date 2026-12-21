@@ -3322,6 +3322,48 @@
       }
     }
   },
+  "wireProperties": "Wire properties",
+  "wirePropertiesChanged": "Wire properties updated",
+  "wireCurrentValues": "Current values",
+  "wireSection": "Cross-section (mm²)",
+  "wireColourCode": "Colour code",
+  "wireClass": "Wire class",
+  "wireLocalHint": "Enter values for the selected segment. Empty fields inherit a value when the connected segments agree.",
+  "wireUnspecified": "Unspecified",
+  "wireNoAgreement": "No value inherited. The sources disagree.",
+  "wireLocalValue": "{value} · this segment",
+  "@wireLocalValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "wireConnectedValue": "{value} · sheet {sheet} ({sheetId}) · wire {wire}",
+  "@wireConnectedValue": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      },
+      "sheetId": {
+        "type": "String"
+      },
+      "wire": {
+        "type": "String"
+      }
+    }
+  },
+  "wireConflictingValue": "Conflicts with {source}",
+  "@wireConflictingValue": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
   "wireNumberPreview": "Preview wire numbers",
   "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
   "wireNumberPrefix": "Prefix",

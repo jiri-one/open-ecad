@@ -553,6 +553,8 @@
   "continuationNoLaterSheet": "Na dalších listech chybí protějšek odchozí značky.",
   "continuationMissingIncoming": "Na následujícím listu řetězu chybí příchozí značka.",
   "continuationMissingOutgoing": "Na předchozím listu řetězu chybí odchozí značka.",
+  "invalidWireColor": "Zadejte barvu na jednom řádku, nejvýše 32 znaků bez okrajových mezer a řídicích znaků.",
+  "invalidWireClass": "Zadejte třídu vodiče na jednom řádku, nejvýše 100 znaků bez okrajových mezer a řídicích znaků.",
   "invalidWireCrossSection": "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
   "lockedSheetEdit": "Před úpravou nebo smazáním list odemkněte.",
   "pageNumberTooLong": "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
