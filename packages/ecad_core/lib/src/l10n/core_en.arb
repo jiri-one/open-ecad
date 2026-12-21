@@ -1535,5 +1535,22 @@
     }
   },
   "articleReserveUnavailable": "Free functions can only be added to installed physical components outside a terminal strip.",
-  "articleAssignmentChanged": "The assignment has changed. Open the preview again."
+  "articleAssignmentChanged": "The assignment has changed. Open the preview again.",
+  "schemaArticlePrice": "article price",
+  "invalidArticlePrice": "Enter a non-negative unit price with up to 12 whole digits and 6 decimal places, and a three-letter currency code.",
+  "pricesRequirePurchase": "Prices can only be shown on a purchase report.",
+  "purchasePack": "Pack size",
+  "purchasePacks": "Packs",
+  "purchaseOrder": "Order quantity",
+  "purchaseSurplus": "Surplus",
+  "purchaseUnitPrice": "Unit price",
+  "purchaseCurrency": "Currency",
+  "purchaseAmount": "Cost",
+  "purchaseSubtotal": "Subtotal",
+  "purchaseTotal": "Total",
+  "purchaseUnpriced": "Rows without a price",
+  "partRole": "Role",
+  "partRequiredAccessory": "Required accessory",
+  "partAssemblyMember": "Assembly member",
+  "partCount": "Required pieces"
 }

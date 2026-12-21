@@ -66,6 +66,7 @@ Future<void> editSheetSettings(
   };
   var nameEdited = false;
   var reportKind = sheet.report?.kind ?? BomReportKind.articles;
+  var showPrices = sheet.report?.showPrices ?? false;
   var paper = sheet.paperSizeMm;
   Sheet proposedSheet(Sheet current) => current.copyWith(
     structure: structure.value,
@@ -77,6 +78,7 @@ Future<void> editSheetSettings(
         sheet.type == SheetType.billOfMaterials
             ? BomTableSpec(
               kind: reportKind,
+              showPrices: showPrices,
               title: fields[_Field.reportTitle]!.text.trim(),
               note: fields[_Field.reportNote]!.text.trim(),
             )
@@ -177,6 +179,7 @@ Future<void> editSheetSettings(
                   if (sheet.type == SheetType.billOfMaterials) ...[
                     DropdownButtonFormField<BomReportKind>(
                       itemHeight: null,
+                      isExpanded: true,
                       initialValue: reportKind,
                       decoration: InputDecoration(
                         labelText: l10n.reportContent,
@@ -190,9 +193,28 @@ Future<void> editSheetSettings(
                           value: BomReportKind.components,
                           child: Text(l10n.componentAndOccurrenceList),
                         ),
+                        DropdownMenuItem(
+                          value: BomReportKind.breakdown,
+                          child: Text(l10n.partsBreakdown),
+                        ),
+                        DropdownMenuItem(
+                          value: BomReportKind.purchase,
+                          child: Text(l10n.purchaseReport),
+                        ),
                       ],
-                      onChanged: (v) => reportKind = v!,
+                      onChanged:
+                          (v) => refresh(() {
+                            reportKind = v!;
+                            if (v != BomReportKind.purchase) showPrices = false;
+                          }),
                     ),
+                    if (reportKind == BomReportKind.purchase)
+                      CheckboxListTile(
+                        value: showPrices,
+                        title: Text(l10n.showPurchasePrices),
+                        subtitle: Text(l10n.purchasePriceHint),
+                        onChanged: (v) => refresh(() => showPrices = v!),
+                      ),
                     formField(l10n.reportTitle, fields[_Field.reportTitle]!),
                     formField(l10n.reportNote, fields[_Field.reportNote]!),
                   ],

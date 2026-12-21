@@ -574,5 +574,22 @@
   "articlePartOverflow": "Součet kusů po rozpisu přesahuje mez přesných celých čísel.",
   "incompatibleArticleFunction": "Artikl {article} neodpovídá funkci {functionId} nebo pořadí jejích vývodů.",
   "articleReserveUnavailable": "Volné funkce lze doplnit jen k instalovaným fyzickým komponentám mimo svorkovnici.",
-  "articleAssignmentChanged": "Přiřazení se změnilo. Otevřete náhled znovu."
+  "articleAssignmentChanged": "Přiřazení se změnilo. Otevřete náhled znovu.",
+  "schemaArticlePrice": "cena artiklu",
+  "invalidArticlePrice": "Zadejte nezápornou jednotkovou cenu s nejvýše 12 číslicemi před čárkou a 6 za ní a třípísmenný kód měny.",
+  "pricesRequirePurchase": "Ceny se zobrazují pouze v nákupním výkazu.",
+  "purchasePack": "Balení",
+  "purchasePacks": "Počet balení",
+  "purchaseOrder": "Objednat",
+  "purchaseSurplus": "Přebytek",
+  "purchaseUnitPrice": "Cena za jednotku",
+  "purchaseCurrency": "Měna",
+  "purchaseAmount": "Cena",
+  "purchaseSubtotal": "Mezisoučet",
+  "purchaseTotal": "Celkem",
+  "purchaseUnpriced": "Řádky bez ceny",
+  "partRole": "Úloha",
+  "partRequiredAccessory": "Povinné příslušenství",
+  "partAssemblyMember": "Díl sestavy",
+  "partCount": "Potřeba v kusech"
 }

@@ -67,14 +67,18 @@ abstract final class SheetTemplates {
         pages: [
           sheet.copyWith(
             locked: false,
+            report: sheet.report?.copyWith(showPrices: false),
             sectionId: '',
             number: '1',
             frame: choice,
           ),
         ],
         components: components,
-        articles:
-            project.articles.where((a) => articles.contains(a.id)).toList(),
+        articles: [
+          for (final article in project.articles)
+            if (articles.contains(article.id))
+              article.copyWith(unitPrice: null),
+        ],
         terminalStrips:
             project.terminalStrips.where((s) => strips.contains(s.id)).toList(),
         continuationLinks:
@@ -147,6 +151,11 @@ abstract final class SheetTemplates {
     EcadProject? origin,
     bool sameDocument = true,
   }) {
+    if (!sameDocument && target.report?.showPrices == true) {
+      target = target.copyWith(
+        report: target.report!.copyWith(showPrices: false),
+      );
+    }
     if ((origin == null || source.mountingView == null) &&
         source.devices.isEmpty &&
         source.corners.isEmpty &&

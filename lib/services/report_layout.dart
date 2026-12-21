@@ -133,7 +133,7 @@ ReportLayout layoutReport(
         sheet.paperSizeMm,
         resolveSheetFrame(project, sheet),
       ).contentRectMm;
-  final summary = _reportSummary(project);
+  final summary = _reportSummary(project, data.spec.kind);
   if (!identical(_reportFonts, ExportFonts.loaded)) {
     _reportPages.clear();
     _reportFonts = ExportFonts.loaded;
@@ -172,19 +172,23 @@ ReportLayout layoutReport(
   return ReportLayout(data, pages);
 }
 
-String _reportSummary(EcadProject project) {
-  final usedArticleIds = project.components.map((c) => c.articleId).toSet();
+String _reportSummary(EcadProject project, BomReportKind kind) {
+  final strings = translations(project.documentLanguage);
+  if (kind == BomReportKind.breakdown) return strings.partsBreakdownHint;
+  final components = project.components.where(
+    (c) =>
+        !c.auxiliaryOnly &&
+        (kind != BomReportKind.purchase ||
+            c.procurement.source == ProcurementSource.purchase),
+  );
+  final usedArticleIds = components.map((c) => c.articleId).toSet();
   final incomplete =
       project.articles
           .where((a) => usedArticleIds.contains(a.id) && !a.complete)
           .length;
-  final withoutArticle =
-      project.components.where((c) => c.articleId == null).length;
-  final unknown =
-      project.components.where((c) => c.quantity.baseUnits == null).length;
-  return translations(
-    project.documentLanguage,
-  ).incompleteArticlesNoArticleUnspecifiedQuantities(
+  final withoutArticle = components.where((c) => c.articleId == null).length;
+  final unknown = components.where((c) => c.quantity.baseUnits == null).length;
+  return strings.incompleteArticlesNoArticleUnspecifiedQuantities(
     incomplete,
     withoutArticle,
     unknown,
@@ -351,10 +355,13 @@ class _ReportBuilder {
 
   void newPage({bool table = true}) {
     pages.add(_Page());
-    final title =
-        data.spec.kind == BomReportKind.articles
-            ? translations(language).billOfMaterials
-            : translations(language).componentList;
+    final strings = translations(language);
+    final title = switch (data.spec.kind) {
+      BomReportKind.articles => strings.billOfMaterials,
+      BomReportKind.components => strings.componentList,
+      BomReportKind.breakdown => strings.partsBreakdown,
+      BomReportKind.purchase => strings.purchaseReport,
+    };
     text(title, margin, content.y, fontSize: 4.5, bold: true);
     y = tableTop;
     if (table) header();
@@ -415,10 +422,23 @@ class _ReportBuilder {
   }
 
   ReportLayout build() {
-    final weights =
-        data.spec.kind == BomReportKind.articles
-            ? [12, 15, 30, 7, 8, 8, 10, 9, 9]
-            : [19, 17, 8, 7, 9, 11, 11, 10, 9, 19];
+    final weights = switch (data.spec.kind) {
+      BomReportKind.articles => [12, 15, 30, 7, 8, 8, 10, 9, 9],
+      BomReportKind.components => [19, 17, 8, 7, 9, 11, 11, 10, 9, 19],
+      BomReportKind.breakdown => [17, 20, 34, 21, 14],
+      BomReportKind.purchase => [
+        12,
+        15,
+        26,
+        7,
+        9,
+        9,
+        9,
+        10,
+        9,
+        if (data.spec.showPrices) ...[12, 8, 14],
+      ],
+    };
     final sum = weights.reduce((a, b) => a + b);
     columns = weights.map((w) => width * w / sum).toList();
     if (width <= 0 || columns.any((w) => w <= padding * 2)) {
@@ -434,6 +454,9 @@ class _ReportBuilder {
     );
     paragraph(data.spec.note);
     paragraph(summary);
+    if (data.spec.kind == BomReportKind.purchase) {
+      paragraph(translations(language).purchasePackHint);
+    }
     header();
     if (data.rows.isEmpty) paragraph(translations(language).noItems);
     for (var index = 0; index < data.rows.length; index++) {

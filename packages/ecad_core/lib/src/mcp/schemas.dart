@@ -502,7 +502,7 @@ final tools = {
     ),
     Tool(
       'list_bom_items',
-      'List bill of materials rows. knownBaseUnits counts pieces or millimetres. Filter on whether any component is represented. Pass rowKey to list_components.',
+      'List bill of materials rows in pieces or millimetres. Purchase quantities exclude stock and included items. Order and surplus include whole packs and are omitted for unknown demand. Filter on whether any component is represented. Pass rowKey to list_components.',
       optional: {'represented': _flag},
       item: _object(
         {
@@ -510,11 +510,28 @@ final tools = {
           'unit': _enum(QuantityUnit.values),
           'knownBaseUnits': _integer,
           'unknownQuantities': _integer,
+          'purchaseKnownBaseUnits': _integer,
+          'purchaseUnknownQuantities': _integer,
           'components': _integer,
           'represented': _integer,
         },
-        {'articleId': _id},
+        {
+          'articleId': _id,
+          'packsToPurchase': _integer,
+          'orderBaseUnits': _integer,
+          'surplusBaseUnits': _integer,
+        },
       ),
+    ),
+    Tool(
+      'list_bom_parts',
+      'List project-wide assembly members and required accessories, separate from procurement. knownPieces is an exact decimal integer string. An incomplete row has additional unknown demand.',
+      item: _object({
+        'articleId': _id,
+        'role': _enum(ArticlePartRole.values),
+        'knownPieces': _string,
+        'incomplete': _bool,
+      }),
     ),
     Tool(
       'list_articles',

@@ -294,6 +294,12 @@ class ProjectReadTools {
             'unit': r.unit.name,
             'knownBaseUnits': r.knownBaseUnits,
             'unknownQuantities': r.unknownQuantities,
+            'purchaseKnownBaseUnits': r.purchaseKnownBaseUnits,
+            'purchaseUnknownQuantities': r.purchaseUnknownQuantities,
+            if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
+            if (r.orderBaseUnits != null) 'orderBaseUnits': r.orderBaseUnits,
+            if (r.surplusBaseUnits != null)
+              'surplusBaseUnits': r.surplusBaseUnits,
             'components': r.components,
             'represented': r.represented,
           },
@@ -322,6 +328,16 @@ class ProjectReadTools {
             'attachments': r.attachments,
             if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
+          },
+        );
+      case 'list_bom_parts':
+        return page(
+          _queries.bomParts(window: window),
+          (r) => {
+            'articleId': r.article.id,
+            'role': r.role.name,
+            'knownPieces': r.knownPieces.toString(),
+            'incomplete': r.incomplete,
           },
         );
       case 'list_article_parts':

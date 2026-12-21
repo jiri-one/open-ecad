@@ -65,8 +65,8 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering, properties, terminal
-numbering, port blocks, function queries, article catalogue, assignments, drawing and
-export test scenarios are
+numbering, port blocks, function queries, article catalogue, assignments,
+materials, purchasing, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -74,6 +74,11 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/tests/it/by_device.rs` (46, 52, 75), `crates/openecraft-analysis/src/report_def/tests.rs` (507, 520) | Stable row ordering and ownership, distinct missing assignments and part counts |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/tests.rs` (36, 76, 103, 142, 175, 216, 328, 782, 807), `crates/openecraft-design/src/bill/tests.rs` (12) | One physical quantity across views, auxiliary exclusions, nested members and accessories, partial lengths and currency totals |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/totals/tests.rs` (11, 43) | Exact measured quantities per article and whole packs for pooled demand |
+| `test/bom_purchase_test.dart` | `crates/openecraft-analysis/src/reports/tests.rs` (158, 200) | Terminal quantities before and after adding a schematic view, with separately recorded loose spares |
+| Widget `test/bom_purchase_test.dart` | `crates/openecraft-analysis/tests/it/by_device.rs` (46, 52), `crates/openecraft-analysis/src/reports/tests.rs` (103, 328), `cli/src/tools/reports/tests.rs` (104) | Repeatable exports, separate assembly rows, optional prices and totals by currency |
 | `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
 | `test/article_assignment_test.dart` | `cli/src/tools/devices/tests.rs` (38), `crates/openecraft-api/src/builtin/devices/tests.rs` (222, 506), `crates/openecraft-model/src/parts/tests.rs` (44, 124, 226, 242) | One undo step for assignment, retaining quantities, pins and repeated views, unused function templates and required accessories on replacement |
 | `test/article_assignment_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` (1146, 1162), `crates/openecraft-analysis/tests/it/model_crate/parts.rs` (200), `crates/openecraft-model/src/parts/tests.rs` (266, 284) | Missing accessories, nested and shared quantities, deep assemblies and rejection of cycles without including the incoming path |

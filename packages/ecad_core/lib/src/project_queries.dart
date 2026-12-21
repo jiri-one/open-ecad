@@ -74,6 +74,11 @@ typedef BomItemUse =
       QuantityUnit unit,
       int knownBaseUnits,
       int unknownQuantities,
+      int purchaseKnownBaseUnits,
+      int purchaseUnknownQuantities,
+      int? packsToPurchase,
+      int? orderBaseUnits,
+      int? surplusBaseUnits,
       int components,
       int represented,
     });
@@ -317,6 +322,11 @@ class ProjectQueries {
         unit: row.unit,
         knownBaseUnits: row.requiredTotal.knownBaseUnits,
         unknownQuantities: row.requiredTotal.unknownComponentIds.length,
+        purchaseKnownBaseUnits: row.toPurchase.knownBaseUnits,
+        purchaseUnknownQuantities: row.toPurchase.unknownComponentIds.length,
+        packsToPurchase: row.packsToPurchase,
+        orderBaseUnits: row.orderBaseUnits,
+        surplusBaseUnits: row.surplusBaseUnits,
         components: row.componentIds.length,
         represented:
             row.componentIds
@@ -332,6 +342,10 @@ class ProjectQueries {
       ),
     );
   }
+
+  QueryPage<ArticleRequirement> bomParts({
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(_project, window, _bom.breakdown);
 
   QueryPage<ArticleUse> articles({
     bool? assigned,

@@ -153,11 +153,15 @@ void main() {
           ),
         ],
         pages: [
-          for (final kind in BomReportKind.values)
+          for (final kind in [
+            BomReportKind.articles,
+            BomReportKind.components,
+            BomReportKind.purchase,
+          ])
             Sheet(
               id: kind.name,
               name: kind.name,
-              number: kind == BomReportKind.articles ? '01' : '02',
+              number: 'R${kind.index}',
               type: SheetType.billOfMaterials,
               report: BomTableSpec(kind: kind),
             ),
@@ -171,10 +175,8 @@ void main() {
               p,
               sheet,
             ).pages.expand((p) => p.texts).map((t) => t.text).toList();
-        final quantity =
-            sheet.report!.kind == BomReportKind.articles
-                ? '2,75 + neurčeno'
-                : '2,75';
+        final grouped = sheet.report!.kind != BomReportKind.components;
+        final quantity = grouped ? '2,75 + neurčeno' : '2,75';
         expect(data.rows.expand((r) => r.cells), contains(quantity));
         expect(texts, contains(quantity));
         expect(
@@ -182,26 +184,12 @@ void main() {
           contains('>$quantity</text>'),
         );
         final csv = exporter.csv(p, sheetId: sheet.id);
-        final canonical =
-            sheet.report!.kind == BomReportKind.articles ? '2.75 + ?' : '2.75';
+        final canonical = grouped ? '2.75 + ?' : '2.75';
         expect(csv, contains('"$canonical"'));
         expect(csv, isNot(contains('2,75')));
-        expect(
-          csv,
-          contains(
-            sheet.report!.kind == BomReportKind.articles
-                ? 'CODE.2.75'
-                : 'Text 2.75',
-          ),
-        );
-        expect(
-          texts,
-          contains(
-            sheet.report!.kind == BomReportKind.articles
-                ? 'CODE.2.75'
-                : 'Text 2.75',
-          ),
-        );
+        final label = grouped ? 'CODE.2.75' : 'Text 2.75';
+        expect(csv, contains(label));
+        expect(texts, contains(label));
       }
       expect(await exporter.pdf(p), isNotEmpty);
       expect(p.components.first.quantity.amount, '2.75');

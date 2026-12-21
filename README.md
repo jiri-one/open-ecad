@@ -42,9 +42,9 @@ installed separately.
 - Assign catalogue items to components. A relay can have a coil on one sheet,
   contacts on another and a mounting view in the cabinet. The bill of materials
   (BOM) counts the relay once.
-- Start a form with a blank table or add a BOM sheet. A materials summary or
-  component list updates as you edit the project and spans as many pages as
-  needed.
+- Start a form with a blank table or add a BOM sheet. Materials summaries,
+  component lists, assembly breakdowns and purchase lists update as you edit
+  the project and span as many pages as needed.
 - Set a drawing frame and title block for the project or for individual sheets.
   Select the sheets to export as PDF or SVG.
 - Click the error and warning counts in the status bar to see project findings.
@@ -223,6 +223,7 @@ For a structurally valid project, use these additional tools.
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 | What does one unit of an article require? | Pass `articleId` to `list_article_parts` to get required accessories and assembly members, including nested quantities. |
+| How many parts does the project require? | Use `list_bom_parts` for the assembly breakdown. Use `list_bom_items` for purchase quantities, whole packs and surplus. Neither query returns prices. |
 
 Project-wide findings come first, followed by sheets in drawing order.
 Within each group, findings sort by code, key IDs and then current object IDs.
@@ -399,6 +400,22 @@ BOM and purchase totals, which use recorded components. Replacement preserves
 quantities, terminals and connections across all views and rejects incompatible
 templates. You can add unused templates as free functions when confirming.
 Undo restores the whole change in one step.
+
+## Purchase lists
+
+Open the properties of a BOM sheet and select **Purchase list**. The report
+combines purchases for each article before rounding up to whole packs. It
+excludes stock and items supplied with another component. Surplus stays
+separate from spares. For **Assembly parts and accessories**, the report
+counts the parts inside each recorded article without ordering them again.
+
+Enter an optional price per piece or metre and a three-letter currency code
+on the article. Leave both fields blank for an unknown price. To show prices
+on a purchase sheet and its exports, select **Include prices and currency
+totals**. Totals use the quantity to order and keep currencies separate.
+With incomplete quantities the report shows the cost of covering known
+demand and marks the subtotal as incomplete. The project file stores entered
+prices even when the report hides them.
 
 ## Device references
 

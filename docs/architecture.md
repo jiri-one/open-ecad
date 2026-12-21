@@ -64,6 +64,22 @@ zůstává neznámé. Samostatné komponenty a jejich způsob nákupu se neměn�
 Schránka a šablony listů přenášejí i nepřímo použité artikly. Kopie mezi
 projekty nejprve přiřadí ID dílům, potom sestavám.
 
+`BomProjection.breakdown` sčítá nároky všech komponent v pořadí od sestav
+k dílům. Sdílená podsestava předá součet všem svým dílům jednou. Počty za
+celý projekt používají `BigInt` a samostatný příznak neznámé části.
+
+`BomProjection.purchase` vychází jen ze zdroje `purchase`. Počet balení,
+množství k objednání a přebytek zůstanou při neúplné potřebě neurčené.
+Pro mezisoučet se použije množství k pokrytí známé části v celých baleních.
+`Article.unitPrice` obsahuje desetinný řetězec `amount` za kus nebo metr
+(nejvýše 12 číslic před tečkou a 6 za ní) a `currency` ze tří velkých
+písmen A–Z. Výpočet násobí celé miliontiny ceny počtem kusů nebo milimetrů
+a sčítá miliardtiny po měnách bez zaokrouhlení. Řádky bez ceny počítá zvlášť.
+Zobrazení cen vyžaduje `showPrices` na výkazu `purchase`. V CSV označují
+souhrnné řádky hodnoty `subtotal`, `total` a `unpriced`. Samotný otazník
+označuje cenu nebo počet dílů bez známé části. Schránka a šablony listů
+ceny artiklů vynechávají.
+
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť
 v `ComponentReference`; číslo listu a volitelný kód dokumentu jsou také samostatné.
@@ -530,6 +546,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `list_article_parts` přijímá `articleId` a vrací stránkovaný rozpis pro jeden
   kus. Každá položka má ID dílu, počet a úlohu `requiredAccessory` nebo
   `assemblyMember`. Zahrnuje i díly vnořených sestav.
+- `list_bom_parts` vrací počty dílů za projekt v desetinném řetězci
+  `knownPieces`. Příznak `incomplete` označuje další neurčené množství.
+  `list_bom_items` rozlišuje celkovou potřebu a nákup
+  (`purchaseKnownBaseUnits`, `purchaseUnknownQuantities`). Při známém nákupu
+  vrací `orderBaseUnits` a `surplusBaseUnits` v kusech nebo milimetrech
+  a případně `packsToPurchase`. Čtecí nástroje nevracejí ceny ani měny.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

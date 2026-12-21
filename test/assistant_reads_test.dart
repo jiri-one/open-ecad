@@ -348,6 +348,7 @@ void main() {
       ('list_articles', {'assigned': true}),
       ('list_article_parts', {'articleId': 'article_relay'}),
       ('list_bom_items', {'represented': false}),
+      ('list_bom_parts', {}),
       ('list_functions', component),
       ('list_occurrences', component),
       ('list_cross_references', {'deviceId': 'dev_coil'}),
