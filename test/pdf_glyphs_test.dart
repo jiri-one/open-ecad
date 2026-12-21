@@ -7,7 +7,6 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
-import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/diagnostic_text.dart';
@@ -135,10 +134,7 @@ void main() {
         final bytes = await exporter.pdf(project);
         expect(bytes, isNotEmpty);
         final svg = exporter.svg(project);
-        final labels = layoutMountingAnnotations(
-          ProjectResolver(project),
-          project.pages.single,
-        );
+        final labels = layoutDocument(project).pages.single.guides!.annotations;
         expect(labels, hasLength(4));
         for (final label in labels) {
           final length = RegExp(
@@ -146,7 +142,7 @@ void main() {
           ).firstMatch(svg);
           expect(
             double.parse(length![1]!),
-            closeTo(label.textSize.width, .00001),
+            closeTo(label.layout.size.width, .00001),
           );
         }
         if (python != null) {
@@ -156,7 +152,8 @@ void main() {
             bytes,
             python,
             widths: [
-              for (final label in labels) label.textSize.width * pointsPerUnit,
+              for (final label in labels)
+                label.layout.size.width * pointsPerUnit,
             ],
           );
         }

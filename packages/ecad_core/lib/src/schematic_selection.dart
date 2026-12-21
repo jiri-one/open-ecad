@@ -185,6 +185,7 @@ class SchematicSelection {
     List<Device> devices, {
     bool includeSuppliers = false,
     Set<String> requiredComponents = const {},
+    Set<String> existingComponents = const {},
   }) {
     if (devices.isEmpty && requiredComponents.isEmpty) return const [];
     final resolver = ProjectResolver(project);
@@ -222,14 +223,16 @@ class SchematicSelection {
     // A previously visited symbol may need its whole supply chain as a cable end.
     final cableItems = <String>{};
     void includeCableItem(String? id) {
-      if (id != null && cableItems.add(id)) pending.add(id);
+      if (id != null && !existingComponents.contains(id) && cableItems.add(id))
+        pending.add(id);
     }
 
     for (var i = 0; i < pending.length; i++) {
       final id = pending[i];
       final c = resolver.components[id];
       if (c == null) continue;
-      if (c.procurement.includedInComponentId case final owner?) {
+      if (c.procurement.includedInComponentId case final owner?
+          when !existingComponents.contains(owner)) {
         if (cableItems.contains(id) ||
             c.cable != null ||
             resolver.components[owner]?.cable != null) {
@@ -715,6 +718,150 @@ class SchematicSelection {
     );
   }
 
+  SchematicCopy prepareMountingCopy(
+    EcadProject project,
+    Sheet target,
+    MountingLayout destination, {
+    required bool sameDocument,
+    required Set<String> cableEnclosures,
+    required Set<String> cableSurfaces,
+    Map<String, String> propertyMapping = const {},
+  }) {
+    final source = data.mountingLayouts.single;
+    final supports = <String, String?>{};
+    void bind(String? id, String? targetId) {
+      if (id == null) return;
+      supports[id] =
+          supports.containsKey(id) && supports[id] != targetId
+              ? null
+              : targetId;
+    }
+
+    bind(source.enclosureComponentId, destination.enclosureComponentId);
+    bind(source.surfaceComponentId, destination.surfaceComponentId);
+    if (sameDocument) {
+      for (final face in project.mountingLayouts) {
+        for (final id in [face.enclosureComponentId, face.surfaceComponentId]) {
+          if (id != null) supports.putIfAbsent(id, () => id);
+        }
+      }
+      // A face deleted after copying must not turn a cable target into a new part.
+      for (final id in cableEnclosures.followedBy(cableSurfaces)) {
+        supports.putIfAbsent(id, () => null);
+      }
+    } else {
+      for (final id in cableEnclosures) {
+        bind(id, destination.enclosureComponentId);
+      }
+      for (final id in cableSurfaces) {
+        bind(id, destination.surfaceComponentId);
+      }
+    }
+
+    final items = SchematicSelection.selectedComponents(
+      data,
+      const [],
+      includeSuppliers: true,
+      requiredComponents: {
+        ...source.stockIds,
+        for (final p in source.placements) p.componentId,
+      },
+      existingComponents: supports.keys.toSet(),
+    );
+    const conflict = EcadException(
+      Msg.mountingSupplyConflict,
+      code: 'mounting_supply_conflict',
+    );
+    final references = <String, EcadException>{};
+    for (final item in items) {
+      if (item.procurement.includedInComponentId case final id?) {
+        references.putIfAbsent(id, () => conflict);
+      }
+      if (item.cable case final cable?) {
+        final name = item.designation ?? item.id;
+        for (final (end, message) in [
+          (cable.from, Msg.mountingCableStartConflict(name)),
+          (cable.to, Msg.mountingCableEndConflict(name)),
+        ]) {
+          for (final id in [end.componentId, end.glandComponentId]) {
+            if (id == null) continue;
+            references[id] = EcadException(
+              message,
+              code: 'mounting_cable_conflict',
+            );
+          }
+        }
+      }
+    }
+    final copies = {for (final item in items) item.id};
+    final existing = ProjectResolver(project).components;
+    final remap = <String, String>{};
+    final claimed = <String, EcadException>{};
+    for (final MapEntry(key: id, value: error) in references.entries) {
+      if (copies.contains(id)) {
+        if (supports.containsKey(id)) throw error;
+        continue;
+      }
+      final targetId = supports[id];
+      if (targetId == null || existing[targetId]?.canBeCabinetPart != true) {
+        throw error;
+      }
+      if (claimed[targetId] case final previous?) {
+        throw error == conflict ? previous : error;
+      }
+      claimed[targetId] = error;
+      remap[id] = targetId;
+    }
+    final used = ArticleRelations(data).usedBy(items);
+    final stripped = data.copyWith(
+      components: items,
+      articles: [
+        for (final a in data.articles)
+          if (used.contains(a.id)) a,
+      ],
+    );
+    final copy = SchematicSelection(stripped, anchor).prepareCopy(
+      project,
+      target,
+      wholeSheet: true,
+      sameDocument: sameDocument,
+      propertyMapping: propertyMapping,
+      existingComponents: remap,
+    );
+    if (remap.isEmpty) return copy;
+    final merged = project.copyWith(
+      components: [...project.components, ...copy.preview.components],
+      articles: [
+        ...project.articles,
+        for (final command in copy.dependencies.whereType<AddArticles>())
+          ...command.articles,
+      ],
+    );
+    final included = ArticleRelations(merged).includedPieces(merged.components);
+    for (final item in copy.preview.components) {
+      final owner = item.procurement.includedInComponentId;
+      if (owner == null || !remap.containsValue(owner)) continue;
+      final same = sameDocument && remap[owner] == owner;
+      final parent = existing[owner];
+      final parts =
+          parent?.articleId == null
+              ? null
+              : project.articleById(parent!.articleId!)?.composition.parts;
+      final declared =
+          parts?.any(
+            (p) =>
+                p.articleId == item.articleId &&
+                p.role == ArticlePartRole.assemblyMember,
+          ) ??
+          false;
+      if ((!same || declared) &&
+          (included[item.id] == null ||
+              included[item.id] != item.quantity.baseUnits))
+        throw conflict;
+    }
+    return copy;
+  }
+
   Sheet _destination(Sheet target, CaptionLayers layers, String? link) {
     final sheet = layers.apply(target);
     return link != null && target.lineSourceId == null
@@ -742,6 +889,7 @@ class SchematicSelection {
     Map<String, String> propertyMapping = const {},
     bool wholeSheet = false,
     bool independentLinks = false,
+    Map<String, String> existingComponents = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) =>
@@ -752,6 +900,7 @@ class SchematicSelection {
         propertyMapping: propertyMapping,
         wholeSheet: wholeSheet,
         independentLinks: independentLinks,
+        existingComponents: existingComponents,
         memberIds: memberIds,
         mappedArticles: mappedArticles,
       ).last!;
@@ -763,6 +912,7 @@ class SchematicSelection {
     Map<String, String> propertyMapping = const {},
     bool wholeSheet = false,
     bool independentLinks = false,
+    Map<String, String> existingComponents = const {},
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
   }) sync* {
@@ -855,6 +1005,7 @@ class SchematicSelection {
     final components = <Component>[];
     final strips = <TerminalStrip>[];
     final componentIds = {
+      ...existingComponents,
       for (final c in data.components) c.id: allocate(c.id, 'component'),
     };
     final terminals = {
@@ -1032,13 +1183,41 @@ class SchematicSelection {
     MountingLayout? layout;
     if (view != null) {
       final original = data.mountingLayoutById(view.layoutId)!;
+      final railIds = {
+        for (final rail in original.rails) rail.id: newId('rail'),
+      };
+      final placementIds = {
+        for (final p in original.placements) p.id: newId('placement'),
+      };
+      final barIds = {for (final b in original.busbars) b.id: newId('bar')};
+      final anchors = {...railIds, ...placementIds, ...barIds};
       layout = original.copyWith(
         id: newId('layout'),
+        busbars: [
+          for (final b in original.busbars)
+            b.copyWith(
+              id: barIds[b.id]!,
+              materialComponentId: componentIds[b.materialComponentId],
+            ),
+        ],
+        openings: [
+          for (final h in original.openings)
+            h.remap(newId('opening'), anchors[h.ownerId]),
+        ],
+        measures: [
+          for (final m in original.measures) m.remap(newId('measure')),
+        ],
         surfaceComponentId: componentIds[original.surfaceComponentId],
+        enclosureComponentId: componentIds[original.enclosureComponentId],
+        rails: [
+          for (final rail in original.rails)
+            rail.remap(railIds[rail.id]!, componentIds),
+        ],
         placements: [
           for (final placement in original.placements)
             placement.copyWith(
-              id: newId('placement'),
+              id: placementIds[placement.id]!,
+              railId: railIds[placement.railId],
               componentId: componentIds[placement.componentId]!,
             ),
         ],

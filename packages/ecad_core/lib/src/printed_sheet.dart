@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
+import 'dart:math' as math;
+
 import 'bom.dart';
 import 'catalog.dart';
+import 'cabinet_analysis.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'print_geometry.dart' show LayoutRect, segmentIntersects;
 import 'printed_annotations.dart';
 import 'report_pagination.dart';
 import 'resolver.dart';
@@ -603,24 +607,110 @@ final class PrintedMounting {
     for (final placement in _placements ?? layout.placements)
       placement.id: PrintedPlacement._(this, placement),
   });
+  static String surfaceCaption(
+    MountingLayout layout,
+    String language,
+    MountingProjection projection,
+  ) {
+    final text = Msg.surfaceMm(
+      Languages.decimal(layout.widthMm.toString(), language),
+      Languages.decimal(layout.heightMm.toString(), language),
+    ).render(language);
+    return projection.mirrored && !projection.holesOnly
+        ? '${projection.label.render(language)} · $text'
+        : text;
+  }
+
   late final caption =
       view.showSurfaceDimensions
-          ? Msg.surfaceMm(
-            Languages.decimal(layout.widthMm.toString(), _drawing.language),
-            Languages.decimal(layout.heightMm.toString(), _drawing.language),
-          ).render(_drawing.language)
+          ? surfaceCaption(layout, _drawing.language, view.projection)
           : null;
+
+  // A locked sheet must also survive export with the widest line preset.
+  static const maximumStrokeMm = .70;
+  late final _inkWindow = LayoutRect.fromLTWH(
+    view.originMm.x,
+    view.originMm.y,
+    view.viewport.width / transform.unitsPerMm,
+    view.viewport.height / transform.unitsPerMm,
+  ).inflate(
+    math.max(.9, maximumStrokeMm / transform.paper.mmPerUnit) /
+        2 /
+        transform.unitsPerMm,
+  );
+
+  bool _cutoutVisible(DrillingPoint point) {
+    final r = point.bounds;
+    return _inkWindow.overlaps(
+      LayoutRect.fromLTWH(r.x, r.y, r.width, r.height),
+    );
+  }
+
+  bool _measureVisible(MountingMeasure m) => m
+      .strokes(transform.unitsPerMm, 0)
+      .any((line) => segmentIntersects(line.a, line.b, _inkWindow));
+
+  late final _analysis = CabinetAnalysis(_drawing.resolver, layout);
   late final List<Object?> _parts = [
-    layout.toJson(),
-    caption,
-    for (final item in items.values)
-      (
-        item.width,
-        item.height,
-        item.label,
-        item.dimensions,
-        _target(item.target),
-      ),
+    (layout.widthMm, layout.heightMm, caption),
+    if (view.projection.holesOnly || view.projection.mirrored)
+      _drawing.language,
+    for (final (i, opening) in layout.openings.indexed)
+      if (_analysis.geometry.resolve(opening) case final point?)
+        if (_cutoutVisible(point))
+          (
+            view.projection.holesOnly ? i : null,
+            point.round,
+            point.centerMm,
+            point.widthMm,
+            point.heightMm,
+          ),
+    if (view.showMeasures)
+      for (final (i, m) in layout.measures.indexed)
+        if (_measureVisible(m)) (i, m.fromMm, m.toMm, m.lineStart, m.lineEnd),
+    if (!view.projection.holesOnly) ...[
+      for (final (i, bar) in layout.busbars.indexed)
+        if (visibleInMountingView(bar.envelope, sheet))
+          (
+            i,
+            bar.conductor,
+            bar.startMm,
+            bar.axis,
+            bar.lengthMm,
+            bar.widthMm,
+            bar.thicknessMm,
+            bar.clearanceMm ?? 0,
+          ),
+      if (!layout.marginsMm.isEmpty) layout.usableArea.toJson(),
+      for (final zone in layout.keepoutsMm)
+        if (visibleInMountingView(zone, sheet)) zone.toJson(),
+      for (final rail in layout.rails)
+        if (visibleInMountingView(rail.bounds, sheet))
+          (
+            rail.startMm,
+            rail.axis,
+            rail.widthMm,
+            rail.lengthMm,
+            rail.reserveStartMm,
+            rail.reserveEndMm,
+            _analysis.printedRailLabel(rail, transform),
+          ),
+      for (final (i, item) in items.values.indexed) ...[
+        if (item.visible)
+          (
+            i,
+            item.placement.centerMm,
+            item.placement.rotation,
+            item.width,
+            item.height,
+            item.label,
+            item.dimensions,
+            item.entry,
+            _target(item.target),
+          ),
+        if (item.clearance case final box?) box.toJson(),
+      ],
+    ],
   ];
 }
 
@@ -634,9 +724,16 @@ final class PrintedPlacement {
   double get width => _size.width!;
   double get height => _size.height!;
   late final bounds = _drawing.resolver.mountingBounds(placement)!;
-  late final visible = visibleInMountingView(bounds, _drawing.sheet);
-  late final label =
-      visible ? _drawing.resolver.fullDesignation(_component) : null;
+  late final field = _drawing.fields.mounting(placement, bounds: bounds);
+  bool get visible => field != null;
+  late final entry = _drawing.resolver.mountingEntry(placement);
+  RectUnits? get clearance {
+    if (placement.clearanceMm.isEmpty) return null;
+    final envelope = placement.clearanceMm.expand(bounds);
+    return visibleInMountingView(envelope, _drawing.sheet) ? envelope : null;
+  }
+
+  String? get label => field?.text;
   late final targets =
       visible
           ? _drawing.navigation(placement.componentId)

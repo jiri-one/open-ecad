@@ -47,6 +47,13 @@ void main() {
         'wire',
         'device',
       });
+      for (final area in [
+        const Rect.fromLTWH(-200, -50, 500, 140),
+        Rect.largest,
+        Rect.zero,
+      ]) {
+        expect(index.scan(area), orderedEquals(index.query(area)));
+      }
       index.insert('device', const Rect.fromLTWH(800, 800, 10, 10));
       expect(index.query(const Rect.fromLTWH(0, 0, 30, 30)), {'wire'});
       index.remove('wire');

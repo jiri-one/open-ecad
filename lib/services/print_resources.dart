@@ -8,35 +8,6 @@ class _PrintResources {
   final PdfDocument? document;
   final _svgImages = <String, String>{};
   final _pdfImages = <String, PdfImage>{};
-  final _greys = <String, String>{};
-
-  bool get monochrome => options.mode == PrintMode.monochrome;
-
-  static int _tone(String colour) {
-    final rgb = int.parse(colour.substring(1), radix: 16);
-    return printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-  }
-
-  String ink(String colour) => switch (options.mode) {
-    PrintMode.colour => colour,
-    PrintMode.monochrome => '#000000',
-    PrintMode.grayscale => _greys.putIfAbsent(colour, () {
-      final grey = _tone(colour);
-      return '#${grey.toRadixString(16).padLeft(2, '0') * 3}';
-    }),
-  };
-
-  String fill(String colour, {bool background = false, bool outlined = false}) {
-    if (!monochrome) return ink(colour);
-    // Keep dark labels legible against pale panels without losing solid marks.
-    if (background ||
-        colour.toLowerCase() == '#ffffff' ||
-        outlined && _tone(colour) >= 224) {
-      return '#ffffff';
-    }
-    return '#000000';
-  }
-
   String svgImage(String data) =>
       _svgImages.putIfAbsent(data, () => svgPrintImage((data, options.mode)));
 
@@ -198,36 +169,30 @@ class _VectorText {
     unicode: true,
   );
 
-  String call(
-    String text,
-    double x,
-    double y,
-    double size, {
-    bool bold = false,
-    bool centered = false,
-    bool symbol = false,
-    String? fill,
-    String data = '',
-    double? width,
-    bool fit = false,
-    PrintedRun? run,
-    GraphicTextLayout? graphic,
-  }) {
-    if (text.isEmpty) return '';
+  String call(PrintText row) {
+    final PrintText(
+      :source,
+      :size,
+      :x,
+      :y,
+      :bold,
+      :centered,
+      :symbol,
+      :fill,
+      :data,
+      :width,
+      :run,
+      :graphic,
+      :line,
+      :glyphSize,
+      :left,
+      :clusters,
+    ) = row;
+    final fit = width != null;
     final style =
         '${bold ? ' font-weight="600"' : ''}'
         '${fill != null ? ' fill="$fill"' : ''}'
         '${symbol ? ' stroke="none"' : ''}';
-    final source = graphic?.source ?? run?.source ?? printSource(text);
-    late final line = run ?? PrintedRun(source, size, bold);
-    final glyphSize = run?.glyphSize ?? size;
-    final left = centered ? x - (width ?? line.width) / 2 : x;
-    late final clusters =
-        graphic?.clusters ??
-        [
-          for (final (:cluster, :x) in line.clusters)
-            (cluster: cluster, origin: Offset(left + x, y)),
-        ];
     final fonts = pdf?.assets ?? ExportFonts.loaded;
     late final direct = clusters.map((c) => c.cluster.base).join() == source;
     final out = StringBuffer();
@@ -250,7 +215,7 @@ class _VectorText {
           run != null || fit ? ' font-family="${ExportFonts.svgFamily}"' : '';
       final length =
           fit
-              ? ' textLength="${_n(width!)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve"'
+              ? ' textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve"'
               : source.startsWith(' ') ||
                   source.endsWith(' ') ||
                   source.contains('  ')
@@ -261,7 +226,7 @@ class _VectorText {
               ? ' text-anchor="${centered ? 'middle' : 'start'}"'
               : '';
       String svgText(String content, String positions) =>
-          '<text$data x="$positions" y="${_n(y)}"$family font-size="${_n(size)}"$style$anchor$length>$content</text>';
+          '<text$data x="$positions" y="${_n(y)}" font-size="${_n(size)}"$family$style$anchor$length>$content</text>';
       final escaped = _escapeXml(source);
       if (fonts == null) return svgText(escaped, _n(x));
 

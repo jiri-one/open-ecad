@@ -78,6 +78,20 @@ Iterable<String> boundTerminals(Device device) => switch (device.symbol) {
   PortBlockSpec(:final ports) => ports.map((p) => p.terminalId),
 };
 
+// Lookup flattens line breaks and may add a disambiguating suffix.
+String _drawingRows(String assigned, String source) {
+  if (!drawingLineBreak.hasMatch(source)) return assigned;
+  final rows =
+      source
+          .split(drawingLineBreak)
+          .map(printedText)
+          .where((s) => s.isNotEmpty)
+          .toList();
+  final name = rows.join(' ');
+  if (name.isEmpty || !assigned.startsWith(name)) return assigned;
+  return rows.join('\n') + assigned.substring(name.length);
+}
+
 class ResolvedPort {
   ResolvedPort._(
     this._resolver, {
@@ -93,6 +107,7 @@ class ResolvedPort {
   final ProjectResolver _resolver;
   final String rawLabel;
   String get label => _resolver.addresses.point(ref)?.label ?? rawLabel;
+  String get _drawingLabel => _drawingRows(label, rawLabel);
   String get address => _resolver.addresses.endpoint(ref) ?? rawLabel;
   final String signal;
   final WireTerminal geometry;
@@ -112,7 +127,7 @@ Iterable<String> lockedComponentIds(EcadProject project) sync* {
   }
   for (final layout in project.mountingLayouts) {
     if (!layouts.contains(layout.id)) continue;
-    if (layout.surfaceComponentId case final id?) yield id;
+    yield* layout.supportIds;
     for (final placement in layout.placements) {
       yield placement.componentId;
     }
@@ -185,11 +200,13 @@ enum PrintedFieldKind {
   address,
 }
 
+typedef PrintedMountingId = ({String sheetId, String placementId});
 typedef PrintedFieldId =
     ({
       PrintedFieldKind kind,
       String? deviceId,
       String? portId,
+      PrintedMountingId? mounting,
       int? captionNumber,
     });
 typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
@@ -200,6 +217,7 @@ final class PrintedField {
     this.memberId,
     this.text, {
     this.deviceId,
+    this.mounting,
     this.pin,
     this.caption,
     this.lines = const [],
@@ -209,12 +227,14 @@ final class PrintedField {
   final String memberId, text;
   final String? deviceId;
   final PrintedPin? pin;
+  final PrintedMountingId? mounting;
   final CaptionRow? caption;
 
   PrintedFieldId get id => (
     kind: kind,
     deviceId: deviceId,
     portId: pin?.port.ref.portId,
+    mounting: mounting,
     captionNumber: caption?.number,
   );
 }
@@ -284,6 +304,24 @@ final class SchematicPrint {
         : PrintedField(PrintedFieldKind.graphic, g.id, text);
   }
 
+  PrintedField? mounting(MountingPlacement p, {RectUnits? bounds}) {
+    final view = sheet.mountingView;
+    if (view == null || view.projection.holesOnly) return null;
+    final box = bounds ?? resolver.mountingBounds(p);
+    if (box == null || !visibleInMountingView(box, sheet)) return null;
+    return PrintedField(
+      PrintedFieldKind.designation,
+      p.componentId,
+      _designation(resolver.components[p.componentId]!),
+      mounting: (sheetId: sheet.id, placementId: p.id),
+    );
+  }
+
+  String _designation(Component c, {String? functionId}) => _drawingRows(
+    resolver.fullDesignation(c, functionId: functionId),
+    resolver.sourceDesignation(c, functionId: functionId),
+  );
+
   PrintedField? address(Device d) =>
       layoutFields(
         d,
@@ -341,12 +379,18 @@ final class SchematicPrint {
           (terminals[d]?.first == true || d.labels.caption != null)) {
         yield caption(
           PrintedFieldKind.designation,
-          resolver.terminalStripLabel(c),
+          _drawingRows(
+            resolver.terminalStripLabel(c),
+            resolver._strips[c.terminal?.stripId]?.reference.full ?? '',
+          ),
         );
       }
       yield caption(
         PrintedFieldKind.number,
-        resolver.printedTerminalKey(c, d.functionId),
+        _drawingRows(
+          resolver.printedTerminalKey(c, d.functionId),
+          resolver.terminalKey(c, d.functionId),
+        ),
       );
       yield* _pinFields(d);
       return;
@@ -354,7 +398,7 @@ final class SchematicPrint {
     if (!custom) {
       yield caption(
         PrintedFieldKind.designation,
-        c == null ? '' : resolver.fullDesignation(c, functionId: d.functionId),
+        c == null ? '' : _designation(c, functionId: d.functionId),
       );
       final subtitle =
           c == null
@@ -572,7 +616,7 @@ class ProjectResolver {
       return null;
     }
     final pin = definition.ports.single;
-    return port(device, pin.id)?.label ?? pin.label;
+    return port(device, pin.id)?._drawingLabel ?? pin.label;
   }
 
   List<SymbolPrimitive> builtinGraphics(
@@ -646,7 +690,10 @@ class ProjectResolver {
       if (options.hidden) continue;
       final text = group
           .map(
-            (p) => [p.label, p.signal].where((s) => s.isNotEmpty).join(' · '),
+            (p) => [
+              p._drawingLabel,
+              p.signal,
+            ].where((s) => s.isNotEmpty).join(' · '),
           )
           .join('/');
       final side =
@@ -972,7 +1019,7 @@ class ProjectResolver {
       ) ||
       layouts.values.any(
         (layout) =>
-            layout.surfaceComponentId == componentId ||
+            layout.supportIds.contains(componentId) ||
             layout.placements.any((p) => p.componentId == componentId),
       ) ||
       hasDependentComponents(componentId) ||
@@ -1116,6 +1163,25 @@ class ProjectResolver {
   List<Vec2> wirePath(Sheet sheet, Wire wire) =>
       SheetRouting(sheet).route(wire).points;
 
+  late final _externalTerminals = <String>{
+    for (final c in project.components)
+      if (c.usage == ComponentUsage.installed && c.cable != null)
+        for (final (end, other) in [
+          (c.cable!.from, c.cable!.to),
+          (c.cable!.to, c.cable!.from),
+        ])
+          if (other.externalTarget != null &&
+              components[end.componentId]?.terminal != null)
+            end.componentId!,
+  };
+
+  bool requiresCableEntry(String? componentId) =>
+      _externalTerminals.contains(componentId);
+
+  CableEntry? mountingEntry(MountingPlacement placement) =>
+      placement.requirements.entry ??
+      (requiresCableEntry(placement.componentId) ? CableEntry.unknown : null);
+
   RectUnits? mountingBounds(MountingPlacement placement) {
     final component = components[placement.componentId];
     if (component == null) return null;
@@ -1136,6 +1202,16 @@ RectUnits rotatedBounds(
   double height,
   double rotation,
 ) {
+  if (rotation % 90 == 0) {
+    final swap = rotation % 180 != 0;
+    final w = swap ? height : width, h = swap ? width : height;
+    return RectUnits(
+      x: center.x - w / 2,
+      y: center.y - h / 2,
+      width: w,
+      height: h,
+    );
+  }
   final corners = [
     for (final x in [-width / 2, width / 2])
       for (final y in [-height / 2, height / 2])
@@ -1180,13 +1256,10 @@ class SheetTransform {
 bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
   final view = sheet.mountingView!;
   final transform = MountingTransform(sheet, view);
-  final topLeft = transform.toMountingMm(view.viewport.topLeft);
-  final bottomRight = transform.toMountingMm(
-    Vec2(
-      view.viewport.x + view.viewport.width,
-      view.viewport.y + view.viewport.height,
-    ),
-  );
+  final topLeft = view.originMm;
+  final bottomRight =
+      topLeft +
+      Vec2(view.viewport.width, view.viewport.height) / transform.unitsPerMm;
   const toleranceMm = 1e-8;
   return boundsMm.x < bottomRight.x - toleranceMm &&
       boundsMm.x + boundsMm.width > topLeft.x + toleranceMm &&
@@ -1195,14 +1268,24 @@ bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
 }
 
 class MountingTransform {
-  MountingTransform(Sheet sheet, this.view) : paper = SheetTransform(sheet);
+  MountingTransform(this.sheet, this.view) : paper = SheetTransform(sheet);
+  final Sheet sheet;
   final SheetTransform paper;
   final MountingView view;
   double get unitsPerMm => 1 / (paper.mmPerUnit * view.scaleDenominator);
+  Vec2 _project(Vec2 local) =>
+      view.projection.mirrored
+          ? Vec2(view.viewport.width - local.x, local.y)
+          : local;
   Vec2 toSheet(Vec2 pointMm) =>
-      view.viewport.topLeft + (pointMm - view.originMm) * unitsPerMm;
+      view.viewport.topLeft + _project((pointMm - view.originMm) * unitsPerMm);
   Vec2 toMountingMm(Vec2 point) =>
-      view.originMm + (point - view.viewport.topLeft) / unitsPerMm;
+      view.originMm + _project(point - view.viewport.topLeft) / unitsPerMm;
+  Vec2 boxOrigin(RectUnits box) => toSheet(
+    view.projection.mirrored ? Vec2(box.x + box.width, box.y) : box.topLeft,
+  );
+  Vec2 surfaceOrigin(MountingLayout layout) =>
+      toSheet(view.projection.mirrored ? Vec2(layout.widthMm, 0) : Vec2.zero);
 }
 
 class ConnectivityIndex {

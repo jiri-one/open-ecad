@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../assistant_actions.dart';
+import '../cabinet_analysis.dart';
+import '../cabinet_totals.dart';
 import '../input_fields.dart';
 import '../model.dart';
 import '../physical_connections.dart';
@@ -123,6 +125,13 @@ final _bridgeEnd = _object({
   'componentId': _id,
   'terminalId': _id,
   'designation': _string,
+});
+
+final _margins = _object({
+  'left': _number,
+  'top': _number,
+  'right': _number,
+  'bottom': _number,
 });
 final _point = _object({'x': _number, 'y': _number});
 final _points = {'type': 'array', 'items': _point};
@@ -305,6 +314,8 @@ final _diagnostic = _object(
     'markerId': _string,
     'potential': _potential,
     'layoutId': _string,
+    'railId': _string,
+    'mechanicalId': _string,
   },
 );
 
@@ -587,7 +598,7 @@ final tools = {
     ),
     Tool(
       'list_sheets',
-      'List sheets in drawing order with dimensions in sheet units and lineSourceId for linked overviews.',
+      'List sheets in drawing order with dimensions in sheet units, lineSourceId for linked overviews and projection settings for mounting views.',
       item: _object(
         {
           'id': _id,
@@ -599,7 +610,14 @@ final tools = {
           'height': _number,
           ..._counts,
         },
-        {'lineSourceId': _id},
+        {
+          'lineSourceId': _id,
+          'layoutId': _id,
+          'projection': _enum(MountingProjection.values),
+          'originMm': _point,
+          'scaleDenominator': _number,
+          'showMeasures': _bool,
+        },
       ),
     ),
     Tool(
@@ -831,7 +849,7 @@ final tools = {
     ),
     Tool(
       'list_articles',
-      'List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. attachments is a count.',
+      'List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. massKg is the declared mass of a complete piece or one metre. attachments is a count.',
       optional: {
         'assigned': _flag,
         'query': InputField.text(256, forbidden: RegExp(r'\u0000')),
@@ -855,6 +873,7 @@ final tools = {
         },
         {
           'rowKey': _string,
+          'massKg': _number,
           'packBaseUnits': _integer,
           'packsToPurchase': _integer,
         },
@@ -932,13 +951,171 @@ final tools = {
       ),
     ),
     Tool(
+      'list_mounting_layouts',
+      'List physical mounting surfaces once, with enclosure and plate IDs, margins and usable depth in millimetres.',
+      item: _object(
+        {
+          'layoutId': _id,
+          'name': _string,
+          'widthMm': _number,
+          'heightMm': _number,
+          'marginsMm': _margins,
+          'rails': _integer,
+          'placements': _integer,
+          'zones': _integer,
+          'openings': _integer,
+          'busbars': _integer,
+          'measures': _integer,
+          'cabinetTotals': _object(
+            {
+              'knownMassKg': _number,
+              'knownLossWatts': _number,
+              'unknownMassCount': _integer,
+              'unknownLossCount': _integer,
+            },
+            {'massKg': _number, 'lossWatts': _number},
+          ),
+        },
+        {
+          'surfaceComponentId': _id,
+          'enclosureComponentId': _id,
+          'usableDepthMm': _number,
+          'floorOffsetMm': _number,
+        },
+      ),
+    ),
+    Tool(
+      'list_mounting_zones',
+      'List the restricted rectangles on a mounting surface in mm, from the top left.',
+      required: {'layoutId': _lookupId},
+      item: _object({
+        'x': _number,
+        'y': _number,
+        'width': _number,
+        'height': _number,
+      }),
+    ),
+    Tool(
+      'list_drilling',
+      'List physical openings once, by centre in mm from the lower left of the front face. A round opening has its diameter in widthMm.',
+      required: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'id': _id,
+          'xMm': _number,
+          'fromBottomMm': _number,
+          'widthMm': _number,
+          'heightMm': _number,
+          'round': _bool,
+        },
+        {'ownerId': _id, 'clearanceMm': _number},
+      ),
+    ),
+    Tool(
+      'list_busbars',
+      'List busbar cuts in mm from the top left. Stock totals include all cuts of the same inventory item across all surfaces. Mechanical placement does not imply electrical connectivity.',
+      required: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'id': _id,
+          'conductor': _string,
+          'axis': _enum(RailAxis.values),
+          'startMm': _point,
+          'lengthMm': _number,
+          'widthMm': _number,
+          'stockStatus': _enum(RailStockStatus.values),
+        },
+        {
+          'requiredStockMm': _number,
+          'stockMm': _integer,
+          'thicknessMm': _number,
+          'clearanceMm': _number,
+          'lossWatts': _number,
+          'materialComponentId': _id,
+        },
+      ),
+    ),
+    Tool(
+      'list_mounting_dimensions',
+      'List measured lengths and dimension endpoints in physical mm from the top left of the surface.',
+      required: {'layoutId': _lookupId},
+      item: _object({
+        'id': _id,
+        'fromMm': _point,
+        'toMm': _point,
+        'axis': _enum(MeasureAxis.values),
+        'offsetMm': _number,
+        'lengthMm': _number,
+      }),
+    ),
+    Tool(
+      'list_cabinet_items',
+      'List components and cuts contributing to the enclosure totals of this layout, across all shared surfaces. Missing mass or internal device and bar losses are unknown.',
+      required: {'layoutId': _lookupId},
+      item: _object(
+        {'id': _id, 'kind': _enum(CabinetItemKind.values), 'layoutId': _id},
+        {
+          'componentId': _id,
+          'massKg': _number,
+          'massIncludedInId': _id,
+          'lossWatts': _number,
+          'lengthMm': _number,
+        },
+      ),
+    ),
+    Tool(
+      'list_din_rails',
+      'List DIN rail cuts in mm. Free length excludes end reserves and occupied profile spans. longestStartMm is an offset along the rail. Stock totals refer to all cuts of the same inventory item.',
+      optional: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'layoutId': _id,
+          'railId': _id,
+          'name': _string,
+          'axis': _enum(RailAxis.values),
+          'startMm': _point,
+          'lengthMm': _number,
+          'widthMm': _number,
+          'reserveStartMm': _number,
+          'reserveEndMm': _number,
+          'stockStatus': _enum(RailStockStatus.values),
+          'freeMm': _number,
+          'longestMm': _number,
+        },
+        {
+          'depthMm': _number,
+          'profileType': _string,
+          'materialComponentId': _id,
+          'requiredStockMm': _number,
+          'stockMm': _integer,
+          'longestStartMm': _number,
+        },
+      ),
+    ),
+    Tool(
       'list_mounting',
-      'List mounting layouts and views for a component. A placement may have no visible sheet. Centers are in millimetres and rotations in degrees.',
+      'List placements even outside visible views. Centers and unrotated dimensions use millimetres, rotation uses degrees. Entry includes unresolved external cables.',
       required: {'componentId': _lookupId},
       item: _object(
-        {'componentId': _id, 'layoutId': _id},
+        {'componentId': _id, 'layoutId': _id, 'designation': _string},
         {
+          'dimensionsMm': _object(
+            {'width': _number, 'height': _number},
+            {'depth': _number},
+          ),
+          'entry': _enum(CableEntry.values),
           'placementId': _id,
+          'railId': _id,
+          'requirements': _object({}, {
+            'clearanceMm': _margins,
+            'frontMm': _number,
+            'minHeightMm': _number,
+            'maxHeightMm': _number,
+            'railType': _string,
+            'lossWatts': _number,
+            'heatSensitive': _bool,
+            'entry': _enum(CableEntry.values),
+          }),
           'centerMm': _point,
           'rotation': _number,
           'sheetId': _id,

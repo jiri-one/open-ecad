@@ -5,8 +5,8 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
+import '../services/cabinet_guides.dart';
 import '../services/document_layout.dart';
-import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import '../app/theme.dart';
 import 'drawing_cursor.dart';
@@ -41,16 +41,77 @@ class MountingCanvas extends StatefulWidget {
   State<MountingCanvas> createState() => _MountingCanvasState();
 }
 
+bool _contains(RectUnits box, Vec2 point) =>
+    point.x >= box.x &&
+    point.x <= box.x + box.width &&
+    point.y >= box.y &&
+    point.y <= box.y + box.height;
+
+class _MountingDrag {
+  _MountingDrag(this.layout, this.start, {this.body, this.rail})
+    : assert((body == null) != (rail == null)),
+      preview = layout;
+
+  final MountingLayout layout;
+  final Vec2 start;
+  final MountingPlacement? body;
+  final DinRail? rail;
+  MountingLayout preview;
+  MountingPlacement? moved;
+  UpdateMountingLayout? shift;
+
+  void update(Vec2 point) {
+    final delta = point - start;
+    if (rail case final r?) {
+      final target =
+          r.startMm + Vec2(delta.x.roundToDouble(), delta.y.roundToDouble());
+      final command = UpdateMountingLayout(
+        layout.copyWith(
+          rails: [
+            for (final item in layout.rails)
+              if (item == r) item.copyWith(startMm: target) else item,
+          ],
+        ),
+      );
+      shift = command;
+      preview = command.resolve(layout);
+      return;
+    }
+    final pos = body!.centerMm + delta;
+    final rounded = Vec2(pos.x.roundToDouble(), pos.y.roundToDouble());
+    final axis = layout.rails.where((r) => r.id == body!.railId).firstOrNull;
+    final target = axis == null ? rounded : axis.point(axis.offsetOf(rounded));
+    final next = body!.copyWith(centerMm: target);
+    moved = next;
+    preview = layout.copyWith(
+      placements: [
+        for (final item in layout.placements)
+          if (item == body) next else item,
+      ],
+    );
+  }
+
+  void commit(EditorController app) {
+    if (!identical(layout, app.activeLayout)) return;
+    if (shift case final command?) {
+      app.executeEdit([command], () => l10n.cabinetMoveDone);
+    } else if (moved case final item?) {
+      app.updatePlacement(item);
+    }
+  }
+}
+
 class _MountingCanvasState extends State<MountingCanvas> {
   final _document = EditorDocument();
-  MountingPlacement? moving;
-  Vec2? start, preview;
+  _MountingDrag? moving;
   final _activePointers = <int>{};
   final _middleDoubleClick = MiddleButtonDoubleClick();
   var transformation = SheetViewportController();
   final images = DrawingImageCache();
   EcadProject? diagnosticSnapshot;
   List<Diagnostic> diagnostics = [];
+  DocumentPage? _warningPage;
+  late Iterable<String> _messages;
   Offset? doubleTapPosition;
   final _surfaceKey = GlobalKey();
   DeviceHoverInfo? _hoverInfo;
@@ -75,6 +136,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   }
 
   List<MountingAnnotation> _annotations = const [];
+  CabinetGuides? _guides;
   ValueChanged<bool>? _overrideDrawingCursor;
 
   bool get _linkCursor =>
@@ -106,6 +168,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     final view = app.sheet.mountingView;
     final layout = app.activeLayout;
     if (view == null ||
+        view.projection.holesOnly ||
         layout == null ||
         !Rect.fromLTWH(
           view.viewport.x,
@@ -115,21 +178,24 @@ class _MountingCanvasState extends State<MountingCanvas> {
         ).contains(point)) {
       return null;
     }
-    final mounting = PrintedDocument(app.project).sheet(app.sheet).mounting;
-    final mm = mounting.transform.toMountingMm(Vec2(point.dx, point.dy));
+    final transform = MountingTransform(app.sheet, view);
+    final mm = transform.toMountingMm(Vec2(point.dx, point.dy));
     for (final placement in layout.placements.reversed) {
-      final item = mounting.items[placement.id]!;
-      if (!item.visible) continue;
+      final component = _resolver!.components[placement.componentId];
+      if (component == null) continue;
+      final dimensions = _resolver!.dimensionsFor(component);
       final relative = (mm - placement.centerMm).rotated(-placement.rotation);
       final body =
-          relative.x.abs() <= item.width / 2 &&
-          relative.y.abs() <= item.height / 2;
+          dimensions.width != null &&
+          dimensions.height != null &&
+          relative.x.abs() <= dimensions.width! / 2 &&
+          relative.y.abs() <= dimensions.height! / 2;
       final label = _annotations.any(
         (a) => a.placementId == placement.id && a.bounds.contains(point),
       );
       if (!body && !label) continue;
-      return item.targets.isNotEmpty
-          ? (placementId: placement.id, componentId: placement.componentId)
+      return _resolver!.canNavigateToComponent(component.id)
+          ? (placementId: placement.id, componentId: component.id)
           : null;
     }
     return null;
@@ -168,7 +234,6 @@ class _MountingCanvasState extends State<MountingCanvas> {
       _activePointers.clear();
       _middleDoubleClick.reset();
       moving = null;
-      preview = null;
       _clearHover();
     }
     images.update(widget.app.sheet.visibleGraphics());
@@ -328,7 +393,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
     MountingLayout layout,
   ) {
     final surface = _surfaceKey.currentContext?.findRenderObject();
-    if (!_hoverAllowed || surface is! RenderBox || !surface.hasSize) {
+    if (transform.view.projection.holesOnly ||
+        !_hoverAllowed ||
+        surface is! RenderBox ||
+        !surface.hasSize) {
       _dismissHover();
       return;
     }
@@ -346,16 +414,16 @@ class _MountingCanvasState extends State<MountingCanvas> {
     if (surface.size.contains(local) && clip.contains(sheetPoint)) {
       final point = transform.toMountingMm(Vec2(sheetPoint.dx, sheetPoint.dy));
       for (final placement in layout.placements.reversed) {
-        final item =
-            PrintedDocument(
-              widget.app.project,
-            ).sheet(widget.app.sheet).mounting.items[placement.id]!;
+        final component = _resolver!.components[placement.componentId];
+        if (component == null) continue;
+        final size = _resolver!.dimensionsFor(component);
         final relative = (point - placement.centerMm).rotated(
           -placement.rotation,
         );
-        if (item.visible &&
-            relative.x.abs() <= item.width / 2 &&
-            relative.y.abs() <= item.height / 2) {
+        if (size.width != null &&
+            size.height != null &&
+            relative.x.abs() <= size.width! / 2 &&
+            relative.y.abs() <= size.height! / 2) {
           hit = placement;
           break;
         }
@@ -390,9 +458,8 @@ class _MountingCanvasState extends State<MountingCanvas> {
     if (!identical(diagnosticSnapshot, app.project)) {
       _middleDoubleClick.reset();
       diagnosticSnapshot = app.project;
+      _guides = null;
       moving = null;
-      start = null;
-      preview = null;
       _resolver = ProjectResolver(app.project);
       _clearHover();
       diagnostics = validateProject(app.project);
@@ -409,19 +476,27 @@ class _MountingCanvasState extends State<MountingCanvas> {
     if (_hoverContext != hoverContext) {
       _middleDoubleClick.reset();
       _hoverContext = hoverContext;
+      _guides = null;
+      moving = null;
       _clearHover();
     }
     final sheet = app.sheet;
     final documentPage = _document.page(app.project, sheet, () {
       if (mounted) setState(() {});
     });
-    final messages = [
-      ...documentPage.diagnostics,
-      if (layout != null)
-        ...diagnostics
-            .where((d) => d.layoutId == layout.id)
-            .map((d) => diagnosticText(app.project, d)),
-    ];
+    if (!identical(documentPage, _warningPage)) {
+      _warningPage = documentPage;
+      final warnings = {
+        ...documentPage.warnings,
+        if (layout != null)
+          ...diagnostics.where((d) => d.layoutId == layout.id),
+      };
+      final project = app.project;
+      // The tooltip can use existing warnings before requesting the full print audit.
+      _messages = warnings
+          .map((warning) => diagnosticText(project, warning))
+          .followedBy(documentPage.layoutMessages);
+    }
     final bounds = SheetTransform(sheet).paperBoundsUnits;
     final palette = EcadColors.forAppearance(app.appearance).canvasPalette;
     final view =
@@ -434,9 +509,12 @@ class _MountingCanvasState extends State<MountingCanvas> {
           ),
         );
     final transform = MountingTransform(sheet, view);
+    if (layout != null) {
+      _guides ??= documentPage.guides;
+    }
     return Column(
       children: [
-        if (widget.showControls || layout == null || messages.isNotEmpty)
+        if (widget.showControls || layout == null || _messages.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Wrap(
@@ -458,6 +536,16 @@ class _MountingCanvasState extends State<MountingCanvas> {
                         : l10n.viewAndScale,
                   ),
                 ),
+                if (layout != null)
+                  TextButton(
+                    onPressed: () => showCabinetSetup(context, app),
+                    child: Text(l10n.cabinetSetup),
+                  ),
+                if (layout != null)
+                  TextButton(
+                    onPressed: () => showCabinetMechanics(context, app),
+                    child: Text(l10n.cabinetMechanics),
+                  ),
                 TextButton(
                   onPressed:
                       layout == null
@@ -466,7 +554,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                   child: Text(l10n.placeComponent),
                 ),
                 TextButton(onPressed: _fit, child: Text(l10n.fitSheet)),
-                LayoutDiagnostics(messages),
+                LayoutDiagnostics(_messages),
               ],
             ),
           ),
@@ -483,27 +571,51 @@ class _MountingCanvasState extends State<MountingCanvas> {
                 Size(bounds.width, bounds.height),
               );
               _surfaceScale = scale;
-              _annotations =
-                  layout == null
-                      ? const []
-                      : prepareMountingAnnotations(
-                        documentPage.printed.mounting,
-                      );
+              final guides =
+                  moving == null ? _guides : _guides?.forDrag(moving!.preview);
+              _annotations = guides?.annotations ?? const [];
+
               Vec2 mm(Offset local) => transform.toMountingMm(
                 Vec2(local.dx / scale + bounds.x, local.dy / scale + bounds.y),
               );
               MountingPlacement? hitTest(Vec2 point) {
-                return (layout?.placements ?? <MountingPlacement>[]).reversed
-                    .where((p) {
-                      final item = documentPage.printed.mounting.items[p.id]!;
-                      final bounds = item.bounds;
-                      return item.visible &&
-                          point.x >= bounds.x &&
-                          point.y >= bounds.y &&
-                          point.x <= bounds.x + bounds.width &&
-                          point.y <= bounds.y + bounds.height;
-                    })
-                    .firstOrNull;
+                if (layout == null ||
+                    view.projection.holesOnly ||
+                    !_contains(view.viewport, transform.toSheet(point))) {
+                  return null;
+                }
+                for (final p in layout.placements.reversed) {
+                  final box = _resolver!.mountingBounds(p);
+                  if (box != null && _contains(box, point)) return p;
+                }
+                return null;
+              }
+
+              void beginDrag(Vec2 point) {
+                if (layout == null ||
+                    view.projection.holesOnly ||
+                    sheet.locked ||
+                    app.showingProposal ||
+                    app.mode != CanvasMode.select ||
+                    app.pastePreview != null ||
+                    !_contains(view.viewport, transform.toSheet(point))) {
+                  return;
+                }
+                final hit = hitTest(point);
+                if (hit != null) {
+                  setState(
+                    () => moving = _MountingDrag(layout, point, body: hit),
+                  );
+                  app.select({hit.id});
+                  return;
+                }
+                for (final rail in layout.rails.reversed) {
+                  if (!_contains(rail.bounds, point)) continue;
+                  setState(
+                    () => moving = _MountingDrag(layout, point, rail: rail),
+                  );
+                  return;
+                }
               }
 
               return CanvasHoverOverlay(
@@ -615,32 +727,17 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                       if (!mounted || _navigationConsumed) {
                                         return;
                                       }
-                                      final point = mm(e.localPosition);
-                                      final hit = hitTest(point);
-                                      if (hit != null && !sheet.locked) {
-                                        setState(() {
-                                          moving = hit;
-                                          start = point;
-                                          preview = hit.centerMm;
-                                          app.select({hit.id});
-                                        });
-                                      }
+                                      beginDrag(mm(e.localPosition));
                                     },
                                     onPanUpdate: (e) {
                                       if (!mounted || _navigationConsumed) {
                                         return;
                                       }
-                                      if (moving != null) {
-                                        setState(() {
-                                          final pos =
-                                              moving!.centerMm +
-                                              mm(e.localPosition) -
-                                              start!;
-                                          preview = Vec2(
-                                            pos.x.roundToDouble(),
-                                            pos.y.roundToDouble(),
-                                          );
-                                        });
+                                      if (moving case final drag?) {
+                                        setState(
+                                          () =>
+                                              drag.update(mm(e.localPosition)),
+                                        );
                                       } else {
                                         transformation.value =
                                             transformation.value.clone()
@@ -654,22 +751,20 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                     },
                                     onPanEnd: (_) {
                                       if (!mounted) return;
-                                      if (moving != null && preview != null) {
-                                        app.updatePlacement(
-                                          moving!.copyWith(centerMm: preview),
-                                        );
+                                      if (!_navigationConsumed &&
+                                          identical(app.sheet, sheet) &&
+                                          identical(
+                                            diagnosticSnapshot,
+                                            app.project,
+                                          )) {
+                                        moving?.commit(app);
                                       }
-                                      setState(() {
-                                        moving = null;
-                                        preview = null;
-                                      });
+                                      setState(() => moving = null);
                                     },
                                     onPanCancel: () {
-                                      if (!mounted) return;
-                                      setState(() {
-                                        moving = null;
-                                        preview = null;
-                                      });
+                                      if (mounted) {
+                                        setState(() => moving = null);
+                                      }
                                     },
                                     child: CustomPaint(
                                       key: const ValueKey('mounting-surface'),
@@ -680,12 +775,13 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                       painter: _MountingPainter(
                                         app,
                                         scale,
-                                        moving?.id,
-                                        preview,
+                                        guides,
+                                        _annotations,
                                         images,
                                         _hoveredLink,
-                                        documentPage.printed,
-                                        documentPage.frame,
+                                        layoutDocument(
+                                          app.project,
+                                        ).firstPageFor(sheet.id).frame,
                                       ),
                                     ),
                                   ),
@@ -711,29 +807,32 @@ class _MountingPainter extends CustomPainter {
   _MountingPainter(
     this.app,
     this.scale,
-    this.movingId,
-    this.preview,
+    this.guides,
+    this.annotations,
     this.images,
     this.activeLink,
-    this.printed,
     this.frame,
   ) : super(repaint: frame.repaint);
-  final PrintedSheet printed;
   final PreparedFrameLayout frame;
   final DrawingImageCache images;
   final String? activeLink;
   final EditorController app;
   final double scale;
-  final String? movingId;
-  final Vec2? preview;
+  final CabinetGuides? guides;
+  final List<MountingAnnotation> annotations;
+  MountingLayout? get layout => guides?.layout;
   void text(Canvas canvas, String text, Offset at, {double size = 11}) {
-    final p = DrawingTextPainter(
-      text,
-      TextStyle(
-        color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
-        fontSize: size,
-        height: 1.25,
+    final p = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(
+          color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
+          fontSize: size,
+          fontFamily: 'NotoSans',
+          height: 1.25,
+        ),
       ),
+      textDirection: TextDirection.ltr,
     )..layout();
     p.paint(canvas, at);
     p.dispose();
@@ -741,8 +840,9 @@ class _MountingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sheet = printed.sheet;
-    final view = sheet.mountingView;
+    final sheet = app.sheet;
+    final view = sheet.mountingView, guides = this.guides;
+    final layout = guides?.layout;
     final paper = SheetTransform(sheet),
         palette = EcadColors.forAppearance(app.appearance).canvasPalette;
     final bounds = paper.paperBoundsUnits;
@@ -758,7 +858,10 @@ class _MountingPainter extends CustomPainter {
     paintFrameLayout(canvas, frame, color: palette.ink);
     canvas.restore();
     for (final graphic in sheet.visibleGraphics()) {
-      final visual = DrawingVisual(graphic, language: printed.language);
+      final visual = DrawingVisual(
+        graphic,
+        language: app.project.documentLanguage,
+      );
       visual.paint(
         canvas,
         ink: palette.ink,
@@ -769,9 +872,8 @@ class _MountingPainter extends CustomPainter {
       );
       visual.dispose();
     }
-    if (view == null) return;
-    final layout = printed.mounting.layout;
-    final t = printed.mounting.transform, u = t.unitsPerMm;
+    if (view == null || layout == null || guides == null) return;
+    final t = MountingTransform(sheet, view), u = t.unitsPerMm;
     Offset point(Vec2 mm) {
       final p = t.toSheet(mm);
       return Offset(p.x, p.y);
@@ -779,8 +881,9 @@ class _MountingPainter extends CustomPainter {
 
     final vp = view.viewport;
     canvas.save();
-    canvas.clipRect(Rect.fromLTWH(vp.x, vp.y, vp.width, vp.height));
-    final origin = point(Vec2.zero);
+    canvas.clipRect(guides.printWindow);
+    final corner = t.surfaceOrigin(layout);
+    final origin = Offset(corner.x, corner.y);
     canvas.drawRect(
       Rect.fromLTWH(
         origin.dx,
@@ -792,8 +895,14 @@ class _MountingPainter extends CustomPainter {
         ..color = palette.muted
         ..style = PaintingStyle.stroke,
     );
-    if (app.showGrid) {
-      for (var x = 0.0; x <= layout.widthMm; x += 50) {
+    if (app.showGrid && !view.projection.holesOnly) {
+      final first = (view.originMm.x / 50).ceil() * 50.0;
+      final last = view.originMm.x + vp.width / u;
+      for (
+        var x = first < 0 ? 0.0 : first;
+        x <= layout.widthMm && x <= last;
+        x += 50
+      ) {
         canvas.drawLine(
           point(Vec2(x, 0)),
           point(Vec2(x, layout.heightMm)),
@@ -801,25 +910,23 @@ class _MountingPainter extends CustomPainter {
         );
       }
     }
-    final mounting =
-        movingId == null
-            ? printed.mounting
-            : printed.withPlacements([
-              for (final original in layout.placements)
-                original.id == movingId
-                    ? original.copyWith(centerMm: preview)
-                    : original,
-            ]);
-    for (final item in mounting.items.values) {
-      final p = item.placement;
+    canvas.restore();
+    guides.paint(canvas, palette.ink, palette.muted, entries: false);
+    canvas
+      ..save()
+      ..clipRect(guides.printWindow);
+    for (final p in guides.visible) {
+      final dimensions = app.resolver.dimensionsFor(
+        app.resolver.components[p.componentId]!,
+      );
       final pos = point(p.centerMm);
       canvas.save();
       canvas.translate(pos.dx, pos.dy);
       canvas.rotate(p.rotation * 3.141592653589793 / 180);
       final rect = Rect.fromCenter(
         center: Offset.zero,
-        width: item.width * u,
-        height: item.height * u,
+        width: dimensions.width! * u,
+        height: dimensions.height! * u,
       );
       canvas.drawRect(rect, Paint()..color = palette.paper);
       canvas.drawRect(
@@ -831,23 +938,26 @@ class _MountingPainter extends CustomPainter {
           ..strokeWidth = 1.5,
       );
       canvas.restore();
-      if (item.dimensions case final dimensions?) {
-        text(canvas, dimensions, pos + const Offset(3, 18), size: 9);
-      }
     }
+    canvas.restore();
     paintMountingAnnotations(
       canvas,
-      prepareMountingAnnotations(mounting),
+      annotations,
       activePlacementId: activeLink,
       ink: palette.ink,
       paper: palette.paper,
       muted: palette.muted,
     );
-    canvas.restore();
-    if (mounting.caption case final caption?) {
+    guides.paint(canvas, palette.ink, palette.muted, entries: true);
+    guides.paintLabels(canvas, palette.ink, palette.muted, outside: true);
+    if (view.showSurfaceDimensions) {
       text(
         canvas,
-        caption,
+        mountingSurfaceCaption(
+          layout,
+          app.project.documentLanguage,
+          view.projection,
+        ),
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
       );
     }

@@ -1051,7 +1051,7 @@
   "specifyFrameOrShowframeNotBoth": "Specify frame or showFrame, not both.",
   "unsupportedProjectFormatOrFormatversion": "Unsupported project format or formatVersion.",
   "tooManyElectricalTerminalsOrReferences": "Too many electrical terminals or references.",
-  "tooManyMountingPlacements": "Too many mounting placements.",
+  "tooManyMountingPlacements": "Too many mounting placements and rails.",
   "tooManySymbolBindings": "Too many symbol bindings.",
   "tooManySymbolPortsOrContinuationMarkers": "Too many symbol ports or continuation markers.",
   "projectExceedsTheDeviceWireOrDrawing": "Project exceeds the device, wire, or drawing element limit.",
@@ -2364,5 +2364,231 @@
         "type": "String"
       }
     }
-  }
+  },
+  "schemaDinRail": "DIN rail",
+  "schemaMountingMargins": "edge clearances",
+  "schemaMountingRequirements": "mounting requirements",
+  "invalidCabinetArea": "Enter a positive usable depth and non-negative margins that leave room on the surface.",
+  "invalidCabinetPart": "Choose an installed physical component for the enclosure.",
+  "cabinetSizeExceeded": "Check the surface dimensions against the assigned mounting plate.",
+  "invalidDinRail": "Enter a name, start point and positive rail dimensions. The combined reserves cannot exceed the length.",
+  "railOutside": "Rail “{rail}” extends beyond the usable surface.",
+  "@railOutside": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railOverlap": "Rails on the same mounting surface overlap.",
+  "railStockInvalid": "Choose installed material measured in metres for the rail profile.",
+  "railStockMissing": "Rail “{rail}” has no material assigned in the bill of materials.",
+  "@railStockMissing": {
+    "placeholders": {
+      "rail": {
+        "type": "String"
+      }
+    }
+  },
+  "railStockUnknown": "No stock length is specified for the DIN rails.",
+  "railStockShort": "The cuts total {cut} mm, more than the installed length of {installed} mm.",
+  "@railStockShort": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "installed": {
+        "type": "int"
+      }
+    }
+  },
+  "mountingNeedsInvalid": "Clearances and internal power loss must be non-negative.",
+  "railNotOnSurface": "The assigned rail must be on the same surface.",
+  "railPositionInvalid": "The component centre must be on the selected rail axis.",
+  "railSpaceInsufficient": "Not enough rail space. Check dimensions, clearances, depth and reserves.",
+  "mountingGapConflict": "Check the clearance from the next component or the edge of the usable surface.",
+  "mountDepthMissing": "Enter the depth of the component and its rail, if any, to check the available depth.",
+  "mountDepthExceeded": "The assembly depth including front clearance exceeds the usable depth.",
+  "mountEntryUnknown": "Confirm where the cable enters for this component.",
+  "mountEntryDistance": "The component is nearer the opposite edge. Check its position relative to the cable entry.",
+  "mountHeatRises": "A sensitive component is directly above a heat source. Check airflow and manufacturer requirements.",
+  "mountingCableStartConflict": "Cannot uniquely match the start of cable {cable}. Check the enclosure and plate of the target surface.",
+  "@mountingCableStartConflict": {
+    "placeholders": {
+      "cable": {
+        "type": "String"
+      }
+    }
+  },
+  "mountingCableEndConflict": "Cannot uniquely match the end of cable {cable}. Check the enclosure and plate of the target surface.",
+  "@mountingCableEndConflict": {
+    "placeholders": {
+      "cable": {
+        "type": "String"
+      }
+    }
+  },
+  "mountMeasureViewport": "The viewport would clip this dimension. The whole dimension and its value were omitted.",
+  "mountMeasureOverlap": "The dimension would overlap another mark. The whole dimension and its value were omitted.",
+  "mountMeasureScale": "The end marks would merge at this scale. The dimension was omitted.",
+  "mountingSupplyConflict": "The target enclosure or plate does not cover the pasted parts. Check the assembly and the quantities supplied.",
+  "railDetachRequired": "Confirm that the components may be detached before removing an occupied rail.",
+  "railMoveConflict": "Keep all attached components at their relative positions when editing the rail.",
+  "railStockExcess": "The installed length of {installed} mm exceeds the total cuts of {cut} mm.",
+  "@railStockExcess": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "installed": {
+        "type": "int"
+      }
+    }
+  },
+  "railStockExact": "The cuts match the installed length.",
+  "cabinetZoneInvalid": "A restricted area must have positive dimensions and lie on the mounting surface.",
+  "cabinetZoneBlocked": "A component or its clearance extends into a restricted area.",
+  "cabinetFloorInvalid": "Enter a non-negative height above the floor for the bottom edge of the surface.",
+  "cabinetHeightInvalid": "Check the minimum and maximum heights of the component centre above the floor.",
+  "cabinetFloorUnknown": "Enter the height of the bottom edge above the floor to check the mounting height.",
+  "cabinetHeightExceeded": "The component centre is outside the specified height range above the floor.",
+  "railTypeInvalid": "Enter a non-empty rail type of up to 200 characters.",
+  "railTypeMismatch": "The profile does not match the required rail type.",
+  "railTypeUnspecified": "Enter the profile type to check it against the required rail type.",
+  "mountEntryPending": "Cable entry?",
+  "railRequired": "The device requires a specific profile. Assign a rail to check compatibility.",
+  "mountMissingLabel": "The component designation did not fit in the drawing.",
+  "mountMissingDimensions": "The component dimensions did not fit in the drawing.",
+  "mountMissingEntry": "The cable entry label did not fit in the drawing.",
+  "mountViewOmission": "{what} View of {layout} from X {x}, Y {y} mm at 1∶{scale}.",
+  "@mountViewOmission": {
+    "placeholders": {
+      "what": {
+        "type": "CoreText"
+      },
+      "layout": {
+        "type": "String"
+      },
+      "x": {
+        "type": "double"
+      },
+      "y": {
+        "type": "double"
+      },
+      "scale": {
+        "type": "double"
+      }
+    }
+  },
+  "mountMissingEntryMark": "The cable entry mark did not fit inside the component.",
+  "mountMissingIndex": "The numbered mark did not fit inside the component.",
+  "mountMissingRailLabel": "The rail name {name} did not fit in the drawing.",
+  "@mountMissingRailLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "automaticImageOmitted": "There is no room on the sheet for the full contact image.",
+  "automaticContinuationOmitted": "There is no room on the sheet for the full interruption point label.",
+  "automaticPlcAddressOmitted": "The PLC address does not fit inside the symbol and is omitted there.",
+  "automaticCaptionOmitted": "There is no room on this sheet for the complete device caption and description.",
+  "automaticPinOmitted": "There is no room on this sheet for the complete pin label.",
+  "automaticTerminalOmitted": "There is no room on this sheet for the complete terminal label.",
+  "mountBodyClipped": "Part of the component in the viewport lies outside the paper.",
+  "mountNumberedOmission": "Mark {index} – {what}",
+  "@mountNumberedOmission": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      },
+      "what": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "schemaMachining": "opening or cutout",
+  "schemaBusbar": "busbar",
+  "schemaMeasure": "dimension",
+  "invalidMass": "Enter a non-negative mass per piece or metre in kg, or leave it blank.",
+  "openingGeometry": "Check the opening dimensions, position and clearance.",
+  "openingOwner": "Before removing a part, transfer its openings to the surface or remove them.",
+  "openingBoundary": "The opening and its clearance must fit within the usable surface and any assigned rail or busbar.",
+  "openingCollision": "Openings overlap or lack their specified clearance.",
+  "openingObstructed": "An obstruction extends into an opening or its clearance.",
+  "invalidMeasure": "A dimension needs two distinct points on the surface and a nonzero measured length.",
+  "invalidBar": "Check the busbar designation, start, length, cross section, clearance and internal loss.",
+  "barBoundary": "Busbar “{bar}” and its clearance exceed the usable space.",
+  "@barBoundary": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barCollision": "Busbar “{bar}” overlaps another part or lacks its specified clearance.",
+  "@barCollision": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barMaterial": "Choose installed stock for the busbar separately from DIN rails and cables.",
+  "barStockMissing": "Busbar “{bar}” has no assigned stock.",
+  "@barStockMissing": {
+    "placeholders": {
+      "bar": {
+        "type": "String"
+      }
+    }
+  },
+  "barStockUnknown": "The installed length of busbar stock is unknown.",
+  "barStockMismatch": "Busbar cuts total {cut} mm. The installed stock length is {stock} mm.",
+  "@barStockMismatch": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      },
+      "stock": {
+        "type": "int"
+      }
+    }
+  },
+  "viewFront": "Front",
+  "viewRear": "Rear",
+  "viewDrill": "Front drilling layout",
+  "viewRearDrill": "Rear drilling layout",
+  "mountHoleDetail": "Details for hole {index} did not fit beside it. See the list of openings for size and position.",
+  "@mountHoleDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountBarDetail": "The label for busbar {index} did not fit beside it. See the busbar list.",
+  "@mountBarDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountMeasureDetail": "Dimension {index} did not fit by its line. See the list of dimensions.",
+  "@mountMeasureDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountHoleMap": "Hole positions H · not to scale",
+  "mountBarClipped": "The paper clips the busbar in this view. Check its length and cross-section.",
+  "mountMeasureClipped": "The paper would clip this dimension. The whole dimension and its value were omitted.",
+  "mountHoleKeyMissing": "The opening key did not fit. Check its position in the list of openings.",
+  "mountBarKeyMissing": "The busbar key did not fit. Check the list of busbars.",
+  "mountMeasureAmbiguous": "The value cannot be matched to a single dimension line. Check the list of dimensions.",
+  "mountTightTitle": "No space was available for the drilling datum. Check for overlap with the title."
 }

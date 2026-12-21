@@ -209,6 +209,69 @@ Canvas, PDF a SVG používají totožné pozice popisků. Živý report má tak�
 rozvržení pro obrazovku i export; stránkování nemění uložené listy ani množství.
 Grafické objekty z PDF nemají automaticky elektrický význam.
 
+`MountingLayout` váže desku, skříň a řezy DIN lišt na ID v inventáři.
+`MountingPlacement` sdílí mezi pohledy polohu, otočení a požadavky na
+osazení. Vazba na lištu míří na konkrétní řez. `CabinetAnalysis` odečítá
+od profilu sjednocení obsazených úseků a koncové rezervy. Při návrhu
+hledá přípustné polohy středu podle rozměrů a otočení kusu, zadaného typu
+lišty, nepřístupných zón a výškových mezí. Výška nad podlahou se počítá od
+dolní hrany plochy. Zakázaný úsek pro dvojici otvorů vzniká průnikem
+osy posunu s obrysem rozšířeným o druhý tvar a předepsaný odstup.
+Výslednou polohu ověří stejná kontrola jako ruční přesun. Návrh nemění projekt.
+
+`UpdateMountingLayout.resolve` posune původní osazení o změnu počátku lišty.
+Smazání obsazené lišty vyžaduje `detachRemovedRails` a zachová souřadnice
+přístrojů z posledního náhledu. Dialog odvozuje pevné polohy otvorů
+i odpojených přístrojů ze stejné upravené lišty. Potvrzení nahradí plochu
+jedním příkazem a ověří zámky všech jejích pohledů. Kontrola překryvu lišt
+udržuje při průchodu podél osy X aktivní intervaly v ose Y. Pro výpočet
+volné délky se obrysy a zóny řadí podle osy kolmé k liště.
+
+`CabinetGuides` sdílí výřez, měřítko i rozvržení popisků mezi editorem,
+kontrolou projektu, SVG a PDF. Rezerva pro nejširší nabízený tah zachová
+stejné popisky při změně tiskových voleb. Tisknutelná část přístroje
+leží uvnitř obrysu, výřezu a papíru. Nezahrnuje překrývající se přístroje,
+jejich obrysové tahy ani mezeru mezi tahy. Podle ní se umístí a oříznou
+značky vstupu, vnitřní označení a čísla v kružnici. Stejná kružnice s číslem
+označuje odpovídající řádek legendy. Na chybějící značky, texty a přesah
+přes okraj papíru upozorní kontrola projektu pro každý výřez zvlášť.
+Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
+zasahovaly nebo nově zasahují přístroje s odstupy.
+
+Pohled `MountingView` nese měřítko, výřez, směr a viditelnost kót.
+`MountingTransform` zrcadlí souřadnice ve výřezu při kresbě i při převodu
+polohy ukazatele zpět do mm. `MountingGeometry` převádí místní polohy otvorů
+a natáčí jejich rozměry podle vlastníka. Vrtací pohled sdílí otvory s čelním
+pohledem. Skryté přístroje nelze vybrat a v kusovníku na ně z vrtacího
+pohledu nevedou odkazy. Rozvržení zohledňuje otvory a tahy kót před
+volbou místa pro popisky. Při tažení zachová index nepohyblivých překážek
+a kresbu vzdálených textů. Nové polohy počítá pro otvory přesunutých
+vlastníků a dotčené popisky. Po potvrzení si list může ponechat pevné
+tahy a možné polohy popisků. Rozvržení znovu ověří jejich obsazení
+ve stejném pořadí jako při první kresbě. Změna geometrie, pohledu, písma,
+jazyka nebo šířky tahu vynutí nový výpočet.
+
+Souběžné kótovací čáry se rozdělují podle směru a vzdálenosti od počátku.
+Hodnota musí být nejblíže vlastní čáře. Obrysy a křížky otvorů jsou pevnou
+geometrií. Popisky a kóty jim uvolní místo. Překrytí otvorů a jejich odstupy
+ověřuje jádro v mm. Tato konstrukční chyba nebrání tisku obou otvorů.
+Zvětšený detail bez měřítka zachovává vzájemné polohy čísel otvorů.
+
+`CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
+hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících
+údajích vrátí známou část a konkrétní položky k doplnění. Kusovník i bilance
+používají `ArticleRelations.includedPieces`. Počty zahrnutých kusů omezuje
+složení artiklu dodávající komponenty. Průchod k nadřazené sestavě se známou
+hmotností pokračuje i přes členy bez vlastní hmotnosti. Kóty a mechanické
+vazby otvorů se přenášejí v příkazu plochy. Šablona a schránka používají
+stejné přemapování ID vlastníků, osazení, řezů a otvorů. Schránka přidává
+zkopírované prvky na cílovou plochu se zachováním jejího ID a pohledů.
+Vazbu na dodávající skříň nebo desku převede na existující komponentu cíle.
+Nedoloženou změnu dodávající sestavy odmítne kódem `mounting_supply_conflict`.
+Schránka nese i roli skříně nebo desky u konců kabelů z jiných ploch.
+Před kopírováním se ověří jednoznačné přiřazení k existujícím dílům.
+Při chybě `mounting_cable_conflict` zpráva určí kabel a dotčený konec.
+
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
 rámeček výslovně vypíná. Obvod, razítko a souřadnicové zóny lze přepínat
@@ -243,6 +306,14 @@ Plátno, SVG a PDF přebírají z `PrintedSheet` vybrané popisky, skupiny svore
 cíle odkazů, viditelnost v montážním výřezu, svázané rámy a fyzické strany
 výkazů. Zámek chrání kresbu při stejném výběru stran a volbách exportu.
 Název a popis projektu v obálce SVG se mohou změnit, pokud nejsou v kresbě.
+Označení osazeného přístroje určuje `SchematicPrint.mounting` pro každý list
+a umístění zvlášť. Stejnou hodnotu používají kresba, zámek a kontrola změn
+textu propojeného bloku. Přístroj mimo výřez do porovnání popisků nevstupuje.
+U montážního výřezu se porovnávají i obrysy odstupů, značky přívodů odvozené
+z kabelů a poloha názvu na volném úseku lišty. Úprava údaje o využitelné hloubce
+sama o sobě kresbu nemění. Ve vrtacím pohledu se posuzuje výsledná poloha
+otvoru včetně posunu nebo otočení jeho nositele. Skryté přístroje, přípojnice
+a vypnuté kóty samy změně nebrání.
 
 Změna odstupu kresby může ovlivnit umístění textu, obrazu kontaktů nebo
 celého výkazu. Rám se porovnává podle tahů, loga a vysázených řádků.
@@ -276,9 +347,21 @@ Pro chybějící znaky se počítá šířka jednoho čtverčíku.
 Validace a data reportů se uchovávají pro neměnný snímek projektu. Stránkování
 sestav má omezenou mezipaměť podle skutečného obsahu tabulky, papíru, pracovní
 oblasti a fontů; posun značky ani textového pole razítka ho znovu nepočítá.
-Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku. Export
-připraví a ověří celý dokument. Náhled úprav rámečku používá data sestav
-z původního snímku a znovu počítá jejich stránkování při změně pracovní oblasti.
+Rámečky a kontroly přesahů se připravují až pro zobrazenou stránku.
+Náhled úprav rámečku používá data sestav z původního snímku a znovu počítá
+jejich stránkování při změně pracovní oblasti.
+
+Dialog exportu po krocích ověří projekt, připraví rozvržení a zkontroluje
+čitelnost vybraných stránek. Změna voleb přeruší předchozí výpočet. Potvrdit
+lze až hotový náhled. PDF i SVG přehrají jeho tiskové příkazy, pokud se
+nezměnil snímek projektu ani načtená písma.
+
+Prostorový index vybere okolí každého řádku. V průniku s otočenými mezemi
+znaku se po 0,02 mm na papíře skládají viditelné tahy, výplně, texty a pixely
+obrázků včetně průhlednosti. Čára uvnitř písmene O může změnit jeho význam
+i bez dotyku s obrysem. Zakrytí pozdější světlou výplní proto kontrola naopak
+ověřuje přímo na obrysu písma. Řádky jednoho prvku se posuzují společně.
+Po vynechání prvku s vlastní kresbou se kontrola opakuje nad zbytkem stránky.
 
 Panel závad po potvrzení změny počká 120 ms a ověří, že neprobíhá gesto.
 Kontrola ve Flutteru postupně prochází stejné kroky jako synchronní
@@ -664,7 +747,12 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_reference_rows`, `list_mounting`) a zapojení (`list_terminals`,
+  `list_reference_rows`, `list_mounting` včetně označení, rozměrů před
+  otočením a vstupu kabelu), plochy, nepřístupné zóny a lišty
+  (`list_mounting_layouts`, `list_mounting_zones`, `list_din_rails`), otvory,
+  přípojnice, kóty a bilanci (`list_drilling`, `list_busbars`,
+  `list_mounting_dimensions`, `list_cabinet_items`)
+  a zapojení (`list_terminals`,
   `list_wiring_ports`, `list_net_terminals`, `list_net_wires`, `list_continuations`).
   Hodnota `netId` platí pro daný stav projektu. Nezapojený fyzický vývod ji nemá.
   `ProjectResolver` vybírá hlavní výskyt podle výslovné volby, zapojovacího

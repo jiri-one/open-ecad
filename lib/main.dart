@@ -26,6 +26,7 @@ Future<void> main(List<String> args) async {
     startupProjectPath: options.projectPath,
     startupError: options.error,
   );
+  await ExportFonts.load();
   runApp(OpenEcadApp(controller: controller));
   unawaited(initialization);
 }

@@ -3,6 +3,8 @@
 import 'article_catalog.dart';
 import 'article_relations.dart';
 import 'bom.dart';
+import 'cabinet_analysis.dart';
+import 'cabinet_totals.dart';
 import 'findings.dart';
 import 'model.dart';
 import 'physical_connections.dart';
@@ -97,6 +99,7 @@ typedef ArticleUse =
       bool incomplete,
       bool duplicate,
       int attachments,
+      double? massKg,
       int? packBaseUnits,
       int? packsToPurchase,
     });
@@ -117,11 +120,40 @@ typedef MountingOccurrence =
     ({
       String componentId,
       String layoutId,
+      String designation,
+      DimensionsMm? dimensionsMm,
+      CableEntry? entry,
       String? placementId,
+      String? railId,
+      MountingRequirements? requirements,
       Vec2? centerMm,
       double? rotation,
       String? sheetId,
     });
+
+final class BusbarUse {
+  BusbarUse(this.bar, Map<String, double> cuts, ProjectResolver resolver)
+    : requiredStockMm = cuts[bar.materialComponentId],
+      stockMm =
+          resolver.components[bar.materialComponentId]?.quantity.baseUnits;
+  final Busbar bar;
+  final double? requiredStockMm;
+  final int? stockMm;
+  RailStockStatus get stockStatus =>
+      RailStockStatus.compare(requiredStockMm, stockMm);
+}
+
+final class RailUse {
+  RailUse._(this._analysis, this.rail, this.requiredStockMm, this.stockMm);
+  final CabinetAnalysis _analysis;
+  String get layoutId => _analysis.layout.id;
+  final DinRail rail;
+  final double? requiredStockMm;
+  final int? stockMm;
+  late final space = _analysis.space(rail);
+  RailStockStatus get stockStatus =>
+      RailStockStatus.compare(requiredStockMm, stockMm);
+}
 
 typedef TerminalConnection =
     ({
@@ -390,6 +422,7 @@ class ProjectQueries {
               incomplete: !a.complete,
               duplicate: catalog.isDuplicate(a),
               attachments: a.attachments.files.length,
+              massKg: a.massKg,
               packBaseUnits: a.packSize?.baseUnits,
               packsToPurchase: row?.packsToPurchase,
             );
@@ -471,6 +504,95 @@ class ProjectQueries {
     );
   }
 
+  QueryPage<MountingLayout> mountingLayouts({
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(_project, window, _project.mountingLayouts);
+
+  QueryPage<RectUnits> mountingZones(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver.layouts[layoutId]?.keepoutsMm ?? const [],
+  );
+
+  final _totals = <String, CabinetTotals>{};
+  CabinetTotals cabinetTotals(String layoutId) {
+    final layout = _resolver.layouts[layoutId];
+    if (layout == null)
+      throw EcadException(Msg.missingId(layoutId), code: 'missing_layout');
+    return _totals.putIfAbsent(
+      layout.enclosureComponentId ?? layout.id,
+      () => CabinetTotals.forLayout(_resolver, layout),
+    );
+  }
+
+  QueryPage<CabinetItem> cabinetItems(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(_project, window, cabinetTotals(layoutId).items);
+
+  QueryPage<DrillingPoint> drilling(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    final layout = _resolver.layouts[layoutId];
+    return QueryPage.fromRows(
+      _project,
+      window,
+      layout == null ? const [] : MountingGeometry(layout).holes,
+    );
+  }
+
+  QueryPage<MountingMeasure> measures(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver.layouts[layoutId]?.measures ?? const [],
+  );
+
+  late final _barCuts = CabinetAnalysis.barLengths(_project);
+
+  QueryPage<BusbarUse> busbars(
+    String layoutId, {
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver.layouts[layoutId]?.busbars.map(
+          (b) => BusbarUse(b, _barCuts, _resolver),
+        ) ??
+        const [],
+  );
+
+  late final _cuts = CabinetAnalysis.cutLengths(_project);
+
+  QueryPage<RailUse> dinRails({
+    String? layoutId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<RailUse> rows() sync* {
+      for (final layout in _project.mountingLayouts) {
+        if (layoutId != null && layout.id != layoutId) continue;
+        final analysis = CabinetAnalysis(_resolver, layout);
+        for (final rail in layout.rails) {
+          final id = rail.materialComponentId;
+          yield RailUse._(
+            analysis,
+            rail,
+            _cuts[id],
+            _resolver.components[id]?.quantity.baseUnits,
+          );
+        }
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
+  }
+
   Iterable<Map<String, Object?>> referenceRows(String deviceId) sync* {
     final source = _devices[deviceId];
     if (source == null)
@@ -513,8 +635,7 @@ class ProjectQueries {
     final layouts =
         _project.mountingLayouts
             .where(
-              (l) =>
-                  l.surfaceComponentId == componentId || l.id == row.layoutId,
+              (l) => l.supportIds.contains(componentId) || l.id == row.layoutId,
             )
             .toList()
           ..sort((a, b) => a.id.compareTo(b.id));
@@ -530,7 +651,16 @@ class ProjectQueries {
           (id) => (
             componentId: componentId,
             layoutId: layout.id,
+            designation: _resolver.fullDesignation(row.component),
+            dimensionsMm:
+                placement == null
+                    ? null
+                    : _resolver.dimensionsFor(row.component),
+            entry:
+                placement == null ? null : _resolver.mountingEntry(placement),
             placementId: placement?.id,
+            railId: placement?.railId,
+            requirements: placement?.requirements,
             centerMm: placement?.centerMm,
             rotation: placement?.rotation,
             sheetId: id,

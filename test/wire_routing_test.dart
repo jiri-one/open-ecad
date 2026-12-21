@@ -9,6 +9,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
@@ -246,6 +247,8 @@ void _expectJog(Sheet sheet, WireRoute route) {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUpAll(ExportFonts.load);
   testWidgets(
     'a segment follows the final pointer, with no history on return or cancel',
     (tester) async {

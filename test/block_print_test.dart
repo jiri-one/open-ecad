@@ -58,6 +58,147 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'each visible cabinet label needs approval and respects its sheet lock',
+    () {
+      final seed = _setup().project;
+      final component = seed.components.single.copyWith(
+        mountingSizeOverrideMm: const DimensionsMm(width: 40, height: 40),
+      );
+      final placement = MountingPlacement(
+        id: 'body',
+        componentId: component.id,
+        centerMm: const Vec2(60, 60),
+      );
+      final project = seed.copyWith(
+        components: [component],
+        mountingLayouts: [
+          MountingLayout(
+            id: 'panel',
+            name: 'Plate',
+            widthMm: 280,
+            heightMm: 240,
+            placements: [placement],
+          ),
+        ],
+        pages: [
+          ...seed.pages,
+          for (final (i, id) in ['front', 'detail', 'crop', 'drill'].indexed)
+            Sheet(
+              id: id,
+              name: id,
+              number: '${i + 2}',
+              type: SheetType.cabinetLayout,
+              locked: id == 'crop' || id == 'drill',
+              showFrame: false,
+              mountingView: MountingView(
+                layoutId: 'panel',
+                projection:
+                    id == 'drill'
+                        ? MountingProjection.drilling
+                        : MountingProjection.front,
+                originMm: id == 'crop' ? const Vec2(100, 0) : Vec2.zero,
+                viewport: const RectUnits(
+                  x: 40,
+                  y: 40,
+                  width: 900,
+                  height: 660,
+                ),
+              ),
+            ),
+        ],
+      );
+      final edit = UpdateComponent(
+        component.copyWith(
+          reference: ComponentReference(localDesignation: 'K42'),
+        ),
+      );
+      final engine = ProjectEngine(project);
+      final effects = applyWithSvgCheck(engine, [
+        edit,
+      ]).where((e) => e.printedField?.mounting != null);
+      expect(
+        effects.map((e) => e.sheetId),
+        unorderedEquals(['front', 'detail']),
+      );
+      for (final e in effects) {
+        final id = e.sheetId!;
+        expect(e.printedField!.mounting, (
+          sheetId: id,
+          placementId: placement.id,
+        ));
+        for (final (p, text) in [
+          (project, e.previousRendered),
+          (engine.project, e.rendered),
+        ]) {
+          final sheet = p.sheetById(id)!;
+          final item =
+              PrintedDocument(p).sheet(sheet).mounting.items[placement.id]!;
+          expect(item.field!.id, e.printedField);
+          expect(item.label, text);
+          final svg = XmlDocument.parse(
+            ProjectExportService().svg(p, sheetId: id),
+          );
+          final label = svg
+              .findAllElements('g')
+              .singleWhere(
+                (g) => g.getAttribute('data-mounting-label') == placement.id,
+              );
+          expect(label.innerText, text);
+        }
+      }
+      final custom = ProjectEngine(project);
+      final schematic = project.pages.first;
+      final rows = applyWithSvgCheck(custom, [
+        SetCaptionOverride(
+          schematic.id,
+          schematic.devices.single.id,
+          CaptionLayout([CaptionEntry('@description')]),
+        ),
+      ]);
+      expect(rows, isNotEmpty);
+      expect(rows.map((e) => e.sheetId), everyElement(schematic.id));
+      final mounted = applyWithSvgCheck(custom, [edit]);
+      expect(
+        mounted.map((e) => e.sheetId),
+        unorderedEquals(['front', 'detail']),
+      );
+      expect(mounted.map((e) => e.rendered), everyElement('-K42'));
+      final detail = engine.project.sheetById('detail')!;
+      final hidden =
+          applyWithSvgCheck(engine, [
+            UpdateSheet(
+              detail.copyWith(
+                mountingView: detail.mountingView!.copyWith(
+                  originMm: const Vec2(100, 0),
+                ),
+              ),
+            ),
+          ]).single;
+      expect(hidden.sheetId, detail.id);
+      expect(hidden.previousRendered, '-K42');
+      expect(hidden.rendered, isNull);
+      final locked = ProjectEngine(
+        project.copyWith(
+          pages: [
+            for (final page in project.pages)
+              if (page.id == 'front') page.copyWith(locked: true) else page,
+          ],
+        ),
+      );
+      expect(
+        () => locked.execute(
+          [edit],
+          expectedRevision: locked.project.revision,
+          confirmBlockText: (effect) => effect.confirm(),
+        ),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+        ),
+      );
+    },
+  );
+
+  test(
     'custom rows, locks and block approval agree with the exported fields',
     () {
       final initial = _setup().project;

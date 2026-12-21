@@ -133,6 +133,7 @@ class SchematicIndex {
     }
     for (final layout in project.mountingLayouts) {
       _known.add(layout.id);
+      _known.addAll(layout.detailIds);
       for (final placement in layout.placements) {
         _known.add(placement.id);
       }

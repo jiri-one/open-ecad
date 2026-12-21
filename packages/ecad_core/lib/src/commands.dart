@@ -369,8 +369,15 @@ sealed class EcadCommand {
         fields({'layout'});
         return AddMountingLayout(MountingLayout.fromJson(map['layout']));
       case 'updateMountingLayout':
-        fields({'layout'});
-        return UpdateMountingLayout(MountingLayout.fromJson(map['layout']));
+        fields({'layout', 'detachRemovedRails'});
+        return UpdateMountingLayout(
+          MountingLayout.fromJson(map['layout']),
+          detachRemovedRails: jsonBool(
+            map,
+            'detachRemovedRails',
+            fallback: false,
+          ),
+        );
       case 'deleteMountingLayout':
         fields({'layoutId'});
         return DeleteMountingLayout(jsonString(map, 'layoutId', max: 128));
@@ -2014,12 +2021,66 @@ class AddMountingLayout extends EcadCommand {
 }
 
 class UpdateMountingLayout extends EcadCommand {
-  const UpdateMountingLayout(this.layout);
+  const UpdateMountingLayout(this.layout, {this.detachRemovedRails = false});
   final MountingLayout layout;
+  final bool detachRemovedRails;
+
+  MountingLayout resolve(MountingLayout previous) {
+    if (previous.rails.isEmpty || previous.placements.isEmpty) return layout;
+    final next = {for (final rail in layout.rails) rail.id: rail};
+    final shifts = <String, Vec2?>{};
+    for (final old in previous.rails) {
+      final rail = next[old.id];
+      if (rail == null) {
+        shifts[old.id] = null;
+      } else if (rail.startMm != old.startMm) {
+        shifts[old.id] = rail.startMm - old.startMm;
+      }
+    }
+    if (shifts.isEmpty) return layout;
+
+    final positions = {for (final (i, p) in layout.placements.indexed) p.id: i};
+    final result = layout.placements.toList();
+    for (final old in previous.placements) {
+      if (!shifts.containsKey(old.railId)) continue;
+      final delta = shifts[old.railId];
+      if (delta == null && !detachRemovedRails) {
+        throw const EcadException(
+          Msg.railDetachRequired,
+          code: 'rail_detach_required',
+        );
+      }
+      final index = positions[old.id];
+      final item = index == null ? null : result[index];
+      final target =
+          delta != null
+              ? old.centerMm + delta
+              : item != null && item.railId == null
+              ? item.centerMm
+              : old.centerMm;
+      // A saved preview may already contain the translated centre.
+      if (item == null ||
+          item.componentId != old.componentId ||
+          item.railId != old.railId && (delta != null || item.railId != null) ||
+          item.centerMm != old.centerMm && item.centerMm != target) {
+        throw const EcadException(
+          Msg.railMoveConflict,
+          code: 'rail_move_conflict',
+        );
+      }
+      result[index!] = item.copyWith(
+        centerMm: target,
+        railId: delta == null ? null : old.railId,
+      );
+    }
+    return layout.copyWith(placements: result);
+  }
+
   @override
   Map<String, Object?> toJson() => {
     'type': 'updateMountingLayout',
     'layout': layout.toJson(),
+    if (detachRemovedRails) 'detachRemovedRails': true,
   };
 }
 

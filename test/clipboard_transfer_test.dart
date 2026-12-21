@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math' show Random;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
@@ -15,6 +16,8 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../packages/ecad_core/test/cabinet_fixture.dart';
+import '../packages/ecad_core/test/mechanics_fixture.dart';
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/support.dart' show block, syntheticProject;
 import 'clipboard_workspace_test.dart' show shortcut;
@@ -53,6 +56,207 @@ void main() {
     addTearDown(app.dispose);
     return app;
   }
+
+  test(
+    'pasting supplied parts reuses the destination assembly or fails before editing',
+    () {
+      final random = Random(620);
+      final sample = mechanicsProject();
+      for (var trial = 0; trial < 40; trial++) {
+        final different = trial.isOdd;
+        final allowed = trial % 4 < 2;
+        final owner = different ? 'other' : 'box';
+        final first = sample.mountingLayouts.single.copyWith(
+          rails: [],
+          busbars: [],
+          measures: [],
+          openings: [sample.mountingLayouts.single.openings.first],
+          placements: [
+            benchItem.copyWith(
+              railId: null,
+              centerMm: Vec2(
+                40 + random.nextInt(170).toDouble(),
+                55 + random.nextInt(135).toDouble(),
+              ),
+            ),
+          ],
+        );
+        final second = first.copyWith(
+          id: 'side',
+          name: 'Side',
+          enclosureComponentId: owner,
+          surfaceComponentId: null,
+          placements: [],
+          openings: [],
+        );
+        final p = sample.copyWith(
+          components: [
+            for (final c in sample.components)
+              if (c.id == 'one')
+                c.copyWith(
+                  procurement: const Procurement(
+                    source: ProcurementSource.included,
+                    includedInComponentId: 'box',
+                  ),
+                )
+              else
+                c,
+            if (different)
+              const Component(
+                id: 'other',
+                designation: '-E2',
+                articleId: 'alt',
+              ),
+          ],
+          articles: [
+            for (final a in sample.articles)
+              if (a.id == 'part_box')
+                a.copyWith(
+                  composition: ArticleComposition(
+                    parts: [
+                      ArticlePart(
+                        articleId: 'part_one',
+                        role: ArticlePartRole.assemblyMember,
+                        count: allowed ? 2 : 1,
+                      ),
+                    ],
+                  ),
+                )
+              else
+                a,
+            if (different)
+              Article(
+                id: 'alt',
+                name: 'Second box',
+                massKg: 9,
+                unit: QuantityUnit.piece,
+                composition: ArticleComposition(
+                  parts: [
+                    if (allowed)
+                      const ArticlePart(
+                        articleId: 'part_one',
+                        role: ArticlePartRole.assemblyMember,
+                      ),
+                  ],
+                ),
+              ),
+          ],
+          mountingLayouts: [first, second],
+          pages: [
+            sample.pages.first,
+            sample.pages.last.copyWith(
+              mountingView: sample.pages.last.mountingView!.copyWith(
+                layoutId: second.id,
+              ),
+            ),
+          ],
+        );
+        requireValidProject(p);
+        final engine = ProjectEngine(p);
+        final fragment = SchematicFragment.capture(
+          project: p,
+          sheet: p.pages.first,
+          selectedIds: {'first'},
+          sessionId: 's',
+          instanceId: 'i',
+          generation: 0,
+        );
+        ClipboardPlacement prepare() => fragment.prepare(
+          project: p,
+          target: p.pages.last,
+          sessionId: 's',
+          instanceId: 'i',
+          generation: 0,
+        );
+        if (!allowed) {
+          expect(
+            prepare,
+            throwsA(
+              isA<EcadException>().having(
+                (e) => e.code,
+                'code',
+                'mounting_supply_conflict',
+              ),
+            ),
+          );
+          expect(engine.project, same(p));
+          continue;
+        }
+        Map<String, int> boxes(EcadProject project) => {
+          for (final row in buildBom(project).articles)
+            if ({'part_box', 'alt'}.contains(row.articleId))
+              row.articleId!: row.toPurchase.knownBaseUnits,
+        };
+        double mass(EcadProject project) =>
+            ProjectQueries(project).cabinetTotals(first.id).massKg! +
+            (different
+                ? ProjectQueries(project).cabinetTotals(second.id).massKg!
+                : 0);
+        engine.execute(prepare().commandsAt(Vec2.zero));
+        final after = engine.project;
+        final dest = after.mountingLayouts.last;
+        final item = dest.placements.single;
+        expect(
+          after
+              .componentById(item.componentId)!
+              .procurement
+              .includedInComponentId,
+          owner,
+        );
+        expect(dest.openings.single.ownerId, item.id);
+        expect(after.components.length, p.components.length + 1);
+        expect(boxes(after), boxes(p));
+        expect(mass(after), mass(p));
+        expect(mass(after), different ? 19 : 10);
+        engine.undo();
+        expect(engine.project.sameContent(p), isTrue);
+        engine.redo();
+        expect(engine.project.sameContent(after), isTrue);
+      }
+    },
+  );
+
+  test(
+    'mounting clipboard remaps owners and stock on the chosen surface',
+    () async {
+      final sample = mechanicsProject();
+      final source = open(
+        sample.copyWith(
+          articles: [
+            for (final a in sample.articles) a.copyWith(note: 'Omit this note'),
+          ],
+        ),
+      );
+      source.selectAll();
+      await source.copySelectionToClipboard();
+      expect(text, isNotEmpty, reason: source.status);
+      expect(text, isNot(contains('Omit this note')));
+      final original = cabinetProject(rails: [], placements: []);
+      final target = open(original);
+      await target.beginClipboardPaste();
+      expect(target.pastePreview, isNull);
+      final copied = target.project.mountingLayouts.single;
+      expect(copied.id, 'panel');
+      expect(copied.surfaceComponentId, 'plate');
+      expect(copied.openings, hasLength(3), reason: target.status);
+      final placement = copied.placements.single;
+      expect(placement.id, isNot('first'));
+      expect(placement.railId, copied.rails.first.id);
+      expect(copied.openings.first.ownerId, placement.id);
+      expect(copied.openings[1].ownerId, isNull);
+      expect(copied.openings.last.ownerId, copied.busbars.single.id);
+      expect(copied.measures.single.fromMm, testMeasure.fromMm);
+      expect(copied.busbars.single.id, isNot('bar'));
+      expect(copied.measures.single.id, isNot('span'));
+      final stock =
+          target.project.componentById(
+            copied.busbars.single.materialComponentId!,
+          )!;
+      expect(target.project.articleById(stock.articleId!)!.name, 'Test bar');
+      target.undo();
+      expect(target.project.sameContent(original), isTrue);
+    },
+  );
 
   Sheet page(String id, String number) =>
       Sheet(id: id, name: id, number: number, showFrame: false);
@@ -1443,9 +1647,14 @@ void main() {
               showFrame: false,
               width: 301,
               height: 300,
+              paperSizeMm: const SizeMm(width: 301, height: 300),
             ),
           ],
         ),
+      );
+      expect(
+        symbolBounds(source.sheet.devices.single).right,
+        greaterThan(schematicContent(target.project, target.sheet).right),
       );
       await target.beginClipboardPaste();
       expect(target.pastePreview, isNotNull);

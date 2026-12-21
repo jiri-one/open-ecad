@@ -752,7 +752,7 @@ List<PortAnnotation> detachedPorts(ProjectResolver resolver, Device device) =>
     );
 
 const _pinSize = 9.0, _maxPinWidth = 180.0;
-Iterable<String> _pinLines(String label) sync* {
+Iterable<String> printedPinLines(String label) sync* {
   for (var line in printSource(label).split(drawingLineBreak)) {
     if (frameTextWidth(line, _pinSize, false) <= _maxPinWidth) {
       yield line.trim();
@@ -792,7 +792,7 @@ List<PortAnnotation> _placePorts(
       result.add(fixed);
       continue;
     }
-    final lines = _pinLines(label).toList();
+    final lines = printedPinLines(label).toList();
     final wrapped = lines.join('\n');
     final width = math.min(
       _maxPinWidth,

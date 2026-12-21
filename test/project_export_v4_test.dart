@@ -12,6 +12,8 @@ import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 
+import 'print_pixels.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
@@ -532,7 +534,7 @@ void main() {
     for (final kind in DeviceKind.values.where(
       (k) => !definitionFor(k).isLogical,
     )) {
-      expect(svg, contains(ProjectExportService.symbolSvg(kind)));
+      expectPrintedSymbol(svg, kind);
     }
   });
 

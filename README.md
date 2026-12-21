@@ -247,6 +247,10 @@ For a structurally valid project, use these additional tools.
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For all other occurrences, including drafts and hidden targets, call `list_cross_references` with the symbol’s `deviceId`. |
 | Which references appear on the drawing? | Call `list_reference_rows` with `deviceId`. Text targets come first, followed by contact rows (`mirror` or `cross`). Each linked row gives the exact `sheetId`, `deviceId` and `reference` in the document language. Unused contacts have no destination. |
+| Which holes, dimensions and bars are on a surface? | Pass its `layoutId` to `list_drilling`, `list_mounting_dimensions` or `list_busbars`. |
+| How much does an enclosure weigh and how much heat does it release? | Check `cabinetTotals` in `list_mounting_layouts`. Use `list_cabinet_items` with the same `layoutId` to identify missing values. |
+| How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
+| Which areas must stay clear? | Pass the surface’s `layoutId` to `list_mounting_zones` for the positions and dimensions of its restricted areas in mm. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | Which contacts are linked? | Use `list_terminal_bridges` for both ends of each bridge and `list_connector_pins` for matching contacts. Pass either `terminalId` to `list_physical_connections` to trace wiring on that side. |
 | How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
@@ -588,6 +592,92 @@ same designation, look for **Cable** before the designation. Renaming or
 replacing the article affects only the selected item. **New cable of this
 type** copies the type, core count and article. Enter the new length and
 ends separately. Recording cable ends leaves the wiring unchanged.
+
+## Cabinet layout
+
+On a cabinet sheet, use **View and scale** to set the surface dimensions.
+Under **Enclosure and DIN rails**, select an enclosure and plate from the
+inventory if needed. Use separate named surfaces for a plate, door or side
+panel. They can share an enclosure. A component already placed on
+any surface cannot also serve as its plate or enclosure.
+Enter usable depth, edge margins and
+restricted areas in millimetres. Keep components and their clearances
+outside the crossed rectangles. A rectangle crossing a rail reduces the
+available length.
+
+Enter the profile type and the start of each rail's centre line. Horizontal
+rails run right and vertical rails run down. The cut length includes the
+reserved ends. Link cuts to installed stock to check for a shortfall, excess
+or unknown length. Purchase pack rounding is separate.
+If other surfaces use the same stock, a sheet template keeps the selected
+cuts and leaves the installed length blank. Enter the length for the new
+surface before using the purchase list.
+
+Choose **Place component** or open **Rail, entry and clearances** for an
+existing placement. Enter the manufacturer's clearances before rotation.
+Enter the required rail type if known. To check mounting heights, enter
+the elevation of the surface's bottom edge and the allowed height range
+of the component centre above the floor. For external terminals, select
+the cable entry edge. An arrow inside the device points inwards from
+that edge. A diamond inside the device marks a direction awaiting
+confirmation. If the mark does not fit, match the circled number in
+the device to the same circled number in the legend. The project check
+identifies parts beyond the paper edge, missing marks and details that
+could not fit in the legend. All sheets still export. Use only the power
+dissipated inside the enclosure and leave unknown losses blank.
+
+**Suggest a rail position** checks the selected rail or searches all rails
+when the component is free on the surface. You can also snap to the nearest
+available space on a selected rail using the entered centre coordinates.
+Review and confirm the position. Other components stay in place. Dragging
+a mounted component follows the rail axis. Drag a free section of the rail
+or edit its start point to move the entire row in one undoable step. A
+collision or insufficient clearance cancels the move. Confirm removal of
+an occupied rail to leave its components in place without the rail. All
+views share the same positions.
+
+### Mechanical views and totals
+
+Choose the front, rear or a drilling layout under **View and scale**. Rear
+views mirror the selected area. The scale and crop apply to this sheet only.
+All views use the same physical positions in millimetres.
+
+Open **Mechanics and totals** to add holes, rectangular cutouts, straight
+busbars and dimensions. Enter positions from the top left of the front face.
+Attach an opening to a device centre or the start of a rail or bar to move
+and rotate it with the part. Drilling coordinates are measured from the
+bottom left of the front face, including on rear views. A dimension measures
+the two specified points on the surface. Match compact references for
+openings (H), dimensions (M) and busbars (B) to the legend or the rows in
+**Mechanics and totals**. On a dense drilling sheet, match the circled
+numbers in the enlarged detail to the legend. Use the listed coordinates
+for drilling. The detail is not to scale. Opening outlines and centre marks
+stay in the drawing, clipped at the crop and paper edges. The project check
+reports overlapping holes and insufficient clearance using their physical
+dimensions. If a label or dimension cannot fit, the export identifies the
+omitted item and the reason.
+
+To copy the mechanical contents, clear the selection and press Ctrl+C.
+Open the destination mounting surface and press Ctrl+V. The copy keeps
+the original coordinates, including the links to the copied owners.
+A part supplied with the enclosure or plate uses the existing supplier
+on the destination surface. When copying between projects, cable ends on
+an enclosure or plate use the corresponding part on the destination
+surface, even if the cable ran to another surface. Within a project,
+ends on other surfaces retain their original targets. A missing or
+ambiguous match stops the paste and identifies the cable and the affected
+end. Check the assembly contents and available quantities before changing
+suppliers.
+
+Record each bar and its conductor separately. Use the manufacturer's dimensions
+and clearances. A conductor label creates no electrical connection. Enter
+the mass of one complete piece or one metre on the article. The totals cover
+all surfaces sharing the enclosure, counting each piece once and using the
+actual cut lengths. For nested assemblies, record the supplying component
+and its included members at each level. The total then uses the complete
+assembly mass even when a member has no separate mass. Enter only internal
+power loss on each placement and bar. Check **Contributors** for missing
+values before using a subtotal.
 
 ## Purchase lists
 
@@ -1152,9 +1242,17 @@ A range includes the sheets between its endpoints in project order. A report
 includes all its pages. PDF bookmarks follow this order and links lead only
 to included destinations. SVG stacks the pages vertically in one file.
 
-Choose colour, grayscale or black and white. You can set a minimum stroke
-width in millimetres on paper. Both formats keep the paper size, text and
-cabinet scale, and omit hidden layers and layers excluded from printing.
+Choose colour, grayscale or black and white. Keep the original line widths
+or choose a minimum of 0.25, 0.35, 0.50 or 0.70 mm on paper. Both formats
+keep the paper size, text and cabinet scale, and omit hidden layers and
+layers excluded from printing.
+
+The export button becomes available when the print check finishes. Click
+the warning icon beside it to see which labels may overlap or be omitted.
+If a line crosses a title block field or a note, use the sheet number and
+field or note ID to locate it. A line inside the opening of a letter such
+as O can change its meaning. The check takes transparent images and masking
+fills into account. Try a narrower stroke or move the text.
 
 Open a report sheet and choose **File → Export current report to CSV…**
 or run the same action from the command palette. CSV quotes each field
@@ -1335,7 +1433,10 @@ python3 -I scripts/check_publication.py
 
 The verification script runs static analysis and tests for the app, core and
 Linux launcher. For PDF converter tests, install the Python environment in
-`.venv-pdf` or set `ECAD_PDF_PYTHON` to its Python executable. On Linux, run
+`.venv-pdf` or set `ECAD_PDF_PYTHON` to its Python executable. To compare the
+rendered SVG and PDF labels, set `ECAD_PDF_PYTHON` and install `rsvg-convert`
+and Noto Sans (`librsvg2-bin` and `fonts-noto-core` on Debian and Ubuntu).
+On Linux, run
 `./scripts/run_canvas_benchmark.sh` separately to measure drawing performance
 under Xvfb with software rendering.
 

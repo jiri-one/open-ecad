@@ -24,6 +24,7 @@ class SpatialIndex<T> {
   int get length => _index.length;
   void insert(T item, Rect bounds) =>
       _index.insert(item, bounds.toLayoutRect());
+  Iterable<T> scan(Rect area) => _index.scan(area.toLayoutRect());
   void remove(T item) => _index.remove(item);
   Set<T> query(Rect area, {bool inclusive = false}) =>
       _index.query(area.toLayoutRect(), inclusive: inclusive);

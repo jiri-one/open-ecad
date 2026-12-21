@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/report_layout.dart';
@@ -76,7 +77,8 @@ void main() {
           final before = jsonEncode(p.toJson());
           final resolver = ProjectResolver(p);
           final sheet = p.pages.single;
-          final annotations = layoutMountingAnnotations(resolver, sheet);
+          final annotations =
+              CabinetGuides.forSheet(resolver, sheet).annotations;
           expect(annotations, hasLength(24));
           expect(
             annotations.map((a) => a.text).toSet(),

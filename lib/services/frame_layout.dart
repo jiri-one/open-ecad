@@ -97,6 +97,12 @@ class PreparedFrameLine {
   final double baseline, fontSize;
   final bool bold;
   double get width => run.width;
+  Rect get boundsMm => Rect.fromLTWH(
+    offset.dx,
+    offset.dy,
+    width,
+    math.max(1, (fontSize * 1.2).roundToDouble()),
+  ).intersect(clip);
 
   void paint(Canvas canvas, Color color) =>
       paintPrintedRun(canvas, run, Offset(offset.dx, baseline), color);

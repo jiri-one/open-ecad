@@ -1,5 +1,6 @@
 import 'model_fixtures.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'print_pixels.dart';
 import 'dart:convert';
 import 'dart:ui' as ui;
 
@@ -12,6 +13,7 @@ import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _palette = CanvasPalette(
@@ -683,13 +685,10 @@ void main() {
       contains('>V</text>'),
     );
     final exporter = ProjectExportService();
+    await ExportFonts.load();
     final svg = exporter.svg(project);
     for (final kind in DeviceKind.values) {
-      expect(
-        svg,
-        contains(ProjectExportService.symbolSvg(kind)),
-        reason: kind.name,
-      );
+      expectPrintedSymbol(svg, kind);
     }
     for (final label in [
       'Třípólový jistič',

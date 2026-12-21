@@ -21,7 +21,7 @@ LocalizedText diagnosticLabel(EcadProject project, Diagnostic diagnostic) {
     diagnostic.text,
     [if (subject != null && subject.isNotEmpty) subject],
     page,
-    diagnostic.deviceId ?? diagnostic.functionId,
+    diagnostic.deviceId ?? diagnostic.functionId ?? diagnostic.mechanicalId,
     diagnostic.portLabel,
     diagnostic.potential,
   );
