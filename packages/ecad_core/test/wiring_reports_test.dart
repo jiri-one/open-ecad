@@ -88,12 +88,11 @@ void main() {
     'devices, cables and strips keep their source identities and physical order',
     () {
       final rows = WiringReports(cableProject()).markings();
-      final sameText = rows.where((r) => r.text == '-W1');
-      expect(sameText.map((r) => r.kind), [
-        MarkingKind.device,
-        MarkingKind.cable,
-      ]);
-      expect(sameText.map((r) => r.sourceId), ['component_W1', 'run']);
+      final names = {
+        for (final row in rows) (row.kind, row.sourceId): row.text,
+      };
+      expect(names[(MarkingKind.device, 'component_W1')], '-W1');
+      expect(names[(MarkingKind.cable, 'run')], '-W1 [2]');
       final p = terminalProject(const {
         'a': Vec2(200, 200),
         'b': Vec2(450, 200),

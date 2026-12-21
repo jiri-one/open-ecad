@@ -685,8 +685,13 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   adresu zdroje tisknou Potenciály i odkazy a vracejí ji dotazy na síť.
   Plátno připraví registr a rozložení značek po dávkách. Rozpracovaný
   registr sdílejí čtenáři téhož snímku.
-  Registr nejdřív obsadí všechny přirozené adresy. Shody rozhodne podle
-  druhu místa a stálého ID, potom doplní přípony do volných adres.
+  Přístroje, svorkovnice, materiál, potenciály a připojovací body sdílejí
+  registr včetně tvarů pro CSV. Nejprve přidělí jména přístrojů a pásů,
+  od nich odvodí označení pater a nakonec přidělí adresy a jména potenciálů.
+  V každé skupině nejdřív obsadí přirozené tvary. Shody rozhodne podle
+  druhu a stálého ID, doplní volnou příponu a ohlásí upozornění.
+  Má-li kabel stejné označení jako přístroj, příponu dostane kabel.
+  V projektu zůstávají obě původní označení.
   Vyhledání upřednostní přesnou adresu i u neumístěného kusu. Úvodní nuly
   lze vynechat v čísle přístroje nebo svorkovnice. U čísla svorky, pinu
   a názvu pokračování jsou významné. Pokud adresa nemá vlastníka, dotaz

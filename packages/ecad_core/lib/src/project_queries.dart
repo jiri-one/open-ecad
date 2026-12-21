@@ -281,7 +281,12 @@ class ProjectQueries {
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
-    final key = designation == null ? null : designationKey(designation);
+    final key =
+        designation == null
+            ? null
+            : designationKey(
+              _resolver.addresses.printedDesignation(designation),
+            );
     if (key == '') {
       throw const EcadException(
         Msg.designationRequired,

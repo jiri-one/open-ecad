@@ -116,7 +116,14 @@ void main() {
       final device = original.components.first;
       final old = ProjectQueries(original);
       final route = old.physicalConnections().items.single;
-      expect(old.components(designation: '-w1').items, hasLength(2));
+      expect(
+        old.components(designation: '-w1').items.single.componentId,
+        device.id,
+      );
+      expect(
+        old.components(designation: '-w1 [2]').items.single.componentId,
+        testCable.id,
+      );
       expect(
         old
             .components(designation: '-w1', cable: false)
@@ -147,11 +154,14 @@ void main() {
       expect(engine.project.sameContent(renamed), isTrue);
 
       engine.execute([UpdateComponent(device.copyWith(designation: '-W8'))]);
-      final both =
-          ProjectQueries(engine.project).components(designation: '-W8').items;
+      final renamedBoth = ProjectQueries(engine.project);
       expect(
-        both.map((r) => r.componentId),
-        unorderedEquals([device.id, testCable.id]),
+        renamedBoth.components(designation: '-W8').items.single.componentId,
+        device.id,
+      );
+      expect(
+        renamedBoth.components(designation: '-W8 [2]').items.single.componentId,
+        testCable.id,
       );
       expect(engine.project.componentById('run')!.cable, testCable.cable);
       expect(engine.project.componentById('run')!.articleId, 'round');

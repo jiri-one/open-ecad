@@ -895,6 +895,17 @@
       }
     }
   },
+  "printedDesignationConflict": "Several items would print as “{name}”. This one is printed as “{printed}”.",
+  "@printedDesignationConflict": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "printed": {
+        "type": "String"
+      }
+    }
+  },
   "componentDesignationIsRepeated": "Component designation \"{designation}\" is repeated.",
   "@componentDesignationIsRepeated": {
     "placeholders": {

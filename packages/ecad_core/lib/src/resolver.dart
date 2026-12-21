@@ -158,11 +158,6 @@ class ProjectResolver {
     StructureContext context, {
     String? functionId,
   }) {
-    final terminal = component.terminal;
-    if (terminal == null)
-      return component.reference?.relativeTo(context) ??
-          component.designation ??
-          '';
     final full = fullDesignation(component, functionId: functionId);
     final owner = contextFor(component);
     final prefix = printedText(owner.prefix);
@@ -189,7 +184,11 @@ class ProjectResolver {
   }
 
   String fullDesignation(Component component, {String? functionId}) {
-    if (component.terminal == null) return component.designation ?? '';
+    if (component.terminal == null) {
+      if (!identical(components[component.id], component))
+        return sourceDesignation(component);
+      return addresses._names[component.id]?.text ?? '';
+    }
     final model = component.electrical;
     final function =
         functionId == null

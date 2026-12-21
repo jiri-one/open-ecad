@@ -1560,6 +1560,21 @@ class _Validation {
   }
 
   Iterable<void> connectivityWarnings() sync* {
+    yield* resolver.prepareAddresses();
+    for (final conflict in resolver.addresses.conflicts) {
+      final ref = conflict.ref;
+      add(
+        'printed_designation_conflict',
+        Msg.printedDesignationConflict(conflict.name, conflict.printed),
+        warning: true,
+        sheetId: conflict.sheetId,
+        componentId: conflict.componentId,
+        deviceId: ref is TerminalRef ? ref.deviceId : null,
+        markerId: ref is ContinuationRef ? ref.markerId : null,
+        orderKey: conflict.printed,
+      );
+      yield null;
+    }
     final firstDevice = <String, String>{};
     late ContinuationIndex continuations;
     for (final index in ContinuationIndex.prepare(project, forAnalysis: true)) {

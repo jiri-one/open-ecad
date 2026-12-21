@@ -297,6 +297,7 @@
   "projectExceedsDomainCollectionLimits": "Projekt překračuje povolený počet položek.",
   "terminalStripReferenceIsInvalid": "Neplatný odkaz na svorkovnici.",
   "terminalStripDesignationIsRepeated": "Označení svorkovnice „{designation}“ se opakuje.",
+  "printedDesignationConflict": "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
   "componentDesignationIsRepeated": "Označení komponenty „{designation}“ se opakuje.",
   "includedSupplyReferencesFormACycle": "Odkazy na součást dodávky tvoří kruh.",
   "continuationRequiresABoundedLabel": "Vyplňte název pokračování v povolené délce.",

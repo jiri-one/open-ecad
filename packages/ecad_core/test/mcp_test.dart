@@ -331,7 +331,16 @@ void main() {
   );
 
   test('CSV cells and relative labels select their owners over stdio', () async {
-    final p = printedForms('en').copyWith(id: project.id, revision: 7);
+    final base = printedForms('en');
+    final p = base.copyWith(
+      id: project.id,
+      revision: 7,
+      components: [
+        ...base.components.take(2),
+        base.components[2].copyWith(designation: '-X\u00a01'),
+        ...base.components.skip(3),
+      ],
+    );
     await file.writeAsString(jsonEncode(p));
     final client = await start();
     final resolver = ProjectResolver(p);
@@ -349,6 +358,9 @@ void main() {
       for (final port in resolver.ports(device)) {
         owner[port.address] = port.ref;
         if (component.terminal != null) candidates.add(port.ref);
+      }
+      if (component.terminal == null) {
+        owner[resolver.fullDesignation(component)] = wire.to;
       }
       if (component.terminal case final assignment?) {
         final strip = p.terminalStripById(assignment.stripId)!;
@@ -409,7 +421,9 @@ void main() {
           BomReportKind.labels
               when row.sourceKey.startsWith('label:terminal:') =>
             [2],
-          BomReportKind.labels when row.sourceKey.startsWith('label:strip:') =>
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:strip:') ||
+                  row.sourceKey.startsWith('label:device:') =>
             [1],
           BomReportKind.labels
               when row.sourceKey.startsWith('label:wireEnd:') =>
@@ -648,10 +662,17 @@ void main() {
       expect(selected.single['cable'], testCable.cable!.toJson());
       expect(selected.single['quantity'], testCable.quantity.toJson());
       expect(selected.single['articleId'], 'flex');
-      final namesakes = await client.pages('list_components', {
-        'designation': '-W1',
-      });
-      expect(namesakes, hasLength(2));
+      expect(selected.single['designation'], '-W1 [2]');
+      expect(
+        await client.pages('list_components', {'designation': "'-W1 [2]"}),
+        selected,
+      );
+      expect(
+        (await client.pages('list_components', {
+          'designation': '-W1',
+        })).single['componentId'],
+        'component_W1',
+      );
       expect(
         (await client.pages('list_components', {
           'cable': false,

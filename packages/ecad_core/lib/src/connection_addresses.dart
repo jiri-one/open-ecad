@@ -13,10 +13,11 @@ String scopedName(String name, String scope) =>
     scope.isEmpty ? name : '$name [$scope]';
 
 final class _Address {
-  _Address(this.id, String label, {this.qualifier})
+  _Address(this.id, String label, {this.qualifier, this.secondary = false})
     : natural = printedText(label);
   final String id, natural;
   final String? qualifier;
+  final bool secondary;
   late final String text;
   final refs = <(String, WireEndpoint)>[];
 }
@@ -45,6 +46,8 @@ final class ConnectionAddresses {
   final _ports = <TerminalRef, PhysicalPoint>{};
   final _leads = <String, int>{};
   final _devices = <String, String>{};
+  final _names = <String, _Address>{};
+  final _renamed = <_Address>[];
   final _strips = <String, _Address>{};
   final _numbers = <String, _Address>{};
   final _tiers = <String, Map<String, _Address>>{};
@@ -66,6 +69,49 @@ final class ConnectionAddresses {
   String? continuation(String id) => _links[id]?.text;
   String stripLabel(TerminalStrip strip) => _strips[strip.id]!.text;
   String terminalNumber(String id) => _numbers[id]!.text;
+  String printedDesignation(String query) {
+    final text = printedText(query);
+    return _issued[text.toLowerCase()]?.text ?? text;
+  }
+
+  Iterable<
+    ({
+      String name,
+      String printed,
+      String? sheetId,
+      WireEndpoint? ref,
+      String? componentId,
+    })
+  >
+  get conflicts sync* {
+    for (final item in _renamed) {
+      final site = item.refs.firstOrNull;
+      yield (
+        name: item.natural,
+        printed: item.text,
+        sheetId: site?.$1,
+        ref: site?.$2,
+        componentId: _names[item.id] == item ? item.id : null,
+      );
+    }
+  }
+
+  String relativeDevice(Device device, Sheet source) {
+    final component = _resolver.components[device.componentId]!;
+    final name = _resolver.fullDesignation(
+      component,
+      functionId: device.functionId,
+    );
+    final owner = _issued[printedTextKey(name)];
+    if (owner == null) return name;
+    final short = _short[owner];
+    if (short != null && short.$1 == source.structure) {
+      final hits = _lookup(short.$2, source.id, forNet: true);
+      if (hits.isNotEmpty && hits.every((hit) => hit.ref.ownerId == device.id))
+        return short.$2;
+    }
+    return owner.text;
+  }
 
   String? relativePort(TerminalRef ref, Sheet source) {
     final owner = _endpoints[ref];
@@ -103,9 +149,15 @@ final class ConnectionAddresses {
     if (context.isEmpty || context != sheet.structure) return;
     final prefix = printedText(context.prefix);
     if (prefix.isEmpty || !address.text.startsWith(prefix)) return;
-    final short = address.text.substring(prefix.length);
-    _short[address] = (context, short);
-    add(short, address);
+    void shorten(_Address owner) {
+      final short = owner.text.substring(prefix.length);
+      _short[owner] = (context, short);
+      add(short, owner);
+    }
+
+    shorten(address);
+    final name = _names[c.id] ?? _terminals[port.node.terminalId]!;
+    if (name != address && name.text.startsWith(prefix)) shorten(name);
     if (byId != address.text && byId.startsWith(prefix)) {
       add(byId.substring(prefix.length), address);
     }
@@ -249,8 +301,18 @@ final class ConnectionAddresses {
     final pin = Msg.reportPin.render(language);
     final other = <_Address>[];
     for (final c in project.components) {
+      if (c.terminal == null && (c.designation?.isNotEmpty ?? false)) {
+        _names[c.id] = _Address(
+          c.id,
+          _resolver.sourceDesignation(c),
+          secondary: c.kind == ComponentKind.material,
+        );
+      }
       final model = c.electrical;
-      if (model == null) continue;
+      if (model == null) {
+        yield null;
+        continue;
+      }
       for (final f in model.functions) {
         if (f.terminalIds.length != 1) continue;
         final t = model.terminalById(f.terminalIds.single);
@@ -376,7 +438,7 @@ final class ConnectionAddresses {
       _strips[strip.id] = _Address(strip.id, strip.reference.full);
       yield null;
     }
-    yield* _allocate(_strips.values, _issued);
+    yield* _allocate(_strips.values.followedBy(_names.values), _issued);
     final groups = <String, List<_Address>>{};
     for (final c in project.components) {
       final stripId = c.terminal?.stripId;
@@ -410,9 +472,7 @@ final class ConnectionAddresses {
       for (final t in model.terminals) {
         final id = t.id;
         final tier = _terminals[id];
-        final base =
-            _devices[id] =
-                tier?.text ?? printedText(_resolver.sourceDesignation(c));
+        final base = _devices[id] = tier?.text ?? _names[c.id]?.text ?? '';
         final sides = _sides[id] ??= {};
         if (c.terminal case final assignment?) {
           for (final entry in assignment.connectionPoints.entries) {
@@ -500,13 +560,13 @@ final class ConnectionAddresses {
         final terminal = _terminals[port.node.terminalId]!;
         if (!identical(terminal, address)) terminal.refs.add(site);
         final c = _resolver.components[occurrence.device.componentId]!;
-        _strips[c.terminal?.stripId]?.refs.add(site);
+        (_names[c.id] ?? _strips[c.terminal?.stripId])?.refs.add(site);
       }
       yield null;
     }
   }
 
-  static Iterable<void> _allocate(
+  Iterable<void> _allocate(
     Iterable<_Address> requests,
     Map<String, _Address> issued,
   ) sync* {
@@ -521,6 +581,7 @@ final class ConnectionAddresses {
 
     final ordered = requests.toList();
     yield* sortInSteps(ordered, (a, b) {
+      if (a.secondary != b.secondary) return a.secondary ? 1 : -1;
       if ((a.qualifier == null) != (b.qualifier == null)) {
         return a.qualifier == null ? -1 : 1;
       }
@@ -529,8 +590,15 @@ final class ConnectionAddresses {
     final collisions = <_Address>[];
     // Reserve all literal names before allocating suffixes that may themselves be pin names.
     for (final item in ordered) {
-      if (item.natural.isEmpty || !issue(item, item.natural))
+      if (item.natural.isEmpty || !issue(item, item.natural)) {
         collisions.add(item);
+        if (item.natural.isNotEmpty &&
+            item.qualifier == null &&
+            issued[printedTextKey(item.natural)]?.natural.toLowerCase() ==
+                item.natural.toLowerCase()) {
+          _renamed.add(item);
+        }
+      }
       yield null;
     }
     final next = <String, int>{};

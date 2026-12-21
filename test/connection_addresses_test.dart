@@ -13,16 +13,22 @@ import '../packages/ecad_core/test/address_scene.dart';
 import '../packages/ecad_core/test/support.dart' show terminalProject;
 import 'localization_test.dart' show pdfText;
 
-Iterable<List<String>> _csvRows(EcadProject project, BomReportKind kind) sync* {
+Iterable<List<String>> _csvRows(
+  EcadProject project,
+  BomReportKind kind, {
+  bool protected = false,
+}) sync* {
   final table = buildWiringTable(project, kind);
   final csv = reportCsv(table.columns, table.rows);
   final cells =
       RegExp(r'"((?:[^"]|"")*)"(?=,|\r\n)')
           .allMatches(csv)
+          .map((m) => m[1]!.replaceAll('""', '"'))
           .map(
-            (m) => m[1]!
-                .replaceAll('""', '"')
-                .replaceFirst(RegExp(r"^'(?=['=+@\-\t\r\n])"), ''),
+            (value) =>
+                protected
+                    ? value
+                    : value.replaceFirst(RegExp(r"^'(?=['=+@\-\t\r\n])"), ''),
           )
           .iterator;
   for (final expected in [table.columns, for (final r in table.rows) r.cells]) {
@@ -31,10 +37,100 @@ Iterable<List<String>> _csvRows(EcadProject project, BomReportKind kind) sync* {
       expect(cells.moveNext(), isTrue);
       row.add(cells.current);
     }
-    expect(row, expected, reason: kind.name);
+    expect(
+      row,
+      protected ? expected.map(csvCellText) : expected,
+      reason: kind.name,
+    );
     if (!identical(expected, table.columns)) yield row;
   }
   expect(cells.moveNext(), isFalse);
+}
+
+void _checkGlobalNames(EcadProject project) {
+  requireValidProject(project);
+  final issues = validateProject(
+    project,
+  ).where((d) => d.code == 'printed_designation_conflict');
+  expect(issues, hasLength(2));
+  expect(issues.every((d) => d.severity == DiagnosticSeverity.warning), isTrue);
+  final resolver = ProjectResolver(project);
+  final registry = resolver.addresses;
+  final tools = ProjectReadTools(project);
+  final exporter = ProjectExportService();
+  final names = <String, WireEndpoint>{};
+  final printed = <String>{};
+  final csv = <String>{};
+  void add(String name, WireEndpoint ref) {
+    for (final form in {name, csvCellText(name)}) {
+      expect(
+        names.putIfAbsent(printedTextKey(form), () => ref),
+        ref,
+        reason: form,
+      );
+    }
+  }
+
+  void check(String text) {
+    final ref = names[printedTextKey(text)]!;
+    expect(
+      tools.call('get_net', {'designation': text})['items'],
+      tools.call('get_net', {'endpoint': ref.toJson()})['items'],
+      reason: text,
+    );
+    final matches =
+        PropertySearch(
+          text,
+          caseSensitive: true,
+        ).preview(resolver, project.documentLanguage).matches;
+    expect(
+      matches.map((m) => m.property.endpoint).nonNulls,
+      contains(ref),
+      reason: text,
+    );
+  }
+
+  for (final sheet in project.pages) {
+    final wire = sheet.wires.single;
+    final device = sheet.devices.single;
+    final c = resolver.components[device.componentId]!;
+    final name = resolver.fullDesignation(c);
+    final label = c.terminal == null ? name : resolver.terminalStripLabel(c);
+    final potential = registry.endpoint(wire.from)!;
+    add(potential, wire.from);
+    add(name, wire.to);
+    add(label, wire.to);
+    for (final port in resolver.ports(device)) {
+      add(port.address, port.ref);
+    }
+    final svg = exporter.svg(project, sheetId: sheet.id);
+    final texts =
+        RegExp(
+          r'<text\b[^>]*>([^<]+)</text>',
+        ).allMatches(svg).map((m) => m[1]!.replaceAll('&apos;', "'")).toList();
+    for (final expected in [label, potential]) {
+      final text = texts.firstWhere((value) => value == expected);
+      expect(printed.add(text), isTrue, reason: text);
+      check(text);
+    }
+    for (final form in [name, csvCellText(name)]) {
+      final results =
+          tools.call('list_components', {'designation': form})['items'] as List;
+      expect(results.single['componentId'], c.id);
+    }
+  }
+  expect(printed, hasLength(6));
+  for (final kind in BomReportKind.wiringReports) {
+    for (final row in _csvRows(project, kind, protected: true)) {
+      for (final cell in row) {
+        if (names.containsKey(printedTextKey(cell))) {
+          check(cell);
+          csv.add(cell);
+        }
+      }
+    }
+  }
+  expect(csv, containsAll(printed.map(csvCellText)));
 }
 
 void _roundTrip(EcadProject p, bool collision) {
@@ -229,6 +325,24 @@ void main() {
       },
     );
 
+    test(
+      'printed device, strip and potential names stay distinct in $language',
+      () {
+        for (final accent in [true, false]) {
+          for (final block in [true, false]) {
+            final p = nameCollision(language, accent: accent, block: block);
+            _checkGlobalNames(p);
+            _checkGlobalNames(
+              p.copyWith(
+                components: p.components.reversed.toList(),
+                pages: p.pages.reversed.toList(),
+                continuationLinks: p.continuationLinks.reversed.toList(),
+              ),
+            );
+          }
+        }
+      },
+    );
     test('SVG and CSV addresses find the same contacts in $language', () {
       for (final (i, label)
           in [

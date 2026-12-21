@@ -69,13 +69,7 @@ class ContinuationText {
         landing == null ? null : sheet.deviceById(landing.deviceId);
     late final component = resolver.components[device?.componentId];
     late final relativeDevice =
-        component == null
-            ? ''
-            : resolver.relativeDesignation(
-              component,
-              source.structure,
-              functionId: device?.functionId,
-            );
+        device == null ? '' : resolver.addresses.relativeDevice(device, source);
     late final address =
         landing == null ? '' : resolver.addresses.endpoint(landing) ?? '';
     late final relativeAddress =

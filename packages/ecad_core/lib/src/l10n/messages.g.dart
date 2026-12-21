@@ -607,6 +607,11 @@ abstract final class Msg {
       CoreText._('terminalStripDesignationIsRepeated', {
         'designation': designation,
       });
+  static CoreText printedDesignationConflict(String name, String printed) =>
+      CoreText._('printedDesignationConflict', {
+        'name': name,
+        'printed': printed,
+      });
   static CoreText componentDesignationIsRepeated(String designation) =>
       CoreText._('componentDesignationIsRepeated', {
         'designation': designation,
@@ -1844,6 +1849,8 @@ const _messages = {
     'terminalStripReferenceIsInvalid': "Neplatný odkaz na svorkovnici.",
     'terminalStripDesignationIsRepeated':
         "Označení svorkovnice „{designation}“ se opakuje.",
+    'printedDesignationConflict':
+        "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
     'componentDesignationIsRepeated':
         "Označení komponenty „{designation}“ se opakuje.",
     'includedSupplyReferencesFormACycle':
@@ -2868,6 +2875,8 @@ const _messages = {
     'terminalStripReferenceIsInvalid': "Terminal strip reference is invalid.",
     'terminalStripDesignationIsRepeated':
         "Terminal strip designation \"{designation}\" is repeated.",
+    'printedDesignationConflict':
+        "Several items would print as “{name}”. This one is printed as “{printed}”.",
     'componentDesignationIsRepeated':
         "Component designation \"{designation}\" is repeated.",
     'includedSupplyReferencesFormACycle':

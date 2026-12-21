@@ -313,6 +313,51 @@ EcadProject printedForms(String language) {
   );
 }
 
+EcadProject nameCollision(
+  String language, {
+  required bool accent,
+  required bool block,
+}) {
+  final base = printedForms(language);
+  final tier = base.pages.first, plug = base.pages[2], supply = base.pages[3];
+  final device = plug.devices.single;
+  final part = base.componentById(device.componentId)!;
+  final strip = base.terminalStrips.first;
+  return base.copyWith(
+    terminalStrips: [
+      strip.copyWith(
+        reference: ComponentReference(
+          localDesignation: accent ? 'Ve\u030ctev' : 'X  1',
+        ),
+      ),
+    ],
+    components: [
+      base.components.first,
+      part.copyWith(designation: accent ? '-Větev' : '-X 1'),
+      base.components[3],
+    ],
+    continuationLinks: [
+      base.continuationLinks.first,
+      base.continuationLinks[2],
+      ContinuationLink(id: 'feed1', label: accent ? '-Větev' : '-X\u00a01'),
+    ],
+    pages: [
+      tier,
+      if (block)
+        suppliedSheet(
+          plug.id,
+          plug.number,
+          blockOccurrence(device),
+          'block_port',
+          link: 'feed0',
+        )
+      else
+        plug,
+      supply,
+    ],
+  );
+}
+
 EcadProject blockReference(String language) {
   final base = terminalProject(const {'upper': Vec2(480, 300)});
   final engine = ProjectEngine(base)..execute(
