@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'dart:async';
+
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
@@ -24,11 +27,34 @@ class _LineViewsDialog extends StatefulWidget {
 }
 
 class _LineViewsDialogState extends State<_LineViewsDialog> {
-  late final index = SingleLineIndex(widget.guard.project);
-  late final source = index.project.sheetById(widget.guard.sheetId!)!;
+  late final project = widget.guard.project;
+  late final source = project.sheetById(widget.guard.sheetId!)!;
+  SingleLineIndex? index;
   final viewport = SchematicViewportController();
   SingleLinePreview? preview;
   String? failure;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_prepare());
+  }
+
+  Future<void> _prepare() async {
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted) return;
+    final clock = Stopwatch()..start();
+    for (final result in SingleLineIndex.prepare(project)) {
+      if (result != null) {
+        setState(() => index = result);
+        return;
+      }
+      if (clock.elapsedMicroseconds < 3000) continue;
+      await Future<void>.delayed(const Duration(milliseconds: 1));
+      if (!mounted || ModalRoute.of(context)?.isActive == false) return;
+      clock.reset();
+    }
+  }
 
   @override
   void dispose() {
@@ -58,7 +84,10 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     setState(() {
       failure = null;
       try {
-        preview = index.preview(source.id);
+        preview = index!.preview(source.id);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && preview != null) viewport.focus();
+        });
       } on EcadException catch (e) {
         failure = e.message;
       }
@@ -104,6 +133,10 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
   );
 
   Widget _comparison() {
+    final index = this.index;
+    if (index == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
     final issues = index.differences;
     if (issues.isEmpty && index.rows.isEmpty) {
       return Center(child: Text(l10n.lineNoFunctions));
@@ -121,12 +154,33 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
   Widget _drawing(SingleLinePreview view) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(
-        l10n.lineSummary(
-          '${fullPageDesignation(view.sheet)} · ${view.sheet.name}',
-          view.sheet.devices.length,
-          view.sheet.graphics.length,
-        ),
+      Row(
+        children: [
+          Expanded(
+            child: Text(
+              l10n.lineSummary(
+                '${fullPageDesignation(view.sheet)} · ${view.sheet.name}',
+                view.sheet.devices.length,
+                view.sheet.graphics.length,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: l10n.zoomOut,
+            onPressed: viewport.zoomOut,
+            icon: const Icon(Icons.zoom_out),
+          ),
+          IconButton(
+            tooltip: l10n.zoomIn,
+            onPressed: viewport.zoomIn,
+            icon: const Icon(Icons.zoom_in),
+          ),
+          IconButton(
+            tooltip: l10n.fitSheet,
+            onPressed: viewport.fit,
+            icon: const Icon(Icons.fit_screen),
+          ),
+        ],
       ),
       if (view.issues.isNotEmpty)
         Flexible(
@@ -137,21 +191,43 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
         ),
       Expanded(
         flex: 4,
-        child: SchematicCanvas(
-          key: const ValueKey('line-view-preview'),
-          sheet: view.sheet,
-          project: view.result,
-          selectedIds: const {},
-          mode: CanvasMode.pan,
-          showGrid: false,
-          readOnly: true,
-          palette: EcadColors.of(context).canvasPalette,
-          controller: viewport,
-          onSelectionChanged: (_) {},
-          onMoveDevices: (_) {},
-          onPlaceDevice: (_, _) {},
-          onConnect: (_, _, _) {},
-          onDeleteWire: (_) {},
+        child: CallbackShortcuts(
+          bindings: {
+            const SingleActivator(LogicalKeyboardKey.home): viewport.fit,
+            const SingleActivator(LogicalKeyboardKey.add): viewport.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.equal): viewport.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.equal, shift: true):
+                viewport.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.numpadAdd):
+                viewport.zoomIn,
+            const SingleActivator(LogicalKeyboardKey.minus): viewport.zoomOut,
+            const SingleActivator(LogicalKeyboardKey.numpadSubtract):
+                viewport.zoomOut,
+            const SingleActivator(LogicalKeyboardKey.arrowLeft):
+                () => viewport.panBy(const Offset(-48, 0)),
+            const SingleActivator(LogicalKeyboardKey.arrowRight):
+                () => viewport.panBy(const Offset(48, 0)),
+            const SingleActivator(LogicalKeyboardKey.arrowUp):
+                () => viewport.panBy(const Offset(0, -48)),
+            const SingleActivator(LogicalKeyboardKey.arrowDown):
+                () => viewport.panBy(const Offset(0, 48)),
+          },
+          child: SchematicCanvas(
+            key: const ValueKey('line-view-preview'),
+            sheet: view.sheet,
+            project: view.result,
+            selectedIds: const {},
+            mode: CanvasMode.pan,
+            showGrid: false,
+            readOnly: true,
+            palette: EcadColors.of(context).canvasPalette,
+            controller: viewport,
+            onSelectionChanged: (_) {},
+            onMoveDevices: (_) {},
+            onPlaceDevice: (_, _) {},
+            onConnect: (_, _, _) {},
+            onDeleteWire: (_) {},
+          ),
         ),
       ),
     ],
@@ -178,7 +254,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
               ),
               const SizedBox(height: 8),
               Text(
-                index.project.analyses(source)
+                project.analyses(source)
                     ? l10n.lineExplanation
                     : Msg.lineNotAnalysed.render(),
               ),
@@ -198,7 +274,9 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
                   if (view == null)
                     FilledButton(
                       onPressed:
-                          index.project.analyses(source) ? _preview : null,
+                          index != null && project.analyses(source)
+                              ? _preview
+                              : null,
                       child: Text(
                         source.type == SheetType.singleLine
                             ? l10n.linePreviewMulti

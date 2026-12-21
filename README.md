@@ -431,8 +431,9 @@ points to the physical terminals involved. A line between two groups of
 stacked ports represents one conductor per pole in the comparison. The
 groups must have the same size and the order of the ports matters.
 
-Preview the opposite diagram and choose **Create sheet** to add the missing
-functions from the current sheet in one undo step. The new symbols refer
+Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
+to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
+missing functions from the current sheet in one undo step. The new symbols refer
 to the same components, descriptions and terminals. Their connecting lines
 are a snapshot drawn as graphics. They add no wires or parts and stay in
 place if you change the wiring. Existing sheets keep their layout.

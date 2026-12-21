@@ -424,8 +424,10 @@ fyzické svorky. Spoj mezi dvěma skupinami portů ve společných bodech se
 při porovnání rozvine na jeden vodič pro každý pól. Počty portů v obou
 skupinách se musí shodovat a záleží na jejich pořadí.
 
-Prohlédněte si náhled druhého zobrazení a zvolte **Vytvořit list**. Chybějící
-funkce z aktuálního listu se přidají v jednom kroku historie. Nové značky
+V náhledu druhého zobrazení upravíte měřítko klávesami **+** a **−**.
+Šipkami posunete výřez a klávesou **Home** zobrazíte celý list. Volbou
+**Vytvořit list** přidáte chybějící funkce z aktuálního listu v jednom
+kroku historie. Nové značky
 odkazují na stejné kusy, popisy a svorky. Spojnice jsou kresbou současného
 zapojení. Nepřidají vodiče ani kusy a při změně zapojení zůstanou na místě.
 Rozmístění na původních listech se nezmění.

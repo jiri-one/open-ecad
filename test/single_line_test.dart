@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -30,6 +31,55 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('comparison paints its controls before building the index', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, feederViews());
+    await _tap(tester, find.text(l10n.devices).first);
+    await tester.tap(find.byKey(const ValueKey('compare-line-views')));
+    await tester.pump();
+    expect(find.text(l10n.lineDialogTitle), findsOneWidget);
+    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(
+      tester
+          .widget<FilledButton>(
+            find.widgetWithText(FilledButton, l10n.linePreviewMulti),
+          )
+          .onPressed,
+      isNull,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byKey(const ValueKey('line-view-m_Q1')), findsOneWidget);
+    expect(app.undoHistory, isEmpty);
+  });
+
+  testWidgets('keyboard zoom, pan, fit and Escape stay within the preview', (
+    tester,
+  ) async {
+    final app = await _open(tester, feederViews(single: false));
+    final original = app.viewport.worldViewport;
+    await _tap(tester, find.text(l10n.linePreviewSingle));
+    final preview = find.byKey(const ValueKey('line-view-preview'));
+    final viewport = tester.widget<SchematicCanvas>(preview).controller;
+    final fitted = viewport.zoom;
+    await tester.sendKeyEvent(LogicalKeyboardKey.numpadAdd);
+    await tester.pumpAndSettle();
+    expect(viewport.zoom, greaterThan(fitted));
+    final center = viewport.worldViewport!.center;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(viewport.worldViewport!.center.dx, greaterThan(center.dx));
+    await tester.sendKeyEvent(LogicalKeyboardKey.home);
+    await tester.pumpAndSettle();
+    expect(viewport.zoom, closeTo(fitted, 1e-6));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(preview, findsNothing);
+    expect(app.viewport.worldViewport, original);
+    expect(app.undoHistory, isEmpty);
+  });
 
   for (final (language, single) in [('en', true), ('cs', false)]) {
     testWidgets('preview, create and undo the opposite view ($language)', (
