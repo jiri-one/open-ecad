@@ -263,7 +263,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Odkud pochází potenciál? | U vodiče ve výpisu `list_net_wires` nebo `list_physical_connections` najdete v `potential.source` výchozí značku a v `distance` počet překonaných pólů. Při konfliktu se místo výsledného jména zobrazí druhý zdroj v `conflict`. |
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Odkud pochází vlastnost vedení? | Ve výstupu `get_sheet`, `list_net_wires` a `list_physical_connections` najdete u každého údaje v `propertySources` zdrojový list, vodič a hodnotu. Při nevyřešeném rozporu výpis uvede dva zdroje a výslednou hodnotu vynechá. Nástroj `get_sheet` vrátí i místní nastavení. |
-| Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
+| Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed`, `reserved`, `ranges`, `scope`, `fields` a `separator`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
 | Jak přečtu vlastní vlastnost? | Nástroji `list_properties` předejte `componentId`. Pro výskyt přidejte `sheetId` a `deviceId`. Vrátí pouze sdílené definice a u vyplněných hodnot uvede zdroj. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. Volba `convertProfile: true` použije výjimky pro třídy a `aboveMaximum` přepíše volbu číslování z projektu. Kus s hlavním výskytem jen jako odkaz vyberte výslovně podle ID. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
@@ -468,22 +468,48 @@ Na analyzovaných listech se údaje přenášejí přes ohyby a jednoznačné dv
 zůstanou místní údaje na zachovaných částech. Po přesunu nebo přepojení
 se převzaté hodnoty přepočítají.
 
-### Náhled čísel vodičů
+### Číslování vodičů
 
 Vyberte vodič a v panelu **Vlastnosti** zvolte **Náhled čísel vodičů**.
 Vybraný spoj uvidíte nahoře. Čísla se přidělují podle úplného označení
 listu v přirozeném pořadí, pak podle sloupce rámu a polohy. Přesun listu
-v seznamu pořadí nezmění. Každý fyzický vodič dostane jedno číslo, včetně
-automatických spojů a vodičů na zamčených listech. Přes roh číslo pokračuje.
-Na odbočce nebo vývodu vodič končí. Na další analyzovaný list číslo přechází
-jen u výslovného páru značek, pokud na každé končí právě jeden vodič.
+v seznamu pořadí nezmění. Přes roh číslo pokračuje. Na odbočce nebo
+vývodu vodič končí, takže každá strana průchozí svorky dostane vlastní číslo.
+Na další list číslo přechází jen u výslovného páru značek, pokud na každé
+končí právě jeden vodič. Zamčený list si uchová čísla i prázdná místa.
 
 Nastavte předponu, první číslo, krok a nejmenší počet číslic. Pevná čísla
-vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Náhled je
-všechna vynechá už od začátku řady. Porovnává celý text, takže `1` a `01`
-jsou různá čísla. Například při předponě `W`, třech číslicích, začátku 10
-a kroku 10 zadejte u pozdějšího spoje pevné číslo `W010` a rezervujte
-`W020`. První automatické číslo pak bude `W030`.
+vyplňte u jednotlivých spojů. Rezervovaná čísla oddělte čárkami. Při
+předponě `W`, třech číslicích, začátku 10 a kroku 10 zadejte u pozdějšího
+spoje pevné číslo `W010` a rezervujte `W020`. První automatické číslo pak
+bude `W030`. Při kontrole shod se nerozlišuje velikost písmen ani úvodní
+nuly v číselných částech. Kontrola sjednotí zápis diakritiky a odmítne
+neviditelné znaky. Číslo v jedné řadě mohou sdílet pouze vodiče
+stejné sítě se shodně zapsaným pevným číslem.
+
+V **Nastavení číselné řady** můžete začínat znovu podle struktury, listu
+nebo druhu potenciálu. K čítači lze přidat číslo listu a sloupec rámu,
+zvolit oddělovač a rezervovat rozsahy čítače, třeba `1–9, 20–29`.
+Formát se sloupcem vyžaduje rámovou adresu.
+
+Volba **Použít čísla** uloží řadu i přiřazení v jednom kroku. Zavřením
+bez potvrzení se nic nezmění. Nové vodiče a kopie dostanou volná čísla.
+Každé vyjmutí zachová čísla pro jedno vložení ve stejném projektu i po
+opětovném otevření souboru. Při více vyjmutích si uchovejte jednotlivé
+položky schránky. Lze je vložit v libovolném pořadí. Příkaz **Uvolnit čísla
+vyjmutých vodičů** v nastavení ukončí všechny čekající přesuny. Po změně
+vývodu či protějšku, nejednoznačném řezu nebo spojení různých pevných
+čísel zkontrolujte nabídnuté přiřazení. Při smazání můžete číslo rezervovat.
+Pokud ho sdílí více vodičů, rezervace se uplatní po uvolnění posledního.
+
+Číslo posunete přetažením. Pravým tlačítkem obnovíte automatickou polohu.
+Na každé části párové trasy lze polohu upravit zvlášť. V nastavení volbou
+**Zobrazovat čísla vodičů v projektu** ovládáte výkres i tisk. Ruční poloha
+se měří od středu nejdelšího úseku vodiče. Automatické umístění v SVG a PDF
+ovlivňují jen tisknutelné vrstvy. Pokud by některý znak překryl kresbu nebo
+přesáhl okraj papíru, export celé číslo vynechá. V dialogu exportu otevřete
+upozornění s číslem listu, vodičem a důvodem. Výkaz zapojení čísla zachová
+a rozliší pevné a přidělené hodnoty.
 
 Ve vestavěném asistentovi použijte pro stejný příklad název nástroje MCP
 a jeho parametry. Místo `wire_contact` zadejte ID libovolného úseku spoje
@@ -493,8 +519,8 @@ z aktuálního snímku.
 Čti preview_wire_numbering {"prefix":"W","digits":3,"start":10,"step":10,"fixed":[{"wireId":"wire_contact","number":"W010"}],"reserved":["W020"]}
 ```
 
-Zavřením dialogu čísla zahodíte. Po řezu, spojení nebo změně vývodu otevřete
-nový náhled.
+Dotaz pouze čte. Vynechané volby převezme z projektu. U stejného
+`conductorId` porovnejte návrh `number` s uloženým `storedNumber`.
 
 ## Výkazy zapojení
 
@@ -1373,7 +1399,7 @@ Open ECAD je raný prototyp. Rozhraní se testuje v oknech o velikosti
 1024 × 768 a větších. Mobilní rozhraní zatím chybí.
 
 Vlastní přístroje můžete zobrazit blokem s upravitelnými vývody. Chybí editor
-knihovny vlastních značek, rozsáhlý katalog výrobců, ukládání čísel vodičů,
+knihovny vlastních značek, rozsáhlý katalog výrobců,
 kabelové přehledy, podpora DXF a sémantický import z jiných aplikací ECAD.
 
 Otevřený formát `.oecad` používá verzovaný JSON. Editor zapisuje verzi 6

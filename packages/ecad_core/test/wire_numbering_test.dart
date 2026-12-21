@@ -31,7 +31,7 @@ void main() {
       final project = demo.copyWith(
         pages: [
           demo.pages.first,
-          demo.pages[1].copyWith(locked: true),
+          demo.pages[1],
           ...demo.pages.skip(2),
         ],
         frameTemplates: [
@@ -67,10 +67,10 @@ void main() {
       expect(numbering.targets.clear, throwsUnsupportedError);
       expect(
         numbering
-            .preview(reserved: ['01', 'A', 'a'])
+            .preview(reserved: ['01', 'A'])
             .rowsFor(project)
             .map((r) => r.number),
-        ['1', '2'],
+        ['2', '3'],
       );
       expect(jsonEncode(project), snapshot);
     },
@@ -397,7 +397,7 @@ void main() {
     final numbering = WireNumbering(project);
     const pin = (wireId: 'wire_contact', number: '7');
     expect(
-      () => numbering.preview(fixed: [pin, (wireId: 'wire_coil', number: '7')]),
+      () => numbering.preview(fixed: [pin, (wireId: 'wire_coil', number: '07')]),
       _fails('wire_number_in_use'),
     );
     expect(

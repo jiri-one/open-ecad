@@ -131,7 +131,7 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
-      if (name == 'get_net' && error is AmbiguousPort)
+      if (name == 'get_net' && error is AmbiguousPort) ...{
         'candidates': [
           for (final ref in error.candidates) ref.toJson(),
           for (final owner in error.unplaced)
@@ -141,6 +141,11 @@ class ProjectReadTools {
               if (owner.componentId != null) 'componentId': owner.componentId,
             },
         ],
+        if (error.wireCandidates.isNotEmpty)
+          'wireCandidates': [
+            for (final wire in error.wireCandidates) wire.toJson(),
+          ],
+      },
       if (name == 'preview_actions' && error is BlockTextConflict)
         'confirmation': {
           'kind': 'block_text',
@@ -157,6 +162,7 @@ class ProjectReadTools {
     bool oversized() => utf8.encode(jsonEncode(data)).length > limit;
     if (oversized()) {
       data.remove('candidates');
+      data.remove('wireCandidates');
       if (name == 'preview_actions' && error is BlockTextConflict) {
         data['confirmation'] = {
           'kind': 'block_text',
@@ -268,12 +274,16 @@ class ProjectReadTools {
     }
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
-        start: args['start'] as int,
-        step: args['step'] as int,
-        digits: args['digits'] as int,
-        prefix: args['prefix'] as String? ?? '',
-        fixed: args['fixed'] as List<FixedWireNumber>? ?? const [],
-        reserved: args['reserved'] as List<String>? ?? const [],
+        start: args['start'] as int?,
+        step: args['step'] as int?,
+        digits: args['digits'] as int?,
+        prefix: args['prefix'] as String?,
+        fixed: args['fixed'] as List<FixedWireNumber>?,
+        reserved: args['reserved'] as List<String>?,
+        scope: args['scope'] as WireNumberScope?,
+        fields: args['fields'] as List<WireNumberField>?,
+        separator: args['separator'] as String?,
+        ranges: args['ranges'] as List<WireNumberRange>?,
       )) {
         yield plan == null
             ? null
@@ -282,6 +292,17 @@ class ProjectReadTools {
       return;
     }
     yield _result(tool, args, sheet);
+  }
+
+  Json _storedNumber(String wireId) {
+    if (project.wireNumbers == null) return const {};
+    final record = _wireNumbering.bindingFor(wireId);
+    if (record == null) return const {};
+    return {
+      'conductorId': record.id,
+      'storedNumber': record.number,
+      'storedFixed': record.fixed,
+    };
   }
 
   Never _invalidPart() =>
@@ -485,14 +506,29 @@ class ProjectReadTools {
         return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
         final stripId = args['stripId'] as String?;
-        final endpoint =
-            args['endpoint'] as WireEndpoint? ??
-            _resolver.endpointByDesignation(
-              sheet?.id,
-              args['designation'] as String,
-              forNet: true,
-              stripId: stripId,
-            );
+        final number = args['wireNumber'] as String?;
+        final series = args['series'] as String?;
+        if (series != null && number == null ||
+            number != null && stripId != null) {
+          throw const EcadException(
+            Msg.invalidWireLookup,
+            code: 'invalid_schema',
+          );
+        }
+        final WireEndpoint endpoint;
+        if (args['endpoint'] case final WireEndpoint ref) {
+          endpoint = ref;
+        } else {
+          final match = _resolver.lookupNet(
+            number ?? args['designation'] as String,
+            sheetId: sheet?.id,
+            stripId: stripId,
+            series: series,
+            numberOnly: number != null,
+          );
+          endpoint = match.endpoint;
+          if (match.wire case final wire?) result['wireMatch'] = wire.toJson();
+        }
         final index = ConnectivityIndex.build(_resolver.project);
         final node = index.portNodes[endpoint];
         if (node == null ||
@@ -844,6 +880,7 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
+            ..._storedNumber(r.wireId),
             if (r.potential case final p?)
               'potential': p.toJson(_resolver.addresses),
             ...r.properties.toJson(),
@@ -868,6 +905,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            ..._storedNumber(r.step.wire.id),
             ...r.properties.toJson(),
             if (r.potential case final p?)
               'potential': p.toJson(_resolver.addresses),
@@ -941,6 +979,8 @@ class ProjectReadTools {
               },
             },
             'firstWireId': row.target.firstWireId,
+            'locked': row.target.locked,
+            ..._storedNumber(row.target.firstWireId),
             'stepCount': row.target.path.steps.length,
             'closed': row.target.path.closed,
             'number': row.number,
@@ -1159,6 +1199,11 @@ class ProjectReadTools {
       ...identity,
       'valid': true,
       'newRevision': preview.revision,
+      'requiresConfirmation': preview.review != null,
+      'wireNumberReview': [
+        if (preview.review case final review?)
+          for (final change in review.changes) change.toJson(),
+      ],
       'sheetId': preview.sheetId,
       'createdIds': created,
       'affected': affected,

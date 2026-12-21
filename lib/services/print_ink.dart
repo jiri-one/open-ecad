@@ -86,7 +86,19 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   yield* audit.resolve(drawing._omitted);
   for (final MapEntry(key: key, value: issue) in audit.removed.entries) {
     final index = indices[key.$1];
-    if (index == null) {
+    if (key.$2 == 'wireNumber') {
+      issues.add(
+        ReadabilityIssue(
+          issue.kind == ReadabilityKind.clipped
+              ? ReadabilityKind.wireNumberOutside
+              : ReadabilityKind.wireNumber,
+          key.$1,
+          sheetNumber: fullPageDesignation(sheet),
+          other: page.schematic.wireNumbers[key.$1]!.text,
+          removed: true,
+        ),
+      );
+    } else if (index == null) {
       issues.add(issue);
     } else {
       final value = switch ((key.$2, issue.kind)) {
@@ -243,7 +255,13 @@ class _VisibleInk {
         if (candidates.isEmpty) continue;
         candidates.sort((a, b) => b.order.compareTo(a.order));
         for (final glyph in row.glyphs) {
-          for (final hit in _sample(glyph, row.light, order, candidates)) {
+          for (final hit in _sample(
+            glyph,
+            row.light,
+            order,
+            candidates,
+            key.$2 == 'wireNumber',
+          )) {
             if (hit == null) {
               yield null;
             } else {
@@ -276,7 +294,13 @@ class _VisibleInk {
     bool light,
     int order,
     List<_PaintedMark> candidates,
+    bool wireNumber,
   ) sync* {
+    bool background(PrintTone tone) =>
+        wireNumber
+            ? tone == PrintTone.white
+            : (tone == PrintTone.dark) == light;
+
     final box = glyph.box.inflate(pixel / 2);
     final layers = <(_PaintedMark, PrintBitmap?)>[];
     Rect? window;
@@ -306,7 +330,7 @@ class _VisibleInk {
       }
       if (mark.kind == ReadabilityKind.covered &&
           bitmap == null &&
-          mark.darkFill == light &&
+          background(mark.tone) &&
           hit.order < order) {
         if (mark.covers(box)) break;
       } else {
@@ -338,7 +362,7 @@ class _VisibleInk {
           final mark = hit.mark;
           if (!mark.bounds.contains(p) || !mark.includes(p)) continue;
           var alpha = mark.opacity;
-          var dark = mark.darkFill;
+          var tone = mark.tone;
           if (bitmap != null) {
             final image = mark.bitmap!.$2;
             final uv = image.local(p);
@@ -347,11 +371,11 @@ class _VisibleInk {
               .5 + uv.dy / (2 * image.h),
             );
             alpha *= color.alpha;
-            dark = color.dark;
+            tone = color.tone;
           }
           if (alpha * transmission < .5 / 255) continue;
           if (mark.kind != ReadabilityKind.covered ||
-              dark != light ||
+              !background(tone) ||
               (hit.order > order && glyph.inkAt(p))) {
             yield mark;
             return;

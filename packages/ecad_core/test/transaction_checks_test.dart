@@ -44,6 +44,37 @@ void main() {
     }
   });
 
+  test('explicit additions cannot displace an automatic connection', () {
+    final project = terminalProject(const {
+      'a': Vec2(100, 100),
+      'b': Vec2(100, 300),
+      'c': Vec2(480, 240),
+    }).copyWith(
+      continuationLinks: const [ContinuationLink(id: 'supply', label: 'L1')],
+    );
+    final engine = ProjectEngine(project);
+    expect(
+      AutoConnect.automaticWires(project.pages.single).single.joins(a, b),
+      isTrue,
+    );
+    for (final command in [
+      AddWire('sheet', branch),
+      const AddContinuationMarker(
+        'sheet',
+        ContinuationMarker(
+          id: 'm',
+          linkId: 'supply',
+          position: Vec2(100, 200),
+          direction: PortSide.top,
+        ),
+      ),
+    ]) {
+      expect(() => engine.execute([command]), failsWith('net_split'));
+      expect(engine.project, same(project));
+      expect(engine.canUndo, isFalse);
+    }
+  });
+
   test('an explicit branch and its undo preserve the existing run', () {
     final spaced = terminalProject(const {
       'a': Vec2(400, 300),

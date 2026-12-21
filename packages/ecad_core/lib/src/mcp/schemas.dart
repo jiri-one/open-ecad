@@ -86,6 +86,30 @@ final _wireNumber = InputField.text(
   forbidden: WireNumbering.forbidden,
   pattern: RegExp(r'.'),
 );
+final _rangeNumber = InputField.integer(1, WireNumberRange.maximum);
+final _counterRange = InputObject(
+  required: {'first': _rangeNumber, 'last': _rangeNumber},
+);
+const _storedNumber = {
+  'conductorId': _integer,
+  'storedNumber': _string,
+  'storedFixed': _bool,
+};
+final _wireMatch = _object({
+  ..._storedNumber,
+  'wireId': _wireId.schema,
+  'wireIds': {'type': 'array', 'items': _wireId.schema},
+  'sheetId': _id,
+  'series': _string,
+});
+InputField _choice<T extends Enum>(List<T> values) =>
+    InputField(_enum(values), (key, value) {
+      for (final option in values) {
+        if (option.name == value) return option;
+      }
+      throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+    });
+
 final _fixedWireNumber = InputObject(
   required: {'wireId': _wireId, 'number': _wireNumber},
 );
@@ -539,7 +563,7 @@ class Tool {
           {..._identity, ...error, 'code': _string, 'message': _string},
           {
             ...optionalError,
-            if (name == 'get_net')
+            if (name == 'get_net') ...{
               'candidates': {
                 'type': 'array',
                 'items': {
@@ -552,6 +576,8 @@ class Tool {
                   ],
                 },
               },
+              'wireCandidates': {'type': 'array', 'items': _wireMatch},
+            },
           },
         ),
         if (editor || live)
@@ -635,14 +661,17 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return candidate endpoints. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      'List all ports on the same electrical net across sheets. Select by endpoint, designation or wireNumber. A designation can match a port, continuation or printed wire number. Use wireNumber for numbers only, optionally with sheetId or series (project ID, sheet ID, structure prefix or potential group). The wireMatch result includes local wireIds. A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return endpoints in candidates and wire matches in wireCandidates. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
         'stripId': _lookupId,
         'endpoint': _endpointInput,
         'designation': _designation,
+        'wireNumber': _designation,
+        'series': _designation,
       },
-      alternatives: ['endpoint', 'designation'],
+      alternatives: ['endpoint', 'designation', 'wireNumber'],
+      optionalResult: {'wireMatch': _wireMatch},
       item: _port,
     ),
     Tool(
@@ -1165,7 +1194,7 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {..._wireProperties, 'potential': _potential},
+        {..._wireProperties, ..._storedNumber, 'potential': _potential},
       ),
     ),
     Tool(
@@ -1193,6 +1222,7 @@ final tools = {
         },
         {
           ..._wireProperties,
+          ..._storedNumber,
           'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,
@@ -1235,12 +1265,24 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Simulate one project-wide series on analysed sheets. Only explicitly paired, unbranched markers on different sheets join local paths. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      'Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter, sheet for sheet scope, and group only and always for structure or potentialKind. Changing scope resets omitted fields. Numbers are unique project-wide except explicit fixed sharing in one net. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.',
       optional: {
         'sheetId': _lookupId,
-        'start': _numberingValue,
-        'step': _numberingValue,
-        'digits': InputField.integer(1, WireNumbering.maxDigits, fallback: 1),
+        'start': InputField.integer(1, 1000000),
+        'step': InputField.integer(1, 1000000),
+        'digits': InputField.integer(1, WireNumbering.maxDigits),
+        'scope': _choice(WireNumberScope.values),
+        'separator': InputField.text(8, forbidden: WireNumbering.forbidden),
+        'fields': _numberInputs<WireNumberField>(
+          _enum(WireNumberField.values),
+          (value) =>
+              _choice(WireNumberField.values).decode('fields', value)
+                  as WireNumberField,
+        ),
+        'ranges': _numberInputs<WireNumberRange>(_counterRange.schema, (value) {
+          final range = _counterRange.decode(value, Msg.schemaWireRange);
+          return WireNumberRange(range['first'] as int, range['last'] as int);
+        }),
         'prefix': InputField.text(
           WireNumbering.maxPrefix,
           forbidden: WireNumbering.forbidden,
@@ -1265,11 +1307,13 @@ final tools = {
           'firstWireId': _wireId.schema,
           'stepCount': _integer,
           'closed': _bool,
-          'number': _wireNumber.schema,
+          'number': _string,
           'fixed': _bool,
+          'locked': _bool,
           'position': _point,
         },
         {
+          ..._storedNumber,
           'address': _string,
           'from': _endpoint,
           'to': _endpoint,
@@ -1416,13 +1460,18 @@ final tools = {
     ),
     Tool(
       'preview_actions',
-      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
+      'Simulate one atomic batch from describe_actions on the read-only snapshot. Supply its baseRevision. A block_text_conflict requires a separate decision in the editor. sheetId defaults to the first sheet. For selection operations pass selectedDeviceIds on that sheet. validate runs alone without advancing the revision. Undo and redo require editor history. When requiresConfirmation is true, wireNumberReview lists bindings, possible targets and choices for the editor. IDs are provisional. The UTF-8 encoded structuredContent is limited to 256 KiB. The entire JSON-RPC response, including the text copy, is limited to 1 MiB. No changes are saved.',
       required: {'baseRevision': _revision, 'actions': _actions},
       optional: {'sheetId': _lookupId, 'selectedDeviceIds': _selected},
       result: {
         'valid': {'const': true},
         'sheetId': _id,
         'newRevision': _integer,
+        'requiresConfirmation': {'type': 'boolean'},
+        'wireNumberReview': {
+          'type': 'array',
+          'items': {'type': 'object'},
+        },
         'createdIds': {'type': 'array', 'items': _string},
         'affected': {'type': 'array', 'items': _affected},
         'bomChanges': {

@@ -13,6 +13,7 @@ import 'print_geometry.dart' show LayoutRect, segmentIntersects;
 import 'printed_annotations.dart';
 import 'report_pagination.dart';
 import 'resolver.dart';
+import 'wire_numbering.dart';
 
 final class PrintedDocument {
   factory PrintedDocument(
@@ -136,6 +137,9 @@ class _Drawings {
   }
 }
 
+typedef PrintedWireNumber =
+    ({String id, String text, Vec2? offset, WireLabelAnchor anchor});
+
 typedef PrintedFrame = ({FrameLayout layout, EcadException? error});
 
 final class PrintedSheet {
@@ -148,6 +152,7 @@ final class PrintedSheet {
   RectUnits get content => frameContentUnits(sheet, geometry);
   bool get canonical => identical(_drawing.resolver.sheets[sheet.id], sheet);
   Object get measurementKey => _document._project.components;
+  List<PrintedWireNumber> get wireNumbers => _drawing.wireNumbers;
   Map<Wire, List<Vec2>> get routes => _drawing.routes;
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
   SchematicPrint get fields => _drawing.fields;
@@ -274,12 +279,20 @@ final class PrintedSheet {
   }
 
   bool _sameAnnotations(PrintedSheet other, [Set<String>? captionIds]) {
-    if (sheet.devices.isEmpty && sheet.continuations.isEmpty) return true;
+    if (sheet.devices.isEmpty &&
+        sheet.continuations.isEmpty &&
+        wireNumbers.isEmpty)
+      return true;
     if (captionIds != null ||
         sameJson(
-          geometry.contentRectMm.toJson(),
-          other.geometry.contentRectMm.toJson(),
-        )) {
+              geometry.contentRectMm.toJson(),
+              other.geometry.contentRectMm.toJson(),
+            ) &&
+            (wireNumbers.isEmpty ||
+                sameJson(
+                  geometry.titleBlockRectMm?.toJson(),
+                  other.geometry.titleBlockRectMm?.toJson(),
+                ))) {
       if ((captionIds ?? symbols.keys).every(
         (id) => sameJson(symbols[id]!._caption, other.symbols[id]!._caption),
       ))
@@ -314,6 +327,33 @@ class _Drawing {
   String get language => document.project.documentLanguage;
   FrameGeometry? _geometry;
   FrameGeometry get geometry => _geometry ??= document.geometry(sheet);
+  late final List<PrintedWireNumber> wireNumbers = _wireNumbers();
+
+  List<PrintedWireNumber> _wireNumbers() {
+    if (document.project.wireNumbers == null ||
+        !sheet.type.electrical ||
+        !identical(resolver.sheets[sheet.id], sheet))
+      return const [];
+    final labels = <PrintedWireNumber>[];
+    for (final item in WireNumbering(
+      document.project,
+    ).labelsForSheet(sheet.id)) {
+      final id = item.part.path.steps.first.wire.id;
+      labels.add((
+        id: id,
+        text: item.binding.number,
+        offset: item.binding.offsets[id],
+        anchor: wireLabelAnchor(item.part),
+      ));
+    }
+    labels.sort((a, b) {
+      if ((a.offset == null) != (b.offset == null))
+        return a.offset == null ? 1 : -1;
+      return a.id.compareTo(b.id);
+    });
+    return List.unmodifiable(labels);
+  }
+
   late final Map<Wire, List<Vec2>> routes = Map.unmodifiable({
     for (final wire in resolver.wires(sheet))
       wire: resolver.wirePath(sheet, wire),
@@ -408,6 +448,7 @@ class _Drawing {
       for (final marker in markers.values) marker._parts,
       for (final terminal in terminals.values)
         (terminal.designation, terminal.number, terminal.vertical),
+      ...wireNumbers,
       if (sheet.graphics.isNotEmpty) language,
     ],
   ];

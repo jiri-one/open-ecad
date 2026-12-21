@@ -73,6 +73,30 @@ void main() {
     expect(keys(engine.project), before);
     expect(engine.undo(), isTrue);
     expect(keys(engine.project), before);
+    final initial = WireNumbering(
+      engine.project,
+    ).preview(prefix: 'W', start: 42);
+    engine.execute([initial.command]);
+    final issued = engine.project;
+    final binding = issued.wireNumbers!.bindings.single;
+    engine.execute([SheetOrganizer(issued).movePage(first.id, 'target')]);
+    final moved = engine.project;
+    expect(keys(moved), before);
+    expect(moved.wireNumbers!.bindings.single.id, binding.id);
+    for (final project in [issued, moved]) {
+      final reports = WiringReports(project);
+      expect(reports.connections.single.binding!.number, 'W42');
+      final proposal = WireNumbering(project).preview(prefix: 'P', start: 83);
+      for (final plan in [null, proposal]) {
+        expect(
+          reports
+              .markings(numbering: plan)
+              .where((m) => m.kind == MarkingKind.wireEnd)
+              .map((m) => m.number),
+          List.filled(2, plan == null ? 'W42' : 'P83'),
+        );
+      }
+    }
   });
 
   test(
