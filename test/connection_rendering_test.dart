@@ -573,13 +573,13 @@ void main() {
     'the print preview, SVG and PDF share the selected stroke and warnings',
     () async {
       await ExportFonts.load();
-      final project = plc('I1\n2', paper: SizeMm.a4Landscape);
+      final project = plc('I1\n2', paper: const SizeMm(width: 104, height: 74));
       final export = ProjectExportService();
-      for (final width in [.25, .50, 2.0, .50]) {
+      for (final width in [...ExportOptions.minimumWidthsMm, .50]) {
         final options = ExportOptions(minimumWidthMm: width);
         final document = layoutDocument(project, options: options);
         final page = document.pages.single;
-        final printed = width < 2;
+        final printed = width < .70;
         expect(page.minimumWidthMm, width);
         expect(
           page.warnings.map((w) => w.code),
@@ -613,7 +613,7 @@ void main() {
     tester,
   ) async {
     await tester.runAsync(ExportFonts.load);
-    final project = plc('I1\n2', paper: SizeMm.a4Landscape);
+    final project = plc('I1\n2', paper: const SizeMm(width: 104, height: 74));
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -628,12 +628,12 @@ void main() {
     final message =
         layoutDocument(
           project,
-          options: const ExportOptions(minimumWidthMm: 2),
+          options: const ExportOptions(minimumWidthMm: .70),
         ).pages.single.diagnostics.first;
     expect(find.text(message), findsNothing);
     await tester.tap(find.text(l10n.exportOriginalWidth).last);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.exportWidthMm(localDecimal('2.00'))).last);
+    await tester.tap(find.text(l10n.exportWidthMm(localDecimal('0.70'))).last);
     await tester.pumpAndSettle();
     expect(find.text(message), findsOneWidget);
     expect(find.text(l10n.exportConfirm), findsOneWidget);

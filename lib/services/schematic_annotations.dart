@@ -11,7 +11,6 @@ import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
-import 'export_options.dart';
 import 'print_obstacles.dart';
 import 'report_layout.dart';
 import 'wire_strokes.dart';
@@ -624,10 +623,7 @@ class SchematicLayout {
         address,
         occupied,
         paper,
-        math.max(
-          radius,
-          ExportOptions.minimumWidthsMm.last / transform.mmPerUnit / 2,
-        ),
+        math.max(radius, .50 / transform.mmPerUnit / 2),
       );
       if (text == null) {
         omit(
