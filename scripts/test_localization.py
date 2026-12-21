@@ -56,7 +56,7 @@ ENGLISH = re.compile(
 PLURAL = re.compile(r'\{(\w+)\s*,\s*plural\s*,')
 BRANCH = re.compile(r'\s*(\w+|=\d+)\s*\{')
 DECIMAL = re.compile(r'\.toStringAs(?:Fixed|Precision)\((?!\s*0\s*\))')
-FORMATTER = re.compile(r'\b(?:localDecimal|Languages\.decimal)\s*\(')
+FORMATTER = re.compile(r'\b(?:localDecimal|(?:Languages\.)?decimal)\s*\(')
 TECHNICAL = {
     'lib/app/controller.dart': (r"exportComplete\(pdf \? (?:'PDF' : )?", {'PDF', 'SVG'}),
     'lib/app/workspace.dart': (r'title:', {'Open ECAD'}),
@@ -317,6 +317,7 @@ class LocalizationTest(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertTrue(list(literals('lib/services/ollama_provider.dart', source)))
         for source in ("Text(localDecimal(value.toStringAsFixed(1)))",
+                       "Text(decimal(double.parse(width.toStringAsFixed(6))))",
                        "final x = data.toStringAsFixed(2); Text(localDecimal(x))",
                        "Text('${localDecimal(x.toStringAsFixed(2))}')",
                        "Text(value.toStringAsFixed(0))"):
