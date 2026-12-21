@@ -463,36 +463,53 @@ final class BlockInstance {
     final rendered = template.replaceAllMapped(_token, value);
     if (rendered == edited) return template;
     Never conflict() => throw BlockTextConflict(id, template, rendered, edited);
-    // Both directions must place every token at the same offset.
-    final starts = <int>[];
-    var offset = 0;
-    for (final m in tokens) {
-      final text = value(m);
-      if (text.isEmpty) conflict();
-      final i = edited.indexOf(text, offset);
-      if (i < 0) conflict();
-      starts.add(i);
-      offset = i + text.length;
+    // A literal in either text could otherwise impersonate an edited parameter.
+    List<int> positions(String plain) {
+      final starts = <int>[];
+      var offset = 0;
+      for (final m in tokens) {
+        final text = value(m);
+        if (text.isEmpty) conflict();
+        final i = plain.indexOf(text, offset);
+        if (i < 0) conflict();
+        starts.add(i);
+        offset = i + text.length;
+      }
+      offset = plain.length;
+      for (var i = tokens.length - 1; i >= 0; i--) {
+        final text = value(tokens[i]);
+        if (plain.lastIndexOf(text, offset - text.length) != starts[i])
+          conflict();
+        offset = starts[i];
+      }
+      return starts;
     }
-    offset = edited.length;
-    for (var i = tokens.length - 1; i >= 0; i--) {
-      final text = value(tokens[i]);
-      if (edited.lastIndexOf(text, offset - text.length) != starts[i])
-        conflict();
-      offset = starts[i];
-    }
+
+    final original = positions(rendered), starts = positions(edited);
     final result = StringBuffer();
-    offset = 0;
+    var offset = 0;
     for (final (i, m) in tokens.indexed) {
-      final start = starts[i], end = start + value(m).length;
+      final length = value(m).length;
+      final start = starts[i], end = start + length;
       if (values[m[1]] is num) {
-        bool digit(String s, int j) =>
-            j >= 0 &&
-            j < s.length &&
-            s.codeUnitAt(j) >= 48 &&
-            s.codeUnitAt(j) <= 57;
-        if (digit(edited, start - 1) != digit(template, m.start - 1) ||
-            digit(edited, end) != digit(template, m.end))
+        String adjacent(String s, int index, int step) {
+          String at(int j) => j >= 0 && j < s.length ? s[j] : '';
+          final c = at(index);
+          if (c.isEmpty) return '';
+          if (step < 0 && '+-−'.contains(c)) return c;
+          if ('0123456789'.contains(c)) return c;
+          final next = at(index + step);
+          return '.,'.contains(c) &&
+                  next.isNotEmpty &&
+                  '0123456789'.contains(next)
+              ? '$c$next'
+              : '';
+        }
+
+        if (adjacent(edited, start - 1, -1) !=
+                adjacent(rendered, original[i] - 1, -1) ||
+            adjacent(edited, end, 1) !=
+                adjacent(rendered, original[i] + length, 1))
           conflict();
       }
       result

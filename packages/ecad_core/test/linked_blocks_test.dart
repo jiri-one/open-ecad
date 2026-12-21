@@ -528,6 +528,63 @@ void main() {
   );
 
   test(
+    'a structural update stages new tags and both instances on the same sheet',
+    () {
+      final d = _definition();
+      final engine = _setup(d);
+      engine.execute([
+        InsertBlock(
+          't',
+          d.revisionId,
+          const SymbolTransform(origin: Vec2(700, 300)),
+        ),
+      ]);
+      final extra = createBuiltinComponent(
+        componentId: 'third',
+        deviceId: 'thirdDevice',
+        kind: DeviceKind.coil,
+        designation: '-K33',
+        position: const Vec2(200, 100),
+      );
+      final next = d.revise(
+        source: SchematicSelection(
+          d.source.data.copyWith(
+            components: [...d.source.data.components, extra.component],
+            pages: [
+              d.source.sheet.copyWith(
+                devices: [...d.source.sheet.devices, extra.device],
+              ),
+            ],
+          ),
+          d.source.anchor,
+        ),
+      );
+      engine.execute([DefineBlock(next, basedOn: d.revisionId)]);
+      final before = engine.project;
+      engine.execute([
+        UpdateBlock(before.pages.last.blocks.map((b) => b.id)),
+      ], expectedRevision: before.revision);
+      final sheet = engine.project.pages.last;
+      expect(sheet.devices, hasLength(6));
+      expect(
+        sheet.blocks.map((b) => b.revisionId),
+        everyElement(next.revisionId),
+      );
+      expect(
+        sheet.blocks
+            .map(
+              (b) => engine.project.componentById(b.ids['third']!)!.designation,
+            )
+            .toSet(),
+        hasLength(2),
+      );
+      expect(engine.project.pages.first.blocks.single.revisionId, d.revisionId);
+      engine.undo();
+      expect(engine.project.sameContent(before), isTrue);
+    },
+  );
+
+  test(
     'different variants stay independent and the assistant only previews changes',
     () {
       final d = _definition(), e = _setup(d);
@@ -839,8 +896,18 @@ void main() {
         () => a.restoreText(g.id, text.text, 'Voltage 24 V or 24 V', {}),
         fails('block_text_conflict'),
       );
+      for (final edited in [
+        'Voltage 240 V',
+        'Voltage 24.5 V',
+        'Voltage -24 V',
+      ]) {
+        expect(
+          () => a.restoreText(g.id, text.text, edited, {}),
+          fails('block_text_conflict'),
+        );
+      }
       expect(
-        () => a.restoreText(g.id, text.text, 'Voltage 240 V', {}),
+        () => a.restoreText(g.id, r'24 / ${V} V', '24 / 12 V', {}),
         fails('block_text_conflict'),
       );
     },
