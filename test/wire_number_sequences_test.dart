@@ -16,7 +16,7 @@ import '../packages/ecad_core/test/support.dart';
 import 'localization_test.dart' show pdfPageTexts;
 
 EcadProject _initial() {
-  final pair = pairedBook(), rail = junction.scene(crossing: false);
+  final pair = pairedBook(), rail = junction.scene();
   final ends = terminalProject(const {
     'a': Vec2(200, 100),
     'b': Vec2(200, 400),
@@ -236,6 +236,108 @@ class _Sequence {
     await check(engine.project);
   }
 
+  static const _transferNumbers = [
+    (wireId: 'rail', number: 'FX9'),
+    (wireId: 'drop', number: 'FX11'),
+  ];
+
+  Future<void> _importSheet() async {
+    final source = junction.scene();
+    final foreign = ProjectEngine(source)..execute([
+      WireNumbering(source).preview(fixed: _transferNumbers).command,
+    ]);
+    final template = SheetTemplates.capture(
+      foreign.project,
+      foreign.project.pages.single,
+      'Circuit',
+    );
+    final target = template.sheet.copyWith(id: 'imported', number: '6');
+    final nextId = engine.project.wireNumbers!.nextId;
+    await edit(
+      SheetTemplates.copyContents(
+        engine.project,
+        template.sheet,
+        target,
+        origin: template.content,
+        sameDocument: false,
+      ),
+    );
+    final wires = engine.project.sheetById(target.id)!.wires;
+    expect(wires, hasLength(2));
+    final index = WireNumbering(engine.project);
+    for (final wire in wires) {
+      final binding = index.bindingFor(wire.id)!;
+      expect(binding.id, greaterThanOrEqualTo(nextId));
+      expect(binding.fixed, isFalse);
+      expect(binding.number, startsWith('WN'));
+    }
+  }
+
+  Future<void> _transfers({required bool reopen}) async {
+    final fragments = <SchematicSelection>[];
+    final pending = <String, WireNumberBinding>{};
+    void checkPending() {
+      final moves = engine.project.wireNumbers!.pendingMoves;
+      expect(moves.map((m) => m.fragmentId), unorderedEquals(pending.keys));
+      for (final move in moves) {
+        expect(move.projectId, engine.project.id);
+        expect(
+          move.bindings.single.toJson(),
+          pending[move.fragmentId]?.toJson(),
+        );
+      }
+    }
+
+    final cuts = [
+      ('rail', {'west', 'east'}),
+      ('drop', {'north', 'south'}),
+    ]..shuffle(random);
+    for (final (wire, devices) in cuts) {
+      final project = engine.project;
+      final fragment = SchematicSelection.capture(
+        project,
+        project.sheetById('diagram')!,
+        {...devices, wire},
+      );
+      fragments.add(fragment);
+      pending[fragment.sheet.id] = WireNumbering(project).bindingFor(wire)!;
+      final transfer =
+          WireNumberTransfer.capture(
+            project,
+            fragment.objectIds,
+            fragment.sheet.id,
+          )!;
+      await edit([DeleteDevices('diagram', devices)], cut: transfer);
+      checkPending();
+    }
+    await _importSheet();
+    checkPending();
+    if (reopen) {
+      engine = ProjectEngine(_open(engine.project));
+      await check(engine.project);
+      checkPending();
+    }
+    for (final fragment in reopen ? fragments.reversed : fragments) {
+      final ready = engine.project;
+      final placement = fragment.prepareMove(
+        ready,
+        ready.sheetById('diagram')!,
+      );
+      final id = fragment.sheet.id;
+      await edit(
+        insertSchematicObjects(placement.preview.pages.single, Vec2.zero),
+        paste: WireNumberTransfer.resume(ready, id)!,
+      );
+      final original = pending.remove(id)!;
+      expect(
+        WireNumbering(engine.project).bindingFor(original.wireId)?.toJson(),
+        original.toJson(),
+      );
+      expect(WireNumberTransfer.resume(engine.project, id), isNull);
+      checkPending();
+    }
+  }
+
   Future<void> run({required bool reopen}) async {
     final proposal = WireNumbering(engine.project).preview(
       scope: scope,
@@ -243,7 +345,7 @@ class _Sequence {
       digits: 3,
       reserved: ['WN002'],
       ranges: [const WireNumberRange(4, 5)],
-      fixed: [(wireId: 'w1', number: 'FX7'), (wireId: 'rail', number: 'FX9')],
+      fixed: [(wireId: 'w1', number: 'FX7'), ..._transferNumbers],
     );
     engine.execute([proposal.command]);
     await check(engine.project);
@@ -281,38 +383,7 @@ class _Sequence {
           DeleteDevices('sheet', {'x'}),
         ]);
       },
-      () async {
-        const selection = {'west', 'east', 'rail'};
-        final project = engine.project;
-        final fragment = SchematicSelection.capture(
-          project,
-          project.sheetById('diagram')!,
-          selection,
-        );
-        final transfer = WireNumberTransfer.capture(
-          project,
-          fragment.objectIds,
-          fragment.sheet.id,
-        );
-        await edit([
-          DeleteDevices('diagram', {'east', 'west'}),
-        ], cut: transfer);
-        if (reopen) {
-          engine = ProjectEngine(_open(engine.project));
-          await check(engine.project);
-        }
-        final ready = engine.project;
-        final placement = fragment.prepareMove(
-          ready,
-          ready.sheetById('diagram')!,
-        );
-        final move = WireNumberTransfer.resume(ready, fragment.sheet.id)!;
-        await edit(
-          insertSchematicObjects(placement.preview.pages.single, Vec2.zero),
-          paste: move,
-        );
-        expect(WireNumbering(engine.project).bindingFor('rail')!.number, 'FX9');
-      },
+      () => _transfers(reopen: reopen),
       () async {
         await edit([const AssignSheetProfile('sheet2', 'draft')]);
         await edit([const AssignSheetProfile('sheet2', '')]);
