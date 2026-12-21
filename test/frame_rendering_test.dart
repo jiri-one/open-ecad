@@ -89,6 +89,93 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  testWidgets('zone widths agree at release, on canvas and in both exports', (
+    tester,
+  ) async {
+    final template = FrameTemplates.builtin.copyWith(
+      zones: const FrameZones(columns: 100, fontSizeMm: 2),
+    );
+    final margins = template.marginsMm;
+    SizeMm paper(double column) =>
+        SizeMm(width: margins.left + margins.right + column * 100, height: 210);
+    final sheet = Sheet(
+      id: 'issued',
+      number: '1',
+      name: 'Zones',
+      paperSizeMm: paper(3.43205),
+    );
+    final seed = EcadProject(
+      id: 'boundary',
+      name: 'Boundary',
+      pages: [sheet],
+      frameTemplates: [template],
+    );
+    final engine = ProjectEngine(EcadProject.fromJson(seed.toJson()));
+    final invalid = throwsA(
+      isA<EcadException>().having(
+        (e) => e.code,
+        'code',
+        'invalid_frame_layout',
+      ),
+    );
+    expect(
+      () => layoutFrameGeometry(sheet.paperSizeMm, ResolvedFrame(template)),
+      invalid,
+    );
+    expect(
+      () => engine.execute([const SetSheetLocked('issued', true)]),
+      invalid,
+    );
+    expect(engine.canUndo, isFalse);
+    final old = seed.copyWith(pages: [sheet.copyWith(locked: true)]);
+    final app = EditorController(
+      initialProject: EcadProject.fromJson(old.toJson()),
+      persistence: _MemoryPersistence(),
+    );
+    addTearDown(app.dispose);
+    final page = layoutDocument(app.project).pages.single;
+    expect(
+      page.diagnostics,
+      contains(Msg.frameCoordinateZonesAreTooSmall.render()),
+    );
+    expect(page.frame.lines, isEmpty);
+    expect(page.frame.source.geometry.strokesMm, isNotEmpty);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SchematicCanvas(
+            project: app.project,
+            sheet: app.sheet,
+            selectedIds: const {},
+            mode: CanvasMode.select,
+            showGrid: true,
+            palette: EcadColors.forAppearance(EcadAppearance.ink).canvasPalette,
+            controller: app.viewport,
+            onSelectionChanged: (_) {},
+            onMoveDevices: (_) {},
+            onPlaceDevice: (_, _) {},
+            onConnect: (_, _, _) {},
+            onDeleteWire: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final fixed =
+        ProjectEngine(app.project)
+          ..execute([const SetSheetLocked('issued', false)])
+          ..execute([UpdateSheet(sheet.copyWith(paperSizeMm: paper(3.43218)))])
+          ..execute([const SetSheetLocked('issued', true)]);
+    final good = layoutDocument(fixed.project).pages.single;
+    expect(good.layoutError, isNull);
+    expect(good.frame.lines.where((l) => l.text == '100'), hasLength(2));
+    await tester.runAsync(() async {
+      final export = ProjectExportService();
+      expect(export.svg(fixed.project), contains('>100</text>'));
+      expect(await export.pdf(fixed.project), isNotEmpty);
+    });
+  });
+
   test('one measured Unicode layout wraps, shrinks, clips and escapes XML', () {
     final frame = _textFrame([
       const FrameField(

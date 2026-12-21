@@ -4,8 +4,7 @@ import 'dart:math' as math;
 
 import 'bom.dart';
 import 'model.dart';
-
-part 'report_metrics.g.dart';
+import 'print_metrics.dart';
 
 class ReportPrint {
   ReportPrint(this._project, this.sheet, this.data, this.content);
@@ -134,13 +133,7 @@ class _Metrics {
     // Pagination must be identical without a Flutter engine, including in the CLI.
     var units = 0;
     for (final code in text.runes) {
-      final pair = _advances[code ~/ 64]?[code % 64] ?? -1;
-      units +=
-          pair < 0
-              ? 1000
-              : bold
-              ? pair % 4096
-              : pair ~/ 4096;
+      units += notoAdvance(code, bold);
     }
     return size * units / 1000;
   });

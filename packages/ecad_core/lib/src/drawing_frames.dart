@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:math' as math;
 import 'dart:typed_data';
+
+import 'package:characters/characters.dart';
 
 import 'package:image/image.dart' as raster;
 
 import 'graphics.dart' show validatedPngBytes;
 
 import 'model.dart';
+import 'print_metrics.dart';
 import 'resolver.dart';
 
 part 'frame_grid.dart';
+part 'frame_text.dart';
 
 abstract final class FrameLimits {
   static const templates = 128;
@@ -1002,6 +1007,7 @@ class FrameGeometry {
     this.logo,
     List<FrameStroke> strokesMm = const [],
     this.grid,
+    this.zoneError,
     List<FrameField> zoneLabelSlots = const [],
     List<FrameField> titleFieldSlots = const [],
   }) : strokesMm = List.unmodifiable(strokesMm),
@@ -1012,6 +1018,7 @@ class FrameGeometry {
   final FrameLogo? logo;
   final List<FrameStroke> strokesMm;
   final FrameGrid? grid;
+  final EcadException? zoneError;
   final List<FrameField> zoneLabelSlots, titleFieldSlots;
   Iterable<FrameField> get slots => zoneLabelSlots.followedBy(titleFieldSlots);
   late final Set<String> bindings = Set.unmodifiable({
@@ -1020,7 +1027,11 @@ class FrameGeometry {
   });
 }
 
-FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
+FrameGeometry layoutFrameGeometry(
+  SizeMm paperSizeMm,
+  ResolvedFrame? frame, {
+  bool allowZoneOverflow = false,
+}) {
   if (!_positive(paperSizeMm.width) || !_positive(paperSizeMm.height))
     _fail(Msg.invalidFramePaperSize);
   final paper = RectMm(
@@ -1096,15 +1107,17 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     }
   }
   final grid = frame.zones ? FrameGrid._(border, frame) : null;
+  EcadException? zoneError;
   if (grid != null) {
     final z = t.zones;
     void label(String id, String text, RectMm box) {
-      // Noto Sans advances digits by 572 units per em and capitals by at most 930.
-      final advance = int.tryParse(text) == null ? .93 : .572;
       const minimum = FrameLimits.minZoneFontMm;
-      if (text.length * advance * minimum > box.width + 1e-9 ||
-          1.2 * minimum > box.height + 1e-9) {
-        _fail(Msg.frameCoordinateZonesAreTooSmall);
+      if (!const _TextMetrics(minimum, false).fits([text], box)) {
+        zoneError = const EcadException(
+          Msg.frameCoordinateZonesAreTooSmall,
+          code: 'invalid_frame_layout',
+        );
+        if (!allowZoneOverflow) throw zoneError!;
       }
       labels.add(
         FrameField(
@@ -1189,6 +1202,7 @@ FrameGeometry layoutFrameGeometry(SizeMm paperSizeMm, ResolvedFrame? frame) {
     strokesMm: strokes,
     grid: grid,
     zoneLabelSlots: labels,
+    zoneError: zoneError,
     titleFieldSlots:
         title == null
             ? const []
@@ -1243,6 +1257,9 @@ class FrameLayout {
     : texts = List.unmodifiable(texts);
   final FrameGeometry geometry;
   final List<FrameTextSpec> texts;
+  late final List<PrintedFrameField> fields = List.unmodifiable(
+    texts.map(_printField),
+  );
 }
 
 final _sheetOrder = Expando<Map<String, int>>();
@@ -1270,6 +1287,7 @@ FrameLayout bindFrame(
   Sheet sheet,
   FramePageContext pageContext,
 ) {
+  if (geometry.zoneError case final error?) throw error;
   pageContext.validate();
   validateDocumentFields(project.documentFields);
   validateDocumentFields(sheet.documentFields);
@@ -1428,7 +1446,12 @@ Iterable<void> validateFrameSteps(EcadProject project) sync* {
     choice(sheet.frame);
     fields(sheet.documentFields);
     try {
-      layoutFrameGeometry(sheet.paperSizeMm, resolveSheetFrame(project, sheet));
+      // Keep older sheets editable when their smallest zone label no longer fits.
+      layoutFrameGeometry(
+        sheet.paperSizeMm,
+        resolveSheetFrame(project, sheet),
+        allowZoneOverflow: true,
+      );
     } on EcadException catch (error) {
       throw EcadException(
         Msg.sheetError(sheet.id, error.text),

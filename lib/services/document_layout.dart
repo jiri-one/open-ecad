@@ -144,7 +144,9 @@ Iterable<DocumentLayout?> _layoutDocument(
             return (
               frame: prepareFrameLayout(bound.layout),
               error:
-                  error != null
+                  error?.code == 'invalid_frame_layout'
+                      ? () => error!.message
+                      : error != null
                       ? () =>
                           l10n.couldNotPrepareFrameTextShortenField(error.code)
                       : printed.reportError == null

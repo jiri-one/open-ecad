@@ -118,7 +118,11 @@ class _Drawings {
       frame?.columnOffset,
       frame?.projectLogo,
     );
-    return _geometries[key] ??= layoutFrameGeometry(size, frame);
+    return _geometries[key] ??= layoutFrameGeometry(
+      size,
+      frame,
+      allowZoneOverflow: true,
+    );
   }
 
   late final pagination = _paginate();
