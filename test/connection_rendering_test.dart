@@ -369,50 +369,79 @@ void main() {
     },
   );
 
-  test(
-    'a PLC address keeps both rows inside the symbol in SVG and PDF',
-    () async {
-      await ExportFonts.load();
-      final seed = createBuiltinComponent(
-        componentId: 'module',
-        deviceId: 'input',
-        kind: DeviceKind.plcIn,
-        designation: '-A1',
-        position: const Vec2(200, 200),
-      );
-      final electrical = seed.component.electrical!;
-      final project = EcadProject(
+  const thick = ExportOptions(minimumWidthMm: .50);
+  EcadProject plc(
+    String address, {
+    DeviceKind kind = DeviceKind.plcIn,
+    int rotation = 0,
+    bool mirrored = false,
+    String language = 'cs',
+  }) {
+    final seed = createBuiltinComponent(
+      componentId: 'module',
+      deviceId: 'input',
+      kind: kind,
+      designation: '-A1',
+      position: const Vec2(200, 200),
+    );
+    final engine = ProjectEngine(
+      EcadProject(
         id: 'panel',
         name: 'Input',
-        components: [
-          seed.component.copyWith(
-            electrical: electrical.copyWith(
-              terminals: [
-                electrical.terminals.single.copyWith(designation: 'I1\n2'),
-              ],
-            ),
-          ),
-        ],
+        documentLanguage: language,
+        components: [seed.component],
         pages: [
           Sheet(
             id: 'sheet',
             name: 'Inputs',
             number: '1',
-            devices: [seed.device],
+            frame: const FrameChoice.none(),
+            devices: [
+              seed.device.copyWith(
+                rotation: rotation.toDouble(),
+                mirrored: mirrored,
+                labels: DeviceLabels(
+                  pins: const {'io': PinLabel(hidden: true)},
+                ),
+              ),
+            ],
           ),
         ],
+      ),
+    );
+    final electrical = seed.component.electrical!;
+    engine.execute([
+      UpdateComponent(
+        seed.component.copyWith(
+          electrical: electrical.copyWith(
+            terminals: [
+              electrical.terminals.single.copyWith(designation: address),
+            ],
+          ),
+        ),
+      ),
+    ]);
+    requireValidProject(engine.project);
+    return engine.project;
+  }
+
+  test(
+    'a PLC address keeps both rows inside the symbol in SVG and PDF',
+    () async {
+      await ExportFonts.load();
+      final project = plc('I1\n2');
+      final layout = SchematicLayout(
+        ProjectResolver(project),
+        project.pages.single,
       );
-      requireValidProject(project);
       final shape =
-          ProjectResolver(
-            project,
-          ).builtinGraphics(seed.device).whereType<SymbolText>().single;
+          layout.symbolGraphics['input']!.whereType<SymbolText>().single;
       final rows = multilineSymbolRows(shape)!.toList();
       expect(rows.map((l) => l.text), ['I1', '2']);
       expect(rows.first.bounds.overlaps(rows.last.bounds), isFalse);
       final export = ProjectExportService();
-      final svg = export.svg(project);
-      final pdf = _pdfPage(await export.pdf(project));
+      final svg = export.svg(project, options: thick);
+      final pdf = _pdfPage(await export.pdf(project, options: thick));
       final texts = RegExp(
         r'<text x="([-\d.]+)" y="([-\d.]+)" font-size="([\d.]+)"[^>]*textLength="([\d.]+)"[^>]*>([^<]+)</text>',
       ).allMatches(svg);
@@ -428,6 +457,108 @@ void main() {
         expect(element[5], row.text);
         expect(double.parse(element[4]!), closeTo(row.bounds.width, .001));
         expect(positions.any(matches), isTrue, reason: '$row');
+      }
+    },
+  );
+
+  test(
+    'PLC rows clear the complete outline and inner marks in every orientation',
+    () async {
+      await ExportFonts.load();
+      for (final kind in [
+        DeviceKind.plcIn,
+        DeviceKind.plcOut,
+        DeviceKind.plcAi,
+        DeviceKind.plcAo,
+      ]) {
+        for (final angle in [0, 90, 180, 270]) {
+          for (final mirror in [false, true]) {
+            final project = plc(
+              'I1\n2',
+              kind: kind,
+              rotation: angle,
+              mirrored: mirror,
+            );
+            final page = project.pages.single;
+            final radius = .25 / SheetTransform(page).mmPerUnit;
+            final layout = SchematicLayout(ProjectResolver(project), page);
+            final shapes = layout.symbolGraphics['input']!;
+            expect(layout.warnings, isEmpty, reason: '$kind $angle $mirror');
+            final rows =
+                multilineSymbolRows(shapes.whereType<SymbolText>().single)!;
+            final paths = shapes.whereType<SymbolPath>();
+            final corners = paths.singleWhere((p) => p.closed).points;
+            final outline = Rect.fromPoints(
+              Offset(corners[0].x, corners[0].y),
+              Offset(corners[2].x, corners[2].y),
+            ).deflate(radius);
+            for (final row in rows) {
+              expect(outline.intersect(row.bounds), row.bounds);
+              for (final path in paths) {
+                final points = [
+                  ...path.points,
+                  if (path.closed) path.points.first,
+                ];
+                expect(
+                  strokeAreas(points, radius: radius).any(row.bounds.overlaps),
+                  isFalse,
+                );
+              }
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'unprintable PLC rows with a hidden pin produce an explicit finding',
+    () async {
+      await ExportFonts.load();
+      for (final language in ['cs', 'en']) {
+        for (final address in [
+          'I\n1\n2\n3\n4',
+          'I\n1\n2\n3\n4\n5\n6\n7',
+          'I\nWWWWWWWWWW',
+        ]) {
+          final project = plc(address, language: language);
+          final page = project.pages.single;
+          final layout = SchematicLayout(ProjectResolver(project), page);
+          final item = layout.warnings.single;
+          expect(
+            (item.code, item.sheetId, item.deviceId, item.componentId),
+            ('schematic_plc_address_omitted', 'sheet', 'input', 'module'),
+          );
+          expect(
+            layout.symbolGraphics['input']!.whereType<SymbolText>(),
+            isEmpty,
+          );
+          expect(layout.ports['input'], isEmpty);
+          expect(
+            layoutDocument(project).pages.single.diagnostics.join(),
+            contains('input'),
+          );
+          final export = ProjectExportService();
+          final svg = export.svg(project, options: thick);
+          final group =
+              svg.split('data-device="input"').last.split('</g>').first;
+          expect(group, contains('<path'));
+          expect(group, isNot(contains('<text')));
+          final pdf = _pdfPage(await export.pdf(project, options: thick));
+          expect(
+            RegExp(r'BT /F\d+ [\d.]+ Tf').allMatches(pdf),
+            hasLength(layout.captionLines['input']!.length),
+          );
+          final live = LiveFindings(project);
+          addTearDown(live.dispose);
+          await live.refresh();
+          expect(
+            live.current!.items.any(
+              (f) => f.key.code == item.code && f.deviceId == 'input',
+            ),
+            isTrue,
+          );
+        }
       }
     },
   );

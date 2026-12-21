@@ -374,7 +374,11 @@ class _PageRenderer {
       }
     }
 
-    final layout = SchematicLayout(resolver, sheet);
+    final layout = SchematicLayout(
+      resolver,
+      sheet,
+      minimumWidthMm: resources.options.minimumWidthMm,
+    );
     if (sheet.mountingView != null) {
       buffer.write(_mountingSvg(resolver, sheet));
     }
@@ -472,7 +476,11 @@ class _PageRenderer {
       case BuiltinSymbolSpec():
         buffer.write(
           _graphicsSvg(
-            orientSymbol(resolver.builtinGraphics(device), device.transform),
+            layout.symbolGraphics[device.id] ??
+                orientSymbol(
+                  resolver.builtinGraphics(device),
+                  device.transform,
+                ),
             _symbol,
             renderRow: _labelSvg,
           ),

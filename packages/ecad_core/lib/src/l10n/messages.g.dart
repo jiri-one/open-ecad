@@ -1368,6 +1368,9 @@ abstract final class Msg {
   static const automaticContinuationOmitted = CoreText._(
     'automaticContinuationOmitted',
   );
+  static const automaticPlcAddressOmitted = CoreText._(
+    'automaticPlcAddressOmitted',
+  );
   static const automaticCaptionOmitted = CoreText._('automaticCaptionOmitted');
   static const automaticPinOmitted = CoreText._('automaticPinOmitted');
   static const automaticTerminalOmitted = CoreText._(
@@ -2361,6 +2364,8 @@ const _messages = {
         "Pro celý kontaktní obraz není na listu volné místo.",
     'automaticContinuationOmitted':
         "Pro celý popisek přerušovacího bodu není na listu volné místo.",
+    'automaticPlcAddressOmitted':
+        "Adresa PLC se nevejde do značky. Uvnitř značky se nezobrazí.",
     'automaticCaptionOmitted':
         "Pro celé označení a popis přístroje není na listu volné místo.",
     'automaticPinOmitted': "Pro celý popisek vývodu není na listu volné místo.",
@@ -3357,6 +3362,8 @@ const _messages = {
         "There is no room on the sheet for the full contact image.",
     'automaticContinuationOmitted':
         "There is no room on the sheet for the full interruption point label.",
+    'automaticPlcAddressOmitted':
+        "The PLC address does not fit inside the symbol and is omitted there.",
     'automaticCaptionOmitted':
         "There is no room on this sheet for the complete device caption and description.",
     'automaticPinOmitted':

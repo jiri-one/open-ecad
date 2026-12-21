@@ -318,7 +318,11 @@ class SelectionIndex {
     );
   }
 
-  void addDevice(Device d, ProjectResolver? resolver) {
+  void addDevice(
+    Device d,
+    ProjectResolver? resolver, {
+    List<SymbolPrimitive>? graphics,
+  }) {
     if (d.symbol case TerminalSymbolSpec(:final sides)) {
       final terminal = TerminalSymbolGeometry(
         sides: sides,
@@ -367,10 +371,12 @@ class SelectionIndex {
         (area) =>
             d.kind == null ||
             _symbolTouches(
-              orientSymbol(
-                resolver?.builtinGraphics(d) ?? definitionFor(d.kind!).graphics,
-                d.transform,
-              ),
+              graphics ??
+                  orientSymbol(
+                    resolver?.builtinGraphics(d) ??
+                        definitionFor(d.kind!).graphics,
+                    d.transform,
+                  ),
               area.shift(-_offset(d.position)),
             ),
         origin: d.position,

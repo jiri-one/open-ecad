@@ -3458,7 +3458,11 @@ class _Scene {
     for (final (order, device) in sheet.devices.indexed) {
       devices[device.id] = device;
       deviceOrder[device.id] = order;
-      selection.addDevice(device, resolver);
+      selection.addDevice(
+        device,
+        resolver,
+        graphics: layout?.symbolGraphics[device.id],
+      );
       final bounds = symbolBounds(device).inflate(4);
       deviceBounds[device.id] = bounds;
       var visible = bounds.inflate(45);
@@ -4459,11 +4463,12 @@ class _SchematicPainter extends CustomPainter {
     } else if (device.kind case final kind?) {
       _paintSymbol(
         canvas,
-        orientSymbol(
-          scene.resolver?.builtinGraphics(device) ??
-              definitionFor(kind).graphics,
-          device.transform,
-        ),
+        scene.layout?.symbolGraphics[device.id] ??
+            orientSymbol(
+              scene.resolver?.builtinGraphics(device) ??
+                  definitionFor(kind).graphics,
+              device.transform,
+            ),
         selected ? palette.selection : palette.ink,
       );
     } else {

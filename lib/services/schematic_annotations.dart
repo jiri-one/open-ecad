@@ -12,6 +12,7 @@ import 'package:unorm_dart/unorm_dart.dart' show nfc;
 import '../editor/drawing_graphics.dart';
 import '../editor/spatial_index.dart';
 import 'export_fonts.dart';
+import 'export_options.dart';
 import 'report_layout.dart';
 
 part 'contact_image_layout.dart';
@@ -157,9 +158,14 @@ Iterable<Rect> strokeAreas(List<Vec2> path, {double radius = 1}) sync* {
 class SchematicLayout {
   static final _cache = Expando<Map<String, SchematicLayout>>();
 
-  factory SchematicLayout(ProjectResolver resolver, Sheet sheet) {
-    if (!identical(resolver.sheets[sheet.id], sheet)) {
-      return SchematicLayout._(resolver, sheet);
+  factory SchematicLayout(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    double minimumWidthMm = 0,
+  }) {
+    if (!identical(resolver.sheets[sheet.id], sheet) ||
+        minimumWidthMm > ExportOptions.minimumWidthsMm.last) {
+      return SchematicLayout._(resolver, sheet, minimumWidthMm: minimumWidthMm);
     }
     final layouts = _cache[resolver.project] ??= {};
     final cached = layouts[sheet.id];
@@ -169,6 +175,7 @@ class SchematicLayout {
 
   final _fonts = ExportFonts.loaded;
   final warnings = <Diagnostic>[];
+  final symbolGraphics = <String, List<SymbolPrimitive>>{};
   final bodies = <String, List<Rect>>{};
   final routes = <Wire, List<Vec2>>{};
   final ports = <String, List<PortAnnotation>>{};
@@ -238,6 +245,7 @@ class SchematicLayout {
     ProjectResolver resolver,
     Sheet sheet, {
     bool symbolsOnly = false,
+    double minimumWidthMm = 0,
     ContinuationPreview? preview,
   }) {
     final language = resolver.project.documentLanguage;
@@ -288,6 +296,30 @@ class SchematicLayout {
           text: text,
         ),
       );
+    }
+
+    // Reserve the widest print preset so screen and paper share the same rows.
+    late final stroke = math.max(
+      SymbolDefinition.strokeWidth,
+      math.max(minimumWidthMm, ExportOptions.minimumWidthsMm.last) /
+          SheetTransform(sheet).mmPerUnit,
+    );
+    for (final d in devices.values) {
+      final address = resolver.embeddedAddress(d);
+      if (address == null || !LabelLayout.multiline(address)) continue;
+      final shapes = orientSymbol(definitionFor(d.kind!).graphics, d.transform);
+      final text = _fitPlcAddress(shapes, address, stroke);
+      if (text == null) {
+        omit(
+          d,
+          'schematic_plc_address_omitted',
+          Msg.automaticPlcAddressOmitted,
+        );
+      }
+      symbolGraphics[d.id] = [
+        for (final shape in shapes)
+          if (shape is! SymbolText) shape else if (text != null) text,
+      ];
     }
 
     final metrics = <(String, bool), LabelLayout>{};
@@ -670,14 +702,60 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 
 typedef SchematicTextLine = LabelLine;
 
+SymbolText? _fitPlcAddress(
+  List<SymbolPrimitive> shapes,
+  String address,
+  double stroke,
+) {
+  Rect extent(SymbolPath path) => strokeAreas(
+    path.points,
+    radius: 0,
+  ).reduce((a, b) => a.expandToInclude(b));
+  final paths = shapes.whereType<SymbolPath>();
+  final inset = stroke / 2 + .5;
+  final inside = extent(paths.singleWhere((p) => p.closed)).deflate(inset);
+  if (inside.isEmpty) return null;
+  final slots = [inside];
+  for (final path in paths.where((p) => !p.closed)) {
+    final mark = extent(path).inflate(inset);
+    for (final slot in slots.toList()) {
+      if (!mark.overlaps(slot)) continue;
+      slots.remove(slot);
+      slots.addAll(
+        [
+          Rect.fromLTRB(slot.left, slot.top, mark.left, slot.bottom),
+          Rect.fromLTRB(mark.right, slot.top, slot.right, slot.bottom),
+          Rect.fromLTRB(slot.left, slot.top, slot.right, mark.top),
+          Rect.fromLTRB(slot.left, mark.bottom, slot.right, slot.bottom),
+        ].where((r) => !r.isEmpty),
+      );
+    }
+  }
+  final maxSize = shapes.whereType<SymbolText>().single.size;
+  for (var size = maxSize; size >= 3.5; size -= .25) {
+    final layout = LabelLayout(address, size);
+    for (final slot in slots) {
+      if (layout.size.width <= slot.width &&
+          layout.size.height <= slot.height) {
+        return SymbolText(
+          Vec2(slot.center.dx, slot.center.dy),
+          address,
+          size,
+          true,
+        );
+      }
+    }
+  }
+  return null;
+}
+
 Iterable<SchematicTextLine>? multilineSymbolRows(SymbolText shape) {
   if (!LabelLayout.multiline(shape.text)) return null;
   final layout = LabelLayout(shape.text, shape.size);
-  final center = (layout.lines.first.baseline + layout.lines.last.baseline) / 2;
   return layout.at(
     Offset(
       shape.position.x - (shape.centered ? layout.size.width / 2 : 0),
-      shape.baseline - center,
+      shape.position.y - layout.size.height / 2,
     ),
   );
 }
