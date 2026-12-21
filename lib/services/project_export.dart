@@ -493,6 +493,18 @@ class _PageRenderer {
 
   String _deviceReferencesSvg(SchematicLayout layout, Device device) {
     final buffer = StringBuffer();
+    if (layout.contactImages[device.id] case final image?) {
+      buffer.writeln(
+        '<g data-contact-image="${_xml(device.id)}" transform="translate(${_n(image.bounds.left)} ${_n(image.bounds.top)})" fill="none" stroke="$_symbol" stroke-linecap="round" stroke-linejoin="round" stroke-width="${_width(SymbolDefinition.strokeWidth)}">',
+      );
+      buffer.writeln(_graphicsSvg(image.graphics, _symbol));
+      buffer.writeln('</g>');
+      for (final label in image.labels) {
+        buffer.writeln(
+          '<text x="${_n(label.bounds.left)}" y="${_n(label.baseline)}" font-size="8.5" fill="$_symbol">${_xml(label.text)}</text>',
+        );
+      }
+    }
     for (final reference
         in layout.references[device.id] ?? const <DeviceCrossReference>[]) {
       links?.addText(

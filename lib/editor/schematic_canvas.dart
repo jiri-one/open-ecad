@@ -779,11 +779,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _wireStart != null ||
       _temporaryPanPressed ||
       _panZoomActive;
-  bool get _canInteract =>
-      !widget.readOnly &&
+  bool get _canInspect =>
       widget.mode == CanvasMode.select &&
       widget.pastePreview == null &&
       !_hasActiveGesture;
+  bool get _canInteract => !widget.readOnly && _canInspect;
 
   Rect get _paperBounds {
     final bounds = SheetTransform(widget.sheet).paperBoundsUnits;
@@ -793,7 +793,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Size get _pageSize => _paperBounds.size;
 
   bool get _linkCursor =>
-      _canInteract &&
+      _canInspect &&
       (_hoverReference != null || _hoverContinuationLink != null) &&
       HardwareKeyboard.instance.isControlPressed;
 
@@ -1590,7 +1590,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         ?.where(
           (l) =>
               l.bounds.contains(point) &&
-              (l.part != LabelPart.caption && l.part != LabelPart.number ||
+              (l.part != LabelPart.caption &&
+                      l.part != LabelPart.number &&
+                      l.part != LabelPart.contactImage ||
                   _zoom >= .45 ||
                   widget.selectedIds.contains(l.owner)),
         )
@@ -1826,7 +1828,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     _middleDoubleClick.down(event);
     final reference =
-        _canInteract &&
+        _canInspect &&
                 HardwareKeyboard.instance.isControlPressed &&
                 event.buttons == kPrimaryMouseButton &&
                 widget.onFollowDevice != null
@@ -2691,12 +2693,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       setState(() => _previewPoints(point));
       return;
     }
-    final hoverAllowed =
-        widget.mode == CanvasMode.select &&
-        widget.pastePreview == null &&
-        !_hasActiveGesture;
+    final hoverAllowed = _canInspect;
     final reference =
-        _canInteract && widget.onFollowDevice != null
+        hoverAllowed && widget.onFollowDevice != null
             ? _referenceAt(world)
             : null;
     final continuationLink = _canInteract ? _continuationLinkAt(world) : null;
@@ -4474,12 +4473,37 @@ class _SchematicPainter extends CustomPainter {
           weight: line.bold ? FontWeight.w600 : FontWeight.w400,
         );
       }
+      if (scene.layout?.contactImages[device.id] case final image?) {
+        final shift =
+            position -
+            _offset(device.position) +
+            _labelShift(device.id, LabelPart.contactImage);
+        final origin = image.bounds.topLeft + shift;
+        canvas.save();
+        canvas.translate(origin.dx, origin.dy);
+        _paintSymbol(canvas, image.graphics, ink);
+        canvas.restore();
+        for (final text in image.labels) {
+          _label(
+            canvas,
+            text.text,
+            text.bounds.topLeft + shift,
+            color: ink,
+            size: 8.5,
+          );
+        }
+      }
       for (final reference
           in scene.references[device.id] ?? const <DeviceCrossReference>[]) {
         final rect = reference.bounds.shift(
           position -
               _offset(device.position) +
-              _labelShift(device.id, LabelPart.caption),
+              _labelShift(
+                device.id,
+                reference.contactImage
+                    ? LabelPart.contactImage
+                    : LabelPart.caption,
+              ),
         );
         final active = identical(reference, activeReference);
         _label(
