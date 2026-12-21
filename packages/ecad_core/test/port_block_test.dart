@@ -63,6 +63,78 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('a locked symbol protects its printed subtitle, not a masked name', () {
+    final demo = DemoProject.create();
+    final original = demo.copyWith(
+      pages: [demo.pages.first.copyWith(locked: true), ...demo.pages.skip(1)],
+    );
+    final engine = ProjectEngine(original);
+    final piece = original.components.first, model = piece.electrical!;
+    engine.execute([
+      UpdateComponent(
+        piece.copyWith(
+          electrical: model.copyWith(
+            functions: [
+              model.functions.first.copyWith(name: 'New coil name'),
+              ...model.functions.skip(1),
+            ],
+          ),
+        ),
+      ),
+    ]);
+    final saved = engine.project;
+    expect(
+      () => engine.execute([
+        UpdateArticle(original.articles.first.copyWith(specification: '')),
+      ]),
+      _fails('locked_sheet'),
+    );
+    expect(engine.project, same(saved));
+  });
+
+  test('hiding the pin label still leaves the address inside a symbol', () {
+    final seed = createBuiltinComponent(
+      componentId: 'plc',
+      deviceId: 'input',
+      kind: DeviceKind.plcIn,
+      designation: '-A1',
+      position: const Vec2(200, 200),
+    );
+    final d = seed.device.editPinLabel('io', (p) => p.copyWith(hidden: true));
+    final project = EcadProject(
+      id: 'project',
+      name: 'Address',
+      components: [seed.component],
+      pages: [
+        Sheet(
+          id: 'sheet',
+          name: 'PLC',
+          number: '1',
+          locked: true,
+          devices: [d],
+        ),
+      ],
+    );
+    final engine = ProjectEngine(project);
+    final resolver = ProjectResolver(project);
+    expect(resolver.pinLabels(d), isEmpty);
+    expect(resolver.embeddedAddress(d), 'I0.0');
+    final model = seed.component.electrical!;
+    expect(
+      () => engine.execute([
+        UpdateComponent(
+          seed.component.copyWith(
+            electrical: model.copyWith(
+              terminals: [model.terminals.single.copyWith(designation: 'I7.3')],
+            ),
+          ),
+        ),
+      ]),
+      _fails('locked_sheet'),
+    );
+    expect(engine.project, same(project));
+  });
+
   for (final mode in OccurrenceMode.values) {
     test('a locked $mode block protects only its displayed terminals', () {
       final seed = _blocks();

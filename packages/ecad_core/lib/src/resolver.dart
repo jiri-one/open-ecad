@@ -128,15 +128,22 @@ class ProjectResolver {
     );
   }
 
-  List<SymbolPrimitive> builtinGraphics(Device device) {
+  String? embeddedAddress(Device device) {
+    if (device.kind == null) return null;
     final definition = definitionFor(device.kind!);
     if (definition.category != SymbolCategory.plc ||
         definition.ports.length != 1) {
-      return definition.graphics;
+      return null;
     }
     final pin = definition.ports.single;
-    final address = port(device, pin.id)?.label ?? pin.label;
-    if (address == pin.label) return definition.graphics;
+    return port(device, pin.id)?.label ?? pin.label;
+  }
+
+  List<SymbolPrimitive> builtinGraphics(Device device) {
+    final definition = definitionFor(device.kind!);
+    final address = embeddedAddress(device);
+    if (address == null || address == definition.ports.single.label)
+      return definition.graphics;
     return [
       for (final shape in definition.graphics)
         if (shape is SymbolText)
@@ -175,6 +182,40 @@ class ProjectResolver {
     for (final p in geometryFor(device).ports)
       if (port(device, p.id) case final resolved?) resolved,
   ]);
+
+  List<({ResolvedPort port, String text, PinLabel options})> pinLabels(
+    Device device,
+  ) {
+    if (device.symbol is TerminalSymbolSpec) return const [];
+    final groups = <Vec2, List<ResolvedPort>>{};
+    for (final port in ports(device)) {
+      (groups[port.geometry.point] ??= []).add(port);
+    }
+    final defaults = {
+      if (device.symbol case PortBlockSpec(:final ports))
+        for (final p in ports) p.id: p.labelSide,
+    };
+    final result = <({ResolvedPort port, String text, PinLabel options})>[];
+    for (final group in groups.values) {
+      final port = group.first;
+      final options = device.labels.pins[port.ref.portId] ?? const PinLabel();
+      if (options.hidden) continue;
+      final text = group
+          .map(
+            (p) => [p.label, p.signal].where((s) => s.isNotEmpty).join(' · '),
+          )
+          .join('/');
+      final side =
+          options.side ??
+          group.map((p) => defaults[p.ref.portId]).nonNulls.firstOrNull;
+      result.add((
+        port: port,
+        text: text,
+        options: options.copyWith(side: side),
+      ));
+    }
+    return result;
+  }
 
   Sheet requireSheet(String id) => sheets[id] ?? (throw missingSheet(id));
 

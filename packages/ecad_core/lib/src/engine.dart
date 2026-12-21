@@ -121,26 +121,40 @@ class ProjectEngine {
       };
       late final before = ProjectResolver(_project);
       late final after = ProjectResolver(candidate);
-      bool portTextChanged(Device device) {
+      bool deviceTextChanged(Device device) {
         final id = device.componentId;
-        if (identical(before.components[id], after.components[id]))
-          return false;
-        for (final port in geometryFor(device).ports) {
-          final old = before.port(device, port.id);
-          final next = after.port(device, port.id);
-          if (old?.label != next?.label || old?.signal != next?.signal) {
-            return true;
-          }
+        final old = before.components[id], next = after.components[id];
+        if (old == null || next == null) return true;
+        if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+          return old.terminal?.number != next.terminal?.number ||
+              !hideStripLabel &&
+                  before.terminalStripLabel(old) !=
+                      after.terminalStripLabel(next);
         }
-        return false;
+        final article = before.articles[old.articleId];
+        final replacement = after.articles[next.articleId];
+        if (identical(old, next) &&
+            identical(article, replacement) &&
+            (old.terminal == null ||
+                identical(_project.terminalStrips, candidate.terminalStrips)))
+          return false;
+        final language = _project.documentLanguage;
+        if (before.fullDesignation(old) != after.fullDesignation(next) ||
+            old.description != next.description ||
+            deviceSubtitle(device, old, article, language) !=
+                deviceSubtitle(device, next, replacement, language) ||
+            before.embeddedAddress(device) != after.embeddedAddress(device))
+          return true;
+        final a = before.pinLabels(device), b = after.pinLabels(device);
+        return a.length != b.length ||
+            a.indexed.any((e) => e.$2.text != b[e.$1].text);
       }
 
       for (final page in _project.pages) {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
             !changedLayouts.contains(page.mountingView?.layoutId) &&
-            (identical(_project.components, candidate.components) ||
-                !page.devices.any(portTextChanged)))
+            (local || !page.devices.any(deviceTextChanged)))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),

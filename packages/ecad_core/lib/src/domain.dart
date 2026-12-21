@@ -916,6 +916,7 @@ class BlockPort {
   final PortSide side;
   final double fraction;
   final PortSide? labelSide;
+  (PortSide, double) get location => (side, fraction);
   BlockPort copyWith({
     String? id,
     String? terminalId,
@@ -967,6 +968,36 @@ class PortBlockSpec extends SymbolSpec {
   final double width;
   final double height;
   final List<BlockPort> ports;
+
+  DeviceLabels labelsAfterEdit(DeviceLabels labels, List<BlockPort> edited) {
+    if (labels.pins.isEmpty) return labels;
+    final old = {for (final p in ports) p.id: p.location};
+    final byLocation = {
+      for (final p in ports)
+        if (labels.pins[p.id] case final label?) p.location: label,
+    };
+    final owners = <(PortSide, double), String>{};
+    final retained = <(PortSide, double), String>{};
+    final moved = <(PortSide, double), String>{};
+    for (final port in edited) {
+      final owner = owners.putIfAbsent(port.location, () => port.id);
+      final original = old[port.id];
+      if (original == null || !byLocation.containsKey(original)) continue;
+      if (original == port.location) {
+        retained[original] = owner;
+      } else {
+        moved.putIfAbsent(original, () => owner);
+      }
+    }
+    // A shared label stays at its point while any original member remains there.
+    return labels.copyWith(
+      pins: {
+        for (final e in moved.entries)
+          if (!retained.containsKey(e.key)) e.value: byLocation[e.key]!,
+        for (final e in retained.entries) e.value: byLocation[e.key]!,
+      },
+    );
+  }
 
   static double freeFraction(Iterable<double> positions) {
     final edges = [0.0, ...positions.where((p) => p > 0 && p < 1), 1.0]..sort();

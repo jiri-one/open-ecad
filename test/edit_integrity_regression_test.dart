@@ -10,6 +10,7 @@ import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/occurrence_dialog.dart';
 
 import 'tooltip_finder.dart';
@@ -143,6 +144,70 @@ EcadProject _sharedTerminalProject({String designation = 'OLD'}) => EcadProject(
   continuationLinks: const [ContinuationLink(id: 'link', label: 'SIGNAL')],
 );
 
+EcadProject _poles({bool join = false, bool lock = false}) {
+  const ids = ['a', 'b', 'c', 'd'];
+  final device = Device(
+    id: 'block',
+    componentId: 'piece',
+    functionId: 'function',
+    position: const Vec2(400, 300),
+    symbol: PortBlockSpec(
+      width: 100,
+      height: 140,
+      ports: [
+        for (final id in join ? ['d', 'a', 'b', 'c'] : ids)
+          BlockPort(
+            id: id,
+            terminalId: 'pin_$id',
+            side: PortSide.left,
+            fraction: join && id == 'd' ? .25 : .5,
+          ),
+      ],
+    ),
+    labels: DeviceLabels(pins: const {'a': PinLabel(anchor: Vec2(-120, -30))}),
+  );
+  return EcadProject(
+    id: 'p',
+    name: 'Poles',
+    components: [
+      Component(
+        id: 'piece',
+        designation: '-A2',
+        electrical: ElectricalModel(
+          terminals: [
+            for (final (i, id) in ids.indexed)
+              ComponentTerminal(id: 'pin_$id', designation: '${i + 1}'),
+          ],
+          functions: [
+            ComponentFunction(
+              id: 'function',
+              name: 'Block',
+              terminalIds: [for (final id in ids) 'pin_$id'],
+            ),
+          ],
+        ),
+      ),
+    ],
+    pages: [
+      Sheet(id: 'editable', number: '1', name: 'First', devices: [device]),
+      if (lock)
+        Sheet(
+          id: 'locked',
+          number: '2',
+          name: 'Second',
+          locked: true,
+          devices: [
+            device.copyWith(
+              id: 'copy',
+              mode: OccurrenceMode.reference,
+              labels: DeviceLabels(pins: const {'a': PinLabel(hidden: true)}),
+            ),
+          ],
+        ),
+    ],
+  );
+}
+
 Finder _field(String label) => find.byWidgetPredicate(
   (w) => w is TextField && w.decoration?.labelText == label,
 );
@@ -219,6 +284,81 @@ Future<void> _save(WidgetTester tester) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  for (final join in [false, true]) {
+    testWidgets(
+      'a shared label stays at its point when a port ${join ? "joins" : "leaves"}',
+      (tester) async {
+        final original = _poles(join: join);
+        final app = _controller(original);
+        final center =
+            layoutPortAnnotations(
+              app.resolver,
+              app.sheet.devices.single,
+            ).singleWhere((l) => l.manual).bounds.center;
+        await _openEditor(tester, app);
+        await tester.tap(
+          find.descendant(
+            of: find.byKey(const ValueKey('a')),
+            matching: findTooltip(l10n.removePort),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          _field(l10n.edgeFraction01).first,
+          join ? '0,5' : '0,75',
+        );
+        await _save(tester);
+        final saved = EcadProject.fromJson(jsonDecode(jsonEncode(app.project)));
+        final block = saved.pages.single.devices.single;
+        final labels = layoutPortAnnotations(ProjectResolver(saved), block);
+        final manual = labels.singleWhere((l) => l.manual);
+        expect(manual.bounds.center, center);
+        expect(manual.text, join ? '4/2/3' : '3/4');
+        expect(block.labels.pins.keys, [join ? 'd' : 'c']);
+        if (!join) expect(labels.singleWhere((l) => !l.manual).text, '2');
+        expect(app.undoHistory, hasLength(1));
+        app.undo();
+        expect(app.project.sameContent(original), isTrue);
+        app.redo();
+        expect(app.project.sameContent(saved), isTrue);
+        await tester.pump(const Duration(seconds: 1));
+      },
+    );
+  }
+
+  testWidgets(
+    'a locked copy protects exported text and permits hidden pin changes',
+    (tester) async {
+      final original = _poles(lock: true);
+      final app = _controller(original);
+      String export() =>
+          ProjectExportService().svg(app.project, sheetId: 'locked');
+      final before = export();
+      expect(before, contains('· Block</text>'));
+      await _openEditor(tester, app);
+      await tester.enterText(_field(l10n.functionName), 'Renamed');
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+      expect(find.text(Msg.lockedSheetEdit.render()), findsOneWidget);
+      expect(app.project, same(original));
+      expect(app.undoHistory, isEmpty);
+      expect(export(), before);
+      await tester.enterText(_field(l10n.functionName), 'Block');
+      await tester.enterText(_field(l10n.terminalLabel).at(1), 'NEW');
+      await tester.enterText(_field(l10n.signalLabel).first, '24V');
+      await _save(tester);
+      final copy = app.project.pages.last.devices.single;
+      expect(app.resolver.port(copy, 'b')!.label, 'NEW');
+      expect(app.resolver.port(copy, 'a')!.signal, '24V');
+      expect(layoutPortAnnotations(app.resolver, copy), isEmpty);
+      expect(export(), before);
+      expect(app.undoHistory, hasLength(1));
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+      await tester.pump(const Duration(seconds: 1));
+    },
+  );
 
   testWidgets('choose an existing function by usage and place its block once', (
     tester,

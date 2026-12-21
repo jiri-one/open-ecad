@@ -558,25 +558,15 @@ class _PortsDialogState extends State<_PortsDialog> {
         ),
       );
       var device = widget.device;
-      if (device.symbol is PortBlockSpec) {
+      if (device.symbol case final PortBlockSpec block) {
         final deleted = removed.map((r) => r.portId).toSet();
-        final pins = Map.of(device.labels.pins);
-        if (deleted.any(pins.containsKey)) {
-          for (final port in ports) {
-            final owner = device.pinLabelId(port.id);
-            if (!deleted.contains(owner)) continue;
-            final shared = pins.remove(owner);
-            if (shared != null) pins[port.id] = shared;
-          }
-          pins.removeWhere((id, _) => deleted.contains(id));
-        }
         device = device.copyWith(
           symbol: PortBlockSpec(
             width: parseDecimal(width.text),
             height: parseDecimal(height.text),
             ports: ports,
           ),
-          labels: device.labels.copyWith(pins: pins),
+          labels: block.labelsAfterEdit(device.labels, ports),
           manualPorts: ManualPorts(device.manualPorts.ids.difference(deleted)),
         );
       }
