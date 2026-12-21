@@ -906,8 +906,11 @@ spuštění také přímo v pracovní složce, nikdy v jejích nadřazených slo
 Proměnné `ECAD_PDF_IMPORTER` a `ECAD_PDF_PYTHON` mají přednost. Python běží
 v režimu UTF-8, aby chybová zpráva převodníku zůstala čitelná. Ve webovém
 sestavení `compute` zůstává na hlavním vlákně. Po otevření projektu web
-v době nečinnosti po částech připraví JSON jednotlivých záznamů pro první
-uložení. Při změně snímku nebo zavření dokumentu přípravu ukončí.
+v době nečinnosti připraví JSON jednotlivých záznamů pro první uložení.
+Kódování vrací řízení i uvnitř seznamů bodů, vnořených polí a dlouhých
+řetězců. Mezipaměť uchovává záznamy po částech, aby se v jednom kroku
+nemusel spojit celý list. Při změně snímku nebo zavření dokumentu web
+rozpracovanou přípravu zahodí.
 Aplikace i převodník zapisují v6,
 čtečka přijímá v4, v5 a v6. Chybějící struktura je prázdná a původní označení zůstává neprůhledným
 textem. Starší formáty se odmítají bez automatické migrace.
