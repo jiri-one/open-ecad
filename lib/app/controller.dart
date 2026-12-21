@@ -18,6 +18,7 @@ import '../services/document_session.dart';
 import '../services/live_findings.dart';
 import '../services/ecad_services.dart';
 import '../services/project_import.dart';
+import '../services/project_storage.dart' show WorkingCopyGuard;
 import 'theme.dart';
 
 enum _SaveState {
@@ -146,6 +147,8 @@ class EditorController extends ChangeNotifier {
   _SaveIssue? _autosaveFailure;
   _SaveIssue? _checkpointFailure;
   bool _recoveredConflict = false;
+  final _saveGuard = WorkingCopyGuard();
+  int? _interruptedRecovery;
   ProjectEngine get _engine => _session.engine;
   final ProjectPersistence persistence;
   final AssistantService assistant;
@@ -200,7 +203,7 @@ class EditorController extends ChangeNotifier {
     _setStatus(
       () => switch (feedback) {
         _SaveFeedback.opened => l10n.projectOpened,
-        _SaveFeedback.restored => l10n.localProjectOpened,
+        _SaveFeedback.restored => recoveryWarning ?? l10n.localProjectOpened,
         _SaveFeedback.error => autosaveError ?? autosaveStatus,
         _SaveFeedback.saved => l10n.autosaved,
         _SaveFeedback.restoredWithConflict => _conflictMessage,
@@ -232,6 +235,10 @@ class EditorController extends ChangeNotifier {
     _SaveState.savedLocally => l10n.savedLocally,
   };
   String? get autosaveError => _autosaveFailure?.message;
+  String? get recoveryWarning => switch (_interruptedRecovery) {
+    final int revision => l10n.interruptedRecovery(revision),
+    null => null,
+  };
   String get _conflictMessage =>
       l10n.restoredWithConflict(l10n.file, l10n.continueWithLocalProject);
 
@@ -619,6 +626,7 @@ class EditorController extends ChangeNotifier {
 
   Future<bool> flushWorkingCopy() {
     if (_disposed) return Future.value(false);
+    if (!changesSaved) _saveGuard.pending(documentSessionId, project.revision);
     final pending = _autosaving;
     if (pending != null) return pending;
     if (changesSaved) return Future.value(true);
@@ -628,6 +636,7 @@ class EditorController extends ChangeNotifier {
       () {
         if (identical(_autosaving, saving)) {
           _autosaving = null;
+          if (changesSaved) _saveGuard.clear();
           if (!_disposed) notifyListeners();
         }
       },
@@ -2227,6 +2236,10 @@ class EditorController extends ChangeNotifier {
     };
     if (feedback == null) return false;
     _resetDocumentView();
+    if (result == DocumentIoResult.restored &&
+        _saveGuard.mayBeOutdated(documentSessionId, project.revision)) {
+      _interruptedRecovery = project.revision;
+    }
     _reportSave(feedback);
     if (result == DocumentIoResult.restoredWithConflict) {
       _autosavedProject = project;
@@ -2238,6 +2251,8 @@ class EditorController extends ChangeNotifier {
   }
 
   void _resetDocumentView() {
+    _saveGuard.clear();
+    _interruptedRecovery = null;
     viewport.resetCoordinates();
     viewport.clearViews();
     _startupFailed = false;
@@ -2373,6 +2388,7 @@ class EditorController extends ChangeNotifier {
         return false;
       }
       _autosavedProject = project;
+      _saveGuard.clear();
       _clearSaveIssues();
       _saveState = _SaveState.savedLocally;
       _setStatus(() => l10n.projectSavedOnThisDevice);
@@ -2691,6 +2707,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _saveGuard.dispose();
     _session.dispose();
     _requestId++;
     findings.dispose();

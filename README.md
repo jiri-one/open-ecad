@@ -560,7 +560,7 @@ desktop, you edit an open `.oecad` file directly. Open ECAD also keeps a
 local copy and reuses it when you reopen the same synchronised file. It
 writes local projects atomically to separate files in the application data
 directory. New and imported projects start as local projects. The web app
-saves changes in browser storage.
+saves local projects in IndexedDB. Clearing site data removes these copies.
 
 Under **File → Local projects…** you can reopen or delete closed projects.
 The editor keeps them until you remove them. **Create project copy…**
@@ -578,7 +578,10 @@ The status bar shows save progress and lets you retry a failed write. The
 editor waits for pending saves when you close a project or the desktop window.
 If saving fails, you can keep editing, save a copy or close and lose unsaved
 changes. **Before closing a browser tab**, wait for the status bar to confirm
-that each edited project is saved. Closing the tab can interrupt a write.
+that each edited project is saved. The editor asks the browser to confirm
+closing while a save is pending. Browsers can suppress this prompt. If the
+editor finds a later pending revision when restoring a local copy, it warns
+you in the status bar. Check your last changes before continuing.
 
 After a local write error, the editor still tries to update the source file.
 It warns you if the local copy remains out of date. If another window has

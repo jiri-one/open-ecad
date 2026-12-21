@@ -9,6 +9,7 @@ import 'junctions.dart';
 import 'model.dart';
 import 'resolver.dart';
 import 'routing.dart';
+import 'schematic_delta.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'wire_insertion.dart';
@@ -21,8 +22,9 @@ void checkSchematicChanges(
   List<WireSplit> splits,
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
-  JunctionResult? junction,
-) {
+  JunctionResult? junction, {
+  SchematicDelta? delta,
+}) {
   if (junction != null) {
     if (cuts.isNotEmpty) throw _split;
     junction.check(after.sheetById(junction.sheet.id));
@@ -73,6 +75,7 @@ void checkSchematicChanges(
       renamedPorts,
       connections,
       junction?.freeLead,
+      delta,
     );
 }
 
@@ -167,8 +170,10 @@ void _checkNets(
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
   Wire? freeLead,
+  SchematicDelta? delta,
 ) {
-  final original = ConnectivityIndex.forEditing(before);
+  final local = delta?.networks(commands);
+  final original = local?.$1 ?? ConnectivityIndex.forEditing(before);
   // A symbol can give the same physical terminal a different port name.
   WireEndpoint rename(WireEndpoint ref) => remapPort(ref, renamedPorts);
   final old =
@@ -186,7 +191,7 @@ void _checkNets(
             ],
           );
   if (old.portNodes.isEmpty && splits.isEmpty) return;
-  final current = ConnectivityIndex.forEditing(after);
+  final current = local?.$2 ?? ConnectivityIndex.forEditing(after);
   final originalPorts = old.portNodes.keys;
   if (splits.isEmpty &&
       originalPorts.every(current.portNodes.containsKey) &&
