@@ -511,8 +511,9 @@ class _WireDetails extends StatelessWidget {
                     : () {
                       if (controller.viewport.hasActiveGesture ||
                           !identical(sheet, controller.sheet) ||
-                          controller.selectedIds.singleOrNull != wire.id)
+                          controller.selectedIds.singleOrNull != wire.id) {
                         return;
+                      }
                       controller.select({markerId});
                       controller.viewport.revealContinuation(
                         documentIdentity: controller,
