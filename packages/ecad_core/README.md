@@ -267,6 +267,12 @@ text field to `null` for inheritance or to its local string, including an
 empty string. A matching parameter value never clears a local string.
 `renderLanguages` records individual field languages when needed.
 
+When a capture or save takes a local value into a definition, `textOrigins`
+records its source project, sheet, instance, pinned revision, field key and
+member ID. A new library default can match an existing local value without
+publishing it. The editor reports publication only for the recorded source
+while that member still has the recorded value.
+
 Creating, changing, publishing or removing an override and attaching,
 changing or removing a binding require editor confirmation. So does any
 change to a printed block field, including its appearance or disappearance.

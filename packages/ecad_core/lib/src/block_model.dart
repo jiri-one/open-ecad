@@ -346,6 +346,79 @@ final class BlockRendering {
   }
 }
 
+final class BlockTextOrigin {
+  BlockTextOrigin._(
+    this.projectId,
+    this.sheetId,
+    this.instanceId,
+    this.revisionId,
+    this.key,
+    this.memberId,
+  ) {
+    if (![
+      projectId,
+      sheetId,
+      instanceId,
+      revisionId,
+      key,
+      memberId,
+    ].every(_valid)) {
+      throw invalidBlock;
+    }
+  }
+
+  final String projectId, sheetId, instanceId, revisionId, key, memberId;
+
+  factory BlockTextOrigin.fromInstance(
+    EcadProject project,
+    Sheet sheet,
+    BlockInstance instance,
+    String key,
+  ) {
+    if (instance.textStates[key] == null) throw invalidBlock;
+    return BlockTextOrigin._(
+      project.id,
+      sheet.id,
+      instance.id,
+      instance.revisionId,
+      key,
+      instance.ids[key] ?? (throw invalidBlock),
+    );
+  }
+
+  Map<String, String> toJson() => {
+    'projectId': projectId,
+    'sheetId': sheetId,
+    'instanceId': instanceId,
+    'revisionId': revisionId,
+    'key': key,
+    'memberId': memberId,
+  };
+
+  factory BlockTextOrigin.fromJson(Object? value) {
+    final m = jsonObject(
+      value,
+      Msg.invalidLinkedBlock,
+      allowed: const {
+        'projectId',
+        'sheetId',
+        'instanceId',
+        'revisionId',
+        'key',
+        'memberId',
+      },
+    );
+    return BlockTextOrigin._(
+      _id(m, 'projectId'),
+      _id(m, 'sheetId'),
+      _id(m, 'instanceId'),
+      _id(m, 'revisionId'),
+      _id(m, 'key'),
+      _id(m, 'memberId'),
+    );
+  }
+}
+
 final class BlockDefinition {
   BlockDefinition({
     required this.familyId,
@@ -360,6 +433,7 @@ final class BlockDefinition {
     Map<String, BlockTextTemplate> templates = const {},
     Map<String, String> initialOverrides = const {},
     Map<String, BlockRendering> initialRenderings = const {},
+    Map<String, BlockTextOrigin> textOrigins = const {},
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
@@ -369,6 +443,7 @@ final class BlockDefinition {
        templates = Map.unmodifiable(templates),
        initialOverrides = Map.unmodifiable(initialOverrides),
        initialRenderings = Map.unmodifiable(initialRenderings),
+       textOrigins = Map.unmodifiable(textOrigins),
        parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
        keys = Map.unmodifiable(keys) {
@@ -484,6 +559,16 @@ final class BlockDefinition {
     _checkFieldMap(source.pairs, limit: 128);
     _checkFieldMap(keys, limit: 128);
     initialOverrides.forEach(_checkLocal);
+    for (final e in textOrigins.entries) {
+      final id = e.value.memberId;
+      if (!_types.containsKey(id) ||
+          key(id) != e.key ||
+          !textByKey.containsKey(e.key) ||
+          templates.containsKey(e.key) &&
+              !initialOverrides.containsKey(e.key)) {
+        throw invalidBlock;
+      }
+    }
     for (final e in initialRenderings.entries) {
       if (e.value.text case final text?) _checkLocal(e.key, text);
     }
@@ -540,6 +625,11 @@ final class BlockDefinition {
         overrides,
       ),
       initialOverrides: overrides,
+      textOrigins: {
+        for (final e in inherited.origins.entries)
+          if (overrides.containsKey(e.key) || !fields.containsKey(e.key))
+            e.key: e.value,
+      },
       pins: pins,
     );
   }
@@ -572,6 +662,7 @@ final class BlockDefinition {
 
   static ({
     Map<String, BlockRendering> renderings,
+    Map<String, BlockTextOrigin> origins,
     Map<String, BlockTextTemplate> templates,
     List<BlockParameter> parameters,
     Map<String, String> overrides,
@@ -582,6 +673,7 @@ final class BlockDefinition {
     final params = <String, BlockParameter>{};
     final overrides = <String, String>{};
     final renderings = <String, BlockRendering>{};
+    final origins = <String, BlockTextOrigin>{};
     for (final instance in page.blocks) {
       final definition = project.blockRevision(instance.revisionId);
       for (final e in definition.textByKey.entries) {
@@ -591,7 +683,15 @@ final class BlockDefinition {
         if (actual == null) continue;
         final binding = definition.templates[e.key];
         final local = instance.textStates[e.key];
-        if (local != null) overrides[id] = local;
+        if (local != null) {
+          overrides[id] = local;
+          origins[id] = BlockTextOrigin.fromInstance(
+            project,
+            page,
+            instance,
+            e.key,
+          );
+        }
         if (binding == null) {
           if (local != null) templates[id] = BlockTextTemplate([e.value], []);
           continue;
@@ -634,6 +734,7 @@ final class BlockDefinition {
       parameters: params.values.toList(),
       overrides: overrides,
       renderings: renderings,
+      origins: origins,
     );
   }
 
@@ -649,6 +750,7 @@ final class BlockDefinition {
   final Map<String, BlockTextTemplate> templates;
   final Map<String, String> initialOverrides;
   final Map<String, BlockRendering> initialRenderings;
+  final Map<String, BlockTextOrigin> textOrigins;
   late final defaultValues = Map<String, Object>.unmodifiable({
     for (final p in parameters)
       if (p.initial case final v?) p.key: v,
@@ -806,6 +908,7 @@ final class BlockDefinition {
     Map<String, BlockTextTemplate>? templates,
     Map<String, String>? initialOverrides,
     Map<String, BlockRendering>? initialRenderings,
+    Map<String, BlockTextOrigin>? textOrigins,
     SchematicSelection? source,
     Map<String, String>? keys,
     Map<String, TerminalRef>? pins,
@@ -843,6 +946,9 @@ final class BlockDefinition {
       parameters: parameters ?? this.parameters,
       templates: templates ?? this.templates,
       initialOverrides: initialOverrides ?? this.initialOverrides,
+      textOrigins:
+          textOrigins ??
+          (revisionId == this.revisionId ? this.textOrigins : const {}),
       initialRenderings:
           initialRenderings ??
           retainedRenderings(
@@ -871,6 +977,10 @@ final class BlockDefinition {
       'keys': keys,
       'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
       if (initialOverrides.isNotEmpty) 'initialOverrides': initialOverrides,
+      if (textOrigins.isNotEmpty)
+        'textOrigins': textOrigins.map(
+          (key, origin) => MapEntry(key, origin.toJson()),
+        ),
       if (initialRenderings.isNotEmpty)
         'initialRenderings': initialRenderings.map(
           (k, r) => MapEntry(k, r.toJson()),
@@ -900,6 +1010,7 @@ final class BlockDefinition {
         'templates',
         'initialOverrides',
         'initialRenderings',
+        'textOrigins',
         'parameters',
         'pins',
       },
@@ -929,6 +1040,10 @@ final class BlockDefinition {
         pairs: jsonStringMap(m['pairs'], _limit),
       ),
       keys: jsonStringMap(m['keys'], _limit),
+      textOrigins: jsonObject(
+        m['textOrigins'] ?? const {},
+        Msg.invalidLinkedBlock,
+      ).map((k, v) => MapEntry(k, BlockTextOrigin.fromJson(v))),
       initialRenderings: jsonObject(
         m['initialRenderings'] ?? const {},
         Msg.invalidLinkedBlock,
@@ -1058,6 +1173,7 @@ final class BlockTransferIndex {
       sourceFamilyId: d.sourceFamilyId,
       sourceVariantId: d.sourceVariantId,
       sourceRevisionId: d.sourceRevisionId,
+      textOrigins: d.textOrigins,
     );
   }
 

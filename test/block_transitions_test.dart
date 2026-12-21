@@ -316,6 +316,12 @@ void main() {
           engine.project.pages.single.blocks.single.textStates,
           instance.textStates,
         );
+        final refresh = ProjectEngine(engine.project);
+        final effects = _apply(refresh, [
+          UpdateBlock([instance.id]),
+        ]);
+        expect(effects, isEmpty);
+        expect(refresh.project.pages.single.graphics, isEmpty);
         final returned = _apply(
           engine,
           _batch([
@@ -675,6 +681,162 @@ void main() {
       expect(engine.project.blockDefinitions, hasLength(2));
     },
   );
+
+  test('only a captured or saved local field can publish its own text', () {
+    final engine = placedTextBlock(bound: false);
+    final d = engine.project.blockDefinitions.single;
+    _apply(engine, [
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(600, 200)),
+      ),
+    ]);
+    final instances = engine.project.pages.single.blocks;
+    _apply(engine, [
+      for (final (i, b) in instances.indexed)
+        UpdateComponent(
+          engine.project
+              .componentById(b.ids['coil']!)!
+              .copyWith(description: 'Private $i'),
+        ),
+    ]);
+    final source = engine.project, page = source.pages.single;
+    for (final value in ['New library default', 'Private 0', 'Private 1']) {
+      final next = d.revise(
+        source: BlockDefinition.withText(d.source, {
+          'coil': BlockTextTemplate([value], []),
+        }),
+      );
+      final fresh = ProjectEngine(source);
+      final effects = _apply(
+        fresh,
+        _batch([DefineBlock(next, basedOn: d.revisionId)]),
+      );
+      expect(effects, isEmpty);
+      expect(fresh.project.latestBlocks[d.variantId]!.textByKey['coil'], value);
+      for (final (i, b) in fresh.project.pages.single.blocks.indexed) {
+        expect(b.revisionId, d.revisionId);
+        expect(b.textStates['coil'], 'Private $i');
+        expect(
+          fresh.project.componentById(b.ids['coil']!)!.description,
+          'Private $i',
+        );
+      }
+    }
+
+    for (final (i, b) in page.blocks.indexed) {
+      final capture = BlockDefinition.capture(
+        source,
+        page,
+        {b.ids['pin']!},
+        name: 'Selection',
+        variant: 'Copy',
+      );
+      final package = BlockDefinition.decode(capture.encode());
+      final copy = package.revise(
+        revisionId: package.revisionId,
+        textOrigins: {},
+      );
+      final stored = source.copyWith(blockDefinitions: [d, package]);
+      expect(
+        stored.sameContent(stored.copyWith(blockDefinitions: [d, copy])),
+        isFalse,
+      );
+      final save = SaveBlock('s', b.id);
+      for (final commands in [
+        [DefineBlock(package)],
+        [save],
+        [expandBlock(source, save).first],
+      ]) {
+        final effects = _apply(ProjectEngine(source), _batch(commands));
+        final published =
+            effects.where((e) => e.kind == BlockTextEffectKind.publish).single;
+        expect(published.key, 'coil');
+        expect(published.instanceId, b.id);
+        expect(published.sheetId, page.id);
+        expect(published.memberId, b.ids['coil']);
+        expect(published.previousRevisionId, b.revisionId);
+        expect(published.before, 'Private $i');
+        expect(published.after, 'Private $i');
+      }
+      final changed = ProjectEngine(source);
+      _apply(changed, [
+        UpdateComponent(
+          source
+              .componentById(b.ids['coil']!)!
+              .copyWith(description: 'Changed'),
+        ),
+      ]);
+      for (final other in [source.copyWith(id: 'another'), changed.project]) {
+        final effects = _apply(ProjectEngine(other), [DefineBlock(package)]);
+        expect(effects.map((e) => e.kind), contains(BlockTextEffectKind.local));
+        expect(
+          effects.map((e) => e.kind),
+          isNot(contains(BlockTextEffectKind.publish)),
+        );
+      }
+    }
+  });
+
+  test('keeping a binding never publishes the local drawing text', () {
+    final engine = placedTextBlock();
+    final label = engine.project.pages.single.graphics.single;
+    _apply(engine, [
+      UpdateGraphic('s', label.copyWith(text: 'Local drawing text')),
+    ]);
+    final project = engine.project;
+    final page = project.pages.single;
+    final b = page.blocks.single;
+    final save = SaveBlock('s', b.id);
+    try {
+      expandBlock(project, save);
+      fail('A local label needs a decision');
+    } on BlockTextConflict catch (conflict) {
+      final kept = _apply(ProjectEngine(project), [
+        save.confirm(conflict.keep()),
+      ]);
+      expect(
+        kept.map((e) => e.kind),
+        isNot(contains(BlockTextEffectKind.publish)),
+      );
+      final fixed = expandBlock(project, save.confirm(conflict.fixed()));
+      final captured = BlockDefinition.capture(
+        project,
+        page,
+        {label.id},
+        name: 'Label',
+        variant: 'Copy',
+        templates: {},
+      );
+      expect(captured.initialOverrides, isEmpty);
+      final raw = captured.toJson();
+      final origin = captured.textOrigins[label.id]!.toJson();
+      for (final invalid in [
+        {'memberId': 'other'},
+        {'key': ''},
+      ]) {
+        expect(
+          () => BlockDefinition.fromJson({
+            ...raw,
+            'textOrigins': {
+              label.id: {...origin, ...invalid},
+            },
+          }),
+          throwsA(isA<EcadException>()),
+        );
+      }
+      for (final command in [fixed.first, DefineBlock(captured)]) {
+        final effects = _apply(ProjectEngine(project), _batch([command]));
+        final published =
+            effects.where((e) => e.kind == BlockTextEffectKind.publish).single;
+        expect(published.key, 'label');
+        expect(published.instanceId, b.id);
+        expect(published.memberId, label.id);
+        expect(published.after, 'Local drawing text');
+      }
+    }
+  });
 
   test('assistant history cannot confirm an editor field change', () async {
     final app = EditorController(

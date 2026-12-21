@@ -270,7 +270,7 @@ Iterable<void> _checkBlockEffects(
         source,
         kind,
         field.definition.revisionId,
-        field.key,
+        occurrence.key,
         published?.local ?? description(old),
         description(next),
         rendered: target ? null : next?.rendered,
@@ -278,7 +278,8 @@ Iterable<void> _checkBlockEffects(
         sheetId: occurrence.sheet,
         instanceId: occurrence.instance?.id,
         memberId: occurrence.member,
-        previousRevisionId: old?.definition.revisionId,
+        previousRevisionId:
+            published?.definition.revisionId ?? old?.definition.revisionId,
         templateId: templateId,
       ),
     );
@@ -310,8 +311,7 @@ Iterable<void> _checkBlockEffects(
     }
   }
 
-  final locals = <(String, String, String), List<_BlockField>>{};
-  final members = <String, _BlockField>{};
+  final locals = <_Occurrence, _BlockField>{};
   final originals = <_Occurrence, _BlockField>{};
   _Occurrence identity(_BlockField f) => (f.instance!.id, f.key);
   for (final field in _occurrences(before)) {
@@ -320,11 +320,7 @@ Iterable<void> _checkBlockEffects(
       continue;
     }
     originals[identity(field)] = field;
-    if (field.local != null) {
-      final d = field.definition;
-      (locals[(d.familyId, d.variantId, field.key)] ??= []).add(field);
-      members[field.member!] = field;
-    }
+    if (field.present && field.local != null) locals[identity(field)] = field;
   }
   for (final field in _occurrences(candidate)) {
     if (field == null) {
@@ -364,7 +360,6 @@ Iterable<void> _checkBlockEffects(
   Iterable<void> definition(BlockDefinition? old, BlockDefinition? next) sync* {
     if (identical(old, next)) return;
     final seen = <String>{};
-    final compared = <String>{};
     for (final d in [next, old].whereType<BlockDefinition>()) {
       for (final key in d.textByKey.keys.followedBy(d.targets.keys)) {
         if (++work % 32 == 0) yield null;
@@ -372,40 +367,18 @@ Iterable<void> _checkBlockEffects(
         final from = old == null ? null : _BlockField(old, key);
         final to = next == null ? null : _BlockField(next, key);
         compare(from, to);
-        if (next == null ||
-            existing.contains(next) ||
-            !next.textByKey.containsKey(key) ||
-            (old?.textByKey[key] == next.textByKey[key] &&
-                to!.sameBinding(from)))
+        if (next == null || existing.contains(next)) continue;
+        final origin = next.textOrigins[key];
+        if (origin == null || origin.projectId != before?.id) continue;
+        final local = locals[(origin.instanceId, origin.key)];
+        if (local == null ||
+            local.sheet != origin.sheetId ||
+            local.member != origin.memberId ||
+            local.definition.revisionId != origin.revisionId ||
+            local.local != to!.text) {
           continue;
-        final affected = locals[(next.familyId, next.variantId, key)];
-        if (affected != null) {
-          for (final local in affected) {
-            if (++work % 32 == 0) yield null;
-            compared.add(local.member!);
-            require(BlockTextEffectKind.publish, from, to, published: local);
-          }
         }
-      }
-    }
-    if (next != null && !existing.contains(next) && members.isNotEmpty) {
-      for (final id in next.members) {
-        if (++work % 32 == 0) yield null;
-        final member = members[id];
-        final key = next.key(id);
-        if (member == null ||
-            compared.contains(id) ||
-            !next.textByKey.containsKey(key))
-          continue;
-        if (next.initialOverrides.containsKey(key) ||
-            old?.textByKey[key] == next.textByKey[key])
-          continue;
-        require(
-          BlockTextEffectKind.publish,
-          null,
-          _BlockField(next, key),
-          published: member,
-        );
+        require(BlockTextEffectKind.publish, from, to, published: local);
       }
     }
   }

@@ -209,6 +209,84 @@ void main() {
     }
   });
 
+  test(
+    'a new library default leaves both pinned private values alone',
+    () async {
+      final (source, original) = fixture();
+      final d = original.revise(templates: {});
+      final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));
+      for (var i = 0; i < 2; i++) {
+        engine.execute([
+          InsertBlock(
+            's',
+            d.revisionId,
+            SymbolTransform(origin: Vec2(500.0 + i * 300, 200)),
+          ),
+        ], confirmBlockText: (effect) => effect.confirm());
+        final b = engine.project.pages.single.blocks.last;
+        engine.execute([
+          UpdateComponent(
+            engine.project
+                .componentById(b.ids['coil']!)!
+                .copyWith(description: 'Private $i'),
+          ),
+        ], confirmBlockText: (effect) => effect.confirm());
+      }
+      final before = engine.project;
+      await projectFile.writeAsString(jsonEncode(before));
+      final commands = File('${directory.path}/commands.json');
+      final output = File('${directory.path}/output.json');
+      for (final value in ['New library default', 'Private 0']) {
+        final next = d.revise(
+          source: BlockDefinition.withText(d.source, {
+            'coil': BlockTextTemplate([value], []),
+          }),
+        );
+        await commands.writeAsString(
+          jsonEncode([DefineBlock(next, basedOn: d.revisionId)]),
+        );
+        final result = await run([
+          'apply',
+          projectFile.path,
+          commands.path,
+          output.path,
+          '--expected-revision',
+          '${before.revision}',
+        ]);
+        expect(result.exitCode, 0, reason: result.stderr.toString());
+        final after = EcadProject.fromJson(
+          jsonDecode(await output.readAsString()),
+        );
+        expect(after.revision, before.revision + 1);
+        expect(
+          after.sameContent(before.copyWith(blockDefinitions: [d, next])),
+          isTrue,
+        );
+        await output.delete();
+      }
+      await commands.writeAsString(
+        jsonEncode([
+          expandBlock(
+            before,
+            SaveBlock('s', before.pages.single.blocks.first.id),
+          ).first,
+        ]),
+      );
+      final blocked = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${before.revision}',
+      ]);
+      expect(blocked.exitCode, 2);
+      expect(blocked.stderr, contains('block_editor_required'));
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(before));
+    },
+  );
+
   test('apply can report a local block edit but cannot approve it', () async {
     final (source, d) = fixture();
     final engine = ProjectEngine(source.copyWith(blockDefinitions: [d]));

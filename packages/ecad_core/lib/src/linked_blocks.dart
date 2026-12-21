@@ -503,8 +503,26 @@ BlockDefinition saveBlockRevision(
     }
     pins['P${n++}'] = ref;
   }
+  final fields = BlockDefinition.textFields(source.data);
+  final origins = <String, BlockTextOrigin>{};
+  for (final owner in page.blocks) {
+    for (final e in owner.textStates.entries) {
+      final id = owner.ids[e.key]!;
+      if (e.value == null || !fields.containsKey(id)) continue;
+      final key = back[id] ?? id;
+      if (!templates.containsKey(key)) {
+        origins[key] = BlockTextOrigin.fromInstance(
+          project,
+          page,
+          owner,
+          e.key,
+        );
+      }
+    }
+  }
   return old.revise(
     revisionId: revisionId,
+    textOrigins: origins,
     source: source,
     templates: templates,
     initialOverrides: const {},

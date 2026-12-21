@@ -296,6 +296,7 @@ class _BlocksState extends State<_Blocks> {
   int _previewGeneration = 0;
   List<String> details = [];
   Map<String, String> initialOverrides = const {};
+  Map<String, BlockTextOrigin> textOrigins = const {};
   Map<String, BlockRendering> initialRenderings = const {};
   String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
@@ -548,6 +549,7 @@ class _BlocksState extends State<_Blocks> {
                 : null;
         final fields = d?.templates ?? inherited!.templates;
         initialOverrides = d?.initialOverrides ?? inherited!.overrides;
+        textOrigins = inherited?.origins ?? const {};
         initialRenderings = d?.initialRenderings ?? inherited!.renderings;
         templates.clear();
         for (final e in BlockDefinition.textFields(selection.data).entries) {
@@ -617,6 +619,10 @@ class _BlocksState extends State<_Blocks> {
         overrides,
       ),
       initialOverrides: overrides,
+      textOrigins: {
+        for (final key in overrides.keys)
+          if (textOrigins[key] case final origin?) key: origin,
+      },
       name: name.trim(),
       variant: variant.trim(),
       keys: keys,

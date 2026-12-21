@@ -1293,6 +1293,10 @@ void main() {
       expect(app.project, same(initial));
       await _tap(tester, find.text(l10n.apply));
       final d = app.project.blockDefinitions.last;
+      expect(d.textOrigins.keys, unorderedEquals(d.initialOverrides.keys));
+      expect(d.textOrigins.values.map((o) => o.instanceId).toSet(), {
+        initial.pages.single.blocks.single.id,
+      });
       expect(
         BlockDefinition.textFields(d.render(d.resolve({}), 'en').data),
         BlockDefinition.textFields(initial),
