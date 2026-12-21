@@ -609,11 +609,7 @@ class _PageRenderer {
         );
       }
     }
-    final annotations = layoutMountingAnnotations(
-      resolver,
-      sheet,
-      placements: guides.visible,
-    );
+    final annotations = guides.annotations;
     final placements = {for (final p in guides.visible) p.id: p};
     for (final a in annotations) {
       if (a.leaderStart case final start?) {

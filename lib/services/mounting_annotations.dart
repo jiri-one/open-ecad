@@ -66,8 +66,19 @@ List<MountingAnnotation> layoutMountingAnnotations(
   List<MountingPlacement>? placements,
 }) {
   final view = sheet.mountingView!;
-  final transform = MountingTransform(sheet, view);
-  final items = placements ?? resolver.layouts[view.layoutId]!.placements;
+  return mountingAnnotationsForTransform(
+    resolver,
+    MountingTransform(sheet, view),
+    placements ?? resolver.layouts[view.layoutId]!.placements,
+  );
+}
+
+List<MountingAnnotation> mountingAnnotationsForTransform(
+  ProjectResolver resolver,
+  MountingTransform transform,
+  List<MountingPlacement> items,
+) {
+  final view = transform.view;
   final viewport = Rect.fromLTWH(
     view.viewport.x,
     view.viewport.y,

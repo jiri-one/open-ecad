@@ -267,7 +267,10 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
     original.copyWith(rails: rails, keepoutsMm: zones),
     detachRemovedRails: detachConfirmed,
   ).resolve(original);
-  late final placed = original.placements.map((p) => p.componentId).toSet();
+  late final placed = {
+    for (final l in source.guard.project.mountingLayouts)
+      for (final p in l.placements) p.componentId,
+  };
   bool support(Component c) => c.canBeCabinetPart && !placed.contains(c.id);
 
   UpdateMountingLayout editCommand({

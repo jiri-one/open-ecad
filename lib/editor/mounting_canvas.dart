@@ -133,7 +133,6 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
   List<MountingAnnotation> _annotations = const [];
   CabinetGuides? _guides;
-  List<MountingAnnotation>? _savedAnnotations;
   ValueChanged<bool>? _overrideDrawingCursor;
 
   bool get _linkCursor =>
@@ -550,24 +549,10 @@ class _MountingCanvasState extends State<MountingCanvas> {
               _surfaceScale = scale;
               if (layout != null && _guides == null) {
                 _guides = CabinetGuides(_resolver!, layout, transform);
-                _savedAnnotations = layoutMountingAnnotations(
-                  _resolver!,
-                  sheet,
-                  placements: _guides!.visible,
-                );
               }
               final guides =
                   moving == null ? _guides : _guides?.forDrag(moving!.preview);
-              _annotations =
-                  guides == null
-                      ? const []
-                      : identical(guides, _guides)
-                      ? _savedAnnotations!
-                      : layoutMountingAnnotations(
-                        _resolver!,
-                        sheet,
-                        placements: guides.visible,
-                      );
+              _annotations = guides?.annotations ?? const [];
 
               Vec2 mm(Offset local) => transform.toMountingMm(
                 Vec2(local.dx / scale + bounds.x, local.dy / scale + bounds.y),

@@ -495,6 +495,7 @@ konců nezmění zapojení vodičů.
 Na montážním listu nastavte rozměry plochy přes **Pohled a měřítko**.
 V dialogu **Skříň a DIN lišty** můžete přiřadit skříň a desku z inventáře.
 Desku, dveře a bok veďte jako pojmenované plochy. Mohou sdílet stejnou skříň.
+Jako desku ani skříň nelze přiřadit kus už osazený na libovolné ploše.
 V milimetrech zadejte využitelnou hloubku, volné okraje a nepřístupné zóny.
 Do přeškrtnutých obdélníků nesmí zasahovat přístroj ani jeho odstup. Zóna
 na liště zkrátí volný úsek.
@@ -502,7 +503,9 @@ na liště zkrátí volný úsek.
 U každé lišty zadejte typ profilu a začátek osy. Vodorovná lišta vede doprava,
 svislá dolů. Délka řezu zahrnuje rezervy na koncích. Přiřaďte řezům instalovanou
 metráž. Kontrola odliší shodu, nedostatek, přebytek i neznámou délku. Nákupní
-přebytek z balení se počítá zvlášť.
+přebytek z balení se počítá zvlášť. Pokud se z téže položky řeže i na jiných
+plochách, šablona listu přenese vybrané řezy a ponechá instalovanou délku
+prázdnou. Před nákupem doplňte délku pro novou plochu.
 
 Zvolte **Umístit komponentu** nebo u osazeného kusu otevřete **Lišta, vstup
 a odstupy**. Zadejte odstupy výrobce před otočením přístroje a případný

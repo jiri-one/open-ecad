@@ -113,14 +113,18 @@ délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a 
 úseků měřené od počátku její osy. Zkřížené čáry na koncích lišty označují
 rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Obdélníky
 s přerušovanými úhlopříčkami označují nepřístupné zóny. Šipky na hranách
-ukazují směr vstupu kabelů. Těsně u hrany je šipka vedle přístroje. Kosočtverec
-s otázkou označuje nepotvrzený směr. U svorky s evidovaným kabelem k vnějšímu
+ukazují směr vstupu kabelů. U hrany je šipka vedle přístroje nebo na jeho
+viditelné části. Kosočtverec označuje nepotvrzený směr. Pokud je ve výřezu
+místo, popisek s odkazovou čarou označí příslušný přístroj. U svorky s evidovaným kabelem k vnějšímu
 cíli se objeví i při chybějícím údaji.
 
-Návrh vynechá část lišty v nepřístupné zóně. Vybraná instalovaná metráž se
+Úsek lišty v nepřístupné zóně zůstává volný i při zásahu do samotného
+okraje profilu. Platí to pro návrh i ruční osazení. Vybraná instalovaná metráž se
 porovnává se součtem řezů na všech plochách. Kontrola hlásí kratší i delší
 zadanou metráž. Volné náhradní kusy a přebytek z balení se do ní
 nepočítají. Prořez a rozdělení řezů mezi jednotlivé tyče ověřte zvlášť.
+U metráže sdílené s další plochou zůstane délka v šabloně listu neznámá.
+Po vložení šablony doplňte v inventáři délku pro zkopírované řezy.
 
 Pro kontrolu montážní výšky zadejte výšku dolní hrany plochy nad podlahou.
 Přípustné výšky přístroje se měří od podlahy ke středu přístroje. Návrh
@@ -130,6 +134,8 @@ osazení při chybějících údajích provází upozornění.
 Tažením za volnou část lišty nebo úpravou počátku osy posunete i její osazení.
 Přesun celé řady se kontroluje a vrací společně. Při odebrání osazené lišty
 potvrďte odpojení přístrojů a uložte úpravy plochy. Přístroje zůstanou na místě.
+Pokud přístroj vyžaduje určitý profil, kontrola po odpojení upozorní na
+neověřenou kompatibilitu.
 
 Při návrhu místa se kontroluje obrys přístroje včetně odstupů, rezervované
 konce lišty a známá hloubka sestavy. Odstupy se otáčejí s přístrojem. Mezera

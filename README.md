@@ -497,7 +497,9 @@ ends separately. Recording cable ends leaves the wiring unchanged.
 On a cabinet sheet, use **View and scale** to set the surface dimensions.
 Under **Enclosure and DIN rails**, select an enclosure and plate from the
 inventory if needed. Use separate named surfaces for a plate, door or side
-panel. They can share an enclosure. Enter usable depth, edge margins and
+panel. They can share an enclosure. A component already placed on
+any surface cannot also serve as its plate or enclosure.
+Enter usable depth, edge margins and
 restricted areas in millimetres. Keep components and their clearances
 outside the crossed rectangles. A rectangle crossing a rail reduces the
 available length.
@@ -506,6 +508,9 @@ Enter the profile type and the start of each rail's centre line. Horizontal
 rails run right and vertical rails run down. The cut length includes the
 reserved ends. Link cuts to installed stock to check for a shortfall, excess
 or unknown length. Purchase pack rounding is separate.
+If other surfaces use the same stock, a sheet template keeps the selected
+cuts and leaves the installed length blank. Enter the length for the new
+surface before using the purchase list.
 
 Choose **Place component** or open **Rail, entry and clearances** for an
 existing placement. Enter the manufacturer's clearances before rotation.

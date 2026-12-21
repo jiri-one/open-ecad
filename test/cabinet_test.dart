@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
+import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/widgets/cabinet_editor.dart';
 import 'package:open_ecad/widgets/inventory.dart' show decimal;
@@ -467,6 +468,160 @@ void main() {
     expect(item.requirements.railType, 'Beta');
     expect(item.requirements.minHeightMm, 840);
     expect(item.requirements.maxHeightMm, 860);
+  });
+
+  testWidgets('the support chooser excludes devices on a different surface', (
+    tester,
+  ) async {
+    final p = cabinetProject(placements: []);
+    final other = MountingLayout(
+      id: 'door',
+      name: 'Door',
+      widthMm: 200,
+      heightMm: 200,
+      enclosureComponentId: 'box',
+      placements: [benchItem.copyWith(railId: null)],
+    );
+    final app = await _show(
+      tester,
+      p.copyWith(mountingLayouts: [...p.mountingLayouts, other]),
+    );
+    for (final title in [l10n.cabinetPart, l10n.cabinetPlate]) {
+      await _tap(tester, find.text(title));
+      await _enter(tester, l10n.search, 'ONE');
+      expect(find.text('one'), findsNothing);
+      await _enter(tester, l10n.search, 'BOX');
+      expect(find.text('box'), findsOneWidget);
+      await _tap(tester, find.text(l10n.cancel).last);
+    }
+    await _tap(tester, find.text(l10n.cancel));
+    expect(app.project.revision, 0);
+  });
+
+  test(
+    'a narrow right crop keeps the shaft and both wings of a flush entry',
+    () async {
+      final initial = cabinetProject(
+        rails: [],
+        placements: [
+          benchItem.copyWith(
+            railId: null,
+            centerMm: const Vec2(210, 18),
+            requirements: const MountingRequirements(entry: CableEntry.top),
+          ),
+        ],
+      );
+      final sheet = initial.pages.first.copyWith(
+        mountingView: initial.pages.first.mountingView!.copyWith(
+          originMm: const Vec2(210, 0),
+          viewport: const RectUnits(x: 40, y: 40, width: 175, height: 600),
+        ),
+      );
+      final p = initial.copyWith(
+        pages: [sheet],
+        components: [
+          for (final c in initial.components)
+            if (c.id == 'one')
+              c.copyWith(
+                mountingSizeOverrideMm: const DimensionsMm(
+                  width: 140,
+                  height: 36,
+                  depth: 10,
+                ),
+              )
+            else
+              c,
+        ],
+        mountingLayouts: [
+          initial.mountingLayouts.single.copyWith(
+            marginsMm: const MountingMargins(),
+          ),
+        ],
+      );
+      requireValidProject(p);
+      final guides = CabinetGuides(
+        ProjectResolver(p),
+        p.mountingLayouts.single,
+        MountingTransform(sheet, sheet.mountingView!),
+      );
+      final arrow = guides.lines.where((line) => line.kind == 'entry-top');
+      expect(arrow, hasLength(3));
+      for (final line in arrow) {
+        expect(line.a.dx, inInclusiveRange(40, 215));
+        expect(line.b.dx, inInclusiveRange(40, 215));
+      }
+      final export = ProjectExportService();
+      expect(
+        'data-entry-top="first"'.allMatches(export.svg(p, sheetId: sheet.id)),
+        hasLength(3),
+      );
+      expect(await export.pdf(p), isNotEmpty);
+    },
+  );
+
+  test(
+    'pending directions have distinct callouts for adjoining devices at half scale',
+    () async {
+      await ExportFonts.load();
+      const pending = MountingRequirements(entry: CableEntry.unknown);
+      final p = cabinetProject(
+        placements: [
+          benchItem.copyWith(requirements: pending),
+          looseItem.copyWith(
+            railId: 'upper',
+            centerMm: const Vec2(100, 50),
+            requirements: pending,
+          ),
+        ],
+      );
+      final sheet = p.pages.last;
+      for (final language in ['cs', 'en']) {
+        final document = p.copyWith(documentLanguage: language);
+        final guides = CabinetGuides(
+          ProjectResolver(document),
+          p.mountingLayouts.single,
+          MountingTransform(sheet, sheet.mountingView!),
+        );
+        final labels =
+            guides.labels.where((l) => l.kind == 'entry-label').toList();
+        expect(labels, hasLength(2));
+        expect(labels.first.bounds!.overlaps(labels.last.bounds!), isFalse);
+        for (final label in labels) {
+          expect(
+            guides.annotations.any((a) => a.bounds.overlaps(label.bounds!)),
+            isFalse,
+          );
+          expect(
+            guides.lines.where(
+              (l) => l.kind == 'entry-leader' && l.id == label.id,
+            ),
+            hasLength(1),
+          );
+        }
+        final export = ProjectExportService();
+        final svg = export.svg(document, sheetId: sheet.id);
+        expect('data-entry-leader='.allMatches(svg), hasLength(2));
+        expect(await export.pdf(document), isNotEmpty);
+      }
+    },
+  );
+
+  test('changing a cable endpoint cannot add a mark to a locked drawing', () {
+    final base = wiredTerminalProject(external: false);
+    final p = base.copyWith(pages: [base.pages.first.copyWith(locked: true)]);
+    final app = ProjectEngine(p);
+    final export = ProjectExportService();
+    final before = export.svg(p, sheetId: 'front');
+    expect(before, isNot(contains('data-entry-unknown')));
+    expect(
+      () => app.execute([
+        UpdateComponent(wiredTerminalProject().componentById('cable')!),
+      ]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+      ),
+    );
+    expect(export.svg(app.project, sheetId: 'front'), before);
   });
 
   test(
