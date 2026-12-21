@@ -16,6 +16,14 @@ import 'wire_properties.dart';
 
 part 'connection_addresses.dart';
 
+final class AmbiguousPort extends EcadException {
+  AmbiguousPort(String text, Iterable<WireEndpoint> matches)
+    : candidates = List.unmodifiable(matches),
+      super(Msg.ambiguousPort(text), code: 'ambiguous_port');
+
+  final List<WireEndpoint> candidates;
+}
+
 class ElectricalNode {
   const ElectricalNode.terminal(String componentId, String terminalId)
     : componentId = componentId,
@@ -138,7 +146,7 @@ class ProjectResolver {
     return component.terminal!.key(level);
   }
 
-  String fullDesignation(Component component, {String? functionId}) {
+  String sourceDesignation(Component component, {String? functionId}) {
     final terminal = component.terminal;
     if (terminal == null) return component.designation ?? '';
     final strip = _strips[terminal.stripId];
@@ -155,8 +163,12 @@ class ProjectResolver {
       return component.reference?.relativeTo(context) ??
           component.designation ??
           '';
-    final strip = _strips[terminal.stripId];
-    return '${strip?.reference.relativeTo(context) ?? '?'}:${terminalKey(component, functionId)}';
+    final full = fullDesignation(component, functionId: functionId);
+    final owner = contextFor(component);
+    final prefix = printedText(owner.prefix);
+    return owner == context && full.startsWith(prefix)
+        ? full.substring(prefix.length)
+        : full;
   }
 
   String componentDesignationKey(Component component) =>
@@ -173,7 +185,21 @@ class ProjectResolver {
             .singleOrNull;
     final strip = _strips[component.terminal?.stripId];
     if (t == null || strip == null) return terminalKey(component, functionId);
-    return addresses.terminalNumber(t, strip);
+    return addresses.terminalNumber(t);
+  }
+
+  String fullDesignation(Component component, {String? functionId}) {
+    if (component.terminal == null) return component.designation ?? '';
+    final model = component.electrical;
+    final function =
+        functionId == null
+            ? model?.functions.where((f) => f.level == 1).firstOrNull
+            : model?.functionById(functionId);
+    final id = function?.terminalIds.singleOrNull;
+    if (id == null || !identical(components[component.id], component)) {
+      return sourceDesignation(component, functionId: functionId);
+    }
+    return addresses.terminal(id);
   }
 
   String terminalStripLabel(Component component) {
@@ -322,9 +348,10 @@ class ProjectResolver {
     String? sheetId,
     String text, {
     bool forNet = false,
+    String? stripId,
   }) {
     if (sheetId != null) requireSheet(sheetId);
-    final matches = addresses._matching(text, sheetId, forNet);
+    final matches = addresses._matching(text, sheetId, stripId, forNet);
     if (matches.isEmpty) {
       throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
@@ -339,7 +366,7 @@ class ProjectResolver {
         return matches.first;
       }
     }
-    throw EcadException(Msg.ambiguousPort(text), code: 'ambiguous_port');
+    throw AmbiguousPort(text, matches);
   }
 
   ElectricalNode? nodeFor(Sheet sheet, WireEndpoint endpoint) {

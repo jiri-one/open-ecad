@@ -3,14 +3,18 @@ import 'package:ecad_core/ecad_core.dart';
 
 import 'support.dart' show terminalProject;
 
-Device blockOccurrence(Device original, {String? id}) => original.copyWith(
+Device blockOccurrence(
+  Device original, {
+  String? id,
+  String portId = 'block_port',
+}) => original.copyWith(
   id: id,
   symbol: PortBlockSpec(
     width: 80,
     height: 40,
     ports: [
       BlockPort(
-        id: 'block_port',
+        id: portId,
         terminalId:
             terminalIdFor(original, geometryFor(original).ports.first.id)!,
         side: PortSide.left,
@@ -182,6 +186,92 @@ EcadProject relativeReference(
           ),
         ],
       ),
+    ],
+  );
+}
+
+EcadProject shortShadow(String language) {
+  final base = relativeReference(language, collision: false);
+  final context = StructureContext(functionPath: ['B']);
+  final second = base.components.last;
+  final model = second.electrical!;
+  final sheet = base.pages[1];
+  return base.copyWith(
+    components: [
+      base.components.first,
+      second.copyWith(
+        reference: ComponentReference(context: context, localDesignation: 'XA'),
+        designation: null,
+        electrical: model.copyWith(
+          terminals: [model.terminals.single.copyWith(designation: '2')],
+        ),
+      ),
+    ],
+    pages: [
+      base.pages.first,
+      sheet.copyWith(
+        structure: context,
+        devices: [blockOccurrence(sheet.devices.single, portId: '1')],
+      ),
+      base.pages.last,
+    ],
+  );
+}
+
+EcadProject printedForms(String language) {
+  final tiers = [
+    for (final id in ['a', 'b'])
+      createTerminalComponent(
+        componentId: 'terminal_$id',
+        deviceId: 'tier_$id',
+        stripId: 'strip_$id',
+        number: '1',
+        position: const Vec2(480, 300),
+      ),
+  ];
+  const labels = [
+    '-24 V',
+    "'-24 V",
+    "''-24 V",
+    '1',
+    '-X 1',
+    '-X 1:1',
+    "'-24 V [2]",
+  ];
+  final plugs = [
+    for (var i = 0; i < labels.length; i++) _plug('plug$i', '-XP$i'),
+  ];
+  return EcadProject(
+    id: 'forms',
+    name: 'Forms',
+    documentLanguage: language,
+    terminalStrips: [
+      for (final (i, label) in ['X  1', 'X 1'].indexed)
+        TerminalStrip(
+          id: i == 0 ? 'strip_a' : 'strip_b',
+          reference: ComponentReference(localDesignation: label),
+        ),
+    ],
+    components: [
+      for (final part in [...tiers, ...plugs]) part.component,
+    ],
+    continuationLinks: [
+      const ContinuationLink(id: 'supply_a', label: '24 V'),
+      const ContinuationLink(id: 'supply_b', label: '5 V'),
+      for (final (i, label) in labels.indexed)
+        ContinuationLink(id: 'feed$i', label: label),
+    ],
+    pages: [
+      suppliedSheet('left', '1', tiers.first.device, 'top', link: 'supply_a'),
+      suppliedSheet(
+        'right',
+        '2',
+        tiers.last.device,
+        'bottom',
+        link: 'supply_b',
+      ),
+      for (final (i, part) in plugs.indexed)
+        suppliedSheet('page$i', '${i + 3}', part.device, '1', link: 'feed$i'),
     ],
   );
 }

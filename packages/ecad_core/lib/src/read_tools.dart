@@ -128,9 +128,12 @@ class ProjectReadTools {
       if (name == 'preview_actions') 'valid': false,
       'code': error.code,
       'message': error.message,
+      if (name == 'get_net' && error is AmbiguousPort)
+        'candidates': [for (final ref in error.candidates) ref.toJson()],
     };
     if (maxPageBytes case final limit?) {
       if (utf8.encode(jsonEncode(data)).length > limit) {
+        data.remove('candidates');
         data['message'] = Msg.resultSizeLimit.render();
       }
     }
@@ -444,16 +447,21 @@ class ProjectReadTools {
       case 'list_ports':
         return portPage(_ports(sheet == null ? project.pages : [sheet]));
       case 'get_net':
+        final stripId = args['stripId'] as String?;
         final endpoint =
             args['endpoint'] as WireEndpoint? ??
             _resolver.endpointByDesignation(
               sheet?.id,
               args['designation'] as String,
               forNet: true,
+              stripId: stripId,
             );
         final index = ConnectivityIndex.build(_resolver.project);
         final node = index.portNodes[endpoint];
         if (node == null ||
+            (stripId != null &&
+                _resolver.components[node.componentId]?.terminal?.stripId !=
+                    stripId) ||
             (sheet != null &&
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
           rows = const [];

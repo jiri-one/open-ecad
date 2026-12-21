@@ -462,7 +462,7 @@ class _Validation {
         for (final f
             in component.electrical?.functions ?? const <ComponentFunction>[]) {
           if (f.level == 1) continue;
-          final key = resolver.fullDesignation(component, functionId: f.id);
+          final key = resolver.sourceDesignation(component, functionId: f.id);
           if (!designations.add(designationKey(key))) {
             add(
               'duplicate_designation',
@@ -472,7 +472,7 @@ class _Validation {
           }
         }
       }
-      final designation = designationKey(resolver.fullDesignation(component));
+      final designation = designationKey(resolver.sourceDesignation(component));
       if (component.cable case final cable?) {
         _validateCable(component, cable);
         final key =
@@ -482,7 +482,9 @@ class _Validation {
         if (designation.isNotEmpty && !cableNames.add(key)) {
           add(
             'duplicate_cable_designation',
-            Msg.duplicateCableDesignation(resolver.fullDesignation(component)),
+            Msg.duplicateCableDesignation(
+              resolver.sourceDesignation(component),
+            ),
             componentId: component.id,
           );
         }
@@ -494,7 +496,7 @@ class _Validation {
         add(
           'duplicate_designation',
           Msg.componentDesignationIsRepeated(
-            resolver.fullDesignation(component),
+            resolver.sourceDesignation(component),
           ),
           componentId: component.id,
         );
@@ -767,7 +769,7 @@ class _Validation {
         if (!levels.add(f.level)) {
           add(
             'duplicate_terminal_level',
-            Msg.duplicateTerminalLevel(resolver.fullDesignation(c), f.level),
+            Msg.duplicateTerminalLevel(resolver.sourceDesignation(c), f.level),
             componentId: c.id,
             functionId: f.id,
           );
@@ -779,7 +781,7 @@ class _Validation {
             !levels.contains(f.level - 1)) {
           add(
             'missing_terminal_level',
-            Msg.missingTerminalLevel(f.level, resolver.fullDesignation(c)),
+            Msg.missingTerminalLevel(f.level, resolver.sourceDesignation(c)),
             componentId: c.id,
             functionId: f.id,
             warning: true,
@@ -1620,11 +1622,15 @@ class _Validation {
           );
       }
     }
+    if (potentials.conflicts.isNotEmpty) yield* resolver.prepareAddresses();
     for (final issue in potentials.conflicts) {
       final p = issue.potential;
       add(
         'potential_conflict',
-        Msg.potentialConflict(p.source.name, p.conflict!.name),
+        Msg.potentialConflict(
+          p.source.printedName(resolver.addresses),
+          p.conflict!.printedName(resolver.addresses),
+        ),
         warning: true,
         sheetId: issue.sheetId,
         markerId: issue.markerId,

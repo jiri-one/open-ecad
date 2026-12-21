@@ -185,6 +185,46 @@ void main() {
       }
     });
 
+    test(
+      'distinct strip headers keep the same physical tier number in $language',
+      () {
+        final project = printedForms(language);
+        final resolver = ProjectResolver(project);
+        final exporter = ProjectExportService();
+        final tools = ProjectReadTools(project);
+        final headers = <String>{};
+        for (final sheet in project.pages.take(2)) {
+          final device = sheet.devices.single;
+          final component = resolver.components[device.componentId]!;
+          final label = resolver.terminalStripLabel(component);
+          expect(headers.add(label), isTrue);
+          final layout = SchematicLayout(resolver, sheet);
+          expect(layout.terminals[device.id]!.map((t) => t.text), [label, '1']);
+          final svg = exporter.svg(project, sheetId: sheet.id);
+          expect(svg, contains('>$label</text>'));
+          expect(svg, contains('>1</text>'));
+          final items =
+              tools.call('get_sheet', {'sheetId': sheet.id})['items'] as List;
+          expect(
+            items.singleWhere((r) => r['type'] == 'device')['designation'],
+            '$label:1',
+          );
+          final levels =
+              tools.call('list_terminal_levels', {
+                    'stripId': component.terminal!.stripId,
+                  })['items']
+                  as List;
+          expect(levels.single['key'], '1');
+        }
+        final strips = tools.call('list_terminal_strips')['items'] as List;
+        expect(strips.map((r) => r['designation']), unorderedEquals(headers));
+        final labels = _csvRows(project, BomReportKind.labels);
+        for (final name in headers) {
+          expect(labels.singleWhere((row) => row[2] == '$name:1')[1], '1');
+        }
+      },
+    );
+
     test('strip and tier stay separate in SVG and CSV in $language', () {
       final base = terminalProject(const {'pin': Vec2(400, 300)});
       for (final raw in ['X  1', 'X\u200b 1', 'X\u2060 1', 'Xe\u030c']) {

@@ -511,7 +511,159 @@ void _everyOrder(EcadProject project) {
 List<List<String>> _cells(EcadProject project, BomReportKind kind) =>
     buildWiringTable(project, kind).rows.map((row) => row.cells).toList();
 
+void _verifyForms(EcadProject project) {
+  requireValidProject(project);
+  final resolver = ProjectResolver(project);
+  final registry = resolver.addresses;
+  final tools = ProjectReadTools(project);
+  final seen = <String, String>{};
+  final ones = {
+    const ContinuationRef(markerId: 'marker_page3'),
+    for (final id in ['tier_a', 'tier_b'])
+      for (final side in ['top', 'bottom'])
+        TerminalRef(deviceId: id, portId: side),
+  };
+  void check(
+    String label,
+    String id,
+    Set<WireEndpoint> refs, {
+    String? stripId,
+  }) {
+    for (final text in {label, csvCellText(label)}) {
+      final expected = text == '1' ? ones : refs;
+      final key = printedTextKey(text);
+      if (stripId == null) {
+        expect(seen.putIfAbsent(key, () => id), id, reason: text);
+      }
+      expect(
+        registry.occurrences(text).map((o) => o.ref).toSet(),
+        expected,
+        reason: text,
+      );
+      final matches =
+          PropertySearch(
+            text,
+            caseSensitive: true,
+          ).preview(resolver, project.documentLanguage).matches;
+      expect(
+        matches.map((m) => m.property.endpoint).nonNulls.toSet(),
+        expected,
+        reason: text,
+      );
+      final byId =
+          tools.call('get_net', {'endpoint': refs.first.toJson()})['items'];
+      if (expected.length > refs.length) {
+        expect(
+          () => tools.call('get_net', {'designation': text}),
+          throwsA(
+            isA<AmbiguousPort>().having(
+              (e) => e.candidates,
+              'candidates',
+              unorderedEquals(expected),
+            ),
+          ),
+        );
+      }
+      final sheet =
+          registry
+              .occurrences(text)
+              .firstWhere((o) => refs.contains(o.ref))
+              .sheet;
+      for (final context in [
+        if (stripId != null) {'stripId': stripId},
+        if (expected.length == refs.length) <String, Object>{},
+        {'sheetId': sheet.id},
+      ]) {
+        expect(
+          tools.call('get_net', {'designation': text, ...context})['items'],
+          byId,
+          reason: '$text $context',
+        );
+      }
+    }
+  }
+
+  for (final sheet in project.pages) {
+    final marker = sheet.continuations.single;
+    check(registry.continuation(marker.linkId)!, marker.id, {
+      sheet.wires.single.from,
+    });
+    final device = sheet.devices.single;
+    final component = resolver.components[device.componentId]!;
+    final refs = <WireEndpoint>{};
+    for (final port in resolver.ports(device)) {
+      refs.add(port.ref);
+      check(port.address, port.ref.orderKey, {port.ref});
+    }
+    if (component.terminal case final assignment?) {
+      final strip = project.terminalStripById(assignment.stripId)!;
+      final label = registry.stripLabel(strip);
+      check(label, strip.id, refs);
+      final tier = component.electrical!.terminals.single;
+      expect(registry.terminalNumber(tier.id), '1');
+      expect(registry.terminal(tier.id), '$label:1');
+      check(registry.terminal(tier.id), tier.id, refs);
+      check('1', tier.id, refs, stripId: strip.id);
+      expect(
+        tools.call('get_net', {
+          'endpoint': refs.first.toJson(),
+          'stripId':
+              project.terminalStrips.firstWhere((s) => s.id != strip.id).id,
+        })['items'],
+        isEmpty,
+      );
+    }
+  }
+}
+
 void main() {
+  for (final language in ['cs', 'en']) {
+    test('global and contextual forms keep their owners in $language', () {
+      final p = printedForms(language);
+      _verifyForms(p);
+      _verifyForms(
+        p.copyWith(
+          components: p.components.reversed.toList(),
+          terminalStrips: p.terminalStrips.reversed.toList(),
+          continuationLinks: p.continuationLinks.reversed.toList(),
+          pages: p.pages.reversed.toList(),
+        ),
+      );
+    });
+
+    test(
+      'a sheet-local port ID takes precedence over a remote short name in $language',
+      () {
+        final p = shortShadow(language);
+        requireValidProject(p);
+        final resolver = ProjectResolver(p);
+        final tools = ProjectReadTools(p);
+        final source = p.pages.last;
+        final marker = source.continuations.single;
+        final label = ContinuationText(resolver).reference(
+          source,
+          marker,
+          resolver.continuationTargets(marker).single,
+        );
+        expect(label, '-XA:1');
+        for (final (sheet, id) in [
+          ('first', 'symbol_a'),
+          ('second', 'symbol_b'),
+        ]) {
+          final ref = TerminalRef(deviceId: id, portId: '1');
+          expect(resolver.endpointByDesignation(sheet, label), ref);
+          expect(
+            tools.call('get_net', {
+              'sheetId': sheet,
+              'designation': label,
+            })['items'],
+            tools.call('get_net', {'endpoint': ref.toJson()})['items'],
+          );
+        }
+      },
+    );
+  }
+
   test(
     'address keys match whitespace, composition and invisible characters in print',
     () {
@@ -642,6 +794,7 @@ void main() {
                 final name = source['name'] as String;
                 final id = source['markerId'] as String;
                 ids.add(id);
+                expect(item['message'], contains(name));
                 expect(names.occurrences(name).single.ref.ownerId, id);
                 expect(names.continuation(source['linkId'] as String), name);
                 expect(

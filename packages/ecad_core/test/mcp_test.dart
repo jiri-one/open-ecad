@@ -330,6 +330,132 @@ void main() {
     },
   );
 
+  test('CSV cells and relative labels select their owners over stdio', () async {
+    final p = printedForms('en').copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    final resolver = ProjectResolver(p);
+    final registry = resolver.addresses;
+    final owner = <String, WireEndpoint>{};
+    final stripByTier = <String, String>{};
+    final candidates = <WireEndpoint>{};
+    for (final sheet in p.pages) {
+      final wire = sheet.wires.single;
+      final device = sheet.devices.single;
+      final component = resolver.components[device.componentId]!;
+      final name = registry.endpoint(wire.from)!;
+      owner[name] = wire.from;
+      if (name == '1') candidates.add(wire.from);
+      for (final port in resolver.ports(device)) {
+        owner[port.address] = port.ref;
+        if (component.terminal != null) candidates.add(port.ref);
+      }
+      if (component.terminal case final assignment?) {
+        final strip = p.terminalStripById(assignment.stripId)!;
+        final tier = component.electrical!.terminals.single;
+        owner[registry.stripLabel(strip)] = wire.to;
+        owner[registry.terminal(tier.id)] = wire.to;
+        stripByTier[tier.id] = strip.id;
+      }
+    }
+    final ambiguous = await client.call('get_net', {
+      'designation': '1',
+    }, 'ambiguous_port');
+    expect(
+      (ambiguous['candidates'] as List).map(WireEndpoint.fromJson),
+      unorderedEquals(candidates),
+    );
+    final checked = <String>{};
+    for (final kind in [
+      BomReportKind.labels,
+      BomReportKind.potentials,
+      BomReportKind.terminals,
+      BomReportKind.wiring,
+      BomReportKind.connectionPoints,
+    ]) {
+      final result = await cli.run(['report', file.path, kind.name, '--csv']);
+      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final parsed = await Process.run(
+        Platform.isWindows ? 'python' : 'python3',
+        [
+          '-I',
+          '-c',
+          'import csv, io, json, sys\nprint(json.dumps(list(csv.reader(io.StringIO(sys.argv[1])))))',
+          result.stdout as String,
+        ],
+      );
+      expect(parsed.exitCode, 0, reason: parsed.stderr.toString());
+      final csv =
+          (jsonDecode(parsed.stdout as String) as List).skip(1).toList();
+      final rows = buildWiringTable(p, kind).rows;
+      expect(csv, hasLength(rows.length));
+      for (final (i, row) in rows.indexed) {
+        expect(csv[i], row.cells.map(csvCellText).toList());
+        if (row.sourceKey.startsWith('label:terminal:')) {
+          final tier = row.sourceKey.split(':').last;
+          expect(csv[i][1], '1');
+          final found = await client.pages('get_net', {
+            'designation': csv[i][1],
+            'stripId': stripByTier[tier],
+          });
+          expect(
+            found,
+            await client.pages('get_net', {
+              'endpoint': owner[row.cells[2]]!.toJson(),
+            }),
+          );
+        }
+        final columns = switch (kind) {
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:terminal:') =>
+            [2],
+          BomReportKind.labels when row.sourceKey.startsWith('label:strip:') =>
+            [1],
+          BomReportKind.labels
+              when row.sourceKey.startsWith('label:wireEnd:') =>
+            [1, 2],
+          BomReportKind.potentials => [0],
+          BomReportKind.wiring => [0, 1],
+          BomReportKind.terminals => [0, 5],
+          BomReportKind.connectionPoints => [0, 3],
+          _ => const <int>[],
+        };
+        for (final j in columns) {
+          final label = row.cells[j];
+          if (label.isEmpty || !checked.add(label)) continue;
+          final ref = owner[label]!;
+          final value = csv[i][j] as String;
+          final named = await client.pages('get_net', {
+            'designation': value,
+            if (value == '1') 'sheetId': 'page3',
+          });
+          expect(
+            named,
+            await client.pages('get_net', {'endpoint': ref.toJson()}),
+            reason: value,
+          );
+        }
+      }
+    }
+    expect(checked, unorderedEquals(owner.keys));
+    await client.close();
+  });
+
+  test(
+    'a short name on another sheet permits local lookup by port ID',
+    () async {
+      final p = shortShadow('en').copyWith(id: project.id, revision: 7);
+      await file.writeAsString(jsonEncode(p));
+      final client = await start();
+      final found = await client.pages('get_net', {
+        'designation': '-XA:1',
+        'sheetId': 'second',
+      });
+      expect(found, await client.pages('get_net', {'designation': '=B-XA:2'}));
+      await client.close();
+    },
+  );
+
   test('preview actions use the resulting source names over stdio', () async {
     final p = previewConflict(
       'en',
@@ -372,6 +498,7 @@ void main() {
         final marker = source['markerId'] as String;
         final name = source['name'] as String;
         ids.add(marker);
+        expect(item['message'], contains(name));
         expect(
           ProjectResolver(after).addresses.occurrences(name).single.ref.ownerId,
           marker,

@@ -39,7 +39,7 @@ Future<void> chooseTerminalTool(
               for (final existing in project.terminalStrips)
                 DropdownMenuItem(
                   value: existing.id,
-                  child: Text(existing.reference.full),
+                  child: Text(owner.resolver.addresses.stripLabel(existing)),
                 ),
               DropdownMenuItem(
                 value: '',

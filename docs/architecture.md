@@ -567,7 +567,11 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `waypoints` jsou uložené body, `route` je trasa z `SheetRouting` v jednotkách listu.
 - `list_ports` lze omezit na `sheetId`. Do `get_net` předejte buď `endpoint`
   z připojitelného vývodu, nebo `designation`, například `-Q1:2`. Volitelný
-  `sheetId` zpřesní výběr. Členy sítě určuje `ConnectivityIndex` přes celý projekt.
+  `sheetId` zpřesní místní označení nebo ID vývodu. Číslo patra lze vyhledat
+  společně s `stripId` svorkovnice. Registr rozlišuje i tvary s ochranným
+  apostrofem z CSV. Při více možnostech vrací `ambiguous_port` a seznam
+  připojovacích bodů `candidates`. Členy sítě určuje `ConnectivityIndex`
+  přes celý projekt.
   Výsledek se řadí podle úplného označení a ID bodu, rohy bez označení jsou poslední.
 - `validate` vrací diagnostiku jádra včetně kódů i u strukturálně chybného
   dokumentu. Kontrola sazby pro tisk zůstává v editoru.

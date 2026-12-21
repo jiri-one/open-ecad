@@ -510,7 +510,13 @@ class Tool {
           },
           {...optionalResult, if (item != null) 'nextOffset': _integer},
         ),
-        _object({..._identity, ...error, 'code': _string, 'message': _string}),
+        _object(
+          {..._identity, ...error, 'code': _string, 'message': _string},
+          {
+            if (name == 'get_net')
+              'candidates': {'type': 'array', 'items': _endpoint},
+          },
+        ),
         if (editor || live)
           _object(
             {'code': _string, 'message': _string},
@@ -585,9 +591,10 @@ final tools = {
     ),
     Tool(
       'get_net',
-      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. sheetId scopes only the lookup. Sort by full designation, then endpoint ID, with unnamed corners last.',
+      'List all ports on the same electrical net across sheets. Select by endpoint or designation (e.g. -Q1:2 or a continuation label). A full port designation takes precedence over a sheet-relative name even if its owner is unplaced. Use sheetId to scope a local port or stripId for a tier number. Ambiguous designations return candidate endpoints. Sort by full designation, then endpoint ID, with unnamed corners last.',
       optional: {
         'sheetId': _lookupId,
+        'stripId': _lookupId,
         'endpoint': _endpointInput,
         'designation': _designation,
       },

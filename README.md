@@ -500,6 +500,10 @@ drawing or query its net with `get_net`. Each side of a paired connector
 has its own address. A block can identify the pin without specifying a
 side. The drawing and reports then mark that side as undetermined.
 Wire-end labels include the scope of the target, for example `24 V [A]`.
+You can paste an address straight from a CSV cell, including its protective
+apostrophe. For a terminal level number, pass the strip's `stripId`. For a
+local port name, pass `sheetId`. An ambiguous match lists the candidate
+endpoints so you can select one explicitly.
 
 Read the same rows without creating a sheet using the CLI or the built-in
 assistant.

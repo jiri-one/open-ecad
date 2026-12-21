@@ -4,6 +4,7 @@ import 'batched_sort.dart';
 import 'catalog.dart';
 import 'model.dart';
 import 'potentials.dart';
+import 'printed_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
 import 'wiring_reports.dart';
@@ -421,9 +422,8 @@ Iterable<String> reportCsvLines(
   List<String> columns,
   Iterable<ReportRow> rows,
 ) sync* {
-  final protect = RegExp(r"^['=+@\-\t\r\n]");
   String cell(String value) {
-    final text = protect.hasMatch(value) ? "'$value" : value;
+    final text = csvCellText(value);
     return '"${text.replaceAll('"', '""')}"';
   }
 

@@ -500,6 +500,10 @@ Adresu z výkazu **Připojovací místa** lze vyhledat ve výkresu nebo použít
 v dotazu `get_net`. U dvojice konektorů má každá strana pinu vlastní adresu.
 Pokud blok určuje pouze pin, ve výkresu i ve výkazu se zobrazí neurčená
 strana. Štítek konce vodiče zahrnuje i rozsah cíle, například `24 V [A]`.
+Adresu můžete vložit přímo z buňky CSV včetně ochranného apostrofu.
+K číslu patra přidejte `stripId` svorkovnice, k místnímu označení vývodu
+`sheetId` listu. Při nejednoznačné shodě dostanete na výběr odpovídající
+připojovací body.
 
 Stejné řádky získáte bez vytvoření listu z příkazové řádky nebo přes
 vestavěného asistenta.

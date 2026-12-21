@@ -2,6 +2,11 @@
 import 'package:unorm_dart/unorm_dart.dart' show nfc;
 
 final _special = RegExp(r'[^\x20-\x7e]|^ | $|  ');
+final _unsafeCell = RegExp(r"^['=+@\-\t\r\n]");
+
+String csvCellText(String value) =>
+    _unsafeCell.hasMatch(value) ? "'$value" : value;
+
 final _space = RegExp(r'\s+');
 final invisibleCharacters = RegExp(
   r'(?![\t-\r])[\p{Cc}\p{Cf}\p{Default_Ignorable_Code_Point}\u2800]',

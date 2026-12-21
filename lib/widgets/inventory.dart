@@ -1441,7 +1441,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
             for (final strip in widget.app.project.terminalStrips)
               DropdownMenuItem(
                 value: strip.id,
-                child: Text(strip.reference.full),
+                child: Text(widget.app.resolver.addresses.stripLabel(strip)),
               ),
           ],
           onChanged: (v) => setState(() => stripId = v),
@@ -1484,7 +1484,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         builder:
             (_, _) => Text(
               stripId != null
-                  ? '${widget.app.project.terminalStripById(stripId!)?.reference.full}:${value(_Field.designation)}'
+                  ? '${widget.app.resolver.addresses.stripLabel(widget.app.project.terminalStripById(stripId!)!)}:${value(_Field.designation)}'
                   : structured
                   ? ComponentReference(
                     context: structure.value,
