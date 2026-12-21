@@ -1,16 +1,118 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-part of 'drawing_graphics.dart';
+import 'dart:math' as math;
 
-double _cross(Offset a, Offset b) => a.dx * b.dy - a.dy * b.dx;
+import 'graphics.dart';
+import 'model.dart';
+import 'print_geometry.dart';
+
+enum _Cap { butt, round, square }
+
+enum _Join { miter, round, bevel }
+
+final class DrawingInk {
+  DrawingInk(this.element, {String? language}) {
+    final appearance = element.presentation(language ?? Languages.current);
+    _ink = element.kind == DrawingKind.path ? _PathInk(appearance.body) : null;
+    decorations =
+        appearance.decorations.isEmpty
+            ? const []
+            : List.unmodifiable(appearance.decorations.map(DrawingInk.new));
+  }
+
+  final DrawingElement element;
+  late final _PathInk? _ink;
+  late final List<DrawingInk> decorations;
+  List<PathSegment>? get path => _ink?.element.path;
+  bool near(Vec2 point, double tolerance) => _ink!.near(point, tolerance);
+  bool crosses(LayoutRect area) => _ink!.crosses(area);
+
+  late final _extents = _measure();
+  LayoutRect get bounds => _extents.bounds;
+  LayoutRect get inkBounds => _extents.ink;
+
+  Iterable<LayoutRect> get inkAreas sync* {
+    if (element.opacity == 0 ||
+        element.kind == DrawingKind.text && element.text.trim().isEmpty) {
+      return;
+    }
+    final ink = _ink;
+    if (ink == null || element.fill != null) {
+      yield inkBounds;
+      return;
+    }
+    // The inside of an unfilled frame is still usable.
+    yield* ink.areas;
+    for (final part in decorations) {
+      yield* part.inkAreas;
+    }
+  }
+
+  ({LayoutRect bounds, LayoutRect ink}) _measure() {
+    final LayoutRect worldBounds;
+    if (path == null) {
+      worldBounds = DrawingInk.worldBounds(element);
+    } else {
+      final box = pathBounds(_ink!.element.path, rotation: element.rotation);
+      final origin = element.position;
+      worldBounds = LayoutRect.fromLTRB(
+        box.min.x,
+        box.min.y,
+        box.max.x,
+        box.max.y,
+      ).shift(origin);
+    }
+    var ink = _ink?.bounds ?? worldBounds;
+    if (element.fill != null || element.strokeWidth == 0) {
+      ink = ink.expandToInclude(worldBounds);
+    }
+    var extent = worldBounds.expandToInclude(ink).inflate(.5);
+    for (final part in decorations) {
+      extent = extent.expandToInclude(part.bounds);
+      ink = ink.expandToInclude(part.inkBounds);
+    }
+    return (bounds: extent, ink: ink);
+  }
+
+  bool get hasInk =>
+      decorations.isNotEmpty ||
+      _ink == null ||
+      _ink.hasLength ||
+      _ink.bounds != null;
+
+  static LayoutRect worldBounds(DrawingElement element, [LayoutRect? hull]) {
+    final angle = element.rotation * math.pi / 180;
+    final cosine = math.cos(angle);
+    final sine = math.sin(angle);
+    Vec2 transform(double x, double y) => Vec2(
+      element.position.x + x * cosine - y * sine,
+      element.position.y + x * sine + y * cosine,
+    );
+    final local =
+        hull ?? LayoutRect.fromLTWH(0, 0, element.width, element.height);
+    final corners = [
+      transform(local.left, local.top),
+      transform(local.right, local.top),
+      transform(local.left, local.bottom),
+      transform(local.right, local.bottom),
+    ];
+    var result = LayoutRect.fromPoints(corners.first, corners.last);
+    for (final corner in corners) {
+      result = result.expandToInclude(LayoutRect.fromPoints(corner, corner));
+    }
+    return result;
+  }
+}
+
+double _cross(Vec2 a, Vec2 b) => a.x * b.y - a.y * b.x;
 
 class _PathInk {
   _PathInk(this.element);
 
   final DrawingElement element;
   final _pieces = <_Piece>[];
-  late final Rect? bounds = _build();
+  late final LayoutRect? bounds = _build();
 
-  Iterable<Rect> get areas sync* {
+  Iterable<LayoutRect> get areas sync* {
     if (bounds == null) return;
     for (final piece in _pieces) {
       yield* piece.areas(piece.bounds);
@@ -29,14 +131,14 @@ class _PathInk {
     return false;
   }
 
-  bool crosses(Rect area) => _query(area, null, 0);
-  bool near(Offset point, double tolerance) => _query(
-    Rect.fromCircle(center: point, radius: tolerance),
+  bool crosses(LayoutRect area) => _query(area, null, 0);
+  bool near(Vec2 point, double tolerance) => _query(
+    LayoutRect.fromCircle(center: point, radius: tolerance),
     point,
     tolerance,
   );
 
-  bool _query(Rect area, Offset? point, double tolerance) {
+  bool _query(LayoutRect area, Vec2? point, double tolerance) {
     if (bounds == null || !touches(bounds!, area)) return false;
     for (final piece in _pieces) {
       if (!touches(piece.bounds, area)) continue;
@@ -47,30 +149,28 @@ class _PathInk {
     return false;
   }
 
-  Rect? _build() {
+  LayoutRect? _build() {
     final radius = element.strokeWidth / 2;
-    final cap = StrokeCap.values[element.lineCap];
-    final join = StrokeJoin.values[element.lineJoin];
+    final cap = _Cap.values[element.lineCap];
+    final join = _Join.values[element.lineJoin];
     final stroke = element.stroke != null;
     final fill = element.fill != null;
-    var start = Offset.zero, current = Offset.zero;
-    Offset? firstNormal, previousNormal;
+    var start = Vec2.zero, current = Vec2.zero;
+    Vec2? firstNormal, previousNormal;
     var hasSegment = false;
 
-    Offset world(Vec2 p) {
-      final v = element.position + p.rotated(element.rotation);
-      return Offset(v.x, v.y);
+    Vec2 world(Vec2 p) {
+      return element.position + p.rotated(element.rotation);
     }
 
-    Offset normal(Offset direction) =>
-        direction == Offset.zero
-            ? Offset.zero
-            : Offset(-direction.dy, direction.dx) *
-                (radius / direction.distance);
+    Vec2 normal(Vec2 direction) =>
+        direction == Vec2.zero
+            ? Vec2.zero
+            : Vec2(-direction.y, direction.x) * (radius / direction.length);
 
-    final left = <Offset>[], right = <Offset>[];
+    final left = <Vec2>[], right = <Vec2>[];
 
-    void strip(Offset end, Offset n0, Offset n1) {
+    void strip(Vec2 end, Vec2 n0, Vec2 n1) {
       if (current != end) {
         if (stroke && radius > 0) {
           if (previousNormal case final previous?) {
@@ -99,24 +199,16 @@ class _PathInk {
       right.clear();
     }
 
-    void line(Offset end) {
+    void line(Vec2 end) {
       final n = normal(end - current);
       strip(end, n, n);
       flush();
     }
 
-    void cubic(
-      Offset a,
-      Offset b,
-      Offset c,
-      Offset d,
-      Offset n0,
-      Offset n1,
-      int depth,
-    ) {
+    void cubic(Vec2 a, Vec2 b, Vec2 c, Vec2 d, Vec2 n0, Vec2 n1, int depth) {
       // A flat centreline alone does not bound the error of a wide stroke at a tight turn.
       if (depth >= 12 ||
-          ((n0 - n1).distanceSquared <= .8 * radius &&
+          ((n0 - n1).lengthSquared <= .8 * radius &&
               distanceToSegment(b, a, d) <= .1 &&
               distanceToSegment(c, a, d) <= .1)) {
         strip(d, n0, n1);
@@ -149,11 +241,11 @@ class _PathInk {
           _cap(current, -last, cap, radius);
         }
       } else if (stroke && radius > 0 && !closed) {
-        if (cap == StrokeCap.round) {
+        if (cap == _Cap.round) {
           _pieces.add(_Sector(start, radius));
-        } else if (cap == StrokeCap.square) {
+        } else if (cap == _Cap.square) {
           final x = const Vec2(1, 0).rotated(element.rotation) * radius;
-          final u = Offset(x.x, x.y), v = Offset(-x.y, x.x);
+          final u = Vec2(x.x, x.y), v = Vec2(-x.y, x.x);
           _pieces.add(
             _Polygon([
               start - u - v,
@@ -208,19 +300,19 @@ class _PathInk {
         : _pieces.map((p) => p.bounds).reduce((a, b) => a.expandToInclude(b));
   }
 
-  void _cap(Offset p, Offset n, StrokeCap cap, double radius) {
-    if (cap == StrokeCap.round) {
+  void _cap(Vec2 p, Vec2 n, _Cap cap, double radius) {
+    if (cap == _Cap.round) {
       _pieces.add(_Sector(p, radius, n, -n));
-    } else if (cap == StrokeCap.square) {
-      final end = p + Offset(-n.dy, n.dx);
+    } else if (cap == _Cap.square) {
+      final end = p + Vec2(-n.y, n.x);
       _pieces.add(_Polygon([p - n, end - n, end + n, p + n]));
     }
   }
 
-  void _join(Offset p, Offset a, Offset b, double radius, StrokeJoin join) {
+  void _join(Vec2 p, Vec2 a, Vec2 b, double radius, _Join join) {
     final turn = _cross(a, b);
     if (turn == 0) {
-      if (a == -b && join == StrokeJoin.round) {
+      if (a == -b && join == _Join.round) {
         _pieces.add(_Sector(p, radius, -a, a));
       }
       return;
@@ -229,19 +321,19 @@ class _PathInk {
       a = -a;
       b = -b;
     }
-    if (join == StrokeJoin.round) {
+    if (join == _Join.round) {
       _pieces.add(
         turn > 0 ? _Sector(p, radius, a, b) : _Sector(p, radius, b, a),
       );
       return;
     }
-    if (join == StrokeJoin.miter) {
+    if (join == _Join.miter) {
       final bisector = a + b;
-      final dot = bisector.dx * a.dx + bisector.dy * a.dy;
+      final dot = bisector.x * a.x + bisector.y * a.y;
       if (dot > 0) {
         final tip = bisector * (radius * radius / dot);
         // Flutter's default miter limit is four times the half-width.
-        if (tip.distanceSquared <= 16 * radius * radius) {
+        if (tip.lengthSquared <= 16 * radius * radius) {
           _pieces.add(_Polygon([p, p + a, p + tip, p + b]));
           return;
         }
@@ -252,11 +344,11 @@ class _PathInk {
 }
 
 sealed class _Piece {
-  Rect get bounds;
-  bool crosses(Rect area);
-  bool near(Offset p, double tolerance);
+  LayoutRect get bounds;
+  bool crosses(LayoutRect area);
+  bool near(Vec2 p, double tolerance);
 
-  Iterable<Rect> areas(Rect box, [int depth = 0]) sync* {
+  Iterable<LayoutRect> areas(LayoutRect box, [int depth = 0]) sync* {
     // A diagonal stroke can span the whole sheet.
     if (box.shortestSide <= 24 || depth == 5) {
       yield box;
@@ -268,51 +360,48 @@ sealed class _Piece {
       box.bottomLeft,
       box.bottomRight,
     ]) {
-      final part = Rect.fromPoints(corner, box.center);
+      final part = LayoutRect.fromPoints(corner, box.center);
       if (crosses(part)) yield* areas(part, depth + 1);
     }
   }
 }
 
 class _Edge extends _Piece {
-  _Edge(this.a, this.b, this.stroke) : bounds = Rect.fromPoints(a, b);
-  final Offset a, b;
+  _Edge(this.a, this.b, this.stroke) : bounds = LayoutRect.fromPoints(a, b);
+  final Vec2 a, b;
   final bool stroke;
   @override
-  final Rect bounds;
+  final LayoutRect bounds;
   @override
-  bool crosses(Rect area) => segmentIntersects(a, b, area);
+  bool crosses(LayoutRect area) => segmentIntersects(a, b, area);
   @override
-  bool near(Offset p, double tolerance) =>
+  bool near(Vec2 p, double tolerance) =>
       stroke && distanceToSegment(p, a, b) <= tolerance;
 }
 
 class _Polygon extends _Piece {
   _Polygon(this.points);
-  final List<Offset> points;
+  final List<Vec2> points;
   @override
-  late final Rect bounds = _bounds();
+  late final LayoutRect bounds = _bounds();
 
-  Rect _bounds() {
-    var left = points.first.dx,
-        right = left,
-        top = points.first.dy,
-        bottom = top;
+  LayoutRect _bounds() {
+    var left = points.first.x, right = left, top = points.first.y, bottom = top;
     for (final p in points) {
-      left = math.min(left, p.dx);
-      right = math.max(right, p.dx);
-      top = math.min(top, p.dy);
-      bottom = math.max(bottom, p.dy);
+      left = math.min(left, p.x);
+      right = math.max(right, p.x);
+      top = math.min(top, p.y);
+      bottom = math.max(bottom, p.y);
     }
-    return Rect.fromLTRB(left, top, right, bottom);
+    return LayoutRect.fromLTRB(left, top, right, bottom);
   }
 
   @override
-  bool crosses(Rect area) => _test(area.center, area, 0);
+  bool crosses(LayoutRect area) => _test(area.center, area, 0);
   @override
-  bool near(Offset p, double tolerance) => _test(p, null, tolerance);
+  bool near(Vec2 p, double tolerance) => _test(p, null, tolerance);
 
-  bool _test(Offset p, Rect? area, double tolerance) {
+  bool _test(Vec2 p, LayoutRect? area, double tolerance) {
     var a = points.last;
     var inside = false;
     for (final b in points) {
@@ -321,8 +410,8 @@ class _Polygon extends _Piece {
           : segmentIntersects(a, b, area)) {
         return true;
       }
-      if ((a.dy > p.dy) != (b.dy > p.dy) &&
-          p.dx < a.dx + (p.dy - a.dy) * (b.dx - a.dx) / (b.dy - a.dy)) {
+      if ((a.y > p.y) != (b.y > p.y) &&
+          p.x < a.x + (p.y - a.y) * (b.x - a.x) / (b.y - a.y)) {
         inside = !inside;
       }
       a = b;
@@ -335,43 +424,44 @@ class _Sector extends _Piece {
   _Sector(
     this.center,
     this.radius, [
-    this.from = Offset.zero,
-    this.to = Offset.zero,
+    this.from = Vec2.zero,
+    this.to = Vec2.zero,
   ]);
-  final Offset center, from, to;
+  final Vec2 center, from, to;
   final double radius;
   @override
-  late final Rect bounds = _bounds();
-  bool _within(Offset d) => _cross(from, d) >= 0 && _cross(d, to) >= 0;
-  Rect _bounds() {
-    var box = Rect.fromPoints(center + from, center + to);
+  late final LayoutRect bounds = _bounds();
+  bool _within(Vec2 d) => _cross(from, d) >= 0 && _cross(d, to) >= 0;
+  LayoutRect _bounds() {
+    var box = LayoutRect.fromPoints(center + from, center + to);
     for (final d in [
-      Offset.zero,
-      Offset(radius, 0),
-      Offset(-radius, 0),
-      Offset(0, radius),
-      Offset(0, -radius),
+      Vec2.zero,
+      Vec2(radius, 0),
+      Vec2(-radius, 0),
+      Vec2(0, radius),
+      Vec2(0, -radius),
     ]) {
-      if (_within(d)) box = box.expandToInclude((center + d) & Size.zero);
+      if (_within(d))
+        box = box.expandToInclude((center + d) & const LayoutSize(0, 0));
     }
     return box;
   }
 
   @override
-  bool near(Offset p, double tolerance) {
+  bool near(Vec2 p, double tolerance) {
     final d = p - center;
     if (_within(d)) {
-      return d.distanceSquared <= (radius + tolerance) * (radius + tolerance);
+      return d.lengthSquared <= (radius + tolerance) * (radius + tolerance);
     }
     return distanceToSegment(p, center, center + from) <= tolerance ||
         distanceToSegment(p, center, center + to) <= tolerance;
   }
 
   @override
-  bool crosses(Rect area) {
-    final nearest = Offset(
-      center.dx.clamp(area.left, area.right),
-      center.dy.clamp(area.top, area.bottom),
+  bool crosses(LayoutRect area) {
+    final nearest = Vec2(
+      center.x.clamp(area.left, area.right),
+      center.y.clamp(area.top, area.bottom),
     );
     return near(nearest, 0) ||
         segmentIntersects(center, center + from, area) ||

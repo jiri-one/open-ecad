@@ -3,7 +3,7 @@ import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:ecad_core/src/print_metrics.dart' show frameTextWidth;
+import 'package:ecad_core/print_layout.dart' show frameTextWidth;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
