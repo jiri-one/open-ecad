@@ -235,6 +235,45 @@ void main() {
     },
   );
 
+  for (final (language, document, prefix) in [
+    ('en', 'cs', 'Vrstva'),
+    ('cs', 'en', 'Layer'),
+  ]) {
+    testWidgets('new layer names use $document in the $language interface', (
+      tester,
+    ) async {
+      final old = Languages.current;
+      Languages.current = language;
+      addTearDown(() => Languages.current = old);
+      final base = page();
+      final sheet = base.pages.single;
+      final app = await mountEditor(
+        tester,
+        base.copyWith(
+          documentLanguage: document,
+          pages: [
+            sheet.copyWith(
+              drawingLayers: [
+                ...sheet.drawingLayers,
+                DrawingLayer(id: 'one', name: '${prefix.toLowerCase()} 1'),
+              ],
+            ),
+          ],
+        ),
+      );
+      showDrawingLayers(tester.element(find.byType(SchematicCanvas)), app);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.newDrawingLayer));
+      await tester.pumpAndSettle();
+      expect(find.text('$prefix 2'), findsOneWidget);
+      await tester.tap(find.text(l10n.apply).last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.apply));
+      await tester.pumpAndSettle();
+      expect(app.sheet.drawingLayers.last.name, '$prefix 2');
+    });
+  }
+
   testWidgets(
     'a new layer is active in one undo step and locking clears the selection',
     (tester) async {
