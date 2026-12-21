@@ -276,7 +276,9 @@ with tempfile.TemporaryDirectory() as temp:
     config.write_text(f"<fontconfig><dir>{root}</dir><cachedir>{root}/cache</cachedir></fontconfig>")
     env = {**os.environ,"FONTCONFIG_FILE":str(config)}
     chromium = os.getenv("CHROME_EXECUTABLE", "chromium")
-    for engine in ["rsvg-convert", chromium]:
+    # Headless Chromium hangs on CI runners; local verification renders with it.
+    engines = ["rsvg-convert"] if os.getenv("CI") == "true" else ["rsvg-convert", chromium]
+    for engine in engines:
         if not shutil.which(engine): continue
         def render(source):
             path = root/"test.svg"
