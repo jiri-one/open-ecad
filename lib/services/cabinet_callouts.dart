@@ -101,6 +101,8 @@ class _DrawingObstacles {
 typedef _Leader = ({Offset start, Offset end});
 
 class _PrintableBody {
+  static const textMargin = .6;
+
   _PrintableBody(Rect visible, double border, this.id, this.space)
     : bounds = visible.deflate(border) {
     if (!visible.isEmpty) space.reserve(visible.inflate(border), owner: id);
@@ -379,7 +381,7 @@ class _CabinetCallouts {
     final end = _nearest(slot, start);
     // Reserve the entire corridor so later labels cannot cut the leader.
     final corridor = drawing._stroke(start, end).intersect(clip);
-    if (!space.free(corridor, owner: id)) return null;
+    if (!space.free(corridor, owner: id, leader: true)) return null;
     final delta = end - start;
     // PDF font ascenders can extend past the Flutter paragraph box.
     final gap = 2.5 + drawing.minimumStroke / 2;
@@ -656,19 +658,31 @@ class _CalloutSpace {
     }
   }
 
-  bool free(Rect r, {String? owner}) =>
+  bool free(Rect r, {String? owner, bool leader = false}) =>
       r.left >= clip.left &&
       r.right <= clip.right &&
       r.top >= clip.top &&
       r.bottom <= clip.bottom &&
-      _blocker(r, owner) == null;
+      _blocker(r, owner, leader: leader) == null;
 
-  Rect? _blocker(Rect r, String? owner, {bool foregroundOnly = false}) {
+  Rect? _blocker(
+    Rect r,
+    String? owner, {
+    bool foregroundOnly = false,
+    bool leader = false,
+  }) {
     // An inset mark can share the footprint of a rail hidden by the body.
     final fixed = foregroundOnly ? null : base?._blocker(r, owner);
-    bool blocks(_Obstacle o) =>
-        (owner == null || o.owner != owner) &&
-        r.overlaps(foregroundOnly ? o.bounds.deflate(2) : o.bounds);
+    bool blocks(_Obstacle o) {
+      if (owner != null && o.owner == owner) return false;
+      if (foregroundOnly) return r.overlaps(o.bounds.deflate(2));
+      // A leader needs the stroke clearance, without the extra text margin.
+      if (leader && o.owner != null) {
+        return r.overlaps(o.bounds.deflate(_PrintableBody.textMargin));
+      }
+      return r.overlaps(o.bounds);
+    }
+
     if (fixed != null) return fixed;
     for (final o in _large) {
       if (blocks(o)) {

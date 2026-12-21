@@ -23,6 +23,7 @@ import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'package:xml/xml.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
+import 'mounting_report_integration_test.dart' show denseTerminals;
 import 'print_pixels.dart';
 
 typedef _Item =
@@ -1369,6 +1370,20 @@ void main() {
       },
     );
   }
+
+  test('leaders fit between adjoining terminals at 0.70 mm', () async {
+    for (final rotation in [0.0, 90.0]) {
+      final drawing = await _checkPrint(
+        denseTerminals(2, rotation: rotation),
+        'terminals at $rotation',
+        width: .70,
+      );
+      expect(
+        drawing.texts.where((t) => t.kind == 'mounting-label'),
+        hasLength(24),
+      );
+    }
+  });
 
   test(
     'each adjoining component clips its own mark at every print preset',

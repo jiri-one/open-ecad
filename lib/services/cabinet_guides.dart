@@ -213,7 +213,8 @@ class CabinetGuides {
   final _clips = <(String, String), Rect>{};
   Rect? markClip(String kind, String id) => _clips[(kind, id)];
   double get _markStroke => math.max(.9, minimumStroke);
-  double get _border => math.max(1.5, minimumStroke) / 2 + .6;
+  double get _border =>
+      math.max(1.5, minimumStroke) / 2 + _PrintableBody.textMargin;
   Rect get printWindow => _clip.isEmpty ? Rect.zero : _clip;
 
   void _omit(
