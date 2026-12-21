@@ -106,7 +106,7 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   for (final d in source.devices) {
     if (d.mode == OccurrenceMode.wiring &&
         !existing.contains(_key(d)) &&
-        _supported(_kind(resolver, d))) {
+        _candidate(resolver, source, d)) {
       (groups[_key(d)] ??= []).add(d);
     }
   }

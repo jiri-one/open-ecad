@@ -79,22 +79,22 @@ DeviceKind? _kind(ProjectResolver resolver, Device device) =>
         ?.functionById(device.functionId)
         ?.symbolKind;
 
+bool _candidate(ProjectResolver resolver, Sheet sheet, Device device) {
+  if (_supported(_kind(resolver, device))) return true;
+  final symbol = device.symbol;
+  return sheet.type == SheetType.singleLine &&
+      symbol is PortBlockSpec &&
+      symbol.ports.map((p) => p.location).toSet().length < symbol.ports.length;
+}
+
 final class SingleLineIndex {
   SingleLineIndex(this.project) : _resolver = ProjectResolver(project) {
     final pages = project.pages.where(project.analyses).toList();
-    final selected = <_FunctionKey>{};
-    for (final page in pages) {
-      for (final d in page.devices) {
-        final symbol = d.symbol;
-        if (_supported(_kind(_resolver, d)) ||
-            page.type == SheetType.singleLine &&
-                symbol is PortBlockSpec &&
-                symbol.ports.map((p) => p.location).toSet().length <
-                    symbol.ports.length) {
-          selected.add(_key(d));
-        }
-      }
-    }
+    final selected = {
+      for (final page in pages)
+        for (final d in page.devices)
+          if (_candidate(_resolver, page, d)) _key(d),
+    };
     final occurrences = <_FunctionKey, Map<SheetType, DeviceOccurrence>>{};
     final represented = <SheetType, Set<ElectricalNode>>{};
     final issues = <LineViewIssue>[];

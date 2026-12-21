@@ -67,6 +67,72 @@ void main() {
     );
   });
 
+  test(
+    'a custom stacked symbol compares by terminal and needs a known type to project',
+    () {
+      final p = feederViews();
+      final q = p.components.first;
+      final model = q.electrical!;
+      final custom = q.copyWith(
+        electrical: ElectricalModel(
+          terminals: model.terminals,
+          functions: [model.functions.single.copyWith(name: 'Feeder')],
+        ),
+      );
+      final both = p.copyWith(components: [custom, ...p.components.skip(1)]);
+      requireValidProject(both);
+      final index = SingleLineIndex(both);
+      expect(index.rows.first.status, LineViewStatus.paired);
+      expect(index.differences, isEmpty);
+      final one = both.copyWith(pages: [both.pages.first]);
+      final view = SingleLineIndex(one).preview('s');
+      expect(view.issues.single.code, 'ambiguous_mapping');
+      expect(view.issues.single.deviceId, 's_Q1');
+      expect(view.sheet.devices.map((d) => d.componentId), ['K1', 'M1']);
+      expect(view.sheet.graphics, hasLength(3));
+    },
+  );
+
+  test('a new sheet fills the gap without replacing an existing drawing', () {
+    final p = feederViews();
+    final m = p.pages.last;
+    final s = p.pages.first;
+    final partial = s.copyWith(
+      devices: s.devices.skip(1).toList(),
+      wires: [s.wires.last],
+    );
+    final project = p.copyWith(pages: [m, partial]);
+    final view = SingleLineIndex(project).preview('m');
+    expect(view.sheet.devices.single.componentId, 'Q1');
+    expect(view.sheet.graphics, isEmpty);
+    expect(view.result.pages.map((p) => p.id), ['m', view.sheet.id, 's']);
+    expect(view.result.pages.last, same(partial));
+    expect(view.result.components, p.components);
+    final engine = ProjectEngine(project);
+    view.apply(engine);
+    expect(engine.undoHistory, hasLength(1));
+    engine.undo();
+    expect(engine.project.sameContent(project), isTrue);
+  });
+
+  test('automatic phases compare and project like explicit conductors', () {
+    final p = feederViews();
+    final m = p.pages.last;
+    final automatic = m.copyWith(
+      devices: [
+        for (final d in m.devices)
+          d.copyWith(manualPorts: const ManualPorts.none()),
+      ],
+      wires: m.wires.skip(3).toList(),
+    );
+    final project = p.copyWith(pages: [p.pages.first, automatic]);
+    requireValidProject(project);
+    expect(ProjectResolver(project).wires(automatic), hasLength(6));
+    expect(SingleLineIndex(project).differences, isEmpty);
+    final multi = project.copyWith(pages: [automatic]);
+    expect(SingleLineIndex(multi).preview('m').sheet.graphics, hasLength(2));
+  });
+
   for (final single in [true, false]) {
     test(
       'a reference view of a ${single ? "single" : "multi"}-line feeder adds no physical wires or devices',
@@ -144,16 +210,19 @@ void main() {
     'every supported feeder symbol can be shown both ways with the same physical bindings',
     () {
       for (final kind in [
-        DeviceKind.breaker,
-        DeviceKind.cb2,
-        DeviceKind.threePoleBreaker,
-        DeviceKind.cb4,
-        DeviceKind.disc3,
-        DeviceKind.mps3,
-        DeviceKind.fuse3,
-        DeviceKind.ol3,
-        DeviceKind.main3,
-        DeviceKind.main4,
+        for (final k in DeviceKind.values)
+          if (const {
+                SymbolFunction.breaker,
+                SymbolFunction.rcbo,
+                SymbolFunction.rcd,
+                SymbolFunction.disconnector,
+                SymbolFunction.motorProtection,
+                SymbolFunction.fuse,
+                SymbolFunction.overload,
+                SymbolFunction.mainContact,
+              }.contains(k.function) &&
+              definitionFor(k).poles != null)
+            k,
         DeviceKind.motor,
         DeviceKind.transformer,
       ]) {
