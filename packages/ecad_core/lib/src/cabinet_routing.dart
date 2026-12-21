@@ -69,18 +69,27 @@ final class CabinetRoute {
 
 final class DuctFill {
   DuctFill._(this.layoutId, this.item, Map<String, double?> loads)
-    : usedMm2 = loads.values.whereType<double>().fold<double>(
-        0,
-        (sum, v) => sum + v,
-      ),
+    : usedMm2 = _total(loads.values.whereType<double>()),
       unknown = loads.values.where((v) => v == null).length,
       count = loads.length;
+
+  static double _total(Iterable<double> areas) {
+    var sum = 0.0, error = 0.0;
+    for (final area in areas) {
+      final adjusted = area - error;
+      final next = sum + adjusted;
+      error = (next - sum) - adjusted;
+      sum = next;
+    }
+    return sum;
+  }
+
   final String layoutId;
   final InstalledDuct item;
   final double usedMm2;
   final int unknown, count;
   double get percent => 100 * usedMm2 / item.areaMm2;
-  bool get full => percent > item.duct.limitPercent;
+  bool get full => percent > item.duct.limitPercent * (1 + 1e-14);
   String label(String language) {
     final value = Languages.decimal(percent.toStringAsFixed(1), language);
     return '${item.duct.name} · ${unknown > 0 ? '≥' : ''}$value %${full ? ' !' : ''}';
@@ -207,7 +216,7 @@ final class _RoutingBuild {
         final end = dest.pin(last.placement, b.point.pointId!);
         if (first.placement == last.placement) {
           final middle = first.placement.centerMm;
-          final vertical = first.placement.rotation % 180 == 0;
+          final vertical = start.exit.x == start.point.x;
           Vec2 inside(Vec2 p) =>
               vertical ? Vec2(p.x, middle.y) : Vec2(middle.x, p.y);
           _store(

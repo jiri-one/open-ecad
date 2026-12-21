@@ -4,6 +4,13 @@ part of 'cabinet_routing.dart';
 typedef _Path = ({List<Vec2> points, Set<String> ducts});
 typedef _Pin = ({Vec2 point, Vec2 exit});
 
+bool _crossesInterior(Vec2 a, Vec2 b, RectUnits box) =>
+    a != b &&
+    math.max(a.x, b.x) > box.x + mountingTolerance &&
+    math.min(a.x, b.x) < box.x + box.width - mountingTolerance &&
+    math.max(a.y, b.y) > box.y + mountingTolerance &&
+    math.min(a.y, b.y) < box.y + box.height - mountingTolerance;
+
 List<Vec2> _corners(Iterable<Vec2> points) {
   final result = <Vec2>[];
   for (final p in points) {
@@ -39,8 +46,6 @@ final class _Surface {
       _pins.putIfAbsent(point, () {
         final resolver = analysis.resolver;
         final c = resolver.components[p.componentId]!;
-        final size = resolver.dimensionsFor(c);
-        final width = size.width!, height = size.height!;
         final terminals = c.electrical!.terminals;
         final index = terminals.indexWhere((t) => t.id == point.terminalId);
         final sides = resolver.addresses.sides(point.terminalId).toList();
@@ -48,15 +53,25 @@ final class _Surface {
         final fraction =
             (index + (side < 0 ? .5 : (side + 1) / (sides.length + 1))) /
             terminals.length;
-        final across = width * (fraction - .5);
-        final sign = switch (p.requirements.entry) {
-          CableEntry.top => -1.0,
-          CableEntry.bottom => 1.0,
-          _ => (side > 0 || index.isOdd) ? 1.0 : -1.0,
-        };
-        final position =
-            p.centerMm + Vec2(across, sign * height / 2).rotated(p.rotation);
-        final exit = position + Vec2(0, sign).rotated(p.rotation);
+        final entry = resolver.mountingEntry(p);
+        final Vec2 position, exit;
+        if (entry == CableEntry.top || entry == CableEntry.bottom) {
+          final box = resolver.mountingBounds(p)!;
+          final top = entry == CableEntry.top;
+          position = Vec2(
+            box.x + box.width * fraction,
+            top ? box.y : box.y + box.height,
+          );
+          exit = position + Vec2(0, top ? -1 : 1);
+        } else {
+          final size = resolver.dimensionsFor(c);
+          final across = size.width! * (fraction - .5);
+          final sign = (side > 0 || index.isOdd) ? 1.0 : -1.0;
+          position =
+              p.centerMm +
+              Vec2(across, sign * size.height! / 2).rotated(p.rotation);
+          exit = position + Vec2(0, sign).rotated(p.rotation);
+        }
         exits.add(exit);
         return (point: position, exit: exit);
       });
@@ -93,10 +108,7 @@ final class _Surface {
       if (a == b) continue;
       for (final (i, box) in obstacles.indexed) {
         if (i % 128 == 127) yield null;
-        if (math.max(a.x, b.x) > box.x + mountingTolerance &&
-            math.min(a.x, b.x) < box.x + box.width - mountingTolerance &&
-            math.max(a.y, b.y) > box.y + mountingTolerance &&
-            math.min(a.y, b.y) < box.y + box.height - mountingTolerance) {
+        if (_crossesInterior(a, b, box)) {
           blockedPins.add(pin);
           return;
         }
@@ -106,10 +118,18 @@ final class _Surface {
       if (path == null) {
         yield null;
       } else {
-        paths[(from, to)] = (
-          points: _corners([from.point, ...path.points, to.point]),
-          ducts: path.ducts,
-        );
+        final points = _corners([from.point, ...path, to.point]);
+        final ducts = <String>{};
+        var work = 0;
+        for (var i = 1; i < points.length; i++) {
+          for (final item in analysis.ducts) {
+            if (++work % 128 == 0) yield null;
+            if (_crossesInterior(points[i - 1], points[i], item.bounds)) {
+              ducts.add(item.duct.id);
+            }
+          }
+        }
+        paths[(from, to)] = (points: points, ducts: Set.unmodifiable(ducts));
       }
     }
   }
@@ -120,7 +140,7 @@ final class _Grid {
   late final List<double> x, y;
   late final Map<double, int> col, row;
   late final Uint8List blocked;
-  final horizontal = <int, String>{}, vertical = <int, String>{};
+  final horizontal = <int>{}, vertical = <int>{};
   final channels = <int>{};
   int get width => x.length;
   bool contains(Vec2 p) => col.containsKey(p.x) && row.containsKey(p.y);
@@ -141,12 +161,26 @@ final class _Grid {
       include(Vec2(box.x - 1, box.y - 1));
       include(Vec2(box.x + box.width + 1, box.y + box.height + 1));
     }
-    for (final item in surface.analysis.ducts) {
+    final axes = <(Vec2, Vec2)>[];
+    void axis(Vec2 a, Vec2 b) {
+      if (a == b) return;
+      include(a);
+      include(b);
+      axes.add((a, b));
+    }
+
+    var work = 0;
+    final ducts = surface.analysis.ducts;
+    for (final (i, item) in ducts.indexed) {
       final d = item.duct;
-      include(d.startMm);
-      include(
+      axis(
+        d.startMm,
         d.startMm + (d.vertical ? Vec2(0, d.lengthMm) : Vec2(d.lengthMm, 0)),
       );
+      for (var j = 0; j < i; j++) {
+        if (++work % 128 == 0) yield null;
+        _join(item, ducts[j], axis);
+      }
     }
     if (xs.length * ys.length > 500000) return;
     x = xs.toList()..sort();
@@ -155,7 +189,6 @@ final class _Grid {
     row = {for (final (i, value) in y.indexed) value: i};
     blocked = Uint8List(x.length * y.length);
     // Mark crossed edges too, even when a narrow obstacle contains no grid node.
-    var work = 0;
     for (final box in surface.obstacles) {
       final left = _lower(x, box.x),
           right = _lower(x, box.x + box.width + mountingTolerance);
@@ -174,15 +207,13 @@ final class _Grid {
         }
       }
     }
-    for (final item in surface.analysis.ducts) {
-      final d = item.duct;
-      final step = d.vertical ? width : 1;
-      final end =
-          d.startMm + (d.vertical ? Vec2(0, d.lengthMm) : Vec2(d.lengthMm, 0));
-      if (!contains(d.startMm) || !contains(end)) continue;
-      final last = index(end);
-      for (var i = index(d.startMm); i < last; i += step) {
-        (d.vertical ? vertical : horizontal)[i] = d.id;
+    for (final (a, b) in axes) {
+      if (!contains(a) || !contains(b)) continue;
+      final alongY = a.x == b.x;
+      final step = alongY ? width : 1;
+      final start = index(a), end = index(b);
+      for (var i = math.min(start, end); i < math.max(start, end); i += step) {
+        (alongY ? vertical : horizontal).add(i);
         channels
           ..add(i)
           ..add(i + step);
@@ -190,6 +221,38 @@ final class _Grid {
       }
     }
     available = true;
+  }
+
+  void _join(InstalledDuct a, InstalledDuct b, void Function(Vec2, Vec2) axis) {
+    final r = a.bounds, s = b.bounds;
+    final left = math.max(r.x, s.x),
+        right = math.min(r.x + r.width, s.x + s.width);
+    final top = math.max(r.y, s.y),
+        bottom = math.min(r.y + r.height, s.y + s.height);
+    final width = right - left, height = bottom - top;
+    if (!(width.abs() <= mountingTolerance && height > mountingTolerance ||
+        height.abs() <= mountingTolerance && width > mountingTolerance)) {
+      return;
+    }
+
+    var x = (left + right) / 2, y = (top + bottom) / 2;
+    if (a.duct.vertical != b.duct.vertical) {
+      final v = (a.duct.vertical ? a : b).duct.startMm;
+      final h = (a.duct.vertical ? b : a).duct.startMm;
+      if (v.x >= left && v.x <= right) x = v.x;
+      if (h.y >= top && h.y <= bottom) y = h.y;
+    }
+    final contact = Vec2(x, y);
+    for (final d in [a.duct, b.duct]) {
+      final p = d.startMm;
+      final turn = d.vertical ? Vec2(p.x, y) : Vec2(x, p.y);
+      axis(contact, turn);
+      // Touching edges may differ by a rounding error on the grid.
+      final start = d.vertical ? p.y : p.x;
+      final end =
+          (d.vertical ? y : x).clamp(start, start + d.lengthMm).toDouble();
+      axis(turn, d.vertical ? Vec2(p.x, end) : Vec2(end, p.y));
+    }
   }
 
   int _lower(List<double> values, double v) {
@@ -205,11 +268,11 @@ final class _Grid {
     return a;
   }
 
-  String? _duct(int a, int b) =>
-      ((b - a).abs() == 1 ? horizontal : vertical)[math.min(a, b)];
+  bool _onAxis(int a, int b) =>
+      ((b - a).abs() == 1 ? horizontal : vertical).contains(math.min(a, b));
 
   final entries = <int, List<int>>{};
-  Iterable<_Path?> trace(Vec2 from, Vec2 to) sync* {
+  Iterable<Iterable<Vec2>?> trace(Vec2 from, Vec2 to) sync* {
     final start = index(from), finish = index(to);
     var first = [start], last = [finish];
     if (channels.isNotEmpty) {
@@ -222,10 +285,9 @@ final class _Grid {
             entries[pin] = path;
           }
         }
-        if (!entries.containsKey(pin)) return;
       }
-      first = entries[start]!;
-      last = entries[finish]!;
+      first = entries[start] ?? first;
+      last = entries[finish] ?? last;
       // Shared access paths must not send a conductor out and back along itself.
       if (first
           .take(first.length - 1)
@@ -236,23 +298,26 @@ final class _Grid {
         last = [finish];
       }
     }
-    for (final path in _search(
-      first.last,
-      last.last,
-      avoid: {...first.take(first.length - 1), ...last.take(last.length - 1)},
-    )) {
-      if (path == null) {
-        yield null;
-        continue;
+    final bothOnAxis =
+        channels.contains(first.last) && channels.contains(last.last);
+    final avoid = {
+      ...first.take(first.length - 1),
+      ...last.take(last.length - 1),
+    };
+    for (final axesOnly in [if (bothOnAxis) true, false]) {
+      for (final path in _search(
+        first.last,
+        last.last,
+        avoid: avoid,
+        axesOnly: axesOnly,
+      )) {
+        if (path == null) {
+          yield null;
+          continue;
+        }
+        yield [...first, ...path.skip(1), ...last.reversed.skip(1)].map(point);
+        return;
       }
-      final nodes = [...first, ...path.skip(1), ...last.reversed.skip(1)];
-      yield (
-        points: _corners(nodes.map(point)),
-        ducts: Set.unmodifiable({
-          for (var i = 1; i < nodes.length; i++)
-            if (_duct(nodes[i - 1], nodes[i]) case final id?) id,
-        }),
-      );
     }
   }
 
@@ -260,6 +325,7 @@ final class _Grid {
     int start,
     int? end, {
     Set<int> avoid = const {},
+    bool axesOnly = false,
   }) sync* {
     final queue = SplayTreeSet<(double, int)>((a, b) {
       final order = a.$1.compareTo(b.$1);
@@ -285,9 +351,10 @@ final class _Grid {
       final i = a % width, j = a ~/ width;
       void advance(int b, double length) {
         if (avoid.contains(b)) return;
+        final onAxis = _onAxis(a, b);
+        if (axesOnly && !onAxis) return;
         final cost =
-            costs[a]! +
-            length * (_duct(a, b) == null && channels.isNotEmpty ? 8 : 1);
+            costs[a]! + length * (!onAxis && channels.isNotEmpty ? 8 : 1);
         final old = costs[b];
         if (old != null && cost >= old) return;
         final estimate =

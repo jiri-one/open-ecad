@@ -210,6 +210,145 @@ void main() {
     },
   );
 
+  for (final (y, gap, length) in [
+    (115.0, 0.0, 296.0),
+    (117.0, 0.0, 300.0),
+    (200.0, 0.0, 466.0),
+    (200.0, 1e-10, 466.0),
+    (200.0, 1.0, 130.0),
+  ]) {
+    test('ducts take priority when connected at y=$y mm, gap=$gap mm', () {
+      final source = routedPanel();
+      final p = source.copyWith(
+        components: [
+          for (final c in source.components)
+            if (c.id == 'stock')
+              c.copyWith(quantity: Quantity.millimetres(480))
+            else
+              c,
+        ],
+      );
+      final l = p.mountingLayouts.single;
+      final next = l.copyWith(
+        ducts: [
+          for (final x in [120.0, 160.0])
+            CableDuct(
+              id: 'riser-$x',
+              name: 'K$x',
+              materialComponentId: 'stock',
+              startMm: Vec2(x, 40 + gap),
+              lengthMm: 180,
+              axis: RailAxis.vertical,
+            ),
+          const CableDuct(
+            id: 'across',
+            name: 'K3',
+            materialComponentId: 'stock',
+            startMm: Vec2(80, 32),
+            lengthMm: 120,
+          ),
+        ],
+        placements: [
+          l.placements.first.copyWith(centerMm: Vec2(60, y), rotation: 90),
+          l.placements.last.copyWith(centerMm: Vec2(220, y), rotation: 270),
+        ],
+      );
+      final engine = ProjectEngine(p)
+        ..execute([UpdateMountingLayout(next)], expectedRevision: p.revision);
+      final routing = CabinetRouting(engine.project);
+      final route = routing.routes.values.single;
+      expect(route.lengthMm, length);
+      final leg = route.legs.single;
+      if (gap == 1) {
+        expect(leg.points, hasLength(2));
+        expect(leg.ductIds, {'riser-120.0', 'riser-160.0'});
+        expect(routing.fills['across']!.count, 0);
+      } else {
+        expect(
+          leg.points,
+          containsAll([const Vec2(120, 32), const Vec2(160, 32)]),
+        );
+        expect(leg.ductIds, unorderedEquals(next.ducts.map((d) => d.id)));
+        expect(routing.fills.values.map((f) => f.percent), everyElement(62.5));
+      }
+      expect(
+        buildWiringTable(
+          engine.project,
+          BomReportKind.wiring,
+        ).rows.single.cells.last,
+        length.toStringAsFixed(1),
+      );
+    });
+  }
+
+  for (final (x, dx) in [(80.0, 0.0), (80.0, 1.0), (30.0, 0.0)]) {
+    test(
+      'crossing the interior counts once and touching the end does not ($x, $dx)',
+      () {
+        final p = routedPanel();
+        final l = p.mountingLayouts.single;
+        final next = l.copyWith(
+          ducts: [
+            CableDuct.fromJson({
+              ...feedDuct.toJson(),
+              'startMm': const Vec2(30, 120).toJson(),
+            }),
+          ],
+          placements: [
+            l.placements.first.copyWith(centerMm: Vec2(x, 70), rotation: 180),
+            l.placements.last.copyWith(centerMm: Vec2(x + dx, 170)),
+          ],
+        );
+        final project = p.copyWith(mountingLayouts: [next]);
+        final routing = CabinetRouting(project);
+        final leg = routing.routes.values.single.legs.single;
+        final fill = routing.fills.values.single;
+        final inside = x > 30;
+        expect(leg.ductIds, inside ? {'feed'} : <String>{});
+        expect(fill.count, inside ? 1 : 0);
+        expect(fill.percent, inside ? 62.5 : 0);
+        expect(
+          routing.diagnostics.map((e) => e.code),
+          inside ? ['duct_full'] : isEmpty,
+        );
+      },
+    );
+  }
+
+  for (final entry in [CableEntry.top, CableEntry.bottom]) {
+    test(
+      'the explicit $entry inlet stays on the marked edge through rotations',
+      () {
+        final p = routedPanel();
+        final l = p.mountingLayouts.single;
+        for (final angle in [0.0, 90.0, 180.0, 270.0]) {
+          final device = l.placements.first.copyWith(
+            rotation: angle,
+            requirements: MountingRequirements(entry: entry),
+          );
+          final project = p.copyWith(
+            mountingLayouts: [
+              l.copyWith(placements: [device, l.placements.last]),
+            ],
+          );
+          final route = CabinetRouting(project).routes.values.single;
+          final points = route.legs.single.points;
+          final at = points.first.x == 60 ? points : points.reversed.toList();
+          final height = angle % 180 == 0 ? 30.0 : 20.0;
+          final sign = entry == CableEntry.top ? -1 : 1;
+          expect(
+            at.first,
+            Vec2(60, 120 + sign * height / 2),
+            reason: 'rotation $angle',
+          );
+          expect(at[1].x, at.first.x);
+          expect((at[1].y - at.first.y) * sign, greaterThan(0));
+          if (entry == CableEntry.top) expect(route.lengthMm, 305 - height / 2);
+        }
+      },
+    );
+  }
+
   test('perpendicular ducts meet through the wall and turn at the axes', () {
     final p = routedPanel();
     final l = p.mountingLayouts.single;
@@ -337,6 +476,90 @@ void main() {
       );
     },
   );
+
+  test('a nominal 50 percent stays at the limit in both sheet orders', () {
+    final p = routedPanel();
+    final sizes = [
+      ...List.filled(6, 6.0),
+      ...List.filled(7, 1.5),
+      ...List.filled(10, .35),
+    ];
+    final sheets = <Sheet>[];
+    final placements = <MountingPlacement>[];
+    final components = <Component>[p.componentById('stock')!];
+    for (final (i, section) in sizes.indexed) {
+      final a = block('A$i', const Vec2(120, 180), PortSide.right);
+      final b = block('B$i', const Vec2(330, 180), PortSide.left);
+      for (final d in [a, b]) {
+        components.add(
+          syntheticComponent(d).copyWith(
+            mountingSizeOverrideMm: const DimensionsMm(width: 16, height: 25),
+          ),
+        );
+        placements.add(
+          MountingPlacement(
+            id: 'mount-${d.id}',
+            componentId: d.componentId,
+            centerMm: Vec2(20.0 + 21 * i + (d == b ? 8 : 0), d == a ? 60 : 180),
+            rotation: d == a ? 180 : 0,
+          ),
+        );
+      }
+      sheets.add(
+        Sheet(
+          id: 'sheet$i',
+          number: '${i + 1}',
+          name: 'Wire $i',
+          devices: [a, b],
+          wires: [
+            Wire(
+              id: 'wire$i',
+              from: TerminalRef(deviceId: a.id, portId: 'port'),
+              to: TerminalRef(deviceId: b.id, portId: 'port'),
+              crossSectionMm2: section,
+            ),
+          ],
+        ),
+      );
+    }
+    final layout = MountingLayout(
+      id: 'panel',
+      name: 'Panel',
+      widthMm: 520,
+      heightMm: 240,
+      placements: placements,
+      ducts: const [
+        CableDuct(
+          id: 'duct',
+          name: 'K0',
+          materialComponentId: 'stock',
+          startMm: Vec2(0, 120),
+          lengthMm: 520,
+        ),
+      ],
+    );
+    for (final reverse in [false, true]) {
+      for (final capacity in [100.0, 99.99999]) {
+        final project = p.copyWith(
+          articles: [p.articleById('profile')!.copyWith(ductAreaMm2: capacity)],
+          components: components,
+          mountingLayouts: [layout],
+          pages: [
+            p.pages.first.copyWith(number: 'M1'),
+            for (final (i, s) in sheets.indexed)
+              if (reverse) s.copyWith(number: '${sheets.length - i}') else s,
+          ],
+        );
+        final routing = CabinetRouting(project);
+        final fill = routing.fills.values.single;
+        expect(fill.count, sizes.length);
+        expect(fill.usedMm2, 50.0);
+        expect(fill.full, capacity < 100);
+        expect(routing.diagnostics.isNotEmpty, fill.full);
+        expect(fill.label('cs'), fill.full ? 'K0 · 50,0 % !' : 'K0 · 50,0 %');
+      }
+    }
+  });
 
   test('the fill threshold is strict and missing sizes remain explicit', () {
     expect(CabinetRouting(routedPanel(area: 2)).diagnostics, isEmpty);

@@ -180,11 +180,14 @@ zadejte název, počátek osy od levého horního rohu plochy, směr a délku
 limit zaplnění, který je zpočátku 50 %.
 
 Osazené přístroje se propojí podle zapojení na vícepólovém schématu.
-Pravoúhlá trasa využívá osy kanálů. Bez kanálů obchází přístroje, otvory,
-přípojnice a nepřístupné zóny. Propojka dvou bodů jednoho přístroje
-zůstává u něj. Polohy vývodů jsou odvozené z pořadí připojovacích bodů,
-směru vstupu a natočení přístroje. Ověřte je podle výrobku. Pokud trasa
-nevznikne, kontrola označí příslušný připojovací bod ve schématu.
+Mezi vstupy do propojených kanálů vede pravoúhlá trasa po jejich osách,
+i když by přímá cesta byla kratší. Přívody ke kanálům vedou volným prostorem
+kolem přístrojů, otvorů, přípojnic a nepřístupných zón. Totéž platí tam,
+kde kanály chybějí nebo na sebe nenavazují. Propojka dvou bodů jednoho
+přístroje zůstává u něj. Zvolený horní nebo dolní vstup se vztahuje
+k obrysu po otočení přístroje. Polohy vývodů jsou odvozené z pořadí
+připojovacích bodů a směru vstupu. Ověřte je podle výrobku.
+Pokud trasa nevznikne, kontrola označí příslušný připojovací bod ve schématu.
 Zapojení zůstane zachované.
 
 Ve **Skříň a DIN lišty → Vedení v rozváděči** nastavte rezervu v mm
@@ -201,7 +204,8 @@ u sdružených vedení se měří vždy na schématu.
 
 Zaplnění vychází ze jmenovitých průřezů vodičů a žil. U kabelu se zadaným
 vnějším průměrem se místo jednotlivých žil započte celý plášť. V každém
-kanálu se daný vodič nebo plášť počítá jen jednou. Značka ≥ upozorňuje
+kanálu se daný vodič nebo plášť počítá jen jednou. Započítá se i příčný
+průchod vnitřkem kanálu. Pouhý dotyk hrany se nepočítá. Značka ≥ upozorňuje
 na chybějící údaje. Překročení limitu označí vykřičník, přerušované
 úhlopříčky a upozornění **Kanál je plný** s označením listu a kanálu.
 Zkontrolujte skutečné rozměry izolovaných vodičů a požadavky výrobce.

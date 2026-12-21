@@ -86,13 +86,15 @@ void main() {
         row.cells[5],
         allOf(contains('Rozpor'), contains('BN'), contains('BU')),
       );
-      expect(row.cells.skip(6), ['Lighting', 'Ručně']);
+      expect(row.cells.skip(6), ['Lighting', 'Ručně', '198,0 (odhad)']);
       final csv = _csv(p, kind).rows.single;
       expect(csv.cells, row.cells);
       final mixed = propertyRun(
         automatic: true,
       ).copyWith(documentLanguage: 'en');
-      expect(buildWiringTable(mixed, kind).rows.single.cells.last, 'Mixed');
+      final cells = buildWiringTable(mixed, kind).rows.single.cells;
+      expect(cells[7], 'Mixed');
+      expect(cells.last, contains('estimate'));
     },
   );
 
