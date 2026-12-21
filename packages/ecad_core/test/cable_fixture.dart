@@ -66,3 +66,18 @@ EcadProject cableProject({bool withCable = true}) {
     ],
   );
 }
+
+EcadProject cableDelivery() {
+  final p = cableProject();
+  return p.copyWith(
+    components: [
+      p.components.first.copyWith(
+        procurement: const Procurement(
+          source: ProcurementSource.included,
+          includedInComponentId: 'run',
+        ),
+      ),
+      ...p.components.skip(1),
+    ],
+  );
+}

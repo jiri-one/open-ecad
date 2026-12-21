@@ -295,12 +295,14 @@ class SchematicFragment extends SchematicSelection {
           sheet.drawingLayers.map((l) => l.id),
           sheet.graphics.map((g) => g.layerId).where((id) => id.isNotEmpty),
         ) ||
-        !exact(data.components.map((v) => v.id), [
-          for (final d in sheet.devices) d.componentId,
-          if (cut)
-            for (final c in data.components)
-              c.procurement.includedInComponentId,
-        ]) ||
+        !exact(
+          data.components.map((v) => v.id),
+          SchematicSelection.selectedComponents(
+            data,
+            sheet.devices,
+            includeSuppliers: cut,
+          ).map((c) => c.id),
+        ) ||
         !exact(
           data.articles.map((v) => v.id),
           ArticleRelations(data).usedBy(data.components),

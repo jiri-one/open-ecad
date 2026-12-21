@@ -11,6 +11,45 @@ Matcher _fails(String code) =>
     throwsA(isA<EcadException>().having((e) => e.code, 'code', code));
 
 void main() {
+  test('a cable in a supply chain remaps its own references on paste', () {
+    final p = cableDelivery();
+    requireValidProject(p);
+    final sheet = p.pages.single;
+    final template = SheetTemplates.capture(p, sheet, 'Circuit');
+    requireValidProject(template.content);
+    final selection = SchematicSelection.capture(p, sheet, {'W1'});
+    expect(
+      selection.data.components.map((c) => c.id),
+      unorderedEquals(['component_W1', 'run', 'gland']),
+    );
+    expect(
+      selection.data.articles.map((a) => a.id),
+      unorderedEquals(['device', 'flex', 'seal']),
+    );
+    final target = cableProject().copyWith(id: 'other');
+    for (final source in [
+      selection,
+      SchematicSelection(template.content, Vec2.zero),
+    ]) {
+      final result =
+          source
+              .prepareCopy(target, target.pages.single, sameDocument: false)
+              .preview;
+      requireValidProject(result);
+      final copy = result.components.singleWhere((c) => c.cable != null);
+      expect(copy.id, isNot('run'));
+      final device = result.components.singleWhere(
+        (c) => c.procurement.includedInComponentId == copy.id,
+      );
+      expect(device.id, isNot('component_W1'));
+      expect(copy.cable!.from.componentId, device.id);
+      final gland = result.components.singleWhere((c) => c.canBeCableGland);
+      expect(gland.id, isNot('gland'));
+      expect(copy.cable!.from.glandComponentId, gland.id);
+      expect(copy.cable!.to.externalTarget, 'Bench');
+    }
+  });
+
   test(
     'a cable and device can share a name without sharing material or a rename',
     () {

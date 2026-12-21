@@ -14,6 +14,13 @@ final class CableEnd {
 
   bool references(String id) => componentId == id || glandComponentId == id;
 
+  CableEnd remap(Map<String, String> componentIds) => CableEnd(
+    componentId: componentId == null ? null : componentIds[componentId]!,
+    externalTarget: externalTarget,
+    glandComponentId:
+        glandComponentId == null ? null : componentIds[glandComponentId]!,
+  );
+
   Map<String, Object> toJson() => {
     if (componentId != null) 'componentId': componentId!,
     if (externalTarget != null) 'externalTarget': externalTarget!,
@@ -55,6 +62,9 @@ final class CableSpec {
   final int coreCount;
   final CableEnd from;
   final CableEnd to;
+
+  CableSpec remap(Map<String, String> componentIds) =>
+      copyWith(from: from.remap(componentIds), to: to.remap(componentIds));
 
   CableSpec copyWith({
     String? type,

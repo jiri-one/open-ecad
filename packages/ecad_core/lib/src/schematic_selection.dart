@@ -75,12 +75,22 @@ class SchematicSelection {
     // A contact may also own another selected part's supply chain.
     final pending = full.toList();
     for (var i = 0; i < pending.length; i++) {
-      final owner =
-          resolver.components[pending[i]]?.procurement.includedInComponentId;
+      final c = resolver.components[pending[i]];
+      final owner = c?.procurement.includedInComponentId;
+      // A supplying cable has no symbol to add to the selection.
       if (owner != null &&
-          (includeSuppliers || ids.contains(owner)) &&
+          (includeSuppliers ||
+              ids.contains(owner) ||
+              resolver.components[owner]?.cable != null) &&
           full.add(owner)) {
         pending.add(owner);
+      }
+      if (c?.cable case final cable?) {
+        for (final end in [cable.from, cable.to]) {
+          for (final id in [end.componentId, end.glandComponentId]) {
+            if (id != null && full.add(id)) pending.add(id);
+          }
+        }
       }
     }
     return [
@@ -539,6 +549,7 @@ class SchematicSelection {
                 )
                 : null,
         terminal: terminal,
+        cable: c.cable?.remap(componentIds),
         articleId: articleIds[c.articleId],
         procurement: Procurement(
           source: c.procurement.source,
