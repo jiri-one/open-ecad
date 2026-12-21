@@ -1210,7 +1210,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                           ),
                                                   onEditDrawingObject:
                                                       editDrawingObject,
-                                                  onFollowDevice: followDevice,
+                                                  onFollowDevice:
+                                                      app.showingProposal
+                                                          ? null
+                                                          : followDevice,
                                                   onEditContinuation:
                                                       editContinuationMarker,
                                                   onFollowContinuation: (
