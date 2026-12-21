@@ -4,6 +4,7 @@ import '../input_fields.dart';
 import '../model.dart';
 import '../physical_connections.dart';
 import '../validation.dart';
+import '../wire_numbering.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -75,6 +76,25 @@ InputField _distinctIds(int max, CoreText error) => InputField(
 );
 
 final _numberingValue = InputField.integer(1, 1000000, fallback: 1);
+final _wireNumber = InputField.text(
+  WireNumbering.maxNumber,
+  forbidden: WireNumbering.forbidden,
+  pattern: RegExp(r'.'),
+);
+final _fixedWireNumber = InputObject(
+  required: {'wireId': _wireId, 'number': _wireNumber},
+);
+
+InputField _numberInputs<T>(Json item, T Function(Object?) decode) =>
+    InputField(
+      {'type': 'array', 'items': item, 'maxItems': WireNumbering.maxInputs},
+      (key, value) {
+        if (value is! List || value.length > WireNumbering.maxInputs) {
+          throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+        }
+        return value.map<T>(decode).toList();
+      },
+    );
 
 final _symbol = _object(
   {
@@ -696,6 +716,45 @@ final tools = {
           'wired': _bool,
         },
         {'netId': _id},
+      ),
+    ),
+    Tool(
+      'preview_wire_numbering',
+      'Simulate one project-wide series on analysed sheets, one number per local physical connection. Branches and continuation markers end a path. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      optional: {
+        'sheetId': _lookupId,
+        'start': _numberingValue,
+        'step': _numberingValue,
+        'digits': InputField.integer(1, WireNumbering.maxDigits, fallback: 1),
+        'prefix': InputField.text(
+          WireNumbering.maxPrefix,
+          forbidden: WireNumbering.forbidden,
+        ),
+        'fixed': _numberInputs<FixedWireNumber>(_fixedWireNumber.schema, (
+          value,
+        ) {
+          final row = _fixedWireNumber.decode(value, Msg.schemaFixedWireNumber);
+          return (
+            wireId: row['wireId'] as String,
+            number: row['number'] as String,
+          );
+        }),
+        'reserved': _numberInputs<String>(
+          _wireNumber.schema,
+          (value) => _wireNumber.decode('reserved', value) as String,
+        ),
+      },
+      item: _object(
+        {
+          'sheetId': _id,
+          'firstWireId': _wireId.schema,
+          'stepCount': _integer,
+          'closed': _bool,
+          'number': _wireNumber.schema,
+          'fixed': _bool,
+          'position': _point,
+        },
+        {'address': _string, 'from': _endpoint, 'to': _endpoint},
       ),
     ),
     Tool(

@@ -1516,5 +1516,12 @@
   "sheetProfileAnalysis": "Zahrnout do elektrických kontrol a sítí",
   "sheetProfileGraphics": "Povolit jen grafiku",
   "sheetProfileScope": "Změna typu se projeví na všech listech, které ho používají. Po odstranění se vrátí k základnímu typu.",
-  "sheetProfileRemove": "Odstranit typ z projektu"
+  "sheetProfileRemove": "Odstranit typ z projektu",
+  "wireNumberPreview": "Náhled čísel vodičů",
+  "wireNumberHint": "Každý fyzický spoj na listu má vlastní číslo. Na odbočce nebo značce pokračování spoj končí. Zavřením náhledu čísla zahodíte.",
+  "wireNumberPrefix": "Předpona",
+  "wireNumberDigits": "Nejméně číslic",
+  "wireNumberReserved": "Rezervovaná čísla oddělená čárkami",
+  "wireNumberFixed": "Pevné číslo",
+  "wireNumberAutomatic": "Automaticky"
 }

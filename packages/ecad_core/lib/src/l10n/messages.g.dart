@@ -1152,6 +1152,15 @@ abstract final class Msg {
   static const templateIcc = CoreText._('templateIcc');
   static const templateRatingInvalid = CoreText._('templateRatingInvalid');
   static const templateBoardLocation = CoreText._('templateBoardLocation');
+  static const invalidWireSeries = CoreText._('invalidWireSeries');
+  static const wireNumberLimit = CoreText._('wireNumberLimit');
+  static const invalidWireNumber = CoreText._('invalidWireNumber');
+  static CoreText wireNumberInUse(String number) =>
+      CoreText._('wireNumberInUse', {'number': number});
+  static const duplicateWireNumberTarget = CoreText._(
+    'duplicateWireNumberTarget',
+  );
+  static const schemaFixedWireNumber = CoreText._('schemaFixedWireNumber');
 }
 
 const _messages = {
@@ -1940,6 +1949,16 @@ const _messages = {
     'templateIcc': "Jmenovitý podmíněný zkratový proud (kA)",
     'templateRatingInvalid': "Pro každý jmenovitý údaj zadejte kladné číslo.",
     'templateBoardLocation': "+DB1",
+    'invalidWireSeries':
+        "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+    'wireNumberLimit':
+        "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
+    'invalidWireNumber':
+        "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+    'wireNumberInUse': "Číslo vodiče {number} je obsazené.",
+    'duplicateWireNumberTarget':
+        "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
+    'schemaFixedWireNumber': "pevné číslo vodiče",
   },
   'en': {
     'mainFunctionSuffix': " (M)",
@@ -2723,6 +2742,16 @@ const _messages = {
     'templateIcc': "Rated conditional short-circuit current (kA)",
     'templateRatingInvalid': "Enter a positive number for each rating.",
     'templateBoardLocation': "+DB1",
+    'invalidWireSeries':
+        "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+    'wireNumberLimit':
+        "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
+    'invalidWireNumber':
+        "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+    'wireNumberInUse': "Wire number {number} is already in use.",
+    'duplicateWireNumberTarget':
+        "Set only one fixed number per physical connection.",
+    'schemaFixedWireNumber': "fixed wire number",
   },
 };
 const _symbols = {

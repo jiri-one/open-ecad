@@ -38,6 +38,7 @@ const _reads = <String, Json>{
   'list_physical_connections': {},
   'list_connection_targets': {'wireId': 'wire_coil'},
   'list_continuations': {},
+  'preview_wire_numbering': {},
 };
 
 class _Client {

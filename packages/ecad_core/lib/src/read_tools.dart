@@ -17,6 +17,7 @@ import 'routing.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'validation.dart';
+import 'wire_numbering.dart';
 
 class ProjectReadTools {
   ProjectReadTools(this.project, {this.maxPageBytes});
@@ -34,6 +35,7 @@ class ProjectReadTools {
   // A structurally invalid file must still be inspectable with validate.
   late final _resolver = ProjectResolver(ProjectEngine(project).project);
   late final _queries = ProjectQueries(project);
+  late final _wireNumbering = WireNumbering(_resolver.project);
   late final _diagnostics = validateProject(project);
   late final _terminals = {
     for (final c in project.components)
@@ -493,6 +495,34 @@ class ProjectReadTools {
             if (r.netId != null) 'netId': r.netId,
           },
         );
+      case 'preview_wire_numbering':
+        final plan = _wireNumbering.preview(
+          start: args['start'] as int,
+          step: args['step'] as int,
+          digits: args['digits'] as int,
+          prefix: args['prefix'] as String? ?? '',
+          fixed: args['fixed'] as List<FixedWireNumber>? ?? const [],
+          reserved: args['reserved'] as List<String>? ?? const [],
+        );
+        rows = plan
+            .rowsFor(project)
+            .where((row) => sheetId == null || row.target.sheet.id == sheetId)
+            .map(
+              (row) => {
+                'sheetId': row.target.sheet.id,
+                'firstWireId': row.target.firstWireId,
+                'stepCount': row.target.path.steps.length,
+                'closed': row.target.path.closed,
+                'number': row.number,
+                'fixed': row.fixed,
+                'position': row.target.position.toJson(),
+                if (row.target.address case final address?)
+                  'address': address.label,
+                if (row.target.path.from case final from?)
+                  'from': from.toJson(),
+                if (row.target.path.to case final to?) 'to': to.toJson(),
+              },
+            );
       case 'preview_device_numbering':
         final numbering = DeviceNumbering(_resolver.project);
         final preview = numbering.preview(

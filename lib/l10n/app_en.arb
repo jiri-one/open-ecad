@@ -3108,5 +3108,12 @@
   "sheetProfileAnalysis": "Include in electrical checks and nets",
   "sheetProfileGraphics": "Allow graphics only",
   "sheetProfileScope": "Changing a type updates all sheets that use it. Removing it restores their base type.",
-  "sheetProfileRemove": "Remove type from project"
+  "sheetProfileRemove": "Remove type from project",
+  "wireNumberPreview": "Preview wire numbers",
+  "wireNumberHint": "One number per physical connection on each sheet. Branches and continuation markers end a connection. Closing this preview discards the numbers.",
+  "wireNumberPrefix": "Prefix",
+  "wireNumberDigits": "Minimum digits",
+  "wireNumberReserved": "Reserved numbers, separated by commas",
+  "wireNumberFixed": "Fixed number",
+  "wireNumberAutomatic": "Automatic"
 }

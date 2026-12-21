@@ -562,5 +562,11 @@
   "templateFrequency": "Jmenovitý kmitočet (Hz)",
   "templateIcc": "Jmenovitý podmíněný zkratový proud (kA)",
   "templateRatingInvalid": "Pro každý jmenovitý údaj zadejte kladné číslo.",
-  "templateBoardLocation": "+DB1"
+  "templateBoardLocation": "+DB1",
+  "invalidWireSeries": "Použijte 1 až 12 číslic a předponu do 32 znaků bez mezer, čárek a řídicích znaků.",
+  "wireNumberLimit": "Zadejte nejvýše 1 000 pevných a 1 000 rezervovaných čísel.",
+  "invalidWireNumber": "Zadejte číslo vodiče o délce 1 až 64 znaků bez mezer, čárek a řídicích znaků.",
+  "wireNumberInUse": "Číslo vodiče {number} je obsazené.",
+  "duplicateWireNumberTarget": "Každému fyzickému spoji přiřaďte pouze jedno pevné číslo.",
+  "schemaFixedWireNumber": "pevné číslo vodiče"
 }

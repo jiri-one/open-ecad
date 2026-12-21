@@ -1496,5 +1496,18 @@
   "templateFrequency": "Rated frequency (Hz)",
   "templateIcc": "Rated conditional short-circuit current (kA)",
   "templateRatingInvalid": "Enter a positive number for each rating.",
-  "templateBoardLocation": "+DB1"
+  "templateBoardLocation": "+DB1",
+  "invalidWireSeries": "Use 1–12 digits and a prefix of up to 32 characters without spaces, commas or control characters.",
+  "wireNumberLimit": "Use at most 1,000 fixed numbers and 1,000 reserved numbers.",
+  "invalidWireNumber": "Enter a wire number of 1–64 characters without spaces, commas or control characters.",
+  "wireNumberInUse": "Wire number {number} is already in use.",
+  "@wireNumberInUse": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateWireNumberTarget": "Set only one fixed number per physical connection.",
+  "schemaFixedWireNumber": "fixed wire number"
 }

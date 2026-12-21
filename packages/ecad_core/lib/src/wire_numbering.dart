@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'model.dart';
+import 'physical_connections.dart';
+import 'sheet_routing.dart';
+
+typedef FixedWireNumber = ({String wireId, String number});
+
+final class WireNumberTarget {
+  WireNumberTarget._(this.sheet, this.path, this.position, this.address);
+
+  final Sheet sheet;
+  final PhysicalConnection path;
+  final Vec2 position;
+  final FrameAddress? address;
+  String get firstWireId => path.steps.first.wire.id;
+}
+
+typedef WireNumberAssignment =
+    ({WireNumberTarget target, String number, bool fixed});
+
+final class WireNumberPlan {
+  WireNumberPlan._(this._project, List<WireNumberAssignment> rows)
+    : _rows = List.unmodifiable(rows);
+
+  final EcadProject _project;
+  final List<WireNumberAssignment> _rows;
+
+  List<WireNumberAssignment> rowsFor(EcadProject current) {
+    // Cutting a route can leave its ID on a different pair of ends.
+    if (!identical(_project, current)) {
+      throw const EcadException(
+        Msg.schematicPreviewChanged,
+        code: 'stale_preview',
+      );
+    }
+    return _rows;
+  }
+}
+
+final class WireNumbering {
+  WireNumbering(this.project);
+
+  static const maxInputs = 1000;
+  static const maxDigits = 12;
+  static const maxPrefix = 32;
+  static const maxNumber = 64;
+  static final forbidden = RegExp(r'[,\s\x00-\x1f\x7f-\x9f]');
+  final EcadProject project;
+  List<WireNumberTarget>? _targets;
+  Map<String, WireNumberTarget>? _byWire;
+
+  List<WireNumberTarget> get targets {
+    if (_targets == null) {
+      for (final _ in prepare()) {}
+    }
+    return _targets!;
+  }
+
+  Iterable<void> prepare() sync* {
+    if (_targets != null) return;
+    final targets = <WireNumberTarget>[];
+    final byWire = <String, WireNumberTarget>{};
+    for (final sheet in project.pages) {
+      if (!project.analyses(sheet)) continue;
+      final rows = <WireNumberTarget>[];
+      final ports = SheetRouting(sheet).ports;
+      for (final path in PhysicalConnections(sheet).connections) {
+        final ends =
+            path.closed
+                ? path.steps.expand((step) => [step.from, step.to])
+                : [path.from!, path.to!];
+        WireNumberTarget? first;
+        for (final end in ends) {
+          final point = ports[end]?.point;
+          if (point == null) {
+            throw EcadException(
+              Msg.missingId(end.ownerId),
+              code: 'missing_endpoint',
+            );
+          }
+          final row = WireNumberTarget._(
+            sheet,
+            path,
+            point,
+            frameAddress(project, sheet, point),
+          );
+          if (first == null || _compare(row, first) < 0) first = row;
+        }
+        rows.add(first!);
+        for (final step in path.steps) {
+          byWire[step.wire.id] = first;
+        }
+        yield null;
+      }
+      targets.addAll(rows..sort(_compare));
+      yield null;
+    }
+    _targets = List.unmodifiable(targets);
+    _byWire = byWire;
+  }
+
+  static int _compare(WireNumberTarget a, WireNumberTarget b) {
+    final column = (a.address?.column ?? 0).compareTo(b.address?.column ?? 0);
+    if (column != 0) return column;
+    final y = a.position.y.compareTo(b.position.y);
+    if (y != 0) return y;
+    final x = a.position.x.compareTo(b.position.x);
+    return x != 0 ? x : a.firstWireId.compareTo(b.firstWireId);
+  }
+
+  WireNumberPlan preview({
+    int start = 1,
+    int step = 1,
+    String prefix = '',
+    int digits = 1,
+    List<FixedWireNumber> fixed = const [],
+    List<String> reserved = const [],
+  }) =>
+      previewSteps(
+        start: start,
+        step: step,
+        prefix: prefix,
+        digits: digits,
+        fixed: fixed,
+        reserved: reserved,
+      ).last!;
+
+  Iterable<WireNumberPlan?> previewSteps({
+    int start = 1,
+    int step = 1,
+    String prefix = '',
+    int digits = 1,
+    List<FixedWireNumber> fixed = const [],
+    List<String> reserved = const [],
+  }) sync* {
+    if (start < 1 || start > 1000000 || step < 1 || step > 1000000) {
+      throw const EcadException(
+        Msg.invalidNumberingStep,
+        code: 'invalid_numbering',
+      );
+    }
+    if (digits < 1 ||
+        digits > maxDigits ||
+        prefix.runes.length > maxPrefix ||
+        forbidden.hasMatch(prefix)) {
+      throw const EcadException(
+        Msg.invalidWireSeries,
+        code: 'invalid_numbering',
+      );
+    }
+    if (fixed.length > maxInputs || reserved.length > maxInputs) {
+      throw const EcadException(Msg.wireNumberLimit, code: 'limit_exceeded');
+    }
+    final used = <String>{};
+    void reserve(String number) {
+      if (number.isEmpty ||
+          number.runes.length > maxNumber ||
+          forbidden.hasMatch(number)) {
+        throw const EcadException(
+          Msg.invalidWireNumber,
+          code: 'invalid_wire_number',
+        );
+      }
+      if (!used.add(number)) {
+        throw EcadException(
+          Msg.wireNumberInUse(number),
+          code: 'wire_number_in_use',
+        );
+      }
+    }
+
+    for (final number in reserved) {
+      reserve(number);
+    }
+    for (final _ in prepare()) {
+      yield null;
+    }
+    final pinned = <WireNumberTarget, String>{};
+    for (final entry in fixed) {
+      final target = _byWire![entry.wireId];
+      if (target == null) {
+        throw EcadException(Msg.missingId(entry.wireId), code: 'missing_wire');
+      }
+      if (pinned.containsKey(target)) {
+        throw const EcadException(
+          Msg.duplicateWireNumberTarget,
+          code: 'duplicate_wire_target',
+        );
+      }
+      reserve(entry.number);
+      pinned[target] = entry.number;
+    }
+    var next = start;
+    final rows = <WireNumberAssignment>[];
+    for (final target in targets) {
+      final manual = pinned[target];
+      var number = manual;
+      if (number == null) {
+        do {
+          number = prefix + next.toString().padLeft(digits, '0');
+          next += step;
+        } while (!used.add(number));
+      }
+      rows.add((target: target, number: number, fixed: manual != null));
+      yield null;
+    }
+    yield WireNumberPlan._(project, rows);
+  }
+}
