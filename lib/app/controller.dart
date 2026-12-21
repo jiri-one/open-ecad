@@ -2091,13 +2091,17 @@ class EditorController extends ChangeNotifier {
           return frame.id;
         }
         if (identical(existing, frame)) return existing.id;
-        final definition = jsonEncode(frame);
+        final resolved = copyFrameDefinition(frame, project.documentLanguage);
+        final definitions = {
+          jsonEncode(frame),
+          if (resolved.name != frame.name)
+            jsonEncode(resolved.copyWith(id: frame.id)),
+        };
         for (final item in project.frameTemplates) {
-          if (jsonEncode(item.copyWith(id: frame.id)) == definition) {
+          if (definitions.contains(jsonEncode(item.copyWith(id: frame.id)))) {
             return item.id;
           }
         }
-        final resolved = frame.copyWith(id: newId('frame'));
         commands.add(AddFrameTemplate(resolved));
         return resolved.id;
       }

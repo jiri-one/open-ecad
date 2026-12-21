@@ -134,6 +134,23 @@ Offset fieldPoint(WidgetTester tester, String? id) {
 }
 
 void main() {
+  testWidgets('saving without a rename keeps the built-in frame identity', (
+    tester,
+  ) async {
+    FrameTemplate? result;
+    await openEditor(
+      tester,
+      (v) => result = v,
+      initial: FrameTemplates.builtin,
+    );
+    final name = tester.widget<TextField>(
+      find.byKey(const ValueKey('frame-template-name')),
+    );
+    expect(name.controller!.text, 'Základní rámeček');
+    await click(tester, 'Použít v návrhu');
+    expect(result!.name, FrameTemplates.builtin.name);
+  });
+
   testWidgets('zones-off template saves narrow margins', (tester) async {
     final t = template();
     final p = project(

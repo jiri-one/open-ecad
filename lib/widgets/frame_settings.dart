@@ -140,6 +140,7 @@ class _FrameSettingsDialogState extends State<FrameSettingsDialog> {
       if (importing) {
         final template = await widget.files.importTemplate(
           canCommit: () => fileOperationCurrent,
+          documentLanguage: draft.documentLanguage,
         );
         if (!mounted) return;
         if (template != null) {

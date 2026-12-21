@@ -168,11 +168,6 @@ class FrameSettingsDraft {
   }
 }
 
-String frameTemplateName(FrameTemplate template, {String? language}) =>
-    template.id == FrameTemplates.builtinId && template.name == 'Generic'
-        ? translations(language ?? Languages.current).basicFrame
-        : template.name;
-
 Map<String, String> get frameDocumentLabels => <String, String>{
   'documentNumber': l10n.documentNumber,
   'drawingRevision': l10n.drawingRevision,

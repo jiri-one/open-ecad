@@ -20,9 +20,10 @@ class PdfImportReviewRequest {
 }
 
 class PdfImportTemplate {
-  const PdfImportTemplate(this.definition, this.label);
+  const PdfImportTemplate(this.definition, this._label);
   final FrameTemplate definition;
-  final String label;
+  final LocalizedText _label;
+  String get label => _label();
 }
 
 class PdfImportPageChoice {
@@ -55,18 +56,24 @@ class PdfFrameImportDraft {
   }) {
     templates.addAll([
       for (final definition in source.frameTemplates)
-        PdfImportTemplate(definition, l10n.labelImport(definition.name)),
+        PdfImportTemplate(
+          definition,
+          () => l10n.labelImport(frameTemplateName(definition)),
+        ),
       for (final definition in reusableTemplates)
         PdfImportTemplate(
-          definition.copyWith(id: newId('frame')),
-          l10n.currentProject(definition.name),
+          copyFrameDefinition(definition, source.documentLanguage),
+          () => l10n.currentProject(frameTemplateName(definition)),
         ),
     ]);
     if (source.defaultFrame.mode == FrameMode.template) {
       _defaultFrame = source.defaultFrame;
     } else {
-      final definition = FrameTemplates.builtin.copyWith(id: newId('frame'));
-      templates.add(PdfImportTemplate(definition, definition.name));
+      final definition = copyFrameDefinition(
+        FrameTemplates.builtin,
+        source.documentLanguage,
+      );
+      templates.add(PdfImportTemplate(definition, () => l10n.basicFrame));
       _defaultFrame = FrameChoice.template(definition.id);
     }
     for (final sheet in source.pages) {

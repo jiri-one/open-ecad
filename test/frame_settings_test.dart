@@ -5,6 +5,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/frame_template_files.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/widgets/frame_settings.dart';

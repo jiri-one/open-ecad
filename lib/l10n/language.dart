@@ -18,6 +18,18 @@ Locale get appLocale => Locale(Languages.current);
 String localDecimal(String value, [String? language]) =>
     Languages.decimal(value, language ?? Languages.current);
 
+String frameTemplateName(FrameTemplate template, {String? language}) =>
+    template.id == FrameTemplates.builtinId &&
+            template.name == FrameTemplates.builtin.name
+        ? translations(language ?? Languages.current).basicFrame
+        : template.name;
+
+FrameTemplate copyFrameDefinition(FrameTemplate template, String language) =>
+    template.copyWith(
+      id: newId('frame'),
+      name: frameTemplateName(template, language: language),
+    );
+
 String junctionLabel(ConnectionCorner? node) => switch (node?.kind) {
   JunctionKind.tee => l10n.teeJunction,
   JunctionKind.cross => l10n.conductingCross,

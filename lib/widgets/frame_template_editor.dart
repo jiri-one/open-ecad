@@ -825,7 +825,7 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
       if (invalidNumbers.isNotEmpty) {
         throw FormatException(l10n.enterValidNumbersInAllPendingFields);
       }
-      draft = draft.copyWith(name: name.text.trim());
+      draft = draft.copyWith(name: draft.name.trim());
       layoutDocument(_candidate()).requireExportable();
       Navigator.pop(context, draft);
     } catch (e) {

@@ -10,7 +10,10 @@ void main() {
   test(
     'imports independent IDs and exports definitions without resolved metadata',
     () async {
-      final template = FrameTemplates.builtin;
+      final template = FrameTemplates.builtin.copyWith(
+        id: 'own',
+        name: 'Generic',
+      );
       String? exported;
       final files = FrameTemplateFiles(
         read: () async => FrameTemplateCodec.encode(template),
@@ -38,6 +41,23 @@ void main() {
       expect(exported, isNot(contains('pages')));
     },
   );
+
+  test('a built-in template gets a document name before changing ID', () async {
+    final files = FrameTemplateFiles(
+      read: () async => FrameTemplateCodec.encode(FrameTemplates.builtin),
+    );
+    for (final (language, name) in [
+      ('en', 'Basic frame'),
+      ('cs', 'Základní rámeček'),
+    ]) {
+      final copy = await files.importTemplate(
+        canCommit: () => true,
+        documentLanguage: language,
+      );
+      expect(copy!.id, isNot(FrameTemplates.builtinId));
+      expect(copy.name, name);
+    }
+  });
 
   test('cancel and stale import leave no definition to adopt', () async {
     final cancel = FrameTemplateFiles(read: () async => null);

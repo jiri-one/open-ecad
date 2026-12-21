@@ -65,7 +65,6 @@ TECHNICAL = {
     'lib/app/dialogs.dart': (r'hintText:', {'http://localhost:11434'}),
     'lib/widgets/sheet_filter.dart': (
         r'return', {'$prefix${mm(format.shortSide)} × ${mm(format.longSide)} mm'}),
-    'lib/widgets/frame_settings_draft.dart': (r'template.name ==', {'Generic'}),
     'lib/widgets/continuation_editor.dart': (r'SelectableText\(', {
         '{ref} · {page} · {column} · {label} · {device} · {device.short} · {pin}'}),
     'lib/services/frame_layout.dart': (r'_measure\(', {'Mg'}),
