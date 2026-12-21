@@ -415,6 +415,26 @@ strukturované kódy jako `K7` s hlavním výskytem v zapojení. Doslovná ozna�
 čísla s úvodními nulami, svorky a přístroje se zamčeným výskytem zůstanou
 beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 
+## Jednopólová a vícepólová schémata
+
+Otevřete schéma a zvolte **Přístroje → Porovnat schémata**. Seznam páruje
+silové funkce podle ID kusu a funkce na listech zahrnutých do elektrické
+analýzy. Kliknutím na list přejdete na značku. U rozdílů uvidíte dotčené
+fyzické svorky. Spoj mezi dvěma skupinami portů ve společných bodech se
+při porovnání rozvine na jeden vodič pro každý pól. Počty portů v obou
+skupinách se musí shodovat a záleží na jejich pořadí.
+
+Prohlédněte si náhled druhého zobrazení a zvolte **Vytvořit list**. Chybějící
+funkce z aktuálního listu se přidají v jednom kroku historie. Nové značky
+odkazují na stejné kusy, popisy a svorky. Spojnice jsou kresbou současného
+zapojení. Nepřidají vodiče ani kusy a při změně zapojení zůstanou na místě.
+Rozmístění na původních listech se nezmění.
+
+Příkaz `dart run ecad_core:open_ecad single-line projekt.oecad --preview <id-listu>`
+přidá k porovnání ve formátu JSON také návrh úpravy. Pro vytvoření listu
+předejte objekt `transaction` příkazu `apply`. V MCP slouží ke čtení nástroje
+`list_single_line`, `list_line_differences` a `preview_line_view`.
+
 ## Pokračovací odkazy
 
 Zvolte **Vložit pokračovací odkaz** a klikněte do schématu. Založte pojmenovanou

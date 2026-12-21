@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'device_numbering.dart';
 import 'sheet_document_files.dart';
+import 'single_line.dart';
 import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
 import 'structure_tree.dart';
@@ -132,6 +133,18 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   onPressed: () => showDeviceNumbering(context, app),
                   icon: const Icon(Icons.format_list_numbered, size: 16),
                   label: Text(l10n.renumberDevices),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: OutlinedButton.icon(
+                  key: const ValueKey('compare-line-views'),
+                  onPressed:
+                      app.showingProposal || app.readOnly
+                          ? null
+                          : () => showLineViews(context, app),
+                  icon: const Icon(Icons.compare_arrows, size: 16),
+                  label: Text(l10n.compareLineViews),
                 ),
               ),
               StructureTree<ComponentRow>(
