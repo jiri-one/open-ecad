@@ -1061,8 +1061,10 @@ class EditorController extends ChangeNotifier {
   bool _reviewDrawingEdit(
     List<EcadCommand> commands,
     LocalizedText label,
-    BlockEditReview? review,
-  ) {
+    BlockEditReview? review, {
+    required LocalizedText notApplied,
+    VoidCallback? retry,
+  }) {
     final request = ++_drawingRequest;
     if (review == null || sheet.blocks.isEmpty) {
       return executeEdit(commands, label, expectedRevision: project.revision);
@@ -1070,14 +1072,13 @@ class EditorController extends ChangeNotifier {
     final source = project;
     final generation = documentGeneration;
     final target = activeSheetId;
-    bool current() =>
-        !_disposed &&
+    bool active() =>
         request == _drawingRequest &&
         isDocumentCurrent(generation) &&
-        identical(source, project) &&
         activeSheetId == target &&
         !showingProposal &&
         !_applyingProposal;
+    bool current() => active() && identical(source, project);
 
     Future<void> prepare() async {
       try {
@@ -1086,7 +1087,7 @@ class EditorController extends ChangeNotifier {
           commands,
           cancelled: () => !current(),
         );
-        if (!current()) return;
+        if (!current()) throw staleBlock;
         if (preview.effects.isEmpty) {
           executeEdit(
             preview.commands,
@@ -1097,7 +1098,7 @@ class EditorController extends ChangeNotifier {
         }
         review(preview.effects, () {
           if (!current()) {
-            if (!_disposed) reportLocalized(() => staleBlock.message);
+            reportLocalized(notApplied);
             return;
           }
           confirmBlockEdit(
@@ -1107,7 +1108,13 @@ class EditorController extends ChangeNotifier {
           );
         });
       } on EcadException catch (error) {
-        if (current()) reportLocalized(() => error.message);
+        if (current()) {
+          reportLocalized(() => error.message);
+        } else if (active() && retry != null) {
+          retry();
+        } else if (isDocumentCurrent(generation)) {
+          reportLocalized(notApplied);
+        }
       }
     }
 
@@ -1125,26 +1132,38 @@ class EditorController extends ChangeNotifier {
       reportLocalized(() => l10n.staleGraphic);
       return false;
     }
-    if (active == sheet.activeLayerId &&
-        jsonEncode(layers) == jsonEncode(sheet.drawingLayers)) {
+    final previous = jsonEncode(original.drawingLayers);
+    if (active == original.activeLayerId && jsonEncode(layers) == previous) {
       return true;
     }
     final ids = {for (final layer in layers) layer.id, ''};
-    return _reviewDrawingEdit(
-      [
-        UpdateSheet(
-          sheet.copyWith(
-            drawingLayers: layers,
-            activeLayerId: active,
-            graphics: [
-              for (final g in sheet.graphics)
-                ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
-            ],
-          ),
-        ),
+    final updated = original.copyWith(
+      drawingLayers: layers,
+      activeLayerId: active,
+      graphics: [
+        for (final g in original.graphics)
+          ids.contains(g.layerId) ? g : g.copyWith(layerId: ''),
       ],
+    );
+    return _reviewDrawingEdit(
+      [UpdateSheet(updated)],
       () => l10n.drawingLayers,
       review,
+      notApplied: () => l10n.drawingLayersNotApplied,
+      retry: () {
+        final latest = sheet;
+        if (latest.activeLayerId != original.activeLayerId ||
+            jsonEncode(latest.drawingLayers) != previous) {
+          reportLocalized(() => l10n.drawingLayersNotApplied);
+          return;
+        }
+        applyDrawingLayers(
+          latest,
+          updated.drawingLayers,
+          active,
+          review: review,
+        );
+      },
     );
   }
 
@@ -1524,7 +1543,12 @@ class EditorController extends ChangeNotifier {
     if (selectedIds.isEmpty) return;
     final commands = _selectionDeletion();
     if (commands.isNotEmpty) {
-      _reviewDrawingEdit(commands, () => l10n.selectionRemoved, review);
+      _reviewDrawingEdit(
+        commands,
+        () => l10n.selectionRemoved,
+        review,
+        notApplied: () => l10n.selectionRemovalNotApplied,
+      );
     } else if (AutoConnect.automaticWires(
       sheet,
     ).any((w) => selectedIds.contains(w.id))) {

@@ -164,6 +164,125 @@ extension _EditorFixture on ProjectEngine {
 }
 
 void main() {
+  EditorController layeredBlock() {
+    final source = placedTextBlock().project;
+    final page = source.pages.single;
+    final app = EditorController(
+      initialProject: source.copyWith(
+        pages: [
+          page.copyWith(
+            drawingLayers: const [DrawingLayer(id: 'labels', name: 'Labels')],
+            graphics: [page.graphics.single.copyWith(layerId: 'labels')],
+          ),
+        ],
+      ),
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    return app;
+  }
+
+  testWidgets('a confirmed layer rename survives an immediate graphic edit', (
+    tester,
+  ) async {
+    final app = layeredBlock();
+    final before = app.project;
+    final label = app.sheet.graphics.single;
+    app.applyDrawingLayers(
+      app.sheet,
+      const [DrawingLayer(id: 'labels', name: 'Renamed')],
+      '',
+      review: (_, _) => fail('Renaming a layer did not change print'),
+    );
+    expect(
+      app.updateGraphic(label.copyWith(text: 'New text'), original: label),
+      isTrue,
+    );
+    final edited = app.project;
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(app.sheet.drawingLayers.single.name, 'Renamed');
+    expect(app.sheet.graphics.single.text, 'New text');
+    expect(app.sheet.blocks.single.textStates['label'], 'New text');
+    expect(app.undoHistory, hasLength(2));
+    app.undo();
+    expect(app.project.sameContent(edited), isTrue);
+    app.undo();
+    expect(app.project.sameContent(before), isTrue);
+  });
+
+  testWidgets('a retried layer edit asks about the current printed text', (
+    tester,
+  ) async {
+    final app = layeredBlock();
+    final label = app.sheet.graphics.single;
+    late BlockTextEffect effect;
+    late void Function() approve;
+    app.applyDrawingLayers(
+      app.sheet,
+      const [DrawingLayer(id: 'labels', name: 'Labels', printable: false)],
+      '',
+      review: (effects, apply) {
+        effect = effects.single;
+        approve = apply;
+      },
+    );
+    expect(app.updateGraphic(label.copyWith(text: 'New text')), isTrue);
+    final edited = app.project;
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(app.project, same(edited));
+    expect(effect.project, same(edited));
+    expect(effect.previousRendered, 'New text');
+    approve();
+    expect(app.sheet.drawingLayers.single.printable, isFalse);
+    expect(app.sheet.graphics.single.text, 'New text');
+    expect(app.undoHistory, hasLength(2));
+  });
+
+  testWidgets(
+    'a conflicting layer edit is reported without replacing newer layers',
+    (tester) async {
+      final app = layeredBlock();
+      app.applyDrawingLayers(
+        app.sheet,
+        const [DrawingLayer(id: 'labels', name: 'Renamed')],
+        '',
+        review: (_, _) => fail('Unexpected layer review'),
+      );
+      expect(
+        app.updateSheet(
+          app.sheet.copyWith(
+            drawingLayers: const [DrawingLayer(id: 'labels', name: 'Other')],
+          ),
+        ),
+        isTrue,
+      );
+      final edited = app.project;
+      await tester.pump(const Duration(milliseconds: 1));
+
+      expect(app.project, same(edited));
+      expect(app.status, l10n.drawingLayersNotApplied);
+      expect(app.undoHistory, hasLength(1));
+    },
+  );
+
+  testWidgets('an interrupted deletion reports that it did not run', (
+    tester,
+  ) async {
+    final app = layeredBlock();
+    final label = app.sheet.graphics.single;
+    app.select({label.id});
+    app.deleteSelection(review: (_, _) => fail('Unexpected deletion review'));
+    expect(app.updateGraphic(label.copyWith(text: 'New text')), isTrue);
+    final edited = app.project;
+    await tester.pump(const Duration(milliseconds: 1));
+
+    expect(app.project, same(edited));
+    expect(app.status, l10n.selectionRemovalNotApplied);
+    expect(app.undoHistory, hasLength(1));
+  });
+
   test(
     'prepared deletions bind the immutable batch, source, effects and revision',
     () async {
