@@ -47,8 +47,14 @@ Iterable<void> prepareSheetAddition(
   draft.apply(add, index);
   if (order != null) draft.apply(order, index);
   final result = draft.build(project.revision + 1, local: false);
-  yield* validateProjectStructure(result);
-  yield* prepareProjectFileSize(result);
+  try {
+    yield* validateProjectStructure(result);
+    yield* prepareProjectFileSize(result);
+  } on EcadException {
+    // Let execute check locked sheets before reporting a candidate error.
+    if (!project.pages.any((page) => page.locked)) rethrow;
+    return;
+  }
   _additions[add] = (source: project, order: order, result: result);
 }
 
