@@ -39,11 +39,11 @@ class SheetCoordinates {
           : (point - base) * transform.mmPerUnit;
 
   static String shown(double value, {int decimals = 2}) {
-    final text = value.toStringAsFixed(decimals);
+    final fixed = value.toStringAsFixed(decimals);
     final rounded =
-        text.startsWith('-') && double.parse(text) == 0
-            ? text.substring(1)
-            : text;
+        fixed.startsWith('-') && double.parse(fixed) == 0
+            ? fixed.substring(1)
+            : fixed;
     return Languages.decimal(rounded, Languages.current);
   }
 
