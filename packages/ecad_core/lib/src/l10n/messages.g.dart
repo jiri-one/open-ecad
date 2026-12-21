@@ -43,6 +43,15 @@ abstract final class Msg {
     'objectId': objectId,
     'codePoint': codePoint,
   });
+  static CoreText orphanPrintMark(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('orphanPrintMark', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
   static const reportColumnIsTooNarrow = CoreText._('reportColumnIsTooNarrow');
   static const componentList = CoreText._('componentList');
   static const theUsableFrameAreaIsTooSmall = CoreText._(
@@ -1474,6 +1483,8 @@ const _messages = {
         "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
     'invalidPrintCharacter':
         "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+    'orphanPrintMark':
+        "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
     'reportColumnIsTooNarrow': "Sloupec výkazu je příliš úzký.",
     'componentList': "Seznam komponent",
     'theUsableFrameAreaIsTooSmall':
@@ -2474,6 +2485,8 @@ const _messages = {
         "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
     'invalidPrintCharacter':
         "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+    'orphanPrintMark':
+        "Sheet {sheet}, object {objectId} — combining mark {codePoint} has no base character. It will be replaced with � in the drawing and print.",
     'reportColumnIsTooNarrow': "Report column is too narrow.",
     'componentList': "Component list",
     'theUsableFrameAreaIsTooSmall':

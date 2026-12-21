@@ -28,7 +28,10 @@ bool _omit(Match match) =>
     _format.hasMatch(match[0]!) &&
     (!_variation.hasMatch(match[0]!) ||
         match.start > 0 &&
-            !'\n\r\u2028\u2029'.contains(match.input[match.start - 1]));
+            !drawingLineBreak.hasMatch(match.input[match.start - 1]));
+
+String printSource(String text) =>
+    text.replaceAll(_invalidXmlCharacter, '\ufffd');
 
 String visibleDrawingText(String text) =>
     text.replaceAllMapped(_unsafe, (match) => _omit(match) ? '' : '\ufffd');
@@ -41,8 +44,12 @@ class PrintCluster {
   bool get composite => text.runes.singleOrNull == null;
 }
 
+final _mark = RegExp(r'^\p{M}', unicode: true);
+
 String _drawingForm(String source) {
-  if (source == '\r\n') return '\n';
+  if (source == '\t') return ' ';
+  if (drawingLineBreak.hasMatch(source)) return '\n';
+  if (_mark.hasMatch(source)) return '\ufffd';
   if (source.length == 1 && source.codeUnitAt(0) < 0x300) return source;
   final normalized = nfc(source);
   return normalized.runes.singleOrNull != null &&
@@ -52,7 +59,37 @@ String _drawingForm(String source) {
 }
 
 Iterable<PrintCluster> printClusters(String text) sync* {
-  for (final source in visibleDrawingText(text).characters) {
+  if (!_unsafe.hasMatch(text)) {
+    yield* _clusters(text);
+    return;
+  }
+  // Wrap at visible cluster boundaries without losing omitted source characters.
+  final offsets = <int>[];
+  final visible = StringBuffer();
+  var start = 0;
+  for (final match in _unsafe.allMatches(text)) {
+    visible.write(text.substring(start, match.start));
+    if (!_omit(match)) visible.write('\ufffd');
+    start = match.end;
+    offsets.add(visible.length);
+    offsets.add(start);
+  }
+  visible.write(text.substring(start));
+  var index = 0, end = 0, shift = 0;
+  start = 0;
+  for (final cluster in _clusters(visible.toString())) {
+    end += cluster.source.length;
+    while (index < offsets.length && offsets[index] <= end) {
+      shift = offsets[index + 1] - offsets[index];
+      index += 2;
+    }
+    yield PrintCluster._(text.substring(start, end + shift), cluster.text);
+    start = end + shift;
+  }
+}
+
+Iterable<PrintCluster> _clusters(String text) sync* {
+  for (final source in text.characters) {
     final form = _drawingForm(source);
     if (!unsupportedPdfGlyph.hasMatch(form)) {
       yield PrintCluster._(source, form);
@@ -82,19 +119,42 @@ String printedText(String text) =>
         ? text
         : printClusters(text).map((c) => c.text).join();
 
-enum PrintIssue { omitted, invalid, missing, composite }
+enum PrintIssue { omitted, invalid, missing, composite, orphan }
 
-Iterable<(String, PrintIssue)> printIssues(
+Iterable<(String, PrintIssue)?> printIssues(
   String text, {
   required bool metadata,
 }) sync* {
   if (!printWarnings.hasMatch(text)) return;
+  var remaining = 128;
+  final visible = StringBuffer();
+  var start = 0;
   for (final match in _unsafe.allMatches(text)) {
-    yield (match[0]!, _omit(match) ? PrintIssue.omitted : PrintIssue.invalid);
+    if (--remaining == 0) {
+      yield null;
+      remaining = 128;
+    }
+    final omit = _omit(match);
+    yield (match[0]!, omit ? PrintIssue.omitted : PrintIssue.invalid);
+    if (!metadata) {
+      visible.write(text.substring(start, match.start));
+      if (!omit) visible.write('\ufffd');
+      start = match.end;
+    }
   }
   if (metadata) return;
-  for (final source in visibleDrawingText(text).characters) {
-    if (!printWarnings.hasMatch(source)) continue;
+  final checked = <String>{};
+  visible.write(text.substring(start));
+  for (final source in visible.toString().characters) {
+    if (--remaining == 0) {
+      yield null;
+      remaining = 128;
+    }
+    if (!printWarnings.hasMatch(source) || !checked.add(source)) continue;
+    if (_mark.hasMatch(source)) {
+      yield (source, PrintIssue.orphan);
+      continue;
+    }
     final form = _drawingForm(source);
     if (unsupportedPdfGlyph.hasMatch(form)) {
       yield (source, PrintIssue.missing);

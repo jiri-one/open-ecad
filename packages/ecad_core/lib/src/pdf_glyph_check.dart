@@ -47,7 +47,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
   final page = visibleDrawingText(number);
   final seen = <String>{};
   final warnings = <Diagnostic>[];
-  void check(
+  Iterable<Diagnostic?> check(
     _Source source,
     String id,
     String value, {
@@ -56,11 +56,16 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     String? graphicId,
     String? markerId,
     Vec2? position,
-  }) {
-    for (final (char, issue) in printIssues(
+  }) sync* {
+    for (final result in printIssues(
       value,
       metadata: source == _Source.metadata,
     )) {
+      if (result == null) {
+        yield null;
+        continue;
+      }
+      final (char, issue) = result;
       final code = char.runes
           .map(
             (rune) =>
@@ -68,18 +73,20 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
           )
           .join(' ');
       final key = '${source.name}/$id/$code';
-      if (!seen.add(key)) continue;
+      if (!seen.add('${issue.name}/$key')) continue;
       warnings.add(
         Diagnostic(
           severity: DiagnosticSeverity.warning,
           code: switch (issue) {
             PrintIssue.omitted => 'pdf_ignored_control',
             PrintIssue.composite => 'pdf_composite_glyph',
+            PrintIssue.orphan => 'pdf_orphan_mark',
             PrintIssue.invalid || PrintIssue.missing => 'pdf_missing_glyph',
           },
           text: switch (issue) {
             PrintIssue.omitted => Msg.ignoredPrintControl(page, id, code),
             PrintIssue.invalid => Msg.invalidPrintCharacter(page, id, code),
+            PrintIssue.orphan => Msg.orphanPrintMark(page, id, code),
             PrintIssue.missing => Msg.pdfMissingGlyph(page, id, char, code),
             PrintIssue.composite => Msg.compositePrintGlyph(
               page,
@@ -102,11 +109,11 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
   }
 
   if (sheet.id == project.pages.first.id) {
-    check(_Source.metadata, 'project.name', project.name);
-    check(_Source.metadata, 'project.description', project.description);
+    yield* check(_Source.metadata, 'project.name', project.name);
+    yield* check(_Source.metadata, 'project.description', project.description);
   }
-  check(_Source.metadata, 'sheet.name', sheet.name);
-  check(_Source.metadata, 'sheet.number', number);
+  yield* check(_Source.metadata, 'sheet.name', sheet.name);
+  yield* check(_Source.metadata, 'sheet.number', number);
   final template = resolveSheetFrame(project, sheet);
   if (template != null) {
     try {
@@ -121,19 +128,19 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         ),
       );
       for (final field in frame.texts) {
-        check(_Source.frame, field.id, field.text);
+        yield* check(_Source.frame, field.id, field.text);
       }
     } on EcadException {
       // The frame has its own layout error when binding fails.
     }
   }
   if (sheet.report case final spec?) {
-    check(
+    yield* check(
       _Source.report,
       sheet.id,
       spec.title.isEmpty ? sheet.name : spec.title,
     );
-    check(_Source.report, sheet.id, spec.note);
+    yield* check(_Source.report, sheet.id, spec.note);
     late ReportData report;
     for (final step in prepareReport(project, sheet)) {
       if (step == null) {
@@ -145,7 +152,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     for (final row in report.rows) {
       yield null;
       for (final value in row.cells) {
-        check(
+        yield* check(
           _Source.row,
           row.sourceKey,
           value,
@@ -164,14 +171,15 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
           g.kind == DrawingKind.text
               ? g.text
               : g.dimensionLabel(project.documentLanguage)?.text;
-      if (value != null)
-        check(
+      if (value != null) {
+        yield* check(
           _Source.graphic,
           g.id,
           value,
           graphicId: g.id,
           position: g.position,
         );
+      }
     }
     if (sheet.mountingView case final view?) {
       for (final placement in resolver.layouts[view.layoutId]!.placements) {
@@ -181,7 +189,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         if (!printWarnings.hasMatch(value)) continue;
         final box = resolver.mountingBounds(placement);
         if (box == null || !visibleInMountingView(box, sheet)) continue;
-        check(
+        yield* check(
           _Source.placement,
           placement.id,
           value,
@@ -197,7 +205,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     for (final device in sheet.devices) {
       yield null;
       final part = resolver.components[device.componentId]!;
-      void label(String value) => check(
+      Iterable<Diagnostic?> label(String value) => check(
         _Source.device,
         device.id,
         value,
@@ -206,12 +214,14 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
         position: device.position,
       );
       if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
-        if (!hideStripLabel) label(resolver.terminalStripLabel(part));
-        label(resolver.terminalKey(part, device.functionId));
+        if (!hideStripLabel) yield* label(resolver.terminalStripLabel(part));
+        yield* label(resolver.terminalKey(part, device.functionId));
       } else {
-        label(resolver.fullDesignation(part, functionId: device.functionId));
-        label(part.description);
-        label(
+        yield* label(
+          resolver.fullDesignation(part, functionId: device.functionId),
+        );
+        yield* label(part.description);
+        yield* label(
           deviceSubtitle(
                 device,
                 part,
@@ -221,39 +231,41 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
               '',
         );
         for (final pin in resolver.pinLabels(device)) {
-          label(pin.text);
+          yield* label(pin.text);
         }
         if (device.symbol is BuiltinSymbolSpec) {
           for (final item
               in resolver.builtinGraphics(device).whereType<SymbolText>()) {
-            label(item.text);
+            yield* label(item.text);
           }
         }
         if (device.labels.contactImage?.form == ContactImageForm.mirror) {
           for (final row in resolver.contactRows(device)) {
-            label(row.left);
-            label(row.right);
+            yield* label(row.left);
+            yield* label(row.right);
           }
         }
       }
       if (checkPageReferences) {
         for (final target in resolver.otherOccurrences(device)) {
-          label(fullPageDesignation(target.sheet));
+          yield* label(fullPageDesignation(target.sheet));
         }
       }
     }
     for (final marker in sheet.continuations) {
       yield null;
-      void label(String value) => check(
+      Iterable<Diagnostic?> label(String value) => check(
         _Source.marker,
         marker.id,
         value,
         markerId: marker.id,
         position: marker.position,
       );
-      label(resolver.links[marker.linkId]!.label);
+      yield* label(resolver.links[marker.linkId]!.label);
       for (final target in resolver.continuations.drawingTargets(marker)) {
-        label(ContinuationText(resolver).reference(sheet, marker, target));
+        yield* label(
+          ContinuationText(resolver).reference(sheet, marker, target),
+        );
       }
     }
   }

@@ -44,6 +44,58 @@ EcadProject _drawing(String text) {
 }
 
 void main() {
+  test('each hard break starts a new cluster for a variation selector', () {
+    for (final prefix in ['', 'A\n', 'A\r', 'A\r\n', 'A\u2028', 'A\u2029']) {
+      final source = '$prefix\ufe0fB';
+      expect(printSource(source), source);
+      expect(printedText(source), prefix.isEmpty ? '�B' : 'A\n�B');
+      final warning = _glyphs(_drawing(source)).single;
+      expect(warning.parameters['codePoint'], 'U+FE0F');
+      expect(warning.message, contains('�'));
+    }
+  });
+
+  test('a selector can be omitted and replaced in the same object', () {
+    const source = 'A\ufe0f\u200dB\tC\r\n\ufe0fD\ufe0f';
+    final clusters = printClusters(source).toList();
+    expect(clusters.map((c) => c.source).join(), source);
+    expect(clusters.map((c) => c.text).join(), 'AB C\n�D');
+    final warnings = validateProject(
+      _drawing(source),
+    ).where((d) => d.parameters['codePoint'] == 'U+FE0F');
+    expect(
+      warnings.map((d) => d.code),
+      unorderedEquals(['pdf_ignored_control', 'pdf_missing_glyph']),
+    );
+  });
+
+  test('an isolated combining mark leaves visible ink and a warning', () {
+    const source = '\u0301';
+    expect(printSource(source), source);
+    expect(printedText(source), '�');
+    final warning = validateProject(
+      _drawing(source),
+    ).singleWhere((d) => d.code == 'pdf_orphan_mark');
+    expect(warning.graphicId, 'caption');
+    expect(warning.parameters['codePoint'], 'U+0301');
+    for (final language in ['cs', 'en']) {
+      expect(warning.text.render(language), contains('�'));
+    }
+  });
+
+  test('long labels yield between clusters even without a warning', () {
+    for (final (label, count) in [('t\u030c ', 0), ('q\u0301 ', 1)]) {
+      final drawing = _drawing(label * 20000);
+      final checks =
+          pdfGlyphWarnings(
+            ProjectResolver(drawing),
+            drawing.pages.single,
+          ).toList();
+      expect(checks.where((step) => step == null).length, greaterThan(250));
+      expect(checks.whereType<Diagnostic>(), hasLength(count));
+    }
+  });
+
   test('one covered glyph keeps its original grapheme as text alternative', () {
     const source = 't\u030ci\u0301→\u0338';
     final clusters = printClusters(source).toList();

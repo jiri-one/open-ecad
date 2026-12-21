@@ -62,6 +62,20 @@
       }
     }
   },
+  "orphanPrintMark": "Sheet {sheet}, object {objectId} — combining mark {codePoint} has no base character. It will be replaced with � in the drawing and print.",
+  "@orphanPrintMark": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "reportColumnIsTooNarrow": "Report column is too narrow.",
   "componentList": "Component list",
   "theUsableFrameAreaIsTooSmall": "The usable frame area is too small for the report.",

@@ -54,6 +54,7 @@ export 'src/print_text.dart'
     show
         PrintCluster,
         printClusters,
+        printSource,
         drawingLineBreak,
         visibleDrawingText,
         printedText;

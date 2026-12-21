@@ -62,6 +62,20 @@
       }
     }
   },
+  "orphanPrintMark": "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
+  "@orphanPrintMark": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "objectId": {
+        "type": "String"
+      },
+      "codePoint": {
+        "type": "String"
+      }
+    }
+  },
   "reportColumnIsTooNarrow": "Sloupec výkazu je příliš úzký.",
   "componentList": "Seznam komponent",
   "theUsableFrameAreaIsTooSmall": "Využitelná plocha rámečku je pro výkaz příliš malá.",
