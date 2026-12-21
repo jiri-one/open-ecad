@@ -110,6 +110,7 @@ typedef SchematicOccurrence =
       Vec2 position,
       OccurrenceMode mode,
       bool isMain,
+      bool isPreferred,
     });
 
 typedef MountingOccurrence =
@@ -417,6 +418,12 @@ class ProjectQueries {
       position: device.position,
       mode: device.mode,
       isMain: _resolver.isMainFunction(device),
+      isPreferred:
+          _resolver
+              .preferredOccurrence(device.componentId, device.functionId)
+              ?.device
+              .id ==
+          device.id,
     );
   }
 
@@ -462,6 +469,34 @@ class ProjectQueries {
       window,
       _resolver.otherOccurrences(source.device).map(_occurrence),
     );
+  }
+
+  Iterable<Map<String, Object?>> referenceRows(String deviceId) sync* {
+    final source = _devices[deviceId];
+    if (source == null)
+      throw EcadException(Msg.missingId(deviceId), code: 'missing_device');
+    final display = _resolver.referenceDisplay(source.device);
+    Map<String, Object?> target(DeviceOccurrence o) => {
+      'deviceId': o.device.id,
+      'sheetId': o.sheet.id,
+      'reference': _resolver.referenceText(o, from: source.sheet),
+    };
+    for (final o in display.text) {
+      yield {'kind': 'text', 'functionId': o.device.functionId, ...target(o)};
+    }
+    for (final row in display.contacts) {
+      final form = display.image!.form;
+      yield {
+        'kind': form.name,
+        'functionId': row.functionId,
+        'symbol': row.symbol.name,
+        if (form == ContactImageForm.mirror) ...{
+          'left': row.left,
+          'right': row.right,
+        },
+        if (row.target case final o?) ...target(o),
+      };
+    }
   }
 
   QueryPage<MountingOccurrence> mounting(

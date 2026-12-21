@@ -1075,9 +1075,24 @@ void main() {
             case AddressCase.repeated:
               expect(contacts.map((c) => c[4]), everyElement('1, 10, 20'));
               expect(pins.single[3], contains('24 V, Service'));
-              final engine = ProjectEngine(project)..execute([
-                ReorderSheets(['symbol_sheet', 'locked', 'normal']),
+              final engine = ProjectEngine(project);
+              final reorder = ReorderSheets([
+                'symbol_sheet',
+                'locked',
+                'normal',
               ]);
+              expect(
+                () => engine.execute([reorder]),
+                throwsA(
+                  isA<EcadException>().having(
+                    (e) => e.code,
+                    'code',
+                    'locked_sheet',
+                  ),
+                ),
+              );
+              engine.execute([const SetSheetLocked('locked', false)]);
+              engine.execute([reorder]);
               expect(_identities(engine.project), _identities(project));
           }
         },

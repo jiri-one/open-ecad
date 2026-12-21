@@ -54,6 +54,119 @@ abstract final class Msg {
   static const reportCable = CoreText._('reportCable');
   static const reportCableType = CoreText._('reportCableType');
   static const reportCores = CoreText._('reportCores');
+  static const wiringReport = CoreText._('wiringReport');
+  static const wiringReportHint = CoreText._('wiringReportHint');
+  static const terminalsReport = CoreText._('terminalsReport');
+  static const terminalsReportHint = CoreText._('terminalsReportHint');
+  static const connectionPointsReport = CoreText._('connectionPointsReport');
+  static const connectionPointsReportHint = CoreText._(
+    'connectionPointsReportHint',
+  );
+  static const potentialsReport = CoreText._('potentialsReport');
+  static const potentialsReportHint = CoreText._('potentialsReportHint');
+  static const labelsReport = CoreText._('labelsReport');
+  static const labelsReportHint = CoreText._('labelsReportHint');
+  static const mountingMaterialsReport = CoreText._('mountingMaterialsReport');
+  static const mountingMaterialsReportHint = CoreText._(
+    'mountingMaterialsReportHint',
+  );
+  static CoreText printedDesignationConflict(String name, String printed) =>
+      CoreText._('printedDesignationConflict', {
+        'name': name,
+        'printed': printed,
+      });
+  static CoreText pdfMissingGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('pdfMissingGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
+  static CoreText compositePrintGlyph(
+    String sheet,
+    String objectId,
+    String character,
+    String codePoint,
+  ) => CoreText._('compositePrintGlyph', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'character': character,
+    'codePoint': codePoint,
+  });
+  static CoreText ignoredPrintControl(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('ignoredPrintControl', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static CoreText invalidPrintCharacter(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('invalidPrintCharacter', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static CoreText orphanPrintMark(
+    String sheet,
+    String objectId,
+    String codePoint,
+  ) => CoreText._('orphanPrintMark', {
+    'sheet': sheet,
+    'objectId': objectId,
+    'codePoint': codePoint,
+  });
+  static const reportColumnIsTooNarrow = CoreText._('reportColumnIsTooNarrow');
+  static const componentList = CoreText._('componentList');
+  static const theUsableFrameAreaIsTooSmall = CoreText._(
+    'theUsableFrameAreaIsTooSmall',
+  );
+  static const noItems = CoreText._('noItems');
+  static CoreText rowContinued(Object index) =>
+      CoreText._('rowContinued', {'index': index});
+  static CoreText rowContinuesOnTheNextPage(Object index) =>
+      CoreText._('rowContinuesOnTheNextPage', {'index': index});
+  static const purchaseReport = CoreText._('purchaseReport');
+  static const partsBreakdown = CoreText._('partsBreakdown');
+  static const purchasePackHint = CoreText._('purchasePackHint');
+  static const noTargetLabel = CoreText._('noTargetLabel');
+  static const seePrefix = CoreText._('seePrefix');
+  static CoreText surfaceMm(Object width, Object height) =>
+      CoreText._('surfaceMm', {'width': width, 'height': height});
+  static CoreText lockedSheetPrint(String sheets) =>
+      CoreText._('lockedSheetPrint', {'sheets': sheets});
+  static const printReference = CoreText._('printReference');
+  static const reportBreakdownHint = CoreText._('reportBreakdownHint');
+  static CoreText reportSummary(
+    int incomplete,
+    int withoutArticle,
+    int unknown,
+  ) => CoreText._('reportSummary', {
+    'incomplete': incomplete,
+    'withoutArticle': withoutArticle,
+    'unknown': unknown,
+  });
+  static const schemaReferenceSettings = CoreText._('schemaReferenceSettings');
+  static const duplicatePreferredOccurrence = CoreText._(
+    'duplicatePreferredOccurrence',
+  );
+  static const mcpUnavailable = CoreText._('mcpUnavailable');
+  static const mcpConfirm = CoreText._('mcpConfirm');
+  static const mcpWrongSession = CoreText._('mcpWrongSession');
+  static const mcpBusy = CoreText._('mcpBusy');
+  static const mcpExpired = CoreText._('mcpExpired');
+  static const mcpDuplicate = CoreText._('mcpDuplicate');
+  static const mcpMissing = CoreText._('mcpMissing');
+  static const mcpLimit = CoreText._('mcpLimit');
+  static const mcpEditOnly = CoreText._('mcpEditOnly');
   static CoreText linkSupplyConflict(
     String nameA,
     CoreText roleA,
@@ -125,6 +238,57 @@ abstract final class Msg {
         'symbols': symbols,
         'lines': lines,
       });
+  static const schemaLineEnds = CoreText._('schemaLineEnds');
+  static const invalidLineEnds = CoreText._('invalidLineEnds');
+  static const lineUnlinked = CoreText._('lineUnlinked');
+  static CoreText lineInvalidSource(String id) =>
+      CoreText._('lineInvalidSource', {'id': id});
+  static const lineUnchanged = CoreText._('lineUnchanged');
+  static CoreText lineRefreshed(String page, int count) =>
+      CoreText._('lineRefreshed', {'page': page, 'count': count});
+  static CoreText lineFunctionAdded(String name) =>
+      CoreText._('lineFunctionAdded', {'name': name});
+  static CoreText lineFunctionRemoved(String name) =>
+      CoreText._('lineFunctionRemoved', {'name': name});
+  static CoreText lineFunctionChanged(String name) =>
+      CoreText._('lineFunctionChanged', {'name': name});
+  static CoreText lineDeletedSymbol(String id) =>
+      CoreText._('lineDeletedSymbol', {'id': id});
+  static CoreText lineConnectorAdded(Object first, Object second) =>
+      CoreText._('lineConnectorAdded', {'first': first, 'second': second});
+  static CoreText lineConnectorRemoved(Object first, Object second) =>
+      CoreText._('lineConnectorRemoved', {'first': first, 'second': second});
+  static CoreText lineConflict(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConflict', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText lineRetained(Object first, Object second) =>
+      CoreText._('lineRetained', {'first': first, 'second': second});
+  static CoreText lineSeparateNets(Object first, Object second) =>
+      CoreText._('lineSeparateNets', {'first': first, 'second': second});
+  static CoreText lineConnectorChanged(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConnectorChanged', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText linePathChanged(Object first, Object second) =>
+      CoreText._('linePathChanged', {'first': first, 'second': second});
+  static CoreText lineNeedsSymbol(Object first, Object second) =>
+      CoreText._('lineNeedsSymbol', {'first': first, 'second': second});
+  static const lineRefreshAlone = CoreText._('lineRefreshAlone');
   static const lineStale = CoreText._('lineStale');
   static const lineNotAnalysed = CoreText._('lineNotAnalysed');
   static const lineNothing = CoreText._('lineNothing');
@@ -607,11 +771,6 @@ abstract final class Msg {
       CoreText._('terminalStripDesignationIsRepeated', {
         'designation': designation,
       });
-  static CoreText printedDesignationConflict(String name, String printed) =>
-      CoreText._('printedDesignationConflict', {
-        'name': name,
-        'printed': printed,
-      });
   static CoreText componentDesignationIsRepeated(String designation) =>
       CoreText._('componentDesignationIsRepeated', {
         'designation': designation,
@@ -950,6 +1109,9 @@ abstract final class Msg {
   static const error = CoreText._('error');
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
+  static const cliFileConflict = CoreText._('cliFileConflict');
+  static const fileLockUnavailable = CoreText._('fileLockUnavailable');
+  static const fileLockTimeout = CoreText._('fileLockTimeout');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
   static const blockWiringChanged = CoreText._('blockWiringChanged');
   static const continuationPairTooLarge = CoreText._(
@@ -1353,15 +1515,6 @@ abstract final class Msg {
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
-  static const mcpUnavailable = CoreText._('mcpUnavailable');
-  static const mcpConfirm = CoreText._('mcpConfirm');
-  static const mcpWrongSession = CoreText._('mcpWrongSession');
-  static const mcpBusy = CoreText._('mcpBusy');
-  static const mcpExpired = CoreText._('mcpExpired');
-  static const mcpDuplicate = CoreText._('mcpDuplicate');
-  static const mcpMissing = CoreText._('mcpMissing');
-  static const mcpLimit = CoreText._('mcpLimit');
-  static const mcpEditOnly = CoreText._('mcpEditOnly');
   static const schemaDesignationProfile = CoreText._(
     'schemaDesignationProfile',
   );
@@ -1390,60 +1543,6 @@ abstract final class Msg {
   static const functionTransferConnected = CoreText._(
     'functionTransferConnected',
   );
-  static const schemaLineEnds = CoreText._('schemaLineEnds');
-  static const invalidLineEnds = CoreText._('invalidLineEnds');
-  static const lineUnlinked = CoreText._('lineUnlinked');
-  static CoreText lineInvalidSource(String id) =>
-      CoreText._('lineInvalidSource', {'id': id});
-  static const lineUnchanged = CoreText._('lineUnchanged');
-  static CoreText lineRefreshed(String page, int count) =>
-      CoreText._('lineRefreshed', {'page': page, 'count': count});
-  static CoreText lineFunctionAdded(String name) =>
-      CoreText._('lineFunctionAdded', {'name': name});
-  static CoreText lineFunctionRemoved(String name) =>
-      CoreText._('lineFunctionRemoved', {'name': name});
-  static CoreText lineFunctionChanged(String name) =>
-      CoreText._('lineFunctionChanged', {'name': name});
-  static CoreText lineDeletedSymbol(String id) =>
-      CoreText._('lineDeletedSymbol', {'id': id});
-  static CoreText lineConnectorAdded(Object first, Object second) =>
-      CoreText._('lineConnectorAdded', {'first': first, 'second': second});
-  static CoreText lineConnectorRemoved(Object first, Object second) =>
-      CoreText._('lineConnectorRemoved', {'first': first, 'second': second});
-  static CoreText lineConflict(
-    Object first,
-    Object second,
-    Object newFirst,
-    Object newSecond,
-  ) => CoreText._('lineConflict', {
-    'first': first,
-    'second': second,
-    'newFirst': newFirst,
-    'newSecond': newSecond,
-  });
-  static CoreText lineRetained(Object first, Object second) =>
-      CoreText._('lineRetained', {'first': first, 'second': second});
-  static CoreText lineSeparateNets(Object first, Object second) =>
-      CoreText._('lineSeparateNets', {'first': first, 'second': second});
-  static CoreText lineConnectorChanged(
-    Object first,
-    Object second,
-    Object newFirst,
-    Object newSecond,
-  ) => CoreText._('lineConnectorChanged', {
-    'first': first,
-    'second': second,
-    'newFirst': newFirst,
-    'newSecond': newSecond,
-  });
-  static CoreText linePathChanged(Object first, Object second) =>
-      CoreText._('linePathChanged', {'first': first, 'second': second});
-  static CoreText lineNeedsSymbol(Object first, Object second) =>
-      CoreText._('lineNeedsSymbol', {'first': first, 'second': second});
-  static const lineRefreshAlone = CoreText._('lineRefreshAlone');
-  static const cliFileConflict = CoreText._('cliFileConflict');
-  static const fileLockUnavailable = CoreText._('fileLockUnavailable');
-  static const fileLockTimeout = CoreText._('fileLockTimeout');
 }
 
 const _messages = {
@@ -1499,6 +1598,72 @@ const _messages = {
     'reportCable': "Kabel",
     'reportCableType': "Typ kabelu",
     'reportCores': "Počet žil",
+    'wiringReport': "Zapojení",
+    'wiringReportHint':
+        "Jeden řádek na fyzický vodič. Přes listy pokračují jen výslovné páry značek bez odbočení.",
+    'terminalsReport': "Svorky",
+    'terminalsReportHint':
+        "Pořadí odpovídá svorkovnici. Každé patro má vlastní řádek. Piny konektorů jsou uvedené za svorkami.",
+    'connectionPointsReport': "Připojovací místa",
+    'connectionPointsReportHint':
+        "Přímé cíle vodičů na zapojovacích značkách včetně volných připojovacích míst.",
+    'potentialsReport': "Potenciály",
+    'potentialsReportHint':
+        "Každá elektrická síť má vlastní řádek. Shodné názvy potenciálů sítě neslučují.",
+    'labelsReport': "Štítky",
+    'labelsReportHint':
+        "Texty pro tisk štítků. Počet řádků neurčuje objednávané množství.",
+    'mountingMaterialsReport': "Montážní materiál",
+    'mountingMaterialsReportHint':
+        "Zadaný materiál a samostatný rozpis dílů osazených sestav se mohou překrývat. Množství nesčítejte.",
+    'printedDesignationConflict':
+        "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
+    'pdfMissingGlyph':
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
+    'compositePrintGlyph':
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) se skládá z více glyfů. Poloha znamének může být přibližná.",
+    'ignoredPrintControl':
+        "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
+    'invalidPrintCharacter':
+        "List {sheet}, objekt {objectId} — znak {codePoint} se při zobrazení a tisku nahradí znakem �.",
+    'orphanPrintMark':
+        "List {sheet}, objekt {objectId} — znaménko {codePoint} bez základního znaku se při zobrazení a tisku nahradí znakem �.",
+    'reportColumnIsTooNarrow': "Sloupec výkazu je příliš úzký.",
+    'componentList': "Seznam komponent",
+    'theUsableFrameAreaIsTooSmall':
+        "Využitelná plocha rámečku je pro výkaz příliš malá.",
+    'noItems': "Žádné položky.",
+    'rowContinued': "Řádek {index} - pokračování",
+    'rowContinuesOnTheNextPage': "Řádek {index} pokračuje na další straně",
+    'purchaseReport': "Nákupní seznam",
+    'partsBreakdown': "Díly sestav a příslušenství",
+    'purchasePackHint':
+        "Zobrazeny jsou jen položky k nákupu. Počet celých balení vychází ze součtu za artikl.",
+    'noTargetLabel': "bez cíle",
+    'seePrefix': "viz ",
+    'surfaceMm': "Plocha {width} × {height} mm",
+    'lockedSheetPrint':
+        "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+    'printReference': "Odkaz",
+    'reportBreakdownHint':
+        "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
+    'reportSummary':
+        "Neúplné artikly: {incomplete} · Bez artiklu: {withoutArticle} · Neurčená množství: {unknown}",
+    'schemaReferenceSettings': "Nastavení křížových odkazů",
+    'duplicatePreferredOccurrence':
+        "Funkce může mít jen jeden přednostní výskyt.",
+    'mcpUnavailable':
+        "Editor je odpojený nebo vypršela platnost párovacího kódu.",
+    'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
+    'mcpWrongSession': "Požadavek patří jinému dokumentu nebo jiné relaci.",
+    'mcpBusy': "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
+    'mcpExpired':
+        "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
+    'mcpDuplicate': "Toto ID požadavku již patří jinému návrhu.",
+    'mcpMissing': "V této relaci není návrh s tímto ID.",
+    'mcpLimit':
+        "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
+    'mcpEditOnly': "Návrh musí obsahovat pouze akce úprav.",
     'linkSupplyConflict':
         "Nelze spojit {nameA} ({roleA} {linkA}, značka {markerA}) a {nameB} ({roleB} {linkB}, značka {markerB}).",
     'linkProtectiveSource': "ochranný zdroj",
@@ -1548,6 +1713,31 @@ const _messages = {
     'lineMissingSingle': "V jednopólovém schématu chybí spojení {a} – {b}.",
     'linePoleCount': "Počty pólů se liší mezi {a} ({first}) a {b} ({second}).",
     'lineCreated': "Vytvořen list {page} · Značky {symbols} · Čáry {lines}",
+    'schemaLineEnds': "konce spojnice",
+    'invalidLineEnds': "Zkontrolujte konce odvozené spojnice.",
+    'lineUnlinked': "Tento přehled nemá vazbu na zdrojový list.",
+    'lineInvalidSource':
+        "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
+    'lineUnchanged': "Žádná spojnice nevyžaduje obnovu.",
+    'lineRefreshed': "Obnoveny spojnice na listu {page} · Změny {count}",
+    'lineFunctionAdded': "Přidaná funkce · {name}",
+    'lineFunctionRemoved': "Odebraná funkce · {name}",
+    'lineFunctionChanged': "Změněná značka nebo přiřazení svorek · {name}",
+    'lineDeletedSymbol': "Odstraněná značka ({id})",
+    'lineConnectorAdded': "Přidaná spojnice · {first} – {second}",
+    'lineConnectorRemoved': "Odebraná spojnice · {first} – {second}",
+    'lineConflict':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
+    'lineRetained':
+        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
+    'lineSeparateNets':
+        "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
+    'lineConnectorChanged':
+        "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
+    'lineNeedsSymbol':
+        "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
+    'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
     'lineNothing': "Pro druhé zobrazení nezbývá žádná další silová funkce.",
@@ -1849,8 +2039,6 @@ const _messages = {
     'terminalStripReferenceIsInvalid': "Neplatný odkaz na svorkovnici.",
     'terminalStripDesignationIsRepeated':
         "Označení svorkovnice „{designation}“ se opakuje.",
-    'printedDesignationConflict':
-        "Více položek má při tisku stejné označení „{name}“. Tato položka se tiskne jako „{printed}“.",
     'componentDesignationIsRepeated':
         "Označení komponenty „{designation}“ se opakuje.",
     'includedSupplyReferencesFormACycle':
@@ -2052,12 +2240,18 @@ const _messages = {
     'components': "Komponenty",
     'description': "Popis",
     'cliUsage':
-        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
+        "Open ECAD — přenosné nástroje pro projekty\n\nPoužití (ke každému příkazu lze přidat --lang {languages}):\n  dart run ecad_core:open_ecad sample [výstup.ecad.json|-]\n  dart run ecad_core:open_ecad validate projekt.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips projekt.ecad.json\n  dart run ecad_core:open_ecad report projekt.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references projekt.ecad.json ID_výskytu\n  dart run ecad_core:open_ecad single-line projekt.ecad.json [--preview ID_listu | --diff ID_přehledu | --refresh ID_přehledu]\n  dart run ecad_core:open_ecad apply projekt.ecad.json příkazy.json [výstup.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (otevřený editor, nastavte OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp projekt.ecad.json  (server MCP jen pro čtení)\n\nZnak - označuje standardní vstup nebo výstup.\nApply přijímá pole příkazů nebo {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nVšechny příkazy zpracuje jádro editoru v jediné transakci.\nKontrola celistvosti dokumentu neověřuje elektrickou bezpečnost ani shodu s normami.\nNávratové kódy: 0 úspěch (i s varováním), 1 chyby při kontrole, 2 neplatný vstup.\n",
     'info': "Informace",
     'warning': "Varování",
     'error': "Chyba",
     'invalidJson': "Neplatný vstup JSON.",
     'fileError': "Operace se souborem selhala.",
+    'cliFileConflict':
+        "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
+    'fileLockUnavailable':
+        "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
+    'fileLockTimeout':
+        "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
     'pasteWiringConflict':
         "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
     'blockWiringChanged':
@@ -2407,18 +2601,6 @@ const _messages = {
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
-    'mcpUnavailable':
-        "Editor je odpojený nebo vypršela platnost párovacího kódu.",
-    'mcpConfirm': "Nejprve potvrďte připojení v editoru.",
-    'mcpWrongSession': "Požadavek patří jinému dokumentu nebo jiné relaci.",
-    'mcpBusy': "Editor pracuje nebo čeká na jiný návrh. Zkuste to později.",
-    'mcpExpired':
-        "Platnost návrhu vypršela. Použijte nové ID požadavku a aktuální čas.",
-    'mcpDuplicate': "Toto ID požadavku již patří jinému návrhu.",
-    'mcpMissing': "V této relaci není návrh s tímto ID.",
-    'mcpLimit':
-        "Příliš mnoho požadavků. Počkejte minutu nebo začněte novou relaci.",
-    'mcpEditOnly': "Návrh musí obsahovat pouze akce úprav.",
     'schemaDesignationProfile': "profil označování",
     'invalidDesignationProfile':
         "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
@@ -2436,37 +2618,6 @@ const _messages = {
         "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
     'functionTransferConnected':
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
-    'schemaLineEnds': "konce spojnice",
-    'invalidLineEnds': "Zkontrolujte konce odvozené spojnice.",
-    'lineUnlinked': "Tento přehled nemá vazbu na zdrojový list.",
-    'lineInvalidSource':
-        "Neplatná vazba na zdrojový list {id}. List byl odstraněn nebo má jiný typ.",
-    'lineUnchanged': "Žádná spojnice nevyžaduje obnovu.",
-    'lineRefreshed': "Obnoveny spojnice na listu {page} · Změny {count}",
-    'lineFunctionAdded': "Přidaná funkce · {name}",
-    'lineFunctionRemoved': "Odebraná funkce · {name}",
-    'lineFunctionChanged': "Změněná značka nebo přiřazení svorek · {name}",
-    'lineDeletedSymbol': "Odstraněná značka ({id})",
-    'lineConnectorAdded': "Přidaná spojnice · {first} – {second}",
-    'lineConnectorRemoved': "Odebraná spojnice · {first} – {second}",
-    'lineConflict':
-        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Přepojení na {newFirst} – {newSecond} vyřešte ručně.",
-    'lineRetained':
-        "Původní spojnice {first} – {second} zůstává kvůli nejednoznačnému přiřazení. Zkontrolujte její konce ručně.",
-    'lineSeparateNets':
-        "Spojnice {first} – {second} v přehledu propojuje svorky, které jsou ve zdroji oddělené.",
-    'lineConnectorChanged':
-        "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
-    'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
-    'lineNeedsSymbol':
-        "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
-    'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
-    'cliFileConflict':
-        "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
-    'fileLockUnavailable':
-        "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
-    'fileLockTimeout':
-        "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
   },
   'en': {
     'reportUnassignedSide': "side undetermined",
@@ -2520,6 +2671,73 @@ const _messages = {
     'reportCable': "Cable",
     'reportCableType': "Cable type",
     'reportCores': "Core count",
+    'wiringReport': "Wiring",
+    'wiringReportHint':
+        "One row per physical wire. Only explicit pairs of markers without branches join sheets.",
+    'terminalsReport': "Terminals",
+    'terminalsReportHint':
+        "Each level has its own row in strip order. Connector pins follow the terminals.",
+    'connectionPointsReport': "Connection points",
+    'connectionPointsReportHint':
+        "Direct wire targets on wiring symbols, including unused connection points.",
+    'potentialsReport': "Potentials",
+    'potentialsReportHint':
+        "Each electrical net has its own row. Equal potential names do not merge nets.",
+    'labelsReport': "Labels",
+    'labelsReportHint':
+        "Text for printing labels. Row counts do not specify order quantities.",
+    'mountingMaterialsReport': "Mounting materials",
+    'mountingMaterialsReportHint':
+        "Recorded materials and the separate breakdown of installed parts can overlap. Do not add their quantities together.",
+    'printedDesignationConflict':
+        "Several items would print as “{name}”. This one is printed as “{printed}”.",
+    'pdfMissingGlyph':
+        "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
+    'compositePrintGlyph':
+        "Sheet {sheet}, object {objectId} — “{character}” ({codePoint}) requires multiple glyphs. The position of its marks may be approximate.",
+    'ignoredPrintControl':
+        "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
+    'invalidPrintCharacter':
+        "Sheet {sheet}, object {objectId} — character {codePoint} will be replaced with � in the drawing and print.",
+    'orphanPrintMark':
+        "Sheet {sheet}, object {objectId} — combining mark {codePoint} has no base character. It will be replaced with � in the drawing and print.",
+    'reportColumnIsTooNarrow': "Report column is too narrow.",
+    'componentList': "Component list",
+    'theUsableFrameAreaIsTooSmall':
+        "The usable frame area is too small for the report.",
+    'noItems': "No items.",
+    'rowContinued': "Row {index} - continued",
+    'rowContinuesOnTheNextPage': "Row {index} continues on the next page",
+    'purchaseReport': "Purchase list",
+    'partsBreakdown': "Assembly parts and accessories",
+    'purchasePackHint':
+        "Only purchases are shown. Whole packs are calculated from the total for each article.",
+    'noTargetLabel': "no target",
+    'seePrefix': "see ",
+    'surfaceMm': "Surface {width} × {height} mm",
+    'lockedSheetPrint':
+        "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+    'printReference': "Reference",
+    'reportBreakdownHint':
+        "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
+    'reportSummary':
+        "Incomplete articles: {incomplete} · No article: {withoutArticle} · Unspecified quantities: {unknown}",
+    'schemaReferenceSettings': "Cross-reference settings",
+    'duplicatePreferredOccurrence':
+        "A function can have only one preferred occurrence.",
+    'mcpUnavailable':
+        "The editor is disconnected or the pairing code has expired.",
+    'mcpConfirm': "Confirm the connection in the editor first.",
+    'mcpWrongSession':
+        "This request belongs to a different document or session.",
+    'mcpBusy':
+        "The editor is busy or another proposal is pending. Try again later.",
+    'mcpExpired':
+        "The proposal has expired. Use a new request ID and the current time.",
+    'mcpDuplicate': "This request ID already belongs to a different proposal.",
+    'mcpMissing': "This session has no proposal with that ID.",
+    'mcpLimit': "Too many requests. Wait a minute or start a new session.",
+    'mcpEditOnly': "A proposal must contain editing actions only.",
     'linkSupplyConflict':
         "Cannot join {nameA} ({roleA} {linkA}, marker {markerA}) and {nameB} ({roleB} {linkB}, marker {markerB}).",
     'linkProtectiveSource': "protective source",
@@ -2568,6 +2786,31 @@ const _messages = {
     'linePoleCount':
         "Pole counts differ between {a} ({first}) and {b} ({second}).",
     'lineCreated': "Created sheet {page} · Symbols {symbols} · Lines {lines}",
+    'schemaLineEnds': "drawing line endpoints",
+    'invalidLineEnds': "Check the endpoints of the derived line.",
+    'lineUnlinked': "This overview has no source sheet link.",
+    'lineInvalidSource':
+        "Invalid link to source sheet {id}. The sheet was deleted or its type changed.",
+    'lineUnchanged': "There are no drawing lines to refresh.",
+    'lineRefreshed': "Refreshed lines on sheet {page} · Changes {count}",
+    'lineFunctionAdded': "Added function · {name}",
+    'lineFunctionRemoved': "Removed function · {name}",
+    'lineFunctionChanged': "Changed symbol or terminal mapping · {name}",
+    'lineDeletedSymbol': "Deleted symbol ({id})",
+    'lineConnectorAdded': "Added line · {first} – {second}",
+    'lineConnectorRemoved': "Removed line · {first} – {second}",
+    'lineConflict':
+        "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
+    'lineRetained':
+        "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
+    'lineSeparateNets':
+        "The line {first} – {second} in the overview connects terminals that are separate in the source.",
+    'lineConnectorChanged':
+        "Changed line · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Changed route · {first} – {second}",
+    'lineNeedsSymbol':
+        "Added line · {first} – {second} · Place or correct the symbol first.",
+    'lineRefreshAlone': "Preview the line refresh as a separate action.",
     'lineStale': "The project has changed. Open the preview again.",
     'lineNotAnalysed':
         "Choose a schematic sheet included in electrical analysis.",
@@ -2875,8 +3118,6 @@ const _messages = {
     'terminalStripReferenceIsInvalid': "Terminal strip reference is invalid.",
     'terminalStripDesignationIsRepeated':
         "Terminal strip designation \"{designation}\" is repeated.",
-    'printedDesignationConflict':
-        "Several items would print as “{name}”. This one is printed as “{printed}”.",
     'componentDesignationIsRepeated':
         "Component designation \"{designation}\" is repeated.",
     'includedSupplyReferencesFormACycle':
@@ -3077,12 +3318,18 @@ const _messages = {
     'components': "Components",
     'description': "Description",
     'cliUsage':
-        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
+        "Open ECAD — portable project tools\n\nUsage (add --lang {languages} to any command):\n  dart run ecad_core:open_ecad sample [output.ecad.json|-]\n  dart run ecad_core:open_ecad validate project.ecad.json [--json]\n  dart run ecad_core:open_ecad terminal-strips project.ecad.json\n  dart run ecad_core:open_ecad report project.ecad.json <wiring|terminals|connectionPoints|potentials|labels|mountingMaterials> [--csv]\n  dart run ecad_core:open_ecad references project.ecad.json deviceId\n  dart run ecad_core:open_ecad single-line project.ecad.json [--preview sheetId | --diff overviewId | --refresh overviewId]\n  dart run ecad_core:open_ecad apply project.ecad.json commands.json [output.ecad.json|-]\n      [--expected-revision N]\n  dart run ecad_core:open_ecad mcp  (live editor, set OPEN_ECAD_PAIR_CODE)\n  dart run ecad_core:open_ecad mcp project.ecad.json  (read-only MCP server)\n\nUse - to read one input from stdin or write output to stdout.\nApply accepts a command array or {\"commands\": [...], \"expectedRevision\": N, \"label\": \"...\"}.\nAll commands are applied atomically with the same engine as the editor.\nValidation checks document integrity, not electrical safety or compliance.\nExit codes: 0 success (warnings allowed), 1 validation errors, 2 invalid input.\n",
     'info': "Information",
     'warning': "warning",
     'error': "error",
     'invalidJson': "Invalid JSON input.",
     'fileError': "File operation failed.",
+    'cliFileConflict':
+        "The file changed or is no longer available. Reload the project.",
+    'fileLockUnavailable':
+        "Cannot lock the project file. Save a copy in another location.",
+    'fileLockTimeout':
+        "Timed out waiting for the file lock. Try saving the project again.",
     'pasteWiringConflict':
         "Pasting here would change the wiring. Choose a clear position.",
     'blockWiringChanged':
@@ -3428,19 +3675,6 @@ const _messages = {
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
-    'mcpUnavailable':
-        "The editor is disconnected or the pairing code has expired.",
-    'mcpConfirm': "Confirm the connection in the editor first.",
-    'mcpWrongSession':
-        "This request belongs to a different document or session.",
-    'mcpBusy':
-        "The editor is busy or another proposal is pending. Try again later.",
-    'mcpExpired':
-        "The proposal has expired. Use a new request ID and the current time.",
-    'mcpDuplicate': "This request ID already belongs to a different proposal.",
-    'mcpMissing': "This session has no proposal with that ID.",
-    'mcpLimit': "Too many requests. Wait a minute or start a new session.",
-    'mcpEditOnly': "A proposal must contain editing actions only.",
     'schemaDesignationProfile': "designation profile",
     'invalidDesignationProfile':
         "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
@@ -3460,37 +3694,6 @@ const _messages = {
         "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
     'functionTransferConnected':
         "Disconnect the source and destination terminals before transferring the function.",
-    'schemaLineEnds': "drawing line endpoints",
-    'invalidLineEnds': "Check the endpoints of the derived line.",
-    'lineUnlinked': "This overview has no source sheet link.",
-    'lineInvalidSource':
-        "Invalid link to source sheet {id}. The sheet was deleted or its type changed.",
-    'lineUnchanged': "There are no drawing lines to refresh.",
-    'lineRefreshed': "Refreshed lines on sheet {page} · Changes {count}",
-    'lineFunctionAdded': "Added function · {name}",
-    'lineFunctionRemoved': "Removed function · {name}",
-    'lineFunctionChanged': "Changed symbol or terminal mapping · {name}",
-    'lineDeletedSymbol': "Deleted symbol ({id})",
-    'lineConnectorAdded': "Added line · {first} – {second}",
-    'lineConnectorRemoved': "Removed line · {first} – {second}",
-    'lineConflict':
-        "The original line {first} – {second} has an ambiguous mapping. Check it before reconnecting {newFirst} – {newSecond} manually.",
-    'lineRetained':
-        "The original line {first} – {second} was kept because the mapping is ambiguous. Check its endpoints manually.",
-    'lineSeparateNets':
-        "The line {first} – {second} in the overview connects terminals that are separate in the source.",
-    'lineConnectorChanged':
-        "Changed line · {first} – {second} → {newFirst} – {newSecond}",
-    'linePathChanged': "Changed route · {first} – {second}",
-    'lineNeedsSymbol':
-        "Added line · {first} – {second} · Place or correct the symbol first.",
-    'lineRefreshAlone': "Preview the line refresh as a separate action.",
-    'cliFileConflict':
-        "The file changed or is no longer available. Reload the project.",
-    'fileLockUnavailable':
-        "Cannot lock the project file. Save a copy in another location.",
-    'fileLockTimeout':
-        "Timed out waiting for the file lock. Try saving the project again.",
   },
 };
 const _symbols = {

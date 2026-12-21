@@ -1,7 +1,9 @@
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/print_layout.dart' show frameTextWidth;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -16,6 +18,7 @@ import 'package:open_ecad/services/project_export.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/widgets/report_view.dart';
+import 'pdf_drawing.dart';
 import 'tooltip_finder.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
@@ -88,6 +91,219 @@ PreparedFrameLayout _textFrame(List<FrameField> fields) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+
+  test('printed advances match shaped Noto Sans in both weights', () {
+    final random = Random(8596);
+    const groups = [
+      'AV',
+      'To',
+      'Te',
+      'Ly',
+      'Wa',
+      'VA',
+      'Yo',
+      'ffi',
+      'fl',
+      'ffl',
+      'ČV',
+      '②→⏚√',
+      't\u030c q\u0301',
+      '🧪💡',
+    ];
+    final labels = [
+      '100',
+      'AVAVAVAVAV.',
+      ...groups,
+      for (var i = 1; i <= 24; i++)
+        List.generate(i, (_) => groups[random.nextInt(groups.length)]).join(),
+    ];
+    for (final bold in [false, true]) {
+      for (final size in [2.0, 2.4, 3.176, 4.5, 5.0, 8.5, 11.0]) {
+        for (final label in labels) {
+          final painter = reportTextPainter(label, size, bold: bold);
+          final width = painter.width;
+          painter.dispose();
+          expect(
+            frameTextWidth(label, size, bold),
+            closeTo(width, .001),
+            reason: '$label, size $size, bold $bold',
+          );
+        }
+      }
+    }
+  });
+
+  test('a report wraps at the measured fractional font size', () {
+    final note = 'AVToTeLyWa' * 8;
+    final painter = reportTextPainter(note, 2.8);
+    final width = painter.width;
+    painter.dispose();
+    final sheet = Sheet(
+      id: 'list',
+      name: 'Report',
+      type: SheetType.billOfMaterials,
+      number: '1',
+      report: BomTableSpec(kind: BomReportKind.articles, note: note),
+    );
+    final project = EcadProject(id: 'reports', name: 'Reports', pages: [sheet]);
+    for (final extra in [-.001, .001]) {
+      final report = ReportPrint(
+        project,
+        sheet,
+        buildReport(project, sheet),
+        RectMm(x: 0, y: 0, width: width + 2 * 1.8 + extra, height: 190),
+      );
+      final lines = report.pages.expand((p) => p.texts).map((t) => t.text);
+      expect(lines.contains(note), extra > 0);
+    }
+  });
+
+  test('an issued title field clips only below the printed advance', () async {
+    const text = 'AVAVAVAVAV.';
+    final painter = reportTextPainter(text, 5);
+    final width = painter.width;
+    painter.dispose();
+    expect(width, closeTo(32.31575, .001));
+    for (final box in [32.30, width - .001, width + .001]) {
+      final template = FrameTemplates.builtin.copyWith(
+        titleBlock: FrameTitleBlock(
+          widthMm: 180,
+          heightMm: 36,
+          fields: [
+            FrameField(
+              id: 'value',
+              rectMm: RectMm(x: 2, y: 1, width: box, height: 6.04),
+              text: '{{document.note}}',
+              fontSizeMm: 5,
+              minFontSizeMm: 5,
+            ),
+          ],
+        ),
+      );
+      final seed = EcadProject(
+        id: 'pairs',
+        name: 'Title',
+        pages: [Sheet(id: 's', name: 'S', number: '1', locked: true)],
+        frameTemplates: [template],
+        documentFields: const {'note': text},
+      );
+      final project = EcadProject.fromJson(seed.toJson());
+      final frame = layoutDocument(project).pages.single.frame;
+      final slot = frame.source.texts.indexWhere((f) => f.id == 'value');
+      final expected = box < width ? 'AVAVAVAVA…' : text;
+      expect(frame.overflowFieldIds.contains('value'), box < width);
+      expect(
+        frame.lines.singleWhere((l) => l.slotIndex == slot).text,
+        expected,
+      );
+      final service = ProjectExportService();
+      final svg = service.svg(project);
+      expect(svg, contains('font-kerning:none'));
+      expect(svg, contains('font-variant-ligatures:none'));
+      expect(svg, contains('>$expected</text>'));
+      final drawing =
+          PdfDrawing(await service.pdf(project)).page(0)[1] as String;
+      final glyphs =
+          RegExp(
+            r'<([0-9a-fA-F ]+)>',
+          ).allMatches(drawing).map((m) => m[1]!).join(' ').toLowerCase();
+      expect(
+        glyphs,
+        contains(
+          expected.runes
+              .map((r) => r.toRadixString(16).padLeft(4, '0'))
+              .join(' '),
+        ),
+      );
+    }
+  });
+
+  testWidgets('zone widths agree at release, on canvas and in both exports', (
+    tester,
+  ) async {
+    final template = FrameTemplates.builtin.copyWith(
+      zones: const FrameZones(columns: 100, fontSizeMm: 2),
+    );
+    final margins = template.marginsMm;
+    SizeMm paper(double column) =>
+        SizeMm(width: margins.left + margins.right + column * 100, height: 210);
+    final sheet = Sheet(
+      id: 'issued',
+      number: '1',
+      name: 'Zones',
+      paperSizeMm: paper(3.43205),
+    );
+    final seed = EcadProject(
+      id: 'boundary',
+      name: 'Boundary',
+      pages: [sheet],
+      frameTemplates: [template],
+    );
+    final engine = ProjectEngine(EcadProject.fromJson(seed.toJson()));
+    final invalid = throwsA(
+      isA<EcadException>().having(
+        (e) => e.code,
+        'code',
+        'invalid_frame_layout',
+      ),
+    );
+    expect(
+      () => layoutFrameGeometry(sheet.paperSizeMm, ResolvedFrame(template)),
+      invalid,
+    );
+    expect(
+      () => engine.execute([const SetSheetLocked('issued', true)]),
+      invalid,
+    );
+    expect(engine.canUndo, isFalse);
+    final old = seed.copyWith(pages: [sheet.copyWith(locked: true)]);
+    final app = EditorController(
+      initialProject: EcadProject.fromJson(old.toJson()),
+      persistence: _MemoryPersistence(),
+    );
+    addTearDown(app.dispose);
+    final page = layoutDocument(app.project).pages.single;
+    expect(
+      page.diagnostics,
+      contains(Msg.frameCoordinateZonesAreTooSmall.render()),
+    );
+    expect(page.frame.lines, isEmpty);
+    expect(page.frame.source.geometry.strokesMm, isNotEmpty);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SchematicCanvas(
+            project: app.project,
+            sheet: app.sheet,
+            selectedIds: const {},
+            mode: CanvasMode.select,
+            showGrid: true,
+            palette: EcadColors.forAppearance(EcadAppearance.ink).canvasPalette,
+            controller: app.viewport,
+            onSelectionChanged: (_) {},
+            onMoveDevices: (_) {},
+            onPlaceDevice: (_, _) {},
+            onConnect: (_, _, _) {},
+            onDeleteWire: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+    final fixed =
+        ProjectEngine(app.project)
+          ..execute([const SetSheetLocked('issued', false)])
+          ..execute([UpdateSheet(sheet.copyWith(paperSizeMm: paper(3.43218)))])
+          ..execute([const SetSheetLocked('issued', true)]);
+    final good = layoutDocument(fixed.project).pages.single;
+    expect(good.layoutError, isNull);
+    expect(good.frame.lines.where((l) => l.text == '100'), hasLength(2));
+    await tester.runAsync(() async {
+      final export = ProjectExportService();
+      expect(export.svg(fixed.project), contains('>100</text>'));
+      expect(await export.pdf(fixed.project), isNotEmpty);
+    });
+  });
 
   test('one measured Unicode layout wraps, shrinks, clips and escapes XML', () {
     final frame = _textFrame([

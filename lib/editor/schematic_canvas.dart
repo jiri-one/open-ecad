@@ -19,6 +19,7 @@ import 'drawing_grip_editor.dart';
 import 'drawing_scene.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import 'drawing_cursor.dart';
 import 'middle_button_double_click.dart';
@@ -949,14 +950,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   void _updatePasteScene() {
     _pasteScene?.dispose();
     final preview = widget.pastePreview?.preview;
-    _pasteScene =
-        preview == null
-            ? null
-            : _Scene(
-              preview.pages.single,
-              preview,
-              drawingLanguage: widget.project?.documentLanguage,
-            );
+    _pasteScene = null;
     _images.update([
       ...widget.sheet.graphics,
       ...?preview?.pages.single.graphics,
@@ -1105,14 +1099,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         into: target,
       );
     }
-    final preview = widget.pastePreview,
-        source = _pasteScene,
-        position = _pastePosition;
-    if (preview != null && source != null && position != null) {
-      return _scene.occupancy.blocksPaste(
-            source.occupancy,
-            _offset(position - preview.anchor),
-          ) ||
+    final preview = widget.pastePreview, position = _pastePosition;
+    if (preview != null && position != null) {
+      return _scene.occupancy.blocksPaste(preview.previewAt(position)) ||
           !preview.allowsPosition(position);
     }
     return _previewPositions.isNotEmpty &&
@@ -1205,14 +1194,17 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   _SchematicPainter? get _pastePainter {
-    final preview = widget.pastePreview,
-        scene = _pasteScene,
-        position = _pastePosition;
-    if (preview == null || scene == null || position == null) return null;
+    final preview = widget.pastePreview, position = _pastePosition;
+    if (preview == null || position == null) return null;
+    final placed = preview.previewAt(position);
+    if (!identical(_pasteScene?.paste, placed)) {
+      _pasteScene?.dispose();
+      _pasteScene = _Scene(placed.incoming, placed.project, paste: placed);
+    }
     return _SchematicPainter(
-      scene: scene,
+      scene: _pasteScene!,
       palette: _canvasPalette,
-      pan: _pan + _offset(position - preview.anchor) * _zoom,
+      pan: _pan,
       zoom: _zoom,
       showGrid: false,
       selectedIds: preview.selectedIds,
@@ -3503,6 +3495,7 @@ class _Scene {
   _Scene.pending(this.sheet, this.project, DrawingScene? drawings)
     : drawings = drawings ?? DrawingScene(),
       baseline = null,
+      paste = null,
       pending = true {
     nets = null;
   }
@@ -3513,6 +3506,7 @@ class _Scene {
     this.project, {
     DrawingScene? drawings,
     this.baseline,
+    this.paste,
     String? drawingLanguage,
   }) : pending = false,
        drawings = drawings ?? DrawingScene() {
@@ -3535,7 +3529,9 @@ class _Scene {
     }
     if (project != null) {
       for (final marker in sheet.continuations) {
-        if (resolver!.continuations.hasCounterpart(marker)) {
+        if (printed!.markers[marker.id]!.references.any(
+          (line) => line.$2 != null,
+        )) {
           continuationReferences[marker.id] = layout!.markerLabels[marker.id]!;
         }
       }
@@ -3565,12 +3561,17 @@ class _Scene {
         }
       }
     }
-    nets = symbolsOnly || project == null ? null : PreviewNets(project!);
+    nets =
+        symbolsOnly || resolver == null || paste != null
+            ? null
+            : PreviewNets.forSheet(resolver!, sheet);
     if (symbolsOnly) return;
-    final jumps = WireJumps.forSheet(sheet);
-    for (final wire in layout?.routes.keys ?? AutoConnect.wires(sheet)) {
+    final routeSheet = paste?.sheet ?? sheet;
+    final jumps = WireJumps.forSheet(routeSheet);
+    for (final wire in layout?.routes.keys ?? AutoConnect.wires(routeSheet)) {
+      if (paste != null && !paste!.includesWire(wire)) continue;
       wires[wire.id] = wire;
-      final route = SheetRouting(sheet).route(wire);
+      final route = SheetRouting(routeSheet).route(wire);
       final points = route.points.map(_offset).toList();
       wirePoints[wire.id] = points;
       selection.addWire(
@@ -3597,10 +3598,11 @@ class _Scene {
       }
       index.insert('w:${wire.id}', bounds.inflate(8));
     }
-    SheetRouting(sheet).prepareMovePreview();
+    if (paste == null) SheetRouting(sheet).prepareMovePreview();
   }
 
   final _Scene? baseline;
+  final SchematicPastePreview? paste;
   bool get symbolsOnly => baseline != null;
   final Sheet sheet;
   final EcadProject? project;
@@ -3626,33 +3628,24 @@ class _Scene {
 
   late final _continuations = ContinuationPreview(resolver!, sheet);
   final Map<String, ConnectionCorner> corners = {};
+  late final printed =
+      project == null ? null : PrintedDocument(project!).sheet(sheet);
   late final ProjectResolver? resolver =
       baseline?.resolver ??
       (project == null ? null : ProjectResolver(project!));
   ({(Rect, double, double) key, Float32List points})? grid;
   late final occupancy = SchematicOccupancy(sheet, resolver);
   late final layout =
-      resolver == null
+      paste?.layout ??
+      (resolver == null
           ? null
           : symbolsOnly
           ? SchematicLayout.symbols(resolver!, sheet)
-          : SchematicLayout(resolver!, sheet);
+          : SchematicLayout.printed(printed!));
   DocumentPage? documentPage;
   PreparedFrameLayout get frame => documentPage?.frame ?? _standaloneFrame;
   late final _standaloneFrame = prepareFrameLayout(
-    bindFrame(
-      layoutFrameGeometry(
-        sheet.paperSizeMm,
-        resolveSheetFrame(_standaloneProject, sheet),
-      ),
-      _standaloneProject,
-      sheet,
-      FramePageContext(
-        number: fullPageDesignation(sheet),
-        documentIndex: 1,
-        documentCount: 1,
-      ),
-    ),
+    PrintedDocument(_standaloneProject).sheet(sheet).frame(0).layout,
   );
   late final EcadProject _standaloneProject = EcadProject(
     id: 'canvas',
@@ -4543,7 +4536,7 @@ class _SchematicPainter extends CustomPainter {
       _paintSymbol(
         canvas,
         orientSymbol(
-          scene.resolver?.builtinGraphics(device) ??
+          scene.printed?.symbols[device.id]?.graphics ??
               definitionFor(kind).graphics,
           device.transform,
         ),
@@ -4884,19 +4877,15 @@ abstract final class _TextLayouts {
       _cache[key] = existing;
       return existing;
     }
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: color,
-          fontSize: size,
-          fontFamily: 'NotoSans',
-          fontWeight: weight,
-          letterSpacing: spacing,
-          height: 1.25,
-        ),
+    final painter = DrawingTextPainter(
+      text,
+      TextStyle(
+        color: color,
+        fontSize: size,
+        fontWeight: weight,
+        letterSpacing: spacing,
+        height: 1.25,
       ),
-      textDirection: TextDirection.ltr,
     )..layout();
     _cache[key] = painter;
     if (_cache.length > _capacity) {

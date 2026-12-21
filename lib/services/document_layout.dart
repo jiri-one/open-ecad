@@ -21,20 +21,24 @@ part 'schematic_readability.dart';
 
 class DocumentPage {
   DocumentPage._({
-    required this.sheet,
+    required this.printed,
     required this.index,
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
     this.report,
+    required Iterable<Diagnostic?> Function() glyphWarnings,
     required List<ReadabilityIssue> Function() inspect,
   }) : _prepareFrame = prepareFrame,
+       _glyphWarnings = glyphWarnings,
        _inspect = inspect;
-  final Sheet sheet;
+  final PrintedSheet printed;
+  Sheet get sheet => printed.sheet;
   final int index;
   final ReportPage? report;
   final ({PreparedFrameLayout frame, LocalizedText? error}) Function()
   _prepareFrame;
   final List<ReadabilityIssue> Function() _inspect;
+  final Iterable<Diagnostic?> Function() _glyphWarnings;
   late final readability = _inspect();
   late final _outside =
       readability
@@ -48,6 +52,8 @@ class DocumentPage {
     Languages.current,
     () => List.unmodifiable([
       if (layoutError case final error?) error,
+      for (final warning in _glyphWarnings().whereType<Diagnostic>())
+        warning.message,
       if (frame.overflowFieldIds.isNotEmpty)
         l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
       if (_outside > 0) l10n.objectsOutsideTheUsableFrameAreaCheck(_outside),
@@ -136,68 +142,54 @@ Iterable<DocumentLayout?> _layoutDocument(
     return;
   }
   final reports = <String, ReportLayout>{};
-  final geometries = <String, FrameGeometry>{};
-  final drafts = <({Sheet sheet, ReportPage? report, LocalizedText? error})>[];
-  for (final sheet in project.pages) {
-    geometries[sheet.id] = layoutFrameGeometry(
-      sheet.paperSizeMm,
-      resolveSheetFrame(project, sheet),
-    );
-    if (sheet.report != null) {
-      try {
-        late ReportLayout report;
-        final supplied =
-            reportSource == null ||
-                    reportSource.documentLanguage != project.documentLanguage
-                ? (data?[sheet.id])
-                : buildReport(reportSource, reportSource.sheetById(sheet.id)!);
-        for (final result in prepareReportLayout(
-          project,
-          sheet,
-          data: supplied,
-        )) {
-          if (result == null) {
-            yield null;
-          } else {
-            report = result;
-          }
-        }
-        reports[sheet.id] = report;
-        drafts.addAll(
-          report.pages.map((p) => (sheet: sheet, report: p, error: null)),
-        );
-      } on FormatException catch (error) {
-        drafts.add((sheet: sheet, report: null, error: () => error.message));
-      }
-    } else {
-      drafts.add((sheet: sheet, report: null, error: null));
-    }
-    yield null;
-  }
   final resolver = ProjectResolver(project);
-  final checks = <String, List<ReadabilityIssue>>{};
+  final document = PrintedDocument(
+    project,
+    reportSource: reportSource,
+    reports: data,
+  );
   final pages = <DocumentPage>[];
-  for (final (index, draft) in drafts.indexed) {
-    final sheet = draft.sheet, report = draft.report;
-    final geometry = geometries[sheet.id]!;
-    pages.add(
-      _documentPage(
-        project,
-        sheet,
-        geometry,
-        index: index,
-        count: drafts.length,
-        report: report,
-        sheetCount: reports[sheet.id]?.pages.length ?? 1,
-        error: draft.error,
-        inspect:
-            () => checks.putIfAbsent(
-              sheet.id,
-              () => checkReadability(resolver, sheet, geometry),
-            ),
-      ),
-    );
-    yield null;
+  for (final sheet in project.pages) {
+    final printed = document.sheet(sheet);
+    if (sheet.report != null) {
+      yield* printed.prepareReportPages().map((_) => null);
+      if (printed.reportError == null) {
+        for (final report in prepareReportLayout(printed)) {
+          if (report != null) reports[sheet.id] = report;
+          yield null;
+        }
+      }
+    }
+    late final checks = _checkPrinted(printed, printed.geometry);
+    for (var i = 0; i < printed.physicalCount; i++) {
+      final index = i;
+      pages.add(
+        DocumentPage._(
+          printed: printed,
+          index: pages.length,
+          report: reports[sheet.id]?.pages[index],
+          prepareFrame: () {
+            final bound = printed.frame(index);
+            final error = bound.error;
+            return (
+              frame: prepareFrameLayout(bound.layout),
+              error:
+                  error?.code == 'invalid_frame_layout'
+                      ? () => error!.message
+                      : error != null
+                      ? () =>
+                          l10n.couldNotPrepareFrameTextShortenField(error.code)
+                      : printed.reportError == null
+                      ? null
+                      : () => printed.reportError!.message,
+            );
+          },
+          glyphWarnings: () => pdfGlyphWarnings(resolver, sheet),
+          inspect: () => checks,
+        ),
+      );
+      yield null;
+    }
   }
   final result = DocumentLayout(project.revision, pages, reports);
   if (reportSource == null) {
@@ -218,7 +210,8 @@ DocumentPage _documentPage(
   LocalizedText? error,
   bool pending = false,
 }) => DocumentPage._(
-  sheet: sheet,
+  printed: PrintedDocument(project).sheet(sheet),
+  glyphWarnings: () => pdfGlyphWarnings(ProjectResolver(project), sheet),
   index: index,
   report: report,
   prepareFrame: () {
@@ -424,7 +417,8 @@ Future<ReportData> prepareCsvData(EcadProject project, Sheet sheet) async {
 Future<ReportLayout> prepareEditedReport(EcadProject draft, Sheet sheet) async {
   if (!needsReportBatches(draft)) return layoutReport(draft, sheet);
   final tables = await _prepareTables(draft);
-  return _inBatches(prepareReportLayout(draft, sheet, data: tables[sheet.id]!));
+  final printed = PrintedDocument(draft, reports: tables).sheet(sheet);
+  return _inBatches(prepareReportLayout(printed));
 }
 
 class EditorDocument {
@@ -538,36 +532,31 @@ class EditorDocument {
 }
 
 void _checkMountingBounds(
-  ProjectResolver resolver,
-  Sheet sheet,
+  PrintedSheet printed,
   void Function(String, Rect) check,
 ) {
-  if (sheet.mountingView case final view?) {
-    final t = MountingTransform(sheet, view);
-    final layout = resolver.project.mountingLayoutById(view.layoutId);
-    if (layout != null) {
-      final p = t.toSheet(Vec2.zero),
-          q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
-      check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
-      for (final annotation in layoutMountingAnnotations(resolver, sheet)) {
-        check(annotation.placementId, annotation.bounds);
-      }
-      if (view.showSurfaceDimensions) {
-        final label = reportTextPainter(
-          mountingSurfaceCaption(layout, resolver.project.documentLanguage),
-          mountingCaptionSize,
-        );
-        check(
-          layout.id,
-          Rect.fromLTWH(
-            view.viewport.x,
-            view.viewport.y + view.viewport.height + mountingCaptionGap,
-            label.width,
-            label.height,
-          ),
-        );
-        label.dispose();
-      }
+  if (printed.sheet.mountingView case final view?) {
+    final mounting = printed.mounting;
+    final t = mounting.transform;
+    final layout = mounting.layout;
+    final p = t.toSheet(Vec2.zero),
+        q = t.toSheet(Vec2(layout.widthMm, layout.heightMm));
+    check(layout.id, Rect.fromLTRB(p.x, p.y, q.x, q.y));
+    for (final annotation in prepareMountingAnnotations(mounting)) {
+      check(annotation.placementId, annotation.bounds);
+    }
+    if (mounting.caption case final caption?) {
+      final label = reportTextPainter(caption, mountingCaptionSize);
+      check(
+        layout.id,
+        Rect.fromLTWH(
+          view.viewport.x,
+          view.viewport.y + view.viewport.height + mountingCaptionGap,
+          label.width,
+          label.height,
+        ),
+      );
+      label.dispose();
     }
   }
 }

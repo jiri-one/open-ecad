@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'drawing_graphics.dart';
 import 'layout_diagnostics.dart';
 import '../services/document_layout.dart';
+import '../services/drawing_text.dart';
 import '../services/frame_layout.dart';
 import '../app/theme.dart';
 import 'drawing_cursor.dart';
@@ -114,24 +115,21 @@ class _MountingCanvasState extends State<MountingCanvas> {
         ).contains(point)) {
       return null;
     }
-    final transform = MountingTransform(app.sheet, view);
-    final mm = transform.toMountingMm(Vec2(point.dx, point.dy));
+    final mounting = PrintedDocument(app.project).sheet(app.sheet).mounting;
+    final mm = mounting.transform.toMountingMm(Vec2(point.dx, point.dy));
     for (final placement in layout.placements.reversed) {
-      final component = _resolver!.components[placement.componentId];
-      if (component == null) continue;
-      final dimensions = _resolver!.dimensionsFor(component);
+      final item = mounting.items[placement.id]!;
+      if (!item.visible) continue;
       final relative = (mm - placement.centerMm).rotated(-placement.rotation);
       final body =
-          dimensions.width != null &&
-          dimensions.height != null &&
-          relative.x.abs() <= dimensions.width! / 2 &&
-          relative.y.abs() <= dimensions.height! / 2;
+          relative.x.abs() <= item.width / 2 &&
+          relative.y.abs() <= item.height / 2;
       final label = _annotations.any(
         (a) => a.placementId == placement.id && a.bounds.contains(point),
       );
       if (!body && !label) continue;
-      return _resolver!.canNavigateToComponent(component.id)
-          ? (placementId: placement.id, componentId: component.id)
+      return item.targets.isNotEmpty
+          ? (placementId: placement.id, componentId: placement.componentId)
           : null;
     }
     return null;
@@ -348,16 +346,16 @@ class _MountingCanvasState extends State<MountingCanvas> {
     if (surface.size.contains(local) && clip.contains(sheetPoint)) {
       final point = transform.toMountingMm(Vec2(sheetPoint.dx, sheetPoint.dy));
       for (final placement in layout.placements.reversed) {
-        final component = _resolver!.components[placement.componentId];
-        if (component == null) continue;
-        final size = _resolver!.dimensionsFor(component);
+        final item =
+            PrintedDocument(
+              widget.app.project,
+            ).sheet(widget.app.sheet).mounting.items[placement.id]!;
         final relative = (point - placement.centerMm).rotated(
           -placement.rotation,
         );
-        if (size.width != null &&
-            size.height != null &&
-            relative.x.abs() <= size.width! / 2 &&
-            relative.y.abs() <= size.height! / 2) {
+        if (item.visible &&
+            relative.x.abs() <= item.width / 2 &&
+            relative.y.abs() <= item.height / 2) {
           hit = placement;
           break;
         }
@@ -488,16 +486,18 @@ class _MountingCanvasState extends State<MountingCanvas> {
               _annotations =
                   layout == null
                       ? const []
-                      : layoutMountingAnnotations(_resolver!, sheet);
+                      : prepareMountingAnnotations(
+                        documentPage.printed.mounting,
+                      );
               Vec2 mm(Offset local) => transform.toMountingMm(
                 Vec2(local.dx / scale + bounds.x, local.dy / scale + bounds.y),
               );
               MountingPlacement? hitTest(Vec2 point) {
-                final resolver = _resolver!;
                 return (layout?.placements ?? <MountingPlacement>[]).reversed
                     .where((p) {
-                      final bounds = resolver.mountingBounds(p);
-                      return bounds != null &&
+                      final item = documentPage.printed.mounting.items[p.id]!;
+                      final bounds = item.bounds;
+                      return item.visible &&
                           point.x >= bounds.x &&
                           point.y >= bounds.y &&
                           point.x <= bounds.x + bounds.width &&
@@ -684,6 +684,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                                         preview,
                                         images,
                                         _hoveredLink,
+                                        documentPage.printed,
                                         documentPage.frame,
                                       ),
                                     ),
@@ -714,8 +715,10 @@ class _MountingPainter extends CustomPainter {
     this.preview,
     this.images,
     this.activeLink,
+    this.printed,
     this.frame,
   ) : super(repaint: frame.repaint);
+  final PrintedSheet printed;
   final PreparedFrameLayout frame;
   final DrawingImageCache images;
   final String? activeLink;
@@ -724,17 +727,13 @@ class _MountingPainter extends CustomPainter {
   final String? movingId;
   final Vec2? preview;
   void text(Canvas canvas, String text, Offset at, {double size = 11}) {
-    final p = TextPainter(
-      text: TextSpan(
-        text: text,
-        style: TextStyle(
-          color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
-          fontSize: size,
-          fontFamily: 'NotoSans',
-          height: 1.25,
-        ),
+    final p = DrawingTextPainter(
+      text,
+      TextStyle(
+        color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
+        fontSize: size,
+        height: 1.25,
       ),
-      textDirection: TextDirection.ltr,
     )..layout();
     p.paint(canvas, at);
     p.dispose();
@@ -742,8 +741,8 @@ class _MountingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sheet = app.sheet;
-    final view = sheet.mountingView, layout = app.activeLayout;
+    final sheet = printed.sheet;
+    final view = sheet.mountingView;
     final paper = SheetTransform(sheet),
         palette = EcadColors.forAppearance(app.appearance).canvasPalette;
     final bounds = paper.paperBoundsUnits;
@@ -759,10 +758,7 @@ class _MountingPainter extends CustomPainter {
     paintFrameLayout(canvas, frame, color: palette.ink);
     canvas.restore();
     for (final graphic in sheet.visibleGraphics()) {
-      final visual = DrawingVisual(
-        graphic,
-        language: app.project.documentLanguage,
-      );
+      final visual = DrawingVisual(graphic, language: printed.language);
       visual.paint(
         canvas,
         ink: palette.ink,
@@ -773,8 +769,9 @@ class _MountingPainter extends CustomPainter {
       );
       visual.dispose();
     }
-    if (view == null || layout == null) return;
-    final t = MountingTransform(sheet, view), u = t.unitsPerMm;
+    if (view == null) return;
+    final layout = printed.mounting.layout;
+    final t = printed.mounting.transform, u = t.unitsPerMm;
     Offset point(Vec2 mm) {
       final p = t.toSheet(mm);
       return Offset(p.x, p.y);
@@ -804,24 +801,25 @@ class _MountingPainter extends CustomPainter {
         );
       }
     }
-    final placements = [
-      for (final original in layout.placements)
-        original.id == movingId
-            ? original.copyWith(centerMm: preview)
-            : original,
-    ];
-    for (final p in placements) {
-      final dimensions = app.resolver.dimensionsFor(
-        app.project.componentById(p.componentId)!,
-      );
+    final mounting =
+        movingId == null
+            ? printed.mounting
+            : printed.withPlacements([
+              for (final original in layout.placements)
+                original.id == movingId
+                    ? original.copyWith(centerMm: preview)
+                    : original,
+            ]);
+    for (final item in mounting.items.values) {
+      final p = item.placement;
       final pos = point(p.centerMm);
       canvas.save();
       canvas.translate(pos.dx, pos.dy);
       canvas.rotate(p.rotation * 3.141592653589793 / 180);
       final rect = Rect.fromCenter(
         center: Offset.zero,
-        width: dimensions.width! * u,
-        height: dimensions.height! * u,
+        width: item.width * u,
+        height: item.height * u,
       );
       canvas.drawRect(rect, Paint()..color = palette.paper);
       canvas.drawRect(
@@ -833,28 +831,23 @@ class _MountingPainter extends CustomPainter {
           ..strokeWidth = 1.5,
       );
       canvas.restore();
-      if (view.showComponentDimensions) {
-        text(
-          canvas,
-          '${localDecimal(dimensions.width.toString(), app.project.documentLanguage)} × ${localDecimal(dimensions.height.toString(), app.project.documentLanguage)} mm',
-          pos + const Offset(3, 18),
-          size: 9,
-        );
+      if (item.dimensions case final dimensions?) {
+        text(canvas, dimensions, pos + const Offset(3, 18), size: 9);
       }
     }
     paintMountingAnnotations(
       canvas,
-      layoutMountingAnnotations(app.resolver, sheet, placements: placements),
+      prepareMountingAnnotations(mounting),
       activePlacementId: activeLink,
       ink: palette.ink,
       paper: palette.paper,
       muted: palette.muted,
     );
     canvas.restore();
-    if (view.showSurfaceDimensions) {
+    if (mounting.caption case final caption?) {
       text(
         canvas,
-        mountingSurfaceCaption(layout, app.project.documentLanguage),
+        caption,
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
       );
     }

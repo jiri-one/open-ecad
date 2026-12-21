@@ -271,7 +271,29 @@ void main() {
       expect(e.code, 'locked_sheet');
     }
     expect(svg() == before, isTrue);
-  }, skip: 'Requires protection of printed content on locked sheets.');
+
+    final other = source.copyWith(
+      continuationLinks: const [ContinuationLink(id: 'feed', label: '-XP:1.1')],
+      pages: [
+        source.pages.first.copyWith(devices: [], wires: []),
+        source.pages.last,
+      ],
+    );
+    final markers = ProjectEngine(other);
+    final place = AddDevice('blank', part.device);
+    expect(
+      () => markers.execute([place]),
+      throwsA(
+        isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+      ),
+    );
+    markers.execute([const SetSheetLocked('locked', false)]);
+    markers.execute([place]);
+    expect(
+      ProjectResolver(markers.project).addresses.continuation('feed'),
+      '-XP:1.1 [2]',
+    );
+  });
   for (final language in ['cs', 'en']) {
     test('a remote device name identifies the right function in $language', () {
       for (final field in ['{device}', '{device.short}']) {

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'project_persistence.dart';
 
+const _chunkLength = 16 * 1024;
+
 class _RecordCache {
   _RecordCache(this.previous);
-  final Expando<String> previous;
-  final current = Expando<String>();
+  final Expando<List<String>> previous;
+  final current = Expando<List<String>>();
 
   Object defer<T extends Object>(
     List<T> items,
@@ -20,66 +22,92 @@ class _Records<T extends Object> {
 
   Iterable<void> write(StringBuffer out) sync* {
     out.write('[');
-    var first = true;
-    for (final item in items) {
-      if (!first) out.write(',');
-      first = false;
-      final cached = cache.previous[item];
-      if (cached != null) {
-        cache.current[item] = cached;
-        out.write(cached);
-      } else if (item is Sheet ||
+    for (var i = 0; i < items.length; i++) {
+      if (i > 0) out.write(',');
+      final item = items[i];
+      if (item is Vec2 && item.x.isFinite && item.y.isFinite) {
+        // Avoid allocating a JSON map and encoder for every vertex.
+        out.write('{"x":${item.x},"y":${item.y}}');
+        if (i % 32 == 31) yield null;
+        continue;
+      }
+      if (item is Sheet ||
+          item is Component ||
           item is Article ||
           item is MountingLayout ||
           item is SheetTemplate) {
-        final body = StringBuffer();
-        yield* _writeFields(body, encode(item));
-        final source = body.toString();
-        cache.current[item] = source;
-        out.write(source);
-      } else if (item is DrawingElement || item is SheetDocument) {
-        yield* _writeFields(out, encode(item));
+        yield* _writeRecord(out, item);
       } else {
-        final source = jsonEncode(canonicalJson(encode(item)));
-        if (item is Component) {
-          cache.current[item] = source;
-        }
-        out.write(source);
+        yield* _writeJson(out, encode(item));
       }
       yield null;
     }
     out.write(']');
   }
-}
 
-Iterable<void> _writeFields(
-  StringBuffer out,
-  Map<String, Object?> fields,
-) sync* {
-  final keys = fields.keys.toList()..sort();
-  out.write('{');
-  for (final (i, key) in keys.indexed) {
-    if (i > 0) out.write(',');
-    out.write(jsonEncode(key));
-    out.write(':');
-    final value = fields[key];
-    if (value is _Records) {
-      yield* value.write(out);
-    } else if (value is Map<String, Object?>) {
-      yield* _writeFields(out, value);
-    } else if (value is String && value.length > 32768) {
-      out.write('"');
-      for (final chunk in _chunks(value, 32768)) {
-        final part = jsonEncode(chunk);
-        out.write(part.substring(1, part.length - 1));
+  Iterable<void> _writeRecord(StringBuffer out, T item) sync* {
+    final cached = cache.previous[item];
+    if (cached != null) {
+      for (final part in cached) {
+        out.write(part);
         yield null;
       }
-      out.write('"');
-    } else {
-      out.write(jsonEncode(canonicalJson(value)));
+      cache.current[item] = cached;
+      return;
     }
+    // Flattening a whole sheet into one string can itself block a frame.
+    final parts = <String>[];
+    final body = StringBuffer();
+    void flush() {
+      final part = body.toString();
+      parts.add(part);
+      out.write(part);
+      body.clear();
+    }
+
+    for (final _ in _writeJson(body, encode(item))) {
+      if (body.length >= _chunkLength) flush();
+      yield null;
+    }
+    if (body.isNotEmpty) flush();
+    cache.current[item] = parts;
   }
-  out.write('}');
+}
+
+Iterable<void> _writeJson(StringBuffer out, Object? value) sync* {
+  if (value is _Records) {
+    yield null;
+    yield* value.write(out);
+  } else if (value is Map<String, Object?>) {
+    final keys = value.keys.toList()..sort();
+    out.write('{');
+    for (final (i, key) in keys.indexed) {
+      if (i > 0) out.write(',');
+      out.write(jsonEncode(key));
+      out.write(':');
+      yield* _writeJson(out, value[key]);
+      yield null;
+    }
+    out.write('}');
+  } else if (value is List) {
+    out.write('[');
+    for (var i = 0; i < value.length; i++) {
+      if (i > 0) out.write(',');
+      yield* _writeJson(out, value[i]);
+      yield null;
+    }
+    out.write(']');
+  } else if (value is String && value.length > _chunkLength) {
+    out.write('"');
+    for (final chunk in _chunks(value, _chunkLength)) {
+      final part = jsonEncode(chunk);
+      out.write(part.substring(1, part.length - 1));
+      yield null;
+    }
+    out.write('"');
+  } else {
+    out.write(jsonEncode(value));
+  }
 }
 
 Iterable<String> _chunks(String source, int length) sync* {
@@ -96,14 +124,40 @@ Iterable<String> _chunks(String source, int length) sync* {
 }
 
 class _WebProjectEncoder {
-  var _records = Expando<String>();
+  var _records = Expando<List<String>>();
+
+  void warm(EcadProject project, bool Function() current) {
+    final cache = _RecordCache(_records);
+    final out = StringBuffer();
+    late final steps =
+        _writeJson(out, project.toJson(records: cache.defer)).iterator;
+    void slice() {
+      if (!current() || !identical(cache.previous, _records)) return;
+      final clock = Stopwatch()..start();
+      try {
+        while (steps.moveNext()) {
+          if (out.length > ProjectPersistence.maxFileBytes) return;
+          // Leave half the 2 ms budget for the final batch and scheduling.
+          if (clock.elapsedMicroseconds < 1000) continue;
+          SchedulerBinding.instance.scheduleTask(slice, Priority.idle);
+          return;
+        }
+        _records = cache.current;
+      } on Exception {
+        // A failed warm-up must leave error reporting to the actual save.
+        return;
+      }
+    }
+
+    SchedulerBinding.instance.scheduleTask(slice, Priority.idle);
+  }
 
   Future<EncodedProject> prepare(EcadProject project) async {
     await Future<void>.delayed(Duration.zero);
     final clock = Stopwatch()..start();
     final out = StringBuffer();
     final cache = _RecordCache(_records);
-    for (final _ in _writeFields(out, project.toJson(records: cache.defer))) {
+    for (final _ in _writeJson(out, project.toJson(records: cache.defer))) {
       if (out.length > ProjectPersistence.maxFileBytes) {
         throw _PayloadTooLarge();
       }

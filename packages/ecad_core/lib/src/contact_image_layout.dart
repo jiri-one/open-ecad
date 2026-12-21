@@ -1,32 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
-part of 'schematic_annotations.dart';
+part of 'printed_annotations.dart';
 
-typedef ContactImageText = ({String text, Rect bounds, double baseline});
+typedef ContactImageText = ({String text, LayoutRect bounds, double baseline});
 
 class ContactImageLayout {
   ContactImageLayout(this.bounds, this.graphics, this.labels, this.references);
-  final Rect bounds;
+  final LayoutRect bounds;
   final List<SymbolPrimitive> graphics;
   final List<ContactImageText> labels;
   final List<DeviceCrossReference> references;
 }
 
 class _ContactText {
-  _ContactText(String text, {this.target}) {
+  _ContactText(_CaptionMetrics measure, String text, {this.target}) {
     for (final line in wrapSchematicText(text, 32)) {
-      final painter = reportTextPainter(line, 8.5);
-      final box = Offset(0, height) & painter.size;
-      lines.add((
-        text: line,
-        bounds: box,
-        baseline:
-            height +
-            painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-      ));
+      final metrics = measure.metrics(line, 8.5);
+      final box = Vec2(0, height) & metrics.size;
+      lines.add((text: line, bounds: box, baseline: height + metrics.ascent));
       width = math.max(width, box.width);
       height = box.bottom + 2;
-      painter.dispose();
     }
   }
 
@@ -36,19 +29,15 @@ class _ContactText {
 }
 
 class _ContactBlock {
-  _ContactBlock(this.resolver);
-
-  final ProjectResolver resolver;
+  _ContactBlock(this.measure, this.symbolData);
+  final _CaptionMetrics measure;
+  final PrintedSymbol symbolData;
   final graphics = <SymbolPrimitive>[];
-  final cells = <(_ContactText, Offset, double)>[];
+  final cells = <(_ContactText, Vec2, double)>[];
   double width = 0, height = 0;
 
-  _ContactText reference(ContactRow row) {
-    final target = row.target;
-    return target == null
-        ? _ContactText(translations(resolver.project.documentLanguage).spare)
-        : _ContactText(resolver.referenceText(target), target: target);
-  }
+  _ContactText reference(ContactRow row) =>
+      _ContactText(measure, symbolData.contacts[row]!, target: row.target);
 
   void symbol(DeviceKind kind, double x, double y) {
     final def = definitionFor(kind);
@@ -74,8 +63,8 @@ class _ContactBlock {
       for (final row in rows)
         (
           row.symbol,
-          _ContactText(row.left),
-          _ContactText(row.right),
+          _ContactText(measure, row.left),
+          _ContactText(measure, row.right),
           reference(row),
         ),
     ];
@@ -91,15 +80,14 @@ class _ContactBlock {
           4;
       final y = height + pitch / 2;
       symbol(kind, x, y);
-      cells.add((left, Offset(x - 15, y), 1));
-      cells.add((right, Offset(x + 15, y), 0));
-      cells.add((link, Offset(links, y), 0));
+      cells.add((left, Vec2(x - 15, y), 1));
+      cells.add((right, Vec2(x + 15, y), 0));
+      cells.add((link, Vec2(links, y), 0));
       height += pitch;
     }
   }
 
-  void cross(List<ContactRow> rows) {
-    final columns = contactColumns(rows);
+  void cross(List<ContactColumn> columns) {
     if (columns.isEmpty) return;
     final lines = [for (final c in columns) c.rows.map(reference).toList()];
     final span = math.max(
@@ -113,7 +101,7 @@ class _ContactBlock {
       symbol(column.symbol, x, 10);
       var y = 23.0;
       for (final link in lines[i]) {
-        cells.add((link, Offset(x, y + link.height / 2), .5));
+        cells.add((link, Vec2(x, y + link.height / 2), .5));
         y += link.height + 3;
       }
       height = math.max(height, y);
@@ -124,7 +112,7 @@ class _ContactBlock {
     }
   }
 
-  ContactImageLayout place(String id, Rect area) {
+  ContactImageLayout place(String id, LayoutRect area) {
     final labels = <ContactImageText>[];
     final links = <DeviceCrossReference>[];
     for (final (cell, center, align) in cells) {
@@ -132,9 +120,9 @@ class _ContactBlock {
         final shift =
             area.topLeft +
             center -
-            Offset(align * line.bounds.width, cell.height / 2);
+            Vec2(align * line.bounds.width, cell.height / 2);
         final rect = line.bounds.shift(shift);
-        final baseline = line.baseline + shift.dy;
+        final baseline = line.baseline + shift.y;
         if (cell.target case final target?) {
           links.add(
             DeviceCrossReference(
@@ -156,30 +144,31 @@ class _ContactBlock {
 }
 
 ContactImageLayout? _contactImage(
-  ProjectResolver resolver,
-  Device device,
-  Rect body,
+  _CaptionMetrics measure,
+  PrintedSymbol symbol,
+  LayoutRect body,
   List<PortAnnotation> ports,
-  Rect? caption,
-  Rect paper,
-  SpatialIndex<Rect> occupied,
+  LayoutRect? caption,
+  LayoutRect paper,
+  LayoutIndex<LayoutRect> occupied,
 ) {
-  final settings = device.labels.contactImage!;
-  final rows = resolver.contactRows(device);
-  if (rows.isEmpty) return null;
-  final block = _ContactBlock(resolver);
+  final device = symbol.device;
+  final display = symbol.display;
+  final settings = display.image!;
+  final rows = display.contacts;
+  final block = _ContactBlock(measure, symbol);
   switch (settings.form) {
     case ContactImageForm.mirror:
       block.mirror(rows);
     case ContactImageForm.cross:
-      block.cross(rows);
+      block.cross(symbol.columns);
   }
   if (block.width == 0) return null;
-  final size = Size(block.width, block.height);
+  final size = LayoutSize(block.width, block.height);
   if (settings.anchor case final anchor?) {
     final center = device.position + anchor;
-    final area = Rect.fromCenter(
-      center: Offset(center.x, center.y),
+    final area = LayoutRect.fromCenter(
+      center: center,
       width: size.width,
       height: size.height,
     );
@@ -187,14 +176,17 @@ ContactImageLayout? _contactImage(
     return block.place(device.id, area);
   }
   final bottom =
-      settings.place == ContactImagePlace.bottom && paper != Rect.largest;
+      settings.place == ContactImagePlace.bottom &&
+      paper != LayoutRect.unbounded;
   final y = bottom ? paper.bottom - size.height - 2 : body.bottom + 10;
-  final x = bottom ? body.center.dx - size.width / 2 : captionX(body, ports);
-  var right = Offset(x, y) & size;
-  final left = Offset(body.left - 8 - size.width, y) & size;
+  final x = bottom ? body.center.x - size.width / 2 : captionX(body, ports);
+  var right = Vec2(x, y) & size;
+  final left = Vec2(body.left - 8 - size.width, y) & size;
   if (!bottom &&
       caption != null &&
-      right.overlaps(caption) &&
+      right.top < caption.bottom &&
+      right.bottom > caption.top &&
+      (device.labels.caption == null || right.overlaps(caption)) &&
       caption.bottom + 6 + size.height <= paper.bottom) {
     right = right.translate(0, caption.bottom + 6 - right.top);
   }
@@ -207,7 +199,11 @@ ContactImageLayout? _contactImage(
   return block.place(device.id, right.shift(offset));
 }
 
-Rect? _freeSlot(Rect area, Rect paper, SpatialIndex<Rect> occupied) {
+LayoutRect? _freeSlot(
+  LayoutRect area,
+  LayoutRect paper,
+  LayoutIndex<LayoutRect> occupied,
+) {
   if (area.height > paper.height || area.width > paper.width) return null;
   final top = area.top.clamp(paper.top, paper.bottom - area.height);
   area = area.translate(0, top - area.top);
@@ -216,7 +212,12 @@ Rect? _freeSlot(Rect area, Rect paper, SpatialIndex<Rect> occupied) {
       occupied.query(area.inflate(2)).isEmpty) {
     return area;
   }
-  final strip = Rect.fromLTRB(paper.left, area.top, paper.right, area.bottom);
+  final strip = LayoutRect.fromLTRB(
+    paper.left,
+    area.top,
+    paper.right,
+    area.bottom,
+  );
   final hits =
       occupied.query(strip.inflate(2)).toList()
         ..sort((a, b) => a.left.compareTo(b.left));

@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -423,10 +424,40 @@ void main() {
         current = proposal.preview(current);
         branches++;
       }
-      expect(branches, inInclusiveRange(2, 4));
-      expect(current.pages.single.devices, hasLength(branches * 3));
-      expect(current.pages.single.continuations, hasLength(branches * 4));
+      expect(branches, 5);
+      final sheet = current.pages.single;
+      expect(sheet.devices, hasLength(branches * 3));
+      expect(sheet.continuations, hasLength(branches * 4));
+      expect(sheet.wires, hasLength(branches * 10));
       expect(current.continuationLinks, hasLength(4));
+      final paper = schematicContent(current, sheet);
+      final layout = SchematicLayout(ProjectResolver(current), sheet);
+      final owners = {
+        for (final (i, device) in sheet.devices.indexed) device.id: i ~/ 3,
+        for (final (i, marker) in sheet.continuations.indexed)
+          marker.id: i ~/ 4,
+      };
+      final areas = [
+        for (final entry in owners.entries)
+          for (final rect in [
+            ...layout.bodies[entry.key]!,
+            ...layout.texts(entry.key),
+          ])
+            (branch: entry.value, rect: rect),
+        for (final route in layout.routes.entries)
+          for (final rect in strokeAreas(route.value))
+            (branch: owners[route.key.from.ownerId]!, rect: rect),
+      ];
+      for (final area in areas) {
+        expect(paper.expandToInclude(area.rect), paper);
+        for (final other in areas.where((a) => a.branch < area.branch)) {
+          expect(
+            area.rect.overlaps(other.rect),
+            isFalse,
+            reason: '$area $other',
+          );
+        }
+      }
       final explicit = assistant.fromActions(
         [
           {'op': 'insert_device', 'kind': 'terminal', 'x': 2000, 'y': 900},
