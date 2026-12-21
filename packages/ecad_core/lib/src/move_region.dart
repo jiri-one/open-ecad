@@ -64,12 +64,8 @@ class _Rows {
 }
 
 class _MoveIndex {
-  _MoveIndex(this.plan) {
-    all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
+  _MoveIndex(this.plan, {bool wiringOnly = false}) {
     busy.addAll(AutoConnect.manualPorts(sheet));
-    automaticEnds = {
-      for (final w in plan._automatic) ...[w.from, w.to],
-    };
     devices = {for (final (i, d) in sheet.devices.indexed) d.id: i};
     markers = {for (final (i, m) in sheet.continuations.indexed) m.id: i};
     corners = {for (final (i, c) in sheet.corners.indexed) c.id: i};
@@ -80,6 +76,7 @@ class _MoveIndex {
         (attached[ref.ownerId] ??= []).add(w);
         busy.add(ref);
       }
+      if (wiringOnly) continue;
       final trial = plan._trials[w]!;
       var box = trial.corridor.tested;
       // A failed simple route can extend beyond its first obstruction.
@@ -115,9 +112,11 @@ class _MoveIndex {
 
   final SheetRouting plan;
   Sheet get sheet => plan._sheet;
-  late final Map<String, Wire> all;
+  late final all = {for (final w in AutoConnect.wires(sheet)) w.id: w};
   late final Map<String, int> devices, markers, corners, graphics;
-  late final Set<WireEndpoint> automaticEnds;
+  late final automaticEnds = {
+    for (final w in plan._automatic) ...[w.from, w.to],
+  };
   final order = <Wire, int>{};
   final attached = <String, List<Wire>>{};
   final pins = <String, List<WireEndpoint>>{};
@@ -186,7 +185,7 @@ class _MoveRegion {
     _pending.add(index.bounds[wire]!);
   }
 
-  void _include(RouteBox area) {
+  void _include(RouteBox area, {bool withRoutes = true}) {
     final obstacles = index.plan._obstacles;
     for (final (_, owner) in obstacles.bodies.near(area)) {
       _owner(owner);
@@ -194,8 +193,10 @@ class _MoveRegion {
     for (final (_, pin) in obstacles.pins.near(area)) {
       _owner(pin.ownerId);
     }
-    for (final (_, wire) in index.dependencies.near(area)) {
-      _wire(wire);
+    if (withRoutes) {
+      for (final (_, wire) in index.dependencies.near(area)) {
+        _wire(wire);
+      }
     }
     for (final (_, axis) in index.lanes.near(area)) {
       _line(axis);
@@ -223,6 +224,25 @@ class _MoveRegion {
     _pending.add(area);
   }
 
+  void _placement(SheetRouting moved) {
+    final xs = _Rows(index.xs), ys = _Rows(index.ys);
+    for (final entry in moved.ports.entries) {
+      final pin = entry.value;
+      final p = pin.point;
+      xs.add(p.x, p);
+      ys.add(p.y, p);
+      if (!index.busy.contains(entry.key)) _extend(pin);
+      _pending.add(pin.lead);
+    }
+    for (final (_, area) in xs.adjacent.followedBy(ys.adjacent)) {
+      _pending.add(area);
+    }
+    for (final c in moved._sheet.corners) {
+      _pending.addAll(_arms(c));
+    }
+    _pending.addAll(moved.bodies.values);
+  }
+
   Sheet? select(_SelectionMove motion, Device? placement) {
     if (motion.edit case final edit?) {
       _wire(edit.original);
@@ -247,21 +267,7 @@ class _MoveRegion {
         moved.ports[wire.to] ?? index.plan.ports[wire.to]!,
       );
     }
-    final xs = _Rows(index.xs), ys = _Rows(index.ys);
-    for (final entry in moved.ports.entries) {
-      final pin = entry.value;
-      final p = pin.point;
-      xs.add(p.x, p);
-      ys.add(p.y, p);
-      if (!index.busy.contains(entry.key)) _extend(pin);
-      _pending.add(pin.lead);
-    }
-    for (final (_, area) in xs.adjacent.followedBy(ys.adjacent)) {
-      _pending.add(area);
-    }
-    for (final c in moved._sheet.corners) {
-      _pending.addAll(_arms(c));
-    }
+    _placement(moved);
     // A single corner can release either end of the cut wire.
     final changed = changedCorners(original, moved._sheet);
     if (changed.length == 1) {
@@ -273,7 +279,6 @@ class _MoveRegion {
         _extend(index.plan.ports[w.to]!);
       }
     }
-    _pending.addAll(moved.bodies.values);
     for (final axis in _lines.keys) {
       _line(axis);
     }
@@ -374,5 +379,46 @@ class _MoveRegion {
     _detours.add((corridor.wire.id, corridor.tested, result));
     _next++;
     return result;
+  }
+}
+
+class PasteWiringIndex {
+  PasteWiringIndex(Sheet target) {
+    final plan = SheetRouting(target);
+    _index = plan._moveIndex ?? _MoveIndex(plan, wiringOnly: true);
+  }
+
+  late final _MoveIndex _index;
+
+  bool allows(Sheet incoming, Set<String> internal) {
+    final region = _MoveRegion(_index).._placement(SheetRouting(incoming));
+    for (final axis in region._lines.keys) {
+      region._line(axis);
+    }
+    while (region._pending.isNotEmpty) {
+      region._include(region._pending.removeLast(), withRoutes: false);
+    }
+    if (region._owners.isEmpty) return true;
+    final local = region._sheet(region._owners);
+    // Wires beyond the region still reserve their endpoints inside it.
+    final reserved = {
+      for (final owner in region._owners)
+        for (final pin in _index.pins[owner] ?? const <WireEndpoint>[])
+          if (_index.busy.contains(pin)) pin,
+    };
+    final expected = {
+      ...internal,
+      for (final w in AutoConnect.automaticWires(local, reserved: reserved))
+        w.id,
+    };
+    final placed = local.copyWith(
+      devices: [...local.devices, ...incoming.devices],
+      continuations: [...local.continuations, ...incoming.continuations],
+      corners: [...local.corners, ...incoming.corners],
+      wires: incoming.wires,
+    );
+    final wires = AutoConnect.automaticWires(placed, reserved: reserved);
+    return wires.length == expected.length &&
+        wires.every((w) => expected.contains(w.id));
   }
 }

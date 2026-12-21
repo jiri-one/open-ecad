@@ -422,11 +422,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(field).controller!.text, 'replacement');
       expect(app.pastePreview, isNull);
-      final before = reads;
+      await shortcut(tester, LogicalKeyboardKey.keyA);
+      await shortcut(tester, LogicalKeyboardKey.keyX);
+      expect(clipboard, 'replacement');
+      expect(tester.widget<TextField>(field).controller!.text, isEmpty);
+      expect(app.canUndo, isFalse);
       app.viewport.focus();
       await tester.pump();
+      final before = reads;
       await shortcut(tester, LogicalKeyboardKey.keyV, alt: true);
-      await shortcut(tester, LogicalKeyboardKey.keyV, shift: true);
       expect(reads, before);
       app.setMode(CanvasMode.wire);
       await tester.pump();

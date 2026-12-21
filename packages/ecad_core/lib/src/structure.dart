@@ -204,67 +204,114 @@ String nextLocalDesignation(
   EcadProject project,
   StructureContext context,
   String prefix,
-) {
-  final occupied = <String>{};
-  final fullDesignations = _occupiedFullDesignations(project);
-  for (final c in project.components) {
-    if (c.reference case final ref?) {
-      if (ref.context.key == context.key)
-        occupied.add(referenceKey(ref.localDesignation));
-    } else if (context.isEmpty &&
-        c.designation != null &&
-        RegExp(r'^-?[\w.]+$').hasMatch(c.designation!.trim())) {
-      occupied.add(
-        referenceKey(c.designation!).replaceFirst(RegExp(r'^-'), ''),
+) =>
+    LocalDesignationSequence(
+      project,
+    ).take(context, prefix: prefix).localDesignation;
+
+class LocalDesignationSequence {
+  LocalDesignationSequence(
+    EcadProject project, {
+    Set<String> excluding = const {},
+    this.start = 1,
+    this.step = 1,
+  }) : _reservations =
+           _occupiedFullDesignations(project, excluding: excluding).iterator {
+    if (start < 1 || start > 1000000 || step < 1 || step > 1000000) {
+      throw const EcadException(
+        Msg.invalidNumberingStep,
+        code: 'invalid_numbering',
       );
     }
   }
-  for (final strip in project.terminalStrips) {
-    if (strip.reference.context.key == context.key)
-      occupied.add(referenceKey(strip.reference.localDesignation));
-  }
-  for (var i = 1; ; i++) {
-    final local = '$prefix$i';
-    final full =
-        ComponentReference(context: context, localDesignation: local).full;
-    if (!occupied.contains(referenceKey(local)) &&
-        !fullDesignations.contains(referenceKey(full)))
-      return local;
-  }
-}
 
-Set<String> _occupiedFullDesignations(EcadProject project) {
-  final strips = {for (final strip in project.terminalStrips) strip.id: strip};
-  return {
-    for (final strip in project.terminalStrips)
-      referenceKey(strip.reference.full),
-    for (final component in project.components)
-      if (component.terminal case final terminal?)
-        referenceKey(
-          '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
-        )
-      else if (component.designation case final designation?)
-        referenceKey(designation),
-  };
-}
+  final int start, step;
+  final Iterator<String> _reservations;
+  final _occupied = <String>{};
+  final _incoming = <String>{};
+  final _next = <String, int>{};
+  bool _ready = false;
 
-String nextTerminalNumber(EcadProject project, TerminalStrip strip) {
-  final occupied = {
-    for (final component in project.components)
-      if (component.terminal?.stripId == strip.id)
-        referenceKey(component.terminal!.number),
-  };
-  final fullDesignations = _occupiedFullDesignations(project);
-  for (var i = 1; ; i++) {
-    final number = '$i';
-    if (!occupied.contains(referenceKey(number)) &&
-        !fullDesignations.contains(
-          referenceKey('${strip.reference.full}:$number'),
-        )) {
-      return number;
+  Iterable<void> prepare() sync* {
+    while (_reservations.moveNext()) {
+      _occupied.add(_reservations.current);
+      yield null;
+    }
+    _ready = true;
+  }
+
+  void reserveIncoming(ComponentReference reference, {String? terminalNumber}) {
+    _incoming.add(
+      referenceKey(
+        terminalNumber == null
+            ? reference.full
+            : '${reference.full}:$terminalNumber',
+      ),
+    );
+  }
+
+  ComponentReference take(
+    StructureContext context, {
+    required String prefix,
+    String? preferred,
+  }) => ComponentReference(
+    context: context,
+    localDesignation: _take('${context.prefix}-', prefix, preferred),
+  );
+
+  String takeTerminal(TerminalStrip strip, {String? preferred}) =>
+      _take('${strip.reference.full}:', '', preferred);
+
+  String _take(String scope, String prefix, String? preferred) {
+    if (!_ready) {
+      for (final _ in prepare()) {}
+    }
+    if (preferred != null && _occupied.add(referenceKey('$scope$preferred'))) {
+      return preferred;
+    }
+    final series = referenceKey('$scope$prefix');
+    var number = _next[series] ?? start;
+    while (true) {
+      final local = '$prefix$number';
+      final key = referenceKey('$scope$local');
+      number += step;
+      // A replacement must not take another incoming item's free designation.
+      if (!_incoming.contains(key) && _occupied.add(key)) {
+        _next[series] = number;
+        return local;
+      }
     }
   }
 }
+
+Iterable<String> _occupiedFullDesignations(
+  EcadProject project, {
+  Set<String> excluding = const {},
+}) sync* {
+  final strips = <String, TerminalStrip>{};
+  for (final strip in project.terminalStrips) {
+    strips[strip.id] = strip;
+    yield referenceKey(strip.reference.full);
+  }
+  for (final component in project.components) {
+    if (excluding.contains(component.id)) continue;
+    if (component.terminal case final terminal?) {
+      yield referenceKey(
+        '${strips[terminal.stripId]?.reference.full ?? '?'}:${terminal.number}',
+      );
+    } else if (component.designation case final designation?) {
+      final key = referenceKey(designation);
+      yield key;
+      // A bare literal such as K1 also reserves the root reference -K1.
+      if (component.reference == null && validReferenceSegment(key)) {
+        yield '-$key';
+      }
+    }
+  }
+}
+
+String nextTerminalNumber(EcadProject project, TerminalStrip strip) =>
+    LocalDesignationSequence(project).takeTerminal(strip);
 
 class SheetSection {
   const SheetSection({
@@ -378,9 +425,7 @@ class SectionTree {
 }
 
 bool _sameScope(Sheet page, Sheet template) =>
-    page.sectionId == template.sectionId &&
-    page.structure.key == template.structure.key &&
-    referenceKey(page.documentCode) == referenceKey(template.documentCode);
+    page.sectionId == template.sectionId && _sameDocument(page, template);
 
 Sheet lastInSheetFamily(EcadProject project, Sheet template) {
   final tree = SectionTree(project.sections, project.pageSeparator);
@@ -411,10 +456,32 @@ String numberOnUnlock(EcadProject project, Sheet page, {SectionTree? tree}) {
   return nextPageNumber(project, page);
 }
 
+String? _continuationBase(String number) {
+  final value = number.trim().toLowerCase();
+  final dot = value.lastIndexOf('.');
+  if (dot < 0) return null;
+  final suffix = value.substring(dot + 1);
+  if (!RegExp(r'^[0-9]+$').hasMatch(suffix) ||
+      (int.tryParse(suffix) ?? 0) < 2) {
+    return null;
+  }
+  return value.substring(0, dot);
+}
+
+bool _sameDocument(Sheet a, Sheet b) =>
+    a.structure.key == b.structure.key &&
+    referenceKey(a.documentCode) == referenceKey(b.documentCode);
+
+bool isReportContinuation(Sheet report, Sheet sheet) =>
+    report.report != null &&
+    _sameDocument(report, sheet) &&
+    _continuationBase(sheet.number) == report.number.trim().toLowerCase();
+
 String nextPageNumber(
   EcadProject project,
   Sheet template, {
   bool subpage = false,
+  String? preferred,
 }) {
   final tree = SectionTree(project.sections, project.pageSeparator);
   final section = tree.prefix(template.sectionId);
@@ -422,10 +489,29 @@ String nextPageNumber(
   final full = {
     for (final p in project.pages) referenceKey(fullPageDesignation(p)),
   };
+  final reports = <String>{}, reservedBases = <String>{};
+  for (final page in project.pages) {
+    if (!_sameDocument(page, template)) continue;
+    if (page.report != null) reports.add(page.number.trim().toLowerCase());
+    if (template.report != null) {
+      if (_continuationBase(page.number) case final base?)
+        reservedBases.add(base);
+    }
+  }
+  bool available(String number) =>
+      !full.contains(
+        referenceKey(fullPageDesignation(template, number: number)),
+      ) &&
+      !reservedBases.contains(number.trim().toLowerCase()) &&
+      !reports.contains(_continuationBase(number));
+  if (preferred != null && preferred.isNotEmpty) {
+    final number = prefix + preferred;
+    if (number.length <= 32 && available(number)) return number;
+  }
   final numeric = RegExp(r'^[0-9]+');
   var next = BigInt.one;
   var width = subpage || section.isNotEmpty ? 1 : 2;
-  final letters = subpage && project.sections.isNotEmpty;
+  var letters = subpage && project.sections.isNotEmpty;
   for (final page in project.pages) {
     if (!_sameScope(page, template) || !page.number.startsWith(prefix))
       continue;
@@ -443,9 +529,11 @@ String nextPageNumber(
         prefix + (letters ? _letters(i) : next.toString().padLeft(width, '0'));
     if (number.length > 32)
       throw const EcadException(Msg.pageNumberTooLong, code: 'limit_exceeded');
-    if (!full.contains(
-      referenceKey(fullPageDesignation(template, number: number)),
-    ))
-      return number;
+    if (available(number)) return number;
+    // Once a report reserves this numeric suffix, every larger one is reserved too.
+    if (!letters && reports.contains(_continuationBase(number))) {
+      letters = true;
+      i = 0;
+    }
   }
 }

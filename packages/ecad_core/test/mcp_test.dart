@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,6 +27,7 @@ const _reads = <String, Json>{
   'list_components': {},
   'list_bom_items': {},
   'list_articles': {},
+  'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_mounting': _component,
@@ -293,6 +295,7 @@ void main() {
         'list_ports',
         'get_net',
         ..._reads.keys,
+        'preview_device_numbering',
         'list_symbols',
         'list_symbol_replacements',
         'validate',
@@ -1066,6 +1069,35 @@ void main() {
     await client.close();
   });
 
+  test('an auxiliary component can be queried without a BOM row', () async {
+    final detached = project.components.first.copyWith(
+      articleId: null,
+      auxiliaryOnly: true,
+    );
+    final source = project.copyWith(
+      components: [detached, ...project.components.skip(1)],
+      mountingLayouts: const [],
+      pages:
+          project.pages
+              .where((s) => s.type != SheetType.cabinetLayout)
+              .toList(),
+    );
+    await file.writeAsString(jsonEncode(source));
+    final client = await start();
+    final item = (await client.pages('list_components', _component)).single;
+    expect(item['auxiliaryOnly'], isTrue);
+    expect(item.containsKey('rowKey'), isFalse);
+    expect(item.containsKey('articleId'), isFalse);
+    final rows = await client.pages('list_bom_items', {});
+    for (final row in rows) {
+      final linked = await client.pages('list_components', {
+        'rowKey': row['rowKey'],
+      });
+      expect(linked.map((c) => c['componentId']), isNot(contains(detached.id)));
+    }
+    await client.close();
+  });
+
   test(
     'through terminals expose two wiring ports and automatic wires',
     () async {
@@ -1184,6 +1216,69 @@ void main() {
   );
 
   test(
+    'functions with and without occurrences can be read separately',
+    () async {
+      final piece = project.components.first;
+      final model = piece.electrical!;
+      final extra = model.functions.first.copyWith(
+        id: 'free',
+        terminalIds: ['terminal_a2'],
+      );
+      final updated = project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(functions: [...model.functions, extra]),
+          ),
+          ...project.components.skip(1),
+        ],
+      );
+      await file.writeAsString(jsonEncode(updated));
+      final client = await start();
+      final rows = await client.pages('list_functions', _component);
+      expect(rows.map((r) => r['functionId']), [
+        'function_coil',
+        'function_contact',
+        'free',
+      ]);
+      expect(rows.first['wiringOccurrences'], 1);
+      expect(rows.first['referenceOccurrences'], 1);
+      final tail = await client.call('list_functions', {
+        ..._component,
+        'terminalOffset': 1,
+      });
+      expect((tail['items'] as List).single, {
+        ...rows.first,
+        'terminalIds': ['terminal_a2'],
+        'terminalOffset': 1,
+      });
+      expect(tail['nextOffset'], 1);
+      expect(rows.last, {
+        ..._component,
+        'name': extra.name,
+        'terminalIds': ['terminal_a2'],
+        'functionId': 'free',
+        'wiringOccurrences': 0,
+        'referenceOccurrences': 0,
+      });
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': false,
+        }),
+        [rows.last],
+      );
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': true,
+        }),
+        rows.take(2),
+      );
+      await client.close();
+    },
+  );
+
+  test(
     'unknown identifiers fail while incompatible existing IDs give an empty page',
     () async {
       final client = await start();
@@ -1192,6 +1287,7 @@ void main() {
         ('list_components', {'stripId': 'missing'}, 'missing_strip'),
         ('list_components', {'articleId': 'missing'}, 'missing_article'),
         ('list_components', {'rowKey': 'missing'}, 'missing_bom_row'),
+        ('list_functions', {'componentId': 'missing'}, 'missing_component'),
         (
           'list_occurrences',
           {..._component, 'exceptDeviceId': 'missing'},
@@ -1264,6 +1360,7 @@ void main() {
       }
       for (final (tool, args) in <(String, Json)>[
         ('list_components', {..._component, 'articleId': 'article_material'}),
+        ('list_functions', {'componentId': 'material_run'}),
         ('list_occurrences', {'componentId': 'material_run'}),
         (
           'list_wiring_ports',
@@ -1586,7 +1683,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(10 + _reads.length),
+      hasLength(11 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},
@@ -1597,6 +1694,95 @@ void main() {
     await client.close();
     expect(await file.readAsString(), '{}');
   });
+
+  test(
+    'stdio allocates one shared series for a selection larger than 64 KiB',
+    () async {
+      final components = <Component>[];
+      final sheets = <Sheet>[];
+      final ids = <String>[];
+      for (var n = 0; n < 100; n++) {
+        final devices = <Device>[];
+        for (var i = 0; i < 21; i++) {
+          final id = newId('component');
+          final name = i == 20 ? 'K${n * 2 + 1}' : 'K${3000 + n * 20 + i}';
+          final part = createBuiltinComponent(
+            componentId: id,
+            deviceId: 'dev_${n}_$i',
+            kind: DeviceKind.coil,
+            designation: name,
+            position: Vec2(120 + (i ~/ 7) * 280, 100 + (i % 7) * 86),
+          );
+          components.add(
+            part.component.copyWith(
+              designation: null,
+              reference: ComponentReference(localDesignation: name),
+            ),
+          );
+          devices.add(part.device);
+          if (i != 20) ids.add(id);
+        }
+        sheets.add(
+          Sheet(
+            id: 'page$n',
+            name: 'Electrical',
+            number: '${n + 1}',
+            devices: devices,
+          ),
+        );
+      }
+      final book = EcadProject(
+        id: project.id,
+        name: 'Selection',
+        revision: project.revision,
+        pages: sheets,
+        components: components,
+      );
+      await file.writeAsString(jsonEncode(book));
+      final client = await start();
+      final args = {'componentIds': ids, 'baseRevision': 7, 'limit': 1};
+      expect(utf8.encode(jsonEncode(args)).length, greaterThan(64 * 1024));
+      for (final index in [0, 1, 1999]) {
+        final page = await client.call('preview_device_numbering', {
+          ...args,
+          'offset': index,
+        });
+        final row = (page['items'] as List).single;
+        expect(row['componentId'], ids[index]);
+        expect(row['after'], index == 1999 ? '-K2100' : '-K${(index + 1) * 2}');
+        expect(page['nextOffset'], index == 1999 ? null : index + 1);
+      }
+      final stream = client.process.stdin;
+      for (final request in [
+        {
+          'method': 'tools/call',
+          'params': {'name': 'list_sheets', 'arguments': args},
+        },
+        {
+          'method': 'tools/call',
+          'params': {
+            'name': 'preview_device_numbering',
+            'arguments': args,
+            'extra': 'a' * 65537,
+          },
+        },
+        {
+          'method': 'tools/call',
+          'params': {
+            'name': 'preview_device_numbering',
+            'arguments': args,
+            'extra': 'a' * (3 * 1024 * 1024),
+          },
+        },
+      ]) {
+        stream.writeln(jsonEncode({'jsonrpc': '2.0', 'id': 10, ...request}));
+        final response = await client.receive();
+        expect(response['error']['data']['code'], 'limit_exceeded');
+      }
+      expect((await client.call('project_info'))['revision'], 7);
+      await client.close();
+    },
+  );
 
   test(
     'recover after malformed, oversized, unknown and out-of-scope requests',

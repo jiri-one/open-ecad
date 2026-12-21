@@ -309,6 +309,18 @@ Jednoduché staré `X1` a `-X1` rezervují pro automatické číslování v prá
 struktuře totéž číslo. Staré neprůhledné označení se při otevření neparsuje ani
 nepřepisuje. Převod do struktury vyžaduje výslovnou editaci.
 
+Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního zapojovacího
+výskytu, dále podle Y, X a ID kusu. Bez adres v rámečku se sloupec vynechá.
+`LocalDesignationSequence` přiřazuje čísla v každé struktuře podle písmen.
+Před výpočtem uvolní jen označení vybraných kusů, aby šlo dvě jména vyměnit.
+Samostatný příkaz `RenumberDevices` nese ID projektu, revizi a pro každý
+vybraný kus původní úplný název a výsledný místní kód. Při načtení příkazu
+jádro zopakuje výpočet a odmítne rozdílný výsledek i u kopií téže revize.
+Editor připravuje náhled, validaci i kontrolu velikosti po částech. Ověřený
+výsledek smí použít jen stejný příkaz nad totožným snímkem. Všechny změny
+se zapíšou v jediné transakci. Čítače se neukládají.
+Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
+
 Plátno, SVG a PDF používají společné rozložení `SchematicLayout`. Rezervuje
 tělesa značek, ramena rohů a jednotlivé úseky ručních i automatických vodičů.
 Kolem nich umístí čísla vývodů, popisky a odkazy. Při kolizi zkusí volnou
@@ -329,6 +341,14 @@ Konce vodičů vedoucích mimo výběr se v kopii připojují jen ručně.
 U přístrojů a uzlů se uloží seznam `manualPorts`, u značek `manualOnly`.
 Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit jádra
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
+
+Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
+instance dokumentu s přesně stejným obsahem schránky může jednou znovu
+použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
+pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+`DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
+kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
 
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
@@ -362,6 +382,13 @@ Nová ID patří do příkazu už při sestavení. Při přidání či změně r
 `splitWireId` ID druhé části případného řezu. Příkaz `updateSheet` používá
 mapu `splitWireIds` s položkou pro každé ID rohu na výsledném listu.
 Náhled i opakované provedení stejné dávky tak vytvoří stejné objekty.
+
+V příkazech `addDevice`, `addContinuationMarker` a `addConnectionCorner`
+určuje kopii výhradně nepovinný řetězec `copyGroup`. Všichni členové jedné
+kopie mají stejnou hodnotu, každá další kopie v dávce má vlastní. Bez tohoto
+pole jde o běžné umístění s automatickým připojením. Kopii celého listu
+označuje `copied: true` v příkazu `addSheet`. Výslovný vodič lze přidat
+příkazem `connect` ve stejné dávce. Tyto příznaky se do projektu neukládají.
 
 Asistent na aktivním listu rozliší konce podle označení a vývodu.
 Akce `{"op":"connect","from":"-Q1:2","to":"-K1:1"}` přijímá stejné
@@ -412,13 +439,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   nejmenší ID a každé další má vlastní položku se stejným klíčem.
   Překročení limitu dvojic překrývajících se komponent vrací `limit_exceeded`.
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
-  kusovníku (`list_articles`, `list_bom_items`, `list_components`), výskyty
-  kusu (`list_occurrences`, `list_cross_references`, `list_mounting`) a
-  zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
+  a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
+  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.
   V každé skupině rozhoduje pořadí funkcí v definici komponenty a ID přístroje.
+  `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
+  a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
+  vybere funkce s oběma počty nulovými ještě před stránkováním.
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`
@@ -439,8 +469,11 @@ v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má lim
 1 MiB. Překročení limitu vrátí chybu `limit_exceeded`. Snímek serveru se nemění
 a MCP nemůže návrh schválit.
 
-Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. Stránka se může
-zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.
+Projekt smí mít 128 MiB, požadavek 64 KiB a odpověď 1 MiB. U nástroje
+`preview_device_numbering` se do limitu požadavku nezapočítávají položky
+`componentIds`. Celá zpráva včetně výběru smí mít nejvýše 3 MiB. Pro každou
+stránku použijte stejný výběr, protože vynechané kusy rezervují svá čísla.
+Stránka se může zkrátit po 256 KiB položek. Fronta pojme osm požadavků včetně zpracovávaného.
 Nástroje běží postupně, nejvýše 100 volání za sekundu. Načtení projektu a
 zpracování každého požadavku mají samostatný limit 10 sekund. Po překročení
 limitu server ukončí pracovní izolát i spojení.

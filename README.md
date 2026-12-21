@@ -141,9 +141,12 @@ suggested command to continue from the first omitted item in the same revision.
 For a JSON page, type `Read` followed by a tool name from the
 [MCP section](#read-only-mcp-server) and an optional JSON object. For example,
 `Read list_findings {"code":"unconnected_port","limit":5}` lists up to five
-unconnected pins. A `Read` command accepts up to 64 KiB. Replies fit whole
-items in 16 KiB. To continue, pass `nextOffset` as `offset` and `revision`
-as `baseRevision`. Reads run locally without creating a change proposal.
+unconnected pins. A `Read` command accepts up to 64 KiB and returns up to
+16 KiB. For the next page, pass `nextOffset` as `offset` and `revision`
+as `baseRevision`. If a function in `list_functions` has a `nextTerminalOffset`,
+finish reading its terminal IDs first. Keep the same `offset` and pass that
+value as `terminalOffset`. Omit `terminalOffset` when moving to the next
+function. Reads run locally without creating a change proposal.
 
 To simulate an edit, get the current revision with `Read project_info`.
 For revision 7, try
@@ -211,9 +214,12 @@ For a structurally valid project, use these additional tools.
 |---|---|
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
+| How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
 | Which components make up a bill of materials row? | Take a `rowKey` from `list_bom_items` or an `articleId` from `list_articles` and pass it to `list_components`. |
 
 Project-wide findings come first, followed by sheets in drawing order.
@@ -393,6 +399,14 @@ also changes `+A+R1+Cab` and leaves `+A+R10` alone. An existing target branch
 or a duplicate full designation blocks the entire edit. You can undo a
 successful rename in one step.
 
+In **Devices**, choose **Renumber devices** to preview new numbers by sheet,
+frame column and position of the main function. Set the first number and
+increment for each series of letters within a structure. Clear a checkbox to
+reserve that designation, or limit the preview to the current sheet. Only
+structured codes such as `K7` with a main wiring view are eligible. Literal
+names, padded numbers, terminals and devices with locked views keep their
+designations. **Apply changes** records one undo step.
+
 ## Continuation links
 
 Choose **Insert continuation** and click in the schematic. Name a new net
@@ -453,22 +467,42 @@ before saving or jumping.
 ## Copying and undoing edits
 
 **Ctrl+C** copies the selected symbols, continuation markers, graphics,
-connection corners and wires between selected endpoints. **Ctrl+V** shows the
-selection at the pointer or in the centre of the view if the pointer is outside
-the drawing. Click to paste. If you click an occupied spot, the preview stays
-open. The new objects stay selected after you paste. You can paste again or
-undo the entire paste in one step. Text fields keep the usual text shortcuts.
+junctions and wires between selected endpoints. **Ctrl+X** cuts them after
+the clipboard write succeeds. The first paste of a cut in the same open
+project moves the original objects. A coil can move while its contacts
+stay connected to the same component. Subsequent pastes create independent
+copies with their own continuation links. To cut a crossing, select the
+objects at all four ends.
+
+**Ctrl+V** previews the selection at the cursor. Outside the drawing, the
+preview uses the last click on the sheet or the centre of the view. Click
+or press **Enter** to place it. If the spot is occupied, the preview stays
+open. Text fields keep the usual text shortcuts.
+
+On a different sheet or in another project, the first **Ctrl+V** places
+the selection at its original coordinates if it fits and the spot is free.
+Otherwise you can position the preview. **Ctrl+Shift+V** always requests the
+original coordinates and refuses a placement that does not fit.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries
-neighbouring grid rows. You can undo the duplicate in one step.
+neighbouring grid rows. **Ctrl+Shift+D** makes 1 to 20 copies at a horizontal
+and vertical step in drawing units. The editor refuses the whole batch if
+any copy does not fit or would connect to another copy or the existing
+drawing. Each copy gets its own continuation links with numbered labels.
+One undo reverses the entire batch.
 
-- Copies of device views create new physical components. Several views of one
-  device still count as one new component. When a component is supplied as part
-  of another, select its parent too.
+- A copy keeps free designations in the target structure. If a designation
+  is taken, the editor keeps its letters and finds a free number.
+- Several views of a device share one new component. A contact copied on
+  its own carries no article and adds no purchasing demand. If its device
+  supplies another copied part, the copy keeps the full supply chain.
+  When using **Ctrl+C** on a component supplied as part of another, select
+  its parent too. **Ctrl+X** includes the parent data even if it has no symbol.
 - When you copy only one end of a wire, that end stays open in the copy.
-  Draw a wire to reconnect it. This also applies to automatic connections.
-- A pasted marker keeps its original net if the project is still open in the
+  Draw a wire to reconnect it. The editor refuses a position that would
+  change automatic wiring inside the selection or connect it to nearby pins.
+- A marker copied with **Ctrl+C** keeps its net if the project is open in the
   same session and the net still exists. If you delete the net, reopen the
   project or paste into another project, the editor creates a new net with a
   unique name. Each pasted marker has its own ID.
@@ -504,6 +538,12 @@ a sheet or insert a sheet template, markers that shared a continuation link
 share a new one. The copied circuit stays separate from the original.
 Each sheet edit takes one undo step. Unlock a sheet before changing its
 drawing, number or shared mounting layout.
+
+With two projects open, choose **Copy sheet to project…** in the source
+sheet menu. Select the destination project. The copy opens after its active
+sheet in the same section and keeps its local number if available. Undo in
+the destination reverses the entire transfer. The source stays unchanged.
+Cabinet layout sheets stay in their original project.
 
 Open the project folder menu and choose **Document order** to drag sheets
 and sections. Drop an item on a section to move it inside, or on a sibling
@@ -683,7 +723,8 @@ for keyboard commands.
 | Ctrl+Shift+S | Create a project copy |
 | Ctrl+Z | Undo |
 | Ctrl+Shift+Z or Ctrl+Y | Redo |
-| Ctrl+C / Ctrl+V | Copy / preview a paste |
+| Ctrl+C / Ctrl+X / Ctrl+V | Copy / cut / paste |
+| Ctrl+Shift+V / Ctrl+Shift+D | Paste in place / make multiple copies |
 | Ctrl+A / Ctrl+D | Select all / duplicate the selection |
 | V / W / H | Select / draw a wire / pan |
 | L / B / T | Draw a line / rectangle / text |

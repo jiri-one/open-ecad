@@ -5,6 +5,7 @@ import 'dart:math';
 import 'action_preview.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
+import 'device_numbering.dart';
 import 'engine.dart';
 import 'findings.dart';
 import 'mcp/schemas.dart';
@@ -148,7 +149,11 @@ class ProjectReadTools {
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
     _checkIds(args);
     final window = QueryWindow(offset: offset, limit: limit);
-    Json page<T>(QueryPage<T> source, Json Function(T) encode) {
+    Json page<T>(
+      QueryPage<T> source,
+      Json Function(T) encode, {
+      Json Function(Json row, int bytes)? fitFirst,
+    }) {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = _maxResultBytes;
@@ -162,9 +167,19 @@ class ProjectReadTools {
       }
       var next = source.nextOffset;
       for (final item in source.items) {
-        final row = encode(item);
+        var row = encode(item);
         if (items.isNotEmpty && maxPageBytes != null) remaining--;
-        if ((remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
+        var size = utf8.encode(jsonEncode(row)).length;
+        if (items.isEmpty && size > remaining && fitFirst != null) {
+          row = fitFirst(row, remaining);
+          size = utf8.encode(jsonEncode(row)).length;
+          if (source.items.length > 1) next = offset + 1;
+          if (size <= remaining) {
+            items.add(row);
+            break;
+          }
+        }
+        if ((remaining -= size) < 0) {
           if (items.isEmpty) {
             throw const EcadException(
               Msg.resultSizeLimit,
@@ -256,7 +271,8 @@ class ProjectReadTools {
             if (r.stripId != null) 'stripId': r.stripId,
             if (r.terminalNumber != null) 'terminalNumber': r.terminalNumber,
             if (r.articleId != null) 'articleId': r.articleId,
-            'rowKey': r.rowKey,
+            if (r.rowKey != null) 'rowKey': r.rowKey,
+            if (r.auxiliaryOnly) 'auxiliaryOnly': true,
             'kind': r.kind.name,
             'usage': r.usage.name,
             'quantity': r.quantity.toJson(),
@@ -289,6 +305,47 @@ class ProjectReadTools {
             'articleId': r.articleId,
             if (r.rowKey != null) 'rowKey': r.rowKey,
             'components': r.components,
+          },
+        );
+      case 'list_functions':
+        final start = args['terminalOffset'] as int? ?? 0;
+        return page(
+          _queries.functions(
+            componentId!,
+            represented: represented,
+            window: start == 0 ? window : QueryWindow(offset: offset, limit: 1),
+          ),
+          (r) => {
+            'componentId': r.componentId,
+            'functionId': r.function.id,
+            'name': r.function.name,
+            'terminalIds':
+                start == 0
+                    ? r.function.terminalIds
+                    : r.function.terminalIds.skip(start).toList(),
+            if (start != 0) 'terminalOffset': start,
+            'wiringOccurrences': r.wiringOccurrences,
+            'referenceOccurrences': r.referenceOccurrences,
+          },
+          fitFirst: (row, bytes) {
+            final ids = row['terminalIds'] as List<String>;
+            final part = <String>[];
+            final slice = {
+              ...row,
+              'terminalIds': part,
+              'terminalOffset': start,
+              'nextTerminalOffset': start + ids.length,
+            };
+            var left = bytes - utf8.encode(jsonEncode(slice)).length;
+            for (final id in ids) {
+              left -=
+                  utf8.encode(jsonEncode(id)).length + (part.isEmpty ? 0 : 1);
+              if (left < 0) break;
+              part.add(id);
+            }
+            if (part.isEmpty) return row;
+            slice['nextTerminalOffset'] = start + part.length;
+            return slice;
           },
         );
       case 'list_occurrences':
@@ -379,6 +436,26 @@ class ProjectReadTools {
             if (r.netId != null) 'netId': r.netId,
           },
         );
+      case 'preview_device_numbering':
+        final numbering = DeviceNumbering(_resolver.project);
+        final preview = numbering.preview(
+          sheetId: sheetId,
+          componentIds: args['componentIds'] as Set<String>?,
+          start: args['start'] as int,
+          step: args['step'] as int,
+        );
+        rows = numbering.candidates
+            .where((row) => preview.changes.containsKey(row.device.componentId))
+            .map(
+              (row) => {
+                'componentId': row.device.componentId,
+                'deviceId': row.device.id,
+                'sheetId': row.sheet.id,
+                if (row.address case final address?) 'address': address.label,
+                'before': row.reference.full,
+                'after': preview.changes[row.device.componentId]!.full,
+              },
+            );
       case 'list_symbols':
       case 'list_symbol_replacements':
         final usage = SymbolCatalog.usage(_resolver.project);

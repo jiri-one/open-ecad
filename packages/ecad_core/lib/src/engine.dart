@@ -4,11 +4,14 @@ import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
+import 'device_numbering.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
+import 'schematic_selection.dart';
 import 'sheet_routing.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
@@ -105,7 +108,8 @@ class ProjectEngine {
     for (final command in commands) {
       draft.apply(command, _index);
     }
-    final candidate = draft.build(_project.revision + 1, local: local);
+    final candidate =
+        draft.renumbered ?? draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -118,10 +122,42 @@ class ProjectEngine {
         for (final layout in _project.mountingLayouts)
           if (!layouts.contains(layout)) layout.id,
       };
+      late final before = ProjectResolver(_project);
+      late final after = ProjectResolver(candidate);
+      bool deviceTextChanged(Device device) {
+        final id = device.componentId;
+        final old = before.components[id], next = after.components[id];
+        if (old == null || next == null) return true;
+        if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+          return old.terminal?.number != next.terminal?.number ||
+              !hideStripLabel &&
+                  before.terminalStripLabel(old) !=
+                      after.terminalStripLabel(next);
+        }
+        final article = before.articles[old.articleId];
+        final replacement = after.articles[next.articleId];
+        if (identical(old, next) &&
+            identical(article, replacement) &&
+            (old.terminal == null ||
+                identical(_project.terminalStrips, candidate.terminalStrips)))
+          return false;
+        final language = _project.documentLanguage;
+        if (before.fullDesignation(old) != after.fullDesignation(next) ||
+            old.description != next.description ||
+            deviceSubtitle(device, old, article, language) !=
+                deviceSubtitle(device, next, replacement, language) ||
+            before.embeddedAddress(device) != after.embeddedAddress(device))
+          return true;
+        final a = before.pinLabels(device), b = after.pinLabels(device);
+        return a.length != b.length ||
+            a.indexed.any((e) => e.$2.text != b[e.$1].text);
+      }
+
       for (final page in _project.pages) {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
-            !changedLayouts.contains(page.mountingView?.layoutId))
+            !changedLayouts.contains(page.mountingView?.layoutId) &&
+            (local || !page.devices.any(deviceTextChanged)))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
@@ -133,6 +169,7 @@ class ProjectEngine {
     final delta = local ? SchematicDelta(_index(), _project, candidate) : null;
     requireValidEdit(candidate, delta);
     requireProjectFileSize(candidate);
+    SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
     checkSchematicChanges(
       _project,
@@ -258,6 +295,7 @@ class _Draft {
   final explicitWires = <String, Wire>{};
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
+  EcadProject? renumbered;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -361,6 +399,16 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case RenumberDevices():
+        // Other edits could take a number reserved in the preview.
+        if (batch || command.projectId != _project.id) {
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        }
+        requireRevision(_project, command.baseRevision);
+        renumbered = DeviceNumberingPreview.resolve(_project, command);
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():
@@ -500,6 +548,18 @@ class _Draft {
             Msg.sheetLimitReached,
             code: 'limit_exceeded',
           );
+        }
+        for (final article in command.articles) {
+          _add(_articles, article, article.id);
+        }
+        for (final strip in command.terminalStrips) {
+          _add(_strips, strip, strip.id);
+        }
+        for (final component in command.components) {
+          _add(_components, component, component.id);
+        }
+        for (final link in command.continuationLinks) {
+          _add(_links, link, link.id);
         }
         _pageIndex.putIfAbsent(command.sheet.id, () => _pages.length);
         _pages.add(command.sheet);

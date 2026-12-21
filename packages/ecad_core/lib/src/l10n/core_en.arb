@@ -723,14 +723,35 @@
   "aSingleLevelThroughTerminalRequiresOne": "A single-level through terminal requires one conductive node, one function, a known strip, a number and distinct connection point labels.",
   "componentReferencesAnUnknownArticle": "Component references an unknown article.",
   "componentAndArticleUnitsDiffer": "Component and article units differ.",
+  "invalidAuxiliaryComponent": "An auxiliary occurrence without its main function must be a physical component with no assigned article.",
   "componentHasNoArticle": "Component has no article.",
   "materialQuantityIsUnspecified": "Material quantity is unspecified.",
   "includedSupplyRequiresAnotherExistingComponent": "Included supply requires another existing component.",
   "onlyIncludedSupplyMayReferenceAnotherComponent": "Only included supply may reference another component.",
   "mountingDimensionsBelongToPhysicalComponentsAnd": "Mounting dimensions belong to physical components and must be positive mm.",
   "onlyInstalledPhysicalComponentsMayHaveElectrical": "Only installed physical components may have electrical functions.",
-  "terminalRequiresABoundedDesignationAndSignal": "Terminal requires a bounded designation and signal.",
-  "terminalDesignationsMustBeUniqueWithinA": "Terminal designations must be unique within a component.",
+  "invalidTerminalData": "Enter a designation for terminal {terminalId} and check the lengths of its designation and signal.",
+  "@invalidTerminalData": {
+    "placeholders": {
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateTerminalDesignation": "Designation “{designation}” is already used by terminal {firstTerminalId}. Choose another designation for {terminalId}.",
+  "@duplicateTerminalDesignation": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      },
+      "firstTerminalId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
   "functionRequiresABoundedName": "Function requires a bounded name.",
   "functionTerminalLimit": "A function can reference at most {limit} terminals.",
   "@functionTerminalLimit": {
@@ -796,7 +817,44 @@
   },
   "blockDimensionsMustBePositive": "Block dimensions must be positive.",
   "blockPortIdsMustBeDistinctValid": "Block port IDs must be distinct valid local identifiers.",
-  "blockPortsRequireDistinctPositionsStrictlyInside": "Ports of the same terminal need distinct positions inside an edge.",
+  "invalidBlockPortId": "Block port ID “{portId}” is invalid or repeated.",
+  "@invalidBlockPortId": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "overlappingTerminalPorts": "Ports {firstPortId} and {portId} of terminal {terminalId} must be at different positions.",
+  "@overlappingTerminalPorts": {
+    "placeholders": {
+      "firstPortId": {
+        "type": "String"
+      },
+      "portId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "missingManualPort": "Manual wiring refers to missing port {portId}.",
+  "@missingManualPort": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidBlockPortPosition": "Choose a position strictly between 0 and 1 for port {portId}.",
+  "@invalidBlockPortPosition": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
   "schemaLabels": "symbol labels",
   "invalidLabelAnchor": "Check the label position and the selected pin.",
   "invalidFunctionPortBinding": "Port {portId} refers to terminal {terminalId} outside the selected function.",
@@ -977,6 +1035,7 @@
   "error": "error",
   "invalidJson": "Invalid JSON input.",
   "fileError": "File operation failed.",
+  "pasteWiringConflict": "Pasting here would change the wiring. Choose a clear position.",
   "occupied": "A symbol, label or wire occupies this position. Choose a clear position.",
   "clearSegment": "No suitable straight segment on this wire. Move the device or adjust the route.",
   "oppositePorts": "Only devices with two opposite terminals can be inserted into a wire.",
@@ -1380,6 +1439,10 @@
   "invalidSheetSection": "Provide a unique section number with letters or digits and a valid parent.",
   "invalidPageSeparator": "Use a dot, dash, underscore or no separator.",
   "invalidSectionNumber": "The sheet number must start with the section prefix and include a local number.",
+  "invalidNumberingTarget": "Apply renumbering as a separate edit in the project used for the preview.",
+  "invalidNumberingSelection": "Select each device only once from the devices available in this scope.",
+  "numberingMismatch": "The designations differ from the preview. Preview the numbering again.",
+  "numberingRequestLimit": "Request exceeds 3 MiB including the device selection.",
   "invalidNumberingStep": "The starting number and increment must be positive integers up to 1,000,000.",
   "schemaSheetSection": "sheet section",
   "schemaSheetPosition": "sheet position",
