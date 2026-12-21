@@ -1,112 +1,118 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:async';
-import 'dart:convert';
+import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
-import 'package:crypto/crypto.dart';
+import 'package:ffi/ffi.dart';
 
 import 'src/model.dart';
 
+part 'src/project_lock_posix.dart';
+part 'src/project_lock_windows.dart';
+
 const _retry = Duration(milliseconds: 50);
 const _timeout = Duration(seconds: 5);
-final _active = <String>{};
+const _unavailable = EcadException(
+  Msg.fileLockUnavailable,
+  code: 'file_lock_unavailable',
+);
+const _expired = EcadException(Msg.fileLockTimeout, code: 'file_lock_timeout');
 
-Directory? _lockDirectory() {
-  Uri? root(String name) {
-    final path = Platform.environment[name];
-    if (path == null || path.isEmpty) return null;
-    final folder = Directory(path);
-    return folder.isAbsolute ? folder.uri : null;
-  }
+File projectFile(String path) =>
+    Platform.isWindows
+        ? File(windowsProjectPath(File(path).absolute.path))
+        : File(path);
 
-  final base = switch (Platform.operatingSystem) {
-    'windows' => root('LOCALAPPDATA'),
-    'macos' => root('HOME')?.resolve('Library/Caches/'),
-    _ =>
-      root('XDG_RUNTIME_DIR') ??
-          root('XDG_CACHE_HOME') ??
-          root('HOME')?.resolve('.cache/'),
-  };
-  return base == null
-      ? null
-      : Directory.fromUri(base.resolve('open-ecad/locks/'));
+String projectDisplayPath(File file) {
+  final path = file.path;
+  if (!Platform.isWindows) return path;
+  const unc = '\\\\?\\UNC\\';
+  if (path.startsWith(unc)) return '\\\\' + path.substring(unc.length);
+  return path.startsWith('\\\\?\\') ? path.substring(4) : path;
 }
 
-bool _contended(FileSystemException error, bool opened) {
-  final code = error.osError?.errorCode;
-  if (Platform.isWindows) return code == 32 || code == 33;
-  // POSIX reports EAGAIN or EACCES for contention, but EACCES on open means no access.
-  return opened && (code == 13 || code == (Platform.isMacOS ? 35 : 11));
+String windowsProjectPath(String absolute) {
+  const prefix = '\\\\?\\';
+  final path = absolute.replaceAll('/', '\\');
+  if (path.startsWith(prefix)) return path;
+  final normal = Uri.file(
+    path,
+    windows: true,
+  ).normalizePath().toFilePath(windows: true);
+  return normal.startsWith('\\\\')
+      ? '${prefix}UNC${normal.substring(1)}'
+      : '$prefix$normal';
+}
+
+Future<File> projectTarget(String path) async {
+  final file = projectFile(path).absolute;
+  if (await file.exists())
+    return projectFile(await file.resolveSymbolicLinks());
+  if (await FileSystemEntity.type(file.path, followLinks: false) ==
+      FileSystemEntityType.link) {
+    throw FileSystemException(
+      Msg.outputIsASymbolicLinkWithoutAn.render(),
+      path,
+    );
+  }
+  final parent = await file.parent.resolveSymbolicLinks();
+  final name = file.path.split(Platform.pathSeparator).last;
+  final separator =
+      parent.endsWith(Platform.pathSeparator) ? '' : Platform.pathSeparator;
+  return projectFile('$parent$separator$name');
+}
+
+String _projectLockPath(File target) {
+  final path = projectFile(target.path).absolute.path;
+  final at = path.lastIndexOf(Platform.pathSeparator) + 1;
+  return '${path.substring(0, at)}~${path.substring(at)}.lock';
 }
 
 Future<void> withProjectFileLock(
   File canonicalTarget,
   Future<void> Function() commit,
-) {
-  final path = canonicalTarget.absolute.path;
-  final normalized =
-      Platform.isWindows ? path.replaceAll('\\', '/').toLowerCase() : path;
-  final key = sha256.convert(utf8.encode(normalized)).toString();
-  final expired = Completer<void>();
-  final deadline = Timer(_timeout, () {
-    expired.completeError(
-      const EcadException(Msg.fileLockTimeout, code: 'file_lock_timeout'),
-    );
-  });
-  return Future.any([
-    expired.future,
-    _write(key, deadline, commit).whenComplete(deadline.cancel),
-  ]);
-}
-
-Future<RandomAccessFile?> _openLock(String key, Timer deadline) async {
-  final folder = _lockDirectory();
-  if (folder == null) return null;
-  final file = File.fromUri(folder.uri.resolve('$key.lock'));
-  RandomAccessFile? handle;
-  try {
-    await folder.create(recursive: true);
-    while (deadline.isActive) {
-      try {
-        handle ??= await file.open(mode: FileMode.append);
-        await handle.lock(FileLock.exclusive);
-        break;
-      } on FileSystemException catch (error) {
-        if (!_contended(error, handle != null)) rethrow;
-        await Future<void>.delayed(_retry);
-      }
-    }
-  } on Object catch (error) {
-    // Both writers still verify the destination when locking is unavailable.
-    if (error is! FileSystemException && error is! UnsupportedError) rethrow;
-  }
-  return handle;
-}
-
-Future<void> _write(
-  String key,
-  Timer deadline,
-  Future<void> Function() commit,
 ) async {
-  // POSIX locks belong to the process, so local saves also need to wait.
-  while (!_active.add(key)) {
-    await Future<void>.delayed(_retry);
-    if (!deadline.isActive) return;
-  }
-  RandomAccessFile? lock;
+  final path = _projectLockPath(canonicalTarget);
+  final acquiring = _acquire(path);
+  final handle = await acquiring.timeout(
+    _timeout,
+    onTimeout: () {
+      // A slow filesystem may still return a handle after the caller has given up.
+      unawaited(
+        acquiring.then((h) => _release(path, h), onError: (Object _) {}),
+      );
+      throw _expired;
+    },
+  );
   try {
-    lock = await _openLock(key, deadline);
-    // A slow filesystem may finish opening the lock after the caller has timed out.
-    if (!deadline.isActive) return;
-    deadline.cancel();
     await commit();
   } finally {
-    try {
-      await lock?.close();
-    } on FileSystemException {
-      // A cleanup error cannot undo a committed save.
-    } finally {
-      _active.remove(key);
-    }
+    await _release(path, handle);
   }
 }
+
+Future<int> _acquire(String path) => Isolate.run(() {
+  final clock = Stopwatch()..start();
+  while (clock.elapsed < _timeout) {
+    try {
+      final handle = Platform.isWindows ? _openWindows(path) : _openPosix(path);
+      if (handle != null) return handle;
+    } on FileSystemException {
+      throw _unavailable;
+    } on ArgumentError {
+      // A platform without the native locking API cannot safely replace a file.
+      throw _unavailable;
+    }
+    sleep(_retry);
+  }
+  throw _expired;
+});
+
+Future<void> _release(String path, int handle) => Isolate.run(() {
+  if (Platform.isWindows) {
+    _closeWindows(handle);
+  } else {
+    _closePosix(path, handle);
+  }
+});

@@ -928,12 +928,13 @@ file. If you see this conflict or the source file is unavailable, choose
 **File → Continue with local project** to keep your edits in a separate
 local project.
 
-The desktop editor and CLI running under the same user account share a
-local lock for each project in the application's user directory. They wait
-up to five seconds for a busy lock. Retry saving after `file_lock_timeout`.
-If the lock cannot be created, the original file is still checked before saving.
-If the input file changes while `apply` is running, an in-place save
-fails with `file_conflict`. Reload the project and prepare a new proposal.
+While saving, the desktop editor and CLI share a temporary lock beside
+the project, such as `~motor.oecad.lock`. The lock is removed after the save.
+Retry after `file_lock_timeout` if the lock was busy for five seconds.
+If the lock is unavailable (`file_lock_unavailable`), the original file
+stays unchanged. Choose **Create project copy…** in the status bar.
+If the destination changes while `apply` runs, saving fails with
+`file_conflict`. Reload the project and prepare a fresh proposal.
 
 ### PDF, SVG and CSV
 

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:ecad_core/project_file_lock.dart';
 import 'package:ecad_core/src/mcp/server.dart';
@@ -91,7 +92,7 @@ Future<int> _run(List<String> arguments) async {
       }
       if (args.length != 1 || args.single == '-') _usageError();
       await serveMcp(() async {
-        if (await FileSystemEntity.type(args.single) !=
+        if (await FileSystemEntity.type(projectFile(args.single).path) !=
             FileSystemEntityType.file) {
           throw EcadException(Msg.fileErrorAt(args.single), code: 'file_error');
         }
@@ -227,16 +228,10 @@ Future<int> _run(List<String> arguments) async {
           args.take(2).where((path) => path == '-').length > 1) {
         _usageError();
       }
-      final output = await _saveTarget(args.elementAtOrNull(2) ?? '-');
-      final inPlace =
-          output != null &&
-          output.exists &&
-          args.first != '-' &&
-          await FileSystemEntity.identical(
-            await File(args.first).resolveSymbolicLinks(),
-            output.file.path,
-          );
-      final project = EcadProject.fromJson(await _readJson(args[0]));
+      final (project, output) = await _applyInput(
+        args.first,
+        args.elementAtOrNull(2) ?? '-',
+      );
       final payload = await _readJson(args[1]);
       String label = Msg.cliTransaction.render();
       Object? commandData = payload;
@@ -266,11 +261,7 @@ Future<int> _run(List<String> arguments) async {
         label: label,
         expectedRevision: expectedRevision,
       );
-      await _writeJson(
-        engine.project.toJson(),
-        output: output,
-        expected: inPlace ? project : null,
-      );
+      await _writeJson(engine.project.toJson(), output: output);
       return 0;
     default:
       _usageError();
@@ -280,66 +271,94 @@ Future<int> _run(List<String> arguments) async {
 Never _usageError() =>
     throw const EcadException(Msg.invalidUsage, code: 'invalid_usage');
 
-Future<Object?> _readJson(String path) async {
+Future<Object?> _readJson(String path) async =>
+    jsonDecode(utf8.decode(await _readBytes(path)));
+
+Future<Uint8List> _readBytes(String path) async {
   const tooLarge = EcadException(
     Msg.inputExceedsThe128MibFileLimit,
     code: 'limit_exceeded',
   );
-  if (path != '-' && await File(path).length() > ProjectLimits.maxFileBytes) {
+  final file = path == '-' ? null : projectFile(path);
+  if (file != null && await file.length() > ProjectLimits.maxFileBytes) {
     throw tooLarge;
   }
   final input = BytesBuilder(copy: false);
-  final stream = path == '-' ? stdin : File(path).openRead();
+  final stream = file?.openRead() ?? stdin;
   await for (final chunk in stream) {
     if (input.length + chunk.length > ProjectLimits.maxFileBytes) {
       throw tooLarge;
     }
     input.add(chunk);
   }
-  return jsonDecode(utf8.decode(input.takeBytes()));
+  return input.takeBytes();
 }
 
-typedef _Output = ({String path, File file, bool exists});
+typedef _Output = ({String path, File file, Digest? digest});
 
-Future<void> _requireUnchanged(_Output output, EcadProject? expected) async {
+Future<Uint8List?> _existing(File file) async {
+  final type = await FileSystemEntity.type(file.path, followLinks: false);
+  if (type == FileSystemEntityType.notFound) return null;
+  if (type != FileSystemEntityType.file)
+    throw FileSystemException(Msg.fileError.render(), file.path);
+  return _readBytes(file.path);
+}
+
+Future<_Output?> _saveTarget(
+  String path, {
+  Map<String, Uint8List>? snapshots,
+}) async {
+  if (path == '-') return null;
+  final file = await projectTarget(path);
+  final bytes = await _existing(file);
+  if (bytes != null) snapshots?[file.path] = bytes;
+  return (
+    path: path,
+    file: file,
+    digest: bytes == null ? null : sha256.convert(bytes),
+  );
+}
+
+Future<(EcadProject, _Output?)> _applyInput(
+  String input,
+  String destination,
+) async {
+  // Reuse the exact bytes that supplied the fingerprint when reading in place.
+  final snapshots = <String, Uint8List>{};
+  final output = await _saveTarget(destination, snapshots: snapshots);
+  final source = input == '-' ? input : (await projectTarget(input)).path;
+  final bytes = snapshots[source] ?? await _readBytes(source);
+  return (EcadProject.fromJson(jsonDecode(utf8.decode(bytes))), output);
+}
+
+Future<void> _requireUnchanged(_Output output) async {
   const conflict = EcadException(Msg.cliFileConflict, code: 'file_conflict');
   try {
-    final target = (await _saveTarget(output.path))!;
-    if (target.exists != output.exists ||
-        target.file.path != output.file.path) {
-      throw conflict;
-    }
-    if (expected == null) return;
-    final file = target.file;
-    final before = await file.stat();
-    if (before.type != FileSystemEntityType.file) throw conflict;
-    final current = EcadProject.fromJson(await _readJson(file.path));
-    if (current.revision != expected.revision ||
-        !current.sameContent(expected)) {
-      throw conflict;
-    }
-    // External tools may replace the file while a large project is decoded.
-    final after = file.statSync();
-    if (before.size != after.size ||
+    final before = output.file.statSync();
+    final current = (await _saveTarget(output.path))!;
+    // An external writer can replace the file while the checksum is computed.
+    final after = output.file.statSync();
+    if (current.digest != output.digest ||
+        current.file.path != output.file.path ||
+        before.type != after.type ||
+        before.size != after.size ||
         before.modified != after.modified ||
         before.changed != after.changed ||
-        File(output.path).resolveSymbolicLinksSync() != file.path) {
+        (current.digest != null &&
+            projectFile(
+                  projectFile(output.path).resolveSymbolicLinksSync(),
+                ).path !=
+                output.file.path)) {
       throw conflict;
     }
   } on FileSystemException {
-    throw conflict;
-  } on FormatException {
     throw conflict;
   } on EcadException {
     throw conflict;
   }
 }
 
-Future<void> _writeJson(
-  Object? data, {
-  _Output? output,
-  EcadProject? expected,
-}) async {
+Future<void> _writeJson(Object? data, {_Output? output}) async {
   final json = jsonEncode(data);
   // Large drawings remain within the same input byte budget when saved.
   final encoded = utf8.encode(
@@ -359,7 +378,9 @@ Future<void> _writeJson(
   final original = await destination.stat();
   final staging = await destination.parent.createTemp('.open-ecad-');
   try {
-    final temporary = File('${staging.path}/project.tmp');
+    final temporary = projectFile(
+      '${staging.path}${Platform.pathSeparator}project.tmp',
+    );
     await temporary.writeAsBytes(encoded, flush: true);
     if (!Platform.isWindows && original.type == FileSystemEntityType.file) {
       final changed = await Process.run('/bin/chmod', [
@@ -374,7 +395,7 @@ Future<void> _writeJson(
       }
     }
     await withProjectFileLock(destination, () async {
-      await _requireUnchanged(output, expected);
+      await _requireUnchanged(output);
       temporary.renameSync(destination.path);
     });
   } finally {
@@ -384,27 +405,4 @@ Future<void> _writeJson(
       // Cleanup cannot undo a committed save.
     }
   }
-}
-
-// Rename must replace the final target, otherwise the symbolic link is lost.
-Future<_Output?> _saveTarget(String path) async {
-  if (path == '-') return null;
-  final file = File(path).absolute;
-  if (await file.exists()) {
-    final target = File(await file.resolveSymbolicLinks());
-    return (path: path, file: target, exists: true);
-  }
-  // Creating a missing target through a dangling link could write anywhere.
-  if (await FileSystemEntity.type(file.path, followLinks: false) ==
-      FileSystemEntityType.link) {
-    throw FileSystemException(
-      Msg.outputIsASymbolicLinkWithoutAn.render(),
-      path,
-    );
-  }
-  final parent = await file.parent.resolveSymbolicLinks();
-  final target = File(
-    '$parent${Platform.pathSeparator}${file.uri.pathSegments.last}',
-  );
-  return (path: path, file: target, exists: false);
 }

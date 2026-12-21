@@ -181,19 +181,19 @@ directory and the link is kept. A link without an existing target file is
 rejected. Plain-text messages show control characters from project data as
 escapes such as `\x1b`; JSON output escapes DEL and C1 controls as well.
 
-When `apply` writes to the input file, it checks the saved project content
-and revision again just before replacement. If the file changed or
-disappeared, `apply` exits with code 2 and `file_conflict`. Reload the
-project and prepare a fresh transaction.
+Before waiting for a transaction, `apply` records the contents of the
+destination, including a separate output file. In-place edits use the same
+bytes for the input project and its fingerprint. Before replacing the file,
+the CLI rechecks the destination and its SHA-256 digest under a lock. A
+change, deletion or unexpected creation causes exit code 2 and `file_conflict`.
+Reload the project and prepare a fresh transaction.
 
-The CLI and desktop editor share one local lock per user and project.
-The lock file name is the SHA-256 digest of the canonical absolute path
-followed by `.lock`. Locks live under `open-ecad/locks` in `XDG_RUNTIME_DIR`
-on Linux, falling back to `XDG_CACHE_HOME` or `~/.cache`. Windows uses
-`%LOCALAPPDATA%` and macOS uses `~/Library/Caches`. After five seconds of
-contention, saving fails with `file_lock_timeout` and can be retried.
-When lock storage or file locking is unavailable, the final check of the
-input file still runs. Other users and machines do not share these locks.
+The desktop editor and CLI use a temporary lock beside the resolved project,
+for example `~motor.oecad.lock`. An empty lock file left after a crash is
+reusable. The next writer removes it when releasing the lock. After five
+seconds of contention the CLI exits with `file_lock_timeout`. If locking is
+unavailable it exits with `file_lock_unavailable`. Both failures leave the
+destination unchanged. Programs that ignore the lock can still interfere.
 
 `commands.json` accepts an array or a transaction envelope:
 

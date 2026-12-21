@@ -4,11 +4,13 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/project_file_lock.dart'
+    show windowsProjectPath, withProjectFileLock;
 import 'package:test/test.dart';
 
 import 'cli_support.dart';
+import 'save_process.dart';
 import 'single_line_fixture.dart';
 import 'support.dart';
 
@@ -269,73 +271,75 @@ void main() {
     'LOCALAPPDATA': path,
   };
 
-  File lockFile(Directory base, String canonicalPath) {
-    final path =
-        Platform.isWindows
-            ? canonicalPath.replaceAll('\\', '/').toLowerCase()
-            : canonicalPath;
-    final hash = sha256.convert(utf8.encode(path));
-    final folder = Platform.isMacOS ? 'Library/Caches/' : '';
-    return File.fromUri(
-      base.uri.resolve('${folder}open-ecad/locks/$hash.lock'),
-    );
-  }
+  File lockFile() => File('${directory.path}/~project.ecad.json.lock');
 
-  test('CLI locks use canonical project paths in user storage only', () async {
-    final profile = await directory.createTemp('profile-');
-    final folder = await directory.createTemp('projects-');
-    final a = File('${folder.path}/first project.oecad');
-    final b = File('${folder.path}/second.oecad');
-    final env = userFolders(profile.path);
-    if (Platform.isLinux) env['XDG_CACHE_HOME'] = '${directory.path}/cache';
-    for (final path in [
-      a.path,
-      '${folder.path}/./first project.oecad',
-      if (!Platform.isWindows)
-        (Link('${directory.path}/alias.oecad')..createSync(a.path)).path,
-      b.path,
+  test('an abandoned lock is reused and removed on completion', () async {
+    final marker = lockFile();
+    await marker.create();
+    final result = await run(['sample', projectFile.path]);
+    expect(result.exitCode, 0, reason: result.stderr.toString());
+    expect(directory.listSync().single.uri, projectFile.uri);
+    await expectLater(
+      withProjectFileLock(projectFile, () async {
+        expect(await marker.exists(), isTrue);
+        throw StateError('interrupted');
+      }),
+      throwsStateError,
+    );
+    expect(await marker.exists(), isFalse);
+  });
+
+  test('releasing a replaced lock does not delete the successor', () async {
+    final marker = lockFile();
+    await withProjectFileLock(projectFile, () async {
+      await marker.delete();
+      await marker.create();
+    });
+    expect(await marker.exists(), isTrue);
+    await withProjectFileLock(projectFile, () async {});
+    expect(await marker.exists(), isFalse);
+  }, skip: Platform.isWindows);
+
+  test('extended Windows paths normalize local and UNC project names', () {
+    final long = List.filled(36, 'subfolder').join(r'\');
+    for (final (base, extended) in [
+      (r'C:\work', r'\\?\C:\work'),
+      (r'\\server\share', r'\\?\UNC\server\share'),
     ]) {
-      final result = await cli.run(['sample', path], environment: env);
-      expect(result.exitCode, 0, reason: result.stderr.toString());
+      final expected = '$extended\\$long\\motor.oecad';
+      expect(
+        windowsProjectPath('$base/$long/./extra/../motor.oecad'),
+        expected,
+      );
+      expect(windowsProjectPath(expected), expected);
     }
-    expect(
-      folder.listSync().map((f) => f.uri),
-      unorderedEquals([a.uri, b.uri]),
-    );
-    final locks = profile.listSync(recursive: true).whereType<File>();
-    expect(
-      locks.map((f) => f.path),
-      unorderedEquals([
-        for (final f in [a, b])
-          lockFile(profile, f.resolveSymbolicLinksSync()).path,
-      ]),
-    );
-    expect(locks.map((f) => f.lengthSync()), everyElement(0));
   });
 
   test(
-    'CLI falls back to the user cache without a runtime directory',
+    'a long project path supports staging, replacement and cleanup',
     () async {
-      final home = await directory.createTemp('home-');
-      final cache = await directory.createTemp('cache-');
-      for (final useCache in [true, false]) {
-        final result = await cli.run(
-          ['sample', projectFile.path],
-          environment: {
-            'XDG_RUNTIME_DIR': '',
-            'XDG_CACHE_HOME': useCache ? cache.path : '',
-            'HOME': home.path,
-          },
-        );
-        expect(result.exitCode, 0, reason: result.stderr.toString());
-        final root = useCache ? cache : Directory('${home.path}/.cache');
-        expect(
-          await lockFile(root, projectFile.resolveSymbolicLinksSync()).exists(),
-          isTrue,
-        );
-      }
+      final base = List.filled(32, 'subfolder').join(Platform.pathSeparator);
+      final folder = Directory(
+        '${directory.path}${Platform.pathSeparator}$base',
+      );
+      final path = '${folder.path}${Platform.pathSeparator}motor.oecad';
+      final native =
+          Platform.isWindows ? windowsProjectPath(folder.path) : folder.path;
+      await Directory(native).create(recursive: true);
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode([const RenameProject('Long')]));
+      final sample = await run(['sample', path]);
+      expect(sample.exitCode, 0, reason: sample.stderr.toString());
+      final applied = await run([
+        'apply',
+        path,
+        commands.path,
+        Platform.isWindows ? windowsProjectPath(path) : path,
+      ]);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final file = Directory(native).listSync().single as File;
+      expect(jsonDecode(await file.readAsString())['name'], 'Long');
     },
-    skip: !Platform.isLinux,
   );
 
   test(
@@ -344,7 +348,7 @@ void main() {
       final profile = await directory.createTemp('profile-');
       final env = userFolders(profile.path);
       final original = await projectFile.readAsString();
-      final marker = lockFile(profile, projectFile.resolveSymbolicLinksSync());
+      final marker = lockFile();
       await marker.parent.create(recursive: true);
       final held = await marker.open(mode: FileMode.append);
       final commands = File('${directory.path}/commands.json');
@@ -396,36 +400,96 @@ void main() {
   }
 
   test(
-    'unavailable lock storage still checks the latest file before saving',
+    'a lock failure never replaces a project and reports both languages',
     () async {
-      final unavailable = await File(
-        '${directory.path}/unavailable',
-      ).writeAsString('occupied');
-      final env = userFolders(unavailable.path);
+      final original = await projectFile.readAsString();
       final commands = File('${directory.path}/commands.json');
-      await commands.writeAsString(
-        jsonEncode([const RenameProject('Updated')]),
-      );
-      final process = await pendingApply(environment: env);
-      final errors = process.stderr.transform(utf8.decoder).join();
-      try {
-        final result = await cli.run([
+      await commands.writeAsString(jsonEncode([const RenameProject('Lost')]));
+      final marker = lockFile();
+      await Directory(marker.path).create();
+      for (final language in ['cs', 'en']) {
+        final result = await run([
           'apply',
           projectFile.path,
           commands.path,
           projectFile.path,
-        ], environment: env);
-        expect(result.exitCode, 0, reason: result.stderr.toString());
-        process.stdin.write(jsonEncode([const RenameProject('Older')]));
-      } finally {
-        await process.stdin.close();
+        ], language: language);
+        expect(result.exitCode, 2);
+        expect(
+          result.stderr,
+          contains(
+            'file_lock_unavailable: ${Msg.fileLockUnavailable.render(language)}',
+          ),
+        );
+        expect(await projectFile.readAsString(), original);
       }
-      expect(await process.exitCode, 2, reason: await errors);
-      expect(await errors, contains('file_conflict'));
-      expect(jsonDecode(await projectFile.readAsString())['name'], 'Updated');
-      expect(await unavailable.readAsString(), 'occupied');
-      expect(directory.listSync(), hasLength(3));
+      await Directory(marker.path).delete();
+      await marker.writeAsString('occupied');
+      final sample = await run(['sample', projectFile.path]);
+      expect(sample.exitCode, 2);
+      expect(sample.stderr, contains('file_lock_unavailable'));
+      expect(await marker.readAsString(), 'occupied');
+      expect(await projectFile.readAsString(), original);
+      expect(directory.listSync().whereType<Directory>(), isEmpty);
     },
+  );
+
+  test(
+    'a distinct output is checked from before stdin even for equal size and time',
+    () async {
+      final output = File('${directory.path}/copy.oecad');
+      for (final present in [false, true]) {
+        if (present) await output.writeAsString('original');
+        final pending = await pendingApply(output: output.path);
+        final errors = pending.stderr.transform(utf8.decoder).join();
+        final modified = present ? await output.lastModified() : null;
+        await output.writeAsString('external');
+        if (modified != null) await output.setLastModified(modified);
+        pending.stdin.write(jsonEncode([const RenameProject('Older')]));
+        await pending.stdin.close();
+        expect(await pending.exitCode, 2, reason: await errors);
+        expect(await errors, contains('file_conflict'));
+        expect(await output.readAsString(), 'external');
+        expect(directory.listSync().whereType<Directory>(), isEmpty);
+        expect(
+          File('${directory.path}/~copy.oecad.lock').existsSync(),
+          isFalse,
+        );
+      }
+    },
+  );
+
+  test(
+    'a second CLI waits between the final check and rename across aliases and environments',
+    () async {
+      final second = await pendingApply(
+        environment: userFolders(directory.path),
+      );
+      addTearDown(second.kill);
+      final errors = second.stderr.transform(utf8.decoder).join();
+      final first = await pauseAtRename(
+        directory,
+        projectFile,
+        Platform.resolvedExecutable,
+      );
+      addTearDown(first.kill);
+      expect(lockFile().existsSync(), isTrue);
+      second.stdin.write(jsonEncode([const RenameProject('Second')]));
+      await second.stdin.close();
+      await waitForBothWriters(directory);
+      expect(jsonDecode(await projectFile.readAsString())['revision'], 0);
+      await finishRename(first);
+      expect(await second.exitCode, 2, reason: await errors);
+      expect(await errors, contains('file_conflict'));
+      final saved = jsonDecode(await projectFile.readAsString());
+      expect(saved['name'], 'Paused');
+      expect(saved['revision'], 1);
+      expect(await lockFile().exists(), isFalse);
+      expect(directory.listSync().whereType<Directory>(), isEmpty);
+      if (!Platform.isWindows)
+        expect(Link('${directory.path}/alias.oecad').existsSync(), isTrue);
+    },
+    timeout: const Timeout(Duration(minutes: 1)),
   );
 
   test(

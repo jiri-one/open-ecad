@@ -953,6 +953,7 @@ abstract final class Msg {
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
   static const cliFileConflict = CoreText._('cliFileConflict');
+  static const fileLockUnavailable = CoreText._('fileLockUnavailable');
   static const fileLockTimeout = CoreText._('fileLockTimeout');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
   static const blockWiringChanged = CoreText._('blockWiringChanged');
@@ -1983,6 +1984,8 @@ const _messages = {
     'fileError': "Operace se souborem selhala.",
     'cliFileConflict':
         "Soubor se od načtení změnil nebo už není dostupný. Načtěte projekt znovu.",
+    'fileLockUnavailable':
+        "Soubor projektu nelze zamknout. Uložte kopii na jiné místo.",
     'fileLockTimeout':
         "Časový limit pro získání zámku souboru vypršel. Zkuste projekt uložit znovu.",
     'pasteWiringConflict':
@@ -2952,6 +2955,8 @@ const _messages = {
     'fileError': "File operation failed.",
     'cliFileConflict':
         "The file changed or is no longer available. Reload the project.",
+    'fileLockUnavailable':
+        "Cannot lock the project file. Save a copy in another location.",
     'fileLockTimeout':
         "Timed out waiting for the file lock. Try saving the project again.",
     'pasteWiringConflict':
