@@ -254,6 +254,7 @@ DocumentPage _documentPage(
 );
 
 const _batchMicros = 5000;
+const _drawingBatchMicros = 3000;
 
 Future<void>? prepareDrawing(
   EcadProject project,
@@ -266,7 +267,7 @@ Future<void>? prepareDrawing(
   final batched = _needsBatches(project);
   bool advance() {
     final clock = Stopwatch()..start();
-    while (!batched || clock.elapsedMicroseconds < _batchMicros) {
+    while (!batched || clock.elapsedMicroseconds < _drawingBatchMicros) {
       if (!steps.moveNext() || steps.current != null) return true;
     }
     return false;

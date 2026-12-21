@@ -47,13 +47,20 @@ class ContinuationText {
     Sheet source,
     ContinuationMarker marker,
     ContinuationTarget target,
-  ) {
+  ) => referenceSteps(source, marker, target).last!;
+
+  Iterable<String?> referenceSteps(
+    Sheet source,
+    ContinuationMarker marker,
+    ContinuationTarget target,
+  ) sync* {
     final format =
         marker.referenceFormat.isEmpty
             ? resolver.project.continuationFormat
             : marker.referenceFormat;
     final sheet = target.sheet;
     final zone = _address(target);
+    yield null;
     final ref =
         fullPageDesignation(sheet) + (zone == null ? '' : ' · ${zone.label}');
     late final landing =
@@ -104,7 +111,7 @@ class ContinuationText {
         return value.isEmpty ? '' : '${match[1]}$value';
       }),
     );
-    return text.isEmpty ? ref : text;
+    yield text.isEmpty ? ref : text;
   }
 
   static final _field = RegExp(

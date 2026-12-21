@@ -174,6 +174,7 @@ class SchematicLayout {
       return;
     }
     if (sheet.devices.isNotEmpty || sheet.continuations.isNotEmpty) {
+      yield* SymbolCatalog.prepare().map((_) => null);
       yield* resolver.prepareDrawing().map((_) => null);
     }
     final layout = SchematicLayout._empty();
@@ -290,8 +291,13 @@ class SchematicLayout {
       occupied.insert(area, area);
     }
     if (!symbolsOnly) {
+      final routing = SheetRouting(sheet);
       for (final wire in resolver.wires(sheet)) {
-        final path = resolver.wirePath(sheet, wire);
+        late final List<Vec2> path;
+        for (final route in routing.routeSteps(wire)) {
+          if (route != null) path = route.points;
+          yield null;
+        }
         routes[wire] = path;
         yield null;
         for (final area in strokeAreas(path)) {
@@ -478,10 +484,17 @@ class SchematicLayout {
         ];
         for (final target in targets) {
           yield null;
-          entries.add((
-            formatter.reference(sheet, marker, current(target)),
-            target,
-          ));
+          for (final text in formatter.referenceSteps(
+            sheet,
+            marker,
+            current(target),
+          )) {
+            if (text == null) {
+              yield null;
+            } else {
+              entries.add((text, target));
+            }
+          }
         }
         references = _TextBlock(entries, marker.referenceAngle);
         yield* references.prepare();
