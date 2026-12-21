@@ -76,6 +76,11 @@ of the row.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `lib/src/wiring_reports.dart` | `crates/openecraft-analysis/src/reports.rs` · `connection_list`, `connection_cells`, `potential_list`, `potential_cells` | Keep each physical path, its effective properties, network and source sheet distinct |
+| `lib/src/wiring_reports.dart` | `crates/openecraft-core/src/marking.rs` · `markers` | Expose opposite endpoints individually without assuming quantities |
+| `test/wiring_reports_test.dart` | `crates/openecraft-analysis/src/report_def/tests.rs` · `a_further_placement_adds_no_function_and_no_connection_points`, `the_connection_reports_have_the_unused_points_and_leave_the_pages_outside_the_analysis_out`, `the_data_at_connection_points_and_cores_is_the_same_in_every_language` | Include idle contacts, exclude drafts and ignore additional views |
+| `test/wiring_reports_test.dart` | `crates/openecraft-analysis/src/report_def/tests.rs` · `connections_of_one_key_read_their_own_rows`, `the_data_of_a_connection_is_shown_as_typed_and_says_whether_it_is_drawn`, `wire_markers_are_found_in_every_language_with_their_text_as_printed_and_a_row_per_end` | Preserve individual connections, raw values, origins and both ends |
+| `test/wiring_reports_test.dart` | `crates/openecraft-analysis/src/report_def/tests.rs` · `the_data_of_a_net_sorts_by_its_value_and_filters_the_same_in_every_language` | Sort supply names naturally and keep each scope independent of the document language |
 | `lib/src/electrical_links.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `new`, `touches`, `other`, `copied`, `remapped` | Identify both ends by component and terminal, remap only complete selected edges |
 | `lib/src/engine.dart` | `crates/openecraft-model/src/model/jumper_links.rs` · `bridge` | Explicitly bypass an internal member of a linear chain |
 | `lib/src/link_index.dart` | `crates/openecraft-design/src/strips.rs` · `chains_of`, `jumper_numbers` | Order paths by strip position and keep isolated levels separate |

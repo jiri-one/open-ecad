@@ -25,6 +25,7 @@ export 'src/device_numbering.dart';
 export 'src/device_properties.dart';
 export 'src/wire_numbering.dart';
 export 'src/wire_properties.dart';
+export 'src/wiring_reports.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/link_index.dart';
