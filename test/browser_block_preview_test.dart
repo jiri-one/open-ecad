@@ -44,14 +44,80 @@ EcadProject _dense(EcadProject source, int count) {
   );
 }
 
+EcadProject _largeOccurrence(int count) {
+  final base = emptyBlockProject();
+  final coils = [
+    for (var i = 0; i < 360; i++)
+      createBuiltinComponent(
+        componentId: 'c$i',
+        deviceId: 'd$i',
+        kind: DeviceKind.coil,
+        designation: '-K${i + 1}',
+        position: Vec2(200 + 120.0 * (i % 32), 200 + 120.0 * (i ~/ 32)),
+      ),
+  ];
+  final page = base.pages.single.copyWith(
+    devices: [for (final coil in coils) coil.device],
+    graphics: [
+      for (var i = 0; i < count; i++)
+        DrawingElement(
+          id: 'g$i',
+          kind: DrawingKind.text,
+          text: 'Position $i',
+          position: Vec2(200 + 32.0 * (i % 90), 3000 + 26.0 * (i ~/ 90)),
+          width: 30,
+          height: 24,
+        ),
+    ],
+  );
+  final original = BlockDefinition.capture(
+    base.copyWith(
+      pages: [page],
+      components: [for (final coil in coils) coil.component],
+    ),
+    page,
+    {
+      for (final device in page.devices) device.id,
+      for (final g in page.graphics) g.id,
+    },
+    name: 'Drive',
+    variant: 'A',
+  );
+  final e = ProjectEngine(base.copyWith(blockDefinitions: [original]));
+  e.execute([
+    InsertBlock(
+      's',
+      original.revisionId,
+      SymbolTransform(origin: original.source.anchor),
+    ),
+  ]);
+  final next = original.revise(
+    source: BlockDefinition.withText(original.source, {
+      'c0': BlockTextTemplate(['Changed'], []),
+    }),
+  );
+  e.execute([DefineBlock(next, basedOn: original.revisionId)]);
+  return e.project;
+}
+
 void main() {
-  test(
-    'bulk and dense previews yield throughout expansion, checks and review',
-    () async {
-      final original = manyBlockSheets(300);
-      for (final count in [0, 300, 1800]) {
+  late final original = manyBlockSheets(300);
+  for (final (count, labels) in [
+    (0, 0),
+    (300, 0),
+    (1800, 0),
+    (360, 0),
+    (360, 5000),
+  ]) {
+    final scenario =
+        count == 0 ? '300 sheets' : '$count coils with $labels labels';
+    test(
+      'preview yields throughout expansion, checks and review of $scenario',
+      () async {
+        final large = count == 360 ? _largeOccurrence(labels) : null;
         for (var i = 0; i < 3; i++) {
-          final source = count == 0 ? original : _dense(original, count);
+          final source =
+              large ?? (count == 0 ? original : _dense(original, count));
           final operation = UpdateBlock(
             source.pages.map((p) => p.blocks.single.id),
           );
@@ -86,9 +152,10 @@ void main() {
           final maxGap = gaps.last,
               p95 = gaps[((gaps.length - 1) * .95).round()];
           debugPrint(
-            'Preview ${source.pages.length} sheets, ${source.components.length} coils, pass ${i + 1}, next event $event ms, longest gap ${maxGap / 1000} ms, p95 ${p95 / 1000} ms, ${gaps.length} ticks in ${clock.elapsedMilliseconds} ms',
+            'Preview ${source.pages.length} sheets, ${source.components.length} coils, $labels labels, pass ${i + 1}, next event $event ms, longest gap ${maxGap / 1000} ms, p95 ${p95 / 1000} ms, ${gaps.length} ticks in ${clock.elapsedMilliseconds} ms',
           );
           expect(event, lessThan(100));
+          expect(p95, lessThan(17000));
           expect(maxGap, lessThan(100000));
           expect(gaps.length, greaterThan(3));
           expect(result.commands, hasLength(2 * source.pages.length));
@@ -105,7 +172,31 @@ void main() {
             expect(engine.project.sameContent(after), isTrue);
           }
         }
-      }
+      },
+    );
+  }
+
+  test(
+    'cancellation interrupts the rendering of a single large instance',
+    () async {
+      final source = _largeOccurrence(5000);
+      final operation = UpdateBlock([source.pages.single.blocks.single.id]);
+      var checks = 0, events = 0;
+      var described = false;
+      final timer = Timer.periodic(
+        const Duration(milliseconds: 1),
+        (_) => events++,
+      );
+      addTearDown(timer.cancel);
+      await expectLater(
+        prepareBlockUpdate(source, operation, (a, b) {
+          described = true;
+          return BlockReview.prepare(a, b);
+        }, cancelled: () => ++checks > 80 && events > 1),
+        throwsA(same(staleBlock)),
+      );
+      expect(described, isFalse);
+      expect(source.components.first.description, isNot('Changed'));
     },
   );
 

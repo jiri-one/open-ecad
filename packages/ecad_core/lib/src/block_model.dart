@@ -549,8 +549,26 @@ final class BlockDefinition {
     Map<String, String> keys = const {},
     String Function(BlockTextTemplate)? render,
     Map<String, String> overrides = const {},
-  }) {
-    if (fields.isEmpty && overrides.isEmpty) return source;
+  }) =>
+      _textSteps(
+        source,
+        fields,
+        keys: keys,
+        render: render,
+        overrides: overrides,
+      ).last!;
+
+  static Iterable<SchematicSelection?> _textSteps(
+    SchematicSelection source,
+    Map<String, BlockTextTemplate> fields, {
+    Map<String, String> keys = const {},
+    String Function(BlockTextTemplate)? render,
+    Map<String, String> overrides = const {},
+  }) sync* {
+    if (fields.isEmpty && overrides.isEmpty) {
+      yield source;
+      return;
+    }
     String text(String id, String fallback) {
       final key = keys[id] ?? id;
       if (overrides[key] case final text?) return text;
@@ -560,23 +578,25 @@ final class BlockDefinition {
           : render?.call(binding) ?? binding.original;
     }
 
-    return SchematicSelection(
+    var work = 0;
+    final components = <Component>[];
+    for (final c in source.data.components) {
+      final value = text(c.id, c.description);
+      components.add(
+        value == c.description ? c : c.copyWith(description: value),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final graphics = <DrawingElement>[];
+    for (final g in source.sheet.graphics) {
+      final value = g.kind == DrawingKind.text ? text(g.id, g.text) : g.text;
+      graphics.add(value == g.text ? g : g.copyWith(text: value));
+      if (++work % 64 == 0) yield null;
+    }
+    yield SchematicSelection(
       source.data.copyWith(
-        components: [
-          for (final c in source.data.components)
-            c.copyWith(description: text(c.id, c.description)),
-        ],
-        pages: [
-          source.sheet.copyWith(
-            graphics: [
-              for (final g in source.sheet.graphics)
-                if (g.kind == DrawingKind.text)
-                  g.copyWith(text: text(g.id, g.text))
-                else
-                  g,
-            ],
-          ),
-        ],
+        components: components,
+        pages: [source.sheet.copyWith(graphics: graphics)],
       ),
       source.anchor,
       pairs: source.pairs,
@@ -610,7 +630,13 @@ final class BlockDefinition {
     Map<String, Object> values,
     String language, {
     bool initial = true,
-  }) => withText(
+  }) => renderSteps(values, language, initial: initial).last!;
+
+  Iterable<SchematicSelection?> renderSteps(
+    Map<String, Object> values,
+    String language, {
+    bool initial = true,
+  }) => _textSteps(
     source,
     templates,
     keys: keys,
@@ -656,7 +682,7 @@ final class BlockDefinition {
     initialOverrides: initialOverrides ?? this.initialOverrides,
   );
 
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({bool includeContent = true}) => {
     'familyId': familyId,
     'variantId': variantId,
     'revisionId': revisionId,
@@ -665,7 +691,7 @@ final class BlockDefinition {
     if (sourceRevisionId != revisionId) 'sourceRevisionId': sourceRevisionId,
     'name': name,
     'variant': variant,
-    'content': source.data.toJson(),
+    'content': includeContent ? source.data.toJson() : null,
     'anchor': source.anchor.toJson(),
     'pairs': source.pairs,
     'keys': keys,
@@ -1197,6 +1223,7 @@ Iterable<void> validateBlockSteps(EcadProject project) sync* {
   yield* index._read(project);
   // Local deletion must survive until the next merge or save.
   for (final e in index.slots.entries) {
+    if (++count % 64 == 0) yield null;
     if (allIds.contains(e.key) && members[e.key] != e.value) throw invalidBlock;
   }
   for (final page in project.pages) {
@@ -1218,6 +1245,7 @@ final class BlockEditIndex {
   }
 
   Iterable<void> _read(EcadProject project) sync* {
+    var work = 0;
     if (project.blockDefinitions.isEmpty &&
         project.pages.every((page) => page.blocks.isEmpty))
       return;
@@ -1246,6 +1274,7 @@ final class BlockEditIndex {
         String actual(String id) =>
             instance.ids[d.key(id)] ?? (throw invalidBlock);
         for (final e in d._types.entries) {
+          if (++work % 64 == 0) yield null;
           final value = actual(e.key);
           final (type, parent) = e.value;
           final onSheet = parent == d.source.sheet.id;

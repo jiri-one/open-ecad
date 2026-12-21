@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
@@ -299,7 +299,10 @@ class _BlocksState extends State<_Blocks> {
     checking = false;
     final op = commands.single;
     if (op is UpdateBlock &&
-        (op.instances.length > 1 ||
+        (kIsWeb ||
+            op.instances.length > 1 ||
+            page.graphics.length > 200 ||
+            project.blockDefinitions.any((d) => d.members.length > 200) ||
             project.pages.length > 20 ||
             project.components.length > 200)) {
       checkBatch(op, action, info, generation);

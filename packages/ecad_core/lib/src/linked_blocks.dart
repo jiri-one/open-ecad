@@ -48,21 +48,57 @@ LinkedPlacement prepareLinkedBlock(
   SymbolTransform? pose,
   BlockInstance? previous,
   String? renderLanguage,
-}) {
+}) =>
+    _placementSteps(
+      project,
+      sheet,
+      definition,
+      values: values,
+      pose: pose,
+      previous: previous,
+      renderLanguage: renderLanguage,
+    ).last!;
+
+Iterable<Null> _collect<T extends Object>(
+  Iterable<T?> steps,
+  void Function(T) result,
+) sync* {
+  for (final item in steps) {
+    if (item == null) {
+      yield null;
+    } else {
+      result(item);
+    }
+  }
+}
+
+Iterable<LinkedPlacement?> _placementSteps(
+  EcadProject project,
+  Sheet sheet,
+  BlockDefinition definition, {
+  Map<String, Object> values = const {},
+  SymbolTransform? pose,
+  BlockInstance? previous,
+  String? renderLanguage,
+}) sync* {
   if (sheet.locked)
     throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
   final resolved = definition.resolve(values);
-  final ids = <String, String>{
-    for (final source in definition.members)
-      if (previous?.ids[definition.key(source)] case final existing?)
-        source: existing,
-  };
+  var work = 0;
+  final ids = <String, String>{};
+  if (previous != null) {
+    for (final source in definition.members) {
+      final existing = previous.ids[definition.key(source)];
+      if (existing != null) ids[source] = existing;
+      if (++work % 64 == 0) yield null;
+    }
+  }
   final mappedArticles = <String, String>{};
   final language = renderLanguage ?? project.documentLanguage;
-  final rendered = definition.render(
-    resolved,
-    language,
-    initial: previous == null,
+  late final SchematicSelection rendered;
+  yield* _collect(
+    definition.renderSteps(resolved, language, initial: previous == null),
+    (value) => rendered = value,
   );
   final bound = {
     for (final p in definition.parameters)
@@ -86,24 +122,38 @@ LinkedPlacement prepareLinkedBlock(
             .map((p) => p.initial)
             .whereType<String>(),
   );
-  final copy = SchematicSelection(
-    rendered.data.copyWith(
-      components: sourceComponents,
-      articles: [
-        for (final a in rendered.data.articles)
-          if (needed.contains(a.id)) a,
-      ],
+  final selection =
+      bound.isEmpty && needed.length == rendered.data.articles.length
+          ? rendered
+          : SchematicSelection(
+            rendered.data.copyWith(
+              components: sourceComponents,
+              articles: [
+                for (final a in rendered.data.articles)
+                  if (needed.contains(a.id)) a,
+              ],
+            ),
+            rendered.anchor,
+            pairs: rendered.pairs,
+          );
+  late final SchematicCopy copy;
+  yield* _collect(
+    selection.prepareBlockSteps(
+      project,
+      sheet,
+      sameDocument: false,
+      memberIds: ids,
+      mappedArticles: mappedArticles,
     ),
-    rendered.anchor,
-    pairs: rendered.pairs,
-  ).prepareBlock(
-    project,
-    sheet,
-    sameDocument: false,
-    memberIds: ids,
-    mappedArticles: mappedArticles,
+    (value) => copy = value,
   );
-  final mapped = {for (final e in ids.entries) definition.key(e.key): e.value};
+  final mapped = definition.keys.isEmpty ? ids : <String, String>{};
+  if (definition.keys.isNotEmpty) {
+    for (final e in ids.entries) {
+      mapped[definition.key(e.key)] = e.value;
+      if (++work % 64 == 0) yield null;
+    }
+  }
   final articles = <String, String>{}, signals = <String, String>{};
   for (final param in definition.parameters) {
     if (!param.binding || !resolved.containsKey(param.key)) continue;
@@ -127,21 +177,25 @@ LinkedPlacement prepareLinkedBlock(
       signals[id] = value;
     }
   }
-  final components = {
-    for (final c in copy.preview.components)
-      c.id: c.copyWith(
-        articleId: articles[c.id] ?? c.articleId,
-        electrical:
-            signals.isEmpty
-                ? c.electrical
-                : c.electrical?.copyWith(
-                  terminals: [
-                    for (final t in c.electrical!.terminals)
-                      t.copyWith(signal: signals[t.id]),
-                  ],
-                ),
-      ),
-  };
+  final components = <String, Component>{};
+  for (final c in copy.preview.components) {
+    components[c.id] =
+        signals.isEmpty && !articles.containsKey(c.id)
+            ? c
+            : c.copyWith(
+              articleId: articles[c.id] ?? c.articleId,
+              electrical:
+                  signals.isEmpty
+                      ? c.electrical
+                      : c.electrical?.copyWith(
+                        terminals: [
+                          for (final t in c.electrical!.terminals)
+                            t.copyWith(signal: signals[t.id]),
+                        ],
+                      ),
+            );
+    if (++work % 32 == 0) yield null;
+  }
   final localArticles = ArticleRelations(project).usedBy(components.values);
   final anchor = definition.source.anchor;
   final transform = pose ?? SymbolTransform(origin: anchor);
@@ -154,16 +208,23 @@ LinkedPlacement prepareLinkedBlock(
     transform: transform,
   );
   final original = copy.preview.pages.single;
-  final placed = transformBlock(
-    original,
-    SymbolTransform(
-      origin: transform.origin - transform.vector(anchor),
-      rotation: transform.rotation,
-      mirrored: transform.mirrored,
+  for (final _ in AutoConnect.prepare(original)) {
+    yield null;
+  }
+  late final ({Sheet sheet, BlockWiring? wiring}) placed;
+  yield* _collect(
+    transformBlockSteps(
+      original,
+      SymbolTransform(
+        origin: transform.origin - transform.vector(anchor),
+        rotation: transform.rotation,
+        mirrored: transform.mirrored,
+      ),
+      block: BlockWiring(original),
     ),
-    block: BlockWiring(original),
+    (value) => placed = value,
   );
-  return LinkedPlacement._(
+  yield LinkedPlacement._(
     copy.preview.copyWith(
       components: components.values.toList(),
       articles:

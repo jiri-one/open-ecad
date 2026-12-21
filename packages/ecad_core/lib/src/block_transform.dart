@@ -9,7 +9,19 @@ import 'schematic_selection.dart';
   Sheet sheet,
   SymbolTransform transform, {
   BlockWiring? block,
-}) {
+}) => transformBlockSteps(sheet, transform, block: block).last!;
+
+Iterable<({Sheet sheet, BlockWiring? wiring})?> transformBlockSteps(
+  Sheet sheet,
+  SymbolTransform transform, {
+  BlockWiring? block,
+}) sync* {
+  if (transform.origin == Vec2.zero &&
+      transform.rotation == 0 &&
+      !transform.mirrored) {
+    yield (sheet: sheet, wiring: block);
+    return;
+  }
   ContinuationMarker marker(ContinuationMarker m) {
     final next = m
         .facing(transform.side(m.direction))
@@ -85,41 +97,63 @@ import 'schematic_selection.dart';
     );
   }
 
+  var work = 0;
+  final devices = <Device>[];
+  for (final d in sheet.devices) {
+    devices.add(transform.transformDevice(d));
+    if (++work % 32 == 0) yield null;
+  }
+  final graphics = <DrawingElement>[];
+  for (final g in sheet.graphics) {
+    graphics.add(graphic(g));
+    if (++work % 32 == 0) yield null;
+  }
+  final wires = <Wire>[];
+  for (final w in sheet.wires) {
+    wires.add(
+      w.copyWith(
+        from: endpoint(w.from),
+        to: endpoint(w.to),
+        waypoints: w.waypoints.map(transform.toWorld).toList(),
+        fromLeadLimit: w.fromLeadLimit,
+        toLeadLimit: w.toLeadLimit,
+      ),
+    );
+    if (++work % 32 == 0) yield null;
+  }
+  final corners = <ConnectionCorner>[];
+  for (final c in sheet.corners) {
+    corners.add(
+      c.copyWith(
+        manualPorts: ManualPorts(c.manualPorts.ids.map(arm)),
+        position: transform.toWorld(c.position),
+        orientation: CornerOrientation.values.singleWhere(
+          (o) =>
+              c.kind == JunctionKind.corner
+                  ? o.a ==
+                      transform.vector(
+                        transform.mirrored ? c.orientation.b : c.orientation.a,
+                      )
+                  : o.b == transform.vector(c.orientation.b),
+        ),
+      ),
+    );
+    if (++work % 32 == 0) yield null;
+  }
+  final continuations = <ContinuationMarker>[];
+  for (final m in sheet.continuations) {
+    continuations.add(marker(m));
+    if (++work % 32 == 0) yield null;
+  }
   final changed = sheet.copyWith(
     blocks: [for (final b in sheet.blocks) b.transformed(transform)],
-    devices: sheet.devices.map(transform.transformDevice).toList(),
-    continuations: sheet.continuations.map(marker).toList(),
-    corners: [
-      for (final c in sheet.corners)
-        c.copyWith(
-          manualPorts: ManualPorts(c.manualPorts.ids.map(arm)),
-          position: transform.toWorld(c.position),
-          orientation: CornerOrientation.values.singleWhere(
-            (o) =>
-                c.kind == JunctionKind.corner
-                    ? o.a ==
-                        transform.vector(
-                          transform.mirrored
-                              ? c.orientation.b
-                              : c.orientation.a,
-                        )
-                    : o.b == transform.vector(c.orientation.b),
-          ),
-        ),
-    ],
-    wires: [
-      for (final w in sheet.wires)
-        w.copyWith(
-          from: endpoint(w.from),
-          to: endpoint(w.to),
-          waypoints: w.waypoints.map(transform.toWorld).toList(),
-          fromLeadLimit: w.fromLeadLimit,
-          toLeadLimit: w.toLeadLimit,
-        ),
-    ],
-    graphics: sheet.graphics.map(graphic).toList(),
+    devices: devices,
+    continuations: continuations,
+    corners: corners,
+    wires: wires,
+    graphics: graphics,
   );
-  return (
+  yield (
     sheet: changed,
     wiring: transform.mirrored ? block?.remap(endpoint) : block,
   );

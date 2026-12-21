@@ -66,14 +66,15 @@ Iterable<Null> _mergeMembers<T>(
     }
     final target = incoming.remove(key);
     _Json normalize(T value) => encode(localize?.call(value, item) ?? value);
+    final current = encode(item);
     final merged = _merge(
       key,
       normalize(from),
-      encode(item),
+      current,
       target == null ? null : normalize(target),
     );
     if (merged != null)
-      result.add(sameJson(merged, encode(item)) ? item : decode(merged));
+      result.add(sameJson(merged, current) ? item : decode(merged));
   }
   for (final e in original.entries) {
     if (++work % 32 == 0) yield null;
@@ -104,11 +105,11 @@ Iterable<Null> _refresh(
   final old = project.blockRevision(instance.revisionId);
   final next = project.latestBlocks[old.variantId]!;
   final pose = instance.transform;
-  LinkedPlacement projectRevision(
+  Iterable<LinkedPlacement?> projectRevision(
     BlockDefinition d,
     Map<String, Object> values, {
     String? language,
-  }) => prepareLinkedBlock(
+  }) => _placementSteps(
     project,
     sheet,
     d,
@@ -118,10 +119,10 @@ Iterable<Null> _refresh(
     values: values,
   );
   yield null;
-  final before = projectRevision(
-    old,
-    instance.values,
-    language: instance.language,
+  late final LinkedPlacement before, after;
+  yield* _collect(
+    projectRevision(old, instance.values, language: instance.language),
+    (value) => before = value,
   );
   yield null;
   for (final key in request.defaults) {
@@ -130,12 +131,15 @@ Iterable<Null> _refresh(
       throw EcadException(Msg.blockParameter(key), code: 'block_parameter');
     }
   }
-  final after = projectRevision(next, {
-    for (final p in next.parameters)
-      if (!request.defaults.contains(p.key))
-        if (instance.values[p.key] case final v?) p.key: v,
-    ...request.values,
-  });
+  yield* _collect(
+    projectRevision(next, {
+      for (final p in next.parameters)
+        if (!request.defaults.contains(p.key))
+          if (instance.values[p.key] case final v?) p.key: v,
+      ...request.values,
+    }),
+    (value) => after = value,
+  );
   yield null;
   for (final _ in AutoConnect.prepare(after.sheet)) {
     yield null;
@@ -232,12 +236,12 @@ Iterable<Null> _refresh(
       throw blockPinConflict(e.key);
   }
   final pinNames = {for (final e in previousPins.entries) e.value: e.key};
-  final originalObjects = {
-    for (final id in old.source.objectIds) instance.ids[old.key(id)]!,
+  Set<String> owners(Sheet page) => {
+    for (final d in page.devices) d.id,
+    for (final m in page.continuations) m.id,
+    for (final c in page.corners) c.id,
   };
-  final newObjects = {
-    for (final id in next.source.objectIds) after.instance.ids[next.key(id)]!,
-  };
+  final originalObjects = owners(a), newObjects = owners(b);
   final originalWires = {for (final w in a.wires) w.id};
   final targetWires = {for (final w in b.wires) w.id};
   final assigned = <WireEndpoint, String>{};

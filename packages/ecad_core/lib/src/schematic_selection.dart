@@ -549,8 +549,29 @@ class SchematicSelection {
     required bool sameDocument,
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
-  }) {
-    requireValidProject(data);
+  }) =>
+      prepareBlockSteps(
+        project,
+        target,
+        sameDocument: sameDocument,
+        memberIds: memberIds,
+        mappedArticles: mappedArticles,
+      ).last!;
+
+  Iterable<SchematicCopy?> prepareBlockSteps(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) sync* {
+    for (final _ in validateProjectStructure(data)) {
+      yield null;
+    }
+    yield* SheetRouting(sheet).prepareGeometry();
+    for (final _ in AutoConnect.prepare(sheet)) {
+      yield null;
+    }
     final free = SheetRouting(sheet).ports.keys.toSet();
     for (final wire in AutoConnect.wires(sheet)) {
       free.remove(wire.from);
@@ -574,7 +595,7 @@ class SchematicSelection {
       pages: [fragment.copyWith(blocks: const [])],
     );
     // Sharing a continuation with the source would join two copies electrically.
-    return SchematicSelection(isolated, anchor).prepareCopy(
+    yield* SchematicSelection(isolated, anchor)._copySteps(
       project,
       target,
       sameDocument: sameDocument,
@@ -617,7 +638,27 @@ class SchematicSelection {
     bool independentLinks = false,
     Map<String, String>? memberIds,
     Map<String, String>? mappedArticles,
-  }) {
+  }) =>
+      _copySteps(
+        project,
+        target,
+        sameDocument: sameDocument,
+        wholeSheet: wholeSheet,
+        independentLinks: independentLinks,
+        memberIds: memberIds,
+        mappedArticles: mappedArticles,
+      ).last!;
+
+  Iterable<SchematicCopy?> _copySteps(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+    bool wholeSheet = false,
+    bool independentLinks = false,
+    Map<String, String>? memberIds,
+    Map<String, String>? mappedArticles,
+  }) sync* {
+    var work = 0;
     final updating = memberIds != null && memberIds.isNotEmpty;
     String allocate(String key, String prefix) =>
         memberIds?.putIfAbsent(key, () => newId(prefix)) ?? newId(prefix);
@@ -691,6 +732,7 @@ class SchematicSelection {
         for (final f in c.electrical?.functions ?? <ComponentFunction>[])
           f.id: allocate(f.id, 'function'),
     };
+    yield null;
     final names = LocalDesignationSequence(project);
     late final cableNames = LocalDesignationSequence(project, cables: true);
     LocalDesignationSequence namesFor(Component c) =>
@@ -699,6 +741,7 @@ class SchematicSelection {
     ComponentReference incoming(String local) =>
         ComponentReference(context: target.structure, localDesignation: local);
     for (final c in data.components) {
+      if (++work % 32 == 0) yield null;
       if (c.terminal != null) continue;
       final local =
           c.reference?.localDesignation ??
@@ -841,6 +884,7 @@ class SchematicSelection {
       );
       components.add(copy);
       commands.add(AddComponent(copy));
+      if (++work % 16 == 0) yield null;
     }
     final electricalLinks = data.electricalLinks.remap(componentIds, terminals);
     commands.addAll(electricalLinks.bridges.map(AddTerminalBridge.new));
@@ -886,13 +930,17 @@ class SchematicSelection {
         linkIds[link.id] = copy.id;
       }
     }
-    final ids = {
+    final ids = <String, String>{};
+    for (final g in sheet.graphics) {
+      ids[g.id] = allocate(g.id, 'graphic');
+      if (++work % 64 == 0) yield null;
+    }
+    ids.addAll({
       for (final d in sheet.devices) d.id: allocate(d.id, 'device'),
       for (final m in sheet.continuations) m.id: allocate(m.id, 'marker'),
       for (final c in sheet.corners) c.id: allocate(c.id, 'corner'),
-      for (final g in sheet.graphics) g.id: allocate(g.id, 'graphic'),
       for (final w in sheet.wires) w.id: allocate(w.id, 'wire'),
-    };
+    });
     WireEndpoint endpoint(WireEndpoint e) => switch (e) {
       TerminalRef e => TerminalRef(
         deviceId: ids[e.deviceId]!,
@@ -902,7 +950,7 @@ class SchematicSelection {
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
     final pairGroups = <String, String>{};
-    final mapped = {
+    late final mapped = {
       ...componentIds,
       ...terminals,
       ...functions,
@@ -931,6 +979,45 @@ class SchematicSelection {
       );
     }
 
+    final devices = <Device>[];
+    for (final d in sheet.devices) {
+      devices.add(
+        d.copyWith(
+          id: ids[d.id],
+          componentId: componentIds[d.componentId],
+          functionId: functions[d.functionId],
+          symbol: switch (d.symbol) {
+            BuiltinSymbolSpec s => s.copyWith(
+              bindings: s.bindings.map((k, v) => MapEntry(k, terminals[v]!)),
+            ),
+            TerminalSymbolSpec s => s.copyWith(
+              terminalId: terminals[s.terminalId]!,
+            ),
+            PortBlockSpec s => s.copyWith(
+              ports: [
+                for (final p in s.ports)
+                  p.copyWith(terminalId: terminals[p.terminalId]),
+              ],
+            ),
+          },
+        ),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final graphics = <DrawingElement>[];
+    for (final g in sheet.graphics) {
+      graphics.add(
+        (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
+      );
+      if (++work % 32 == 0) yield null;
+    }
+    final wires = <Wire>[];
+    for (final w in sheet.wires) {
+      wires.add(
+        w.copyWith(id: ids[w.id]!, from: endpoint(w.from), to: endpoint(w.to)),
+      );
+      if (++work % 32 == 0) yield null;
+    }
     final cloned = Sheet(
       blocks: sheet.blocks.map(cloneBlock).toList(),
       id: target.id,
@@ -938,28 +1025,7 @@ class SchematicSelection {
       number: target.number,
       type: target.type,
       mountingView: view?.copyWith(layoutId: layout!.id),
-      devices: [
-        for (final d in sheet.devices)
-          d.copyWith(
-            id: ids[d.id],
-            componentId: componentIds[d.componentId],
-            functionId: functions[d.functionId],
-            symbol: switch (d.symbol) {
-              BuiltinSymbolSpec s => s.copyWith(
-                bindings: s.bindings.map((k, v) => MapEntry(k, terminals[v]!)),
-              ),
-              TerminalSymbolSpec s => s.copyWith(
-                terminalId: terminals[s.terminalId]!,
-              ),
-              PortBlockSpec s => s.copyWith(
-                ports: [
-                  for (final p in s.ports)
-                    p.copyWith(terminalId: terminals[p.terminalId]),
-                ],
-              ),
-            },
-          ),
-      ],
+      devices: devices,
       continuations: [
         for (final m in sheet.continuations)
           m.copyWith(
@@ -973,18 +1039,8 @@ class SchematicSelection {
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
       drawingLayers: target.drawingLayers,
-      graphics: [
-        for (final g in sheet.graphics)
-          (wholeSheet ? g : _graphicOn(g, target)).copyWith(id: ids[g.id]),
-      ],
-      wires: [
-        for (final w in sheet.wires)
-          w.copyWith(
-            id: ids[w.id]!,
-            from: endpoint(w.from),
-            to: endpoint(w.to),
-          ),
-      ],
+      graphics: graphics,
+      wires: wires,
     );
     final preview = EcadProject(
       id: 'clipboard-preview',
@@ -1015,7 +1071,7 @@ class SchematicSelection {
         ),
         cloned,
       );
-    return (
+    yield (
       preview: preview,
       dependencies: commands,
       selectedIds: ids.values.toSet(),

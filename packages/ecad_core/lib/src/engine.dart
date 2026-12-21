@@ -165,7 +165,7 @@ final class _BlockBudget {
   Future<void> run(Iterable<void> steps) async {
     for (final _ in steps) {
       check();
-      if (watch.elapsedMicroseconds >= 6000) await pause();
+      if (watch.elapsedMicroseconds >= 4000) await pause();
     }
   }
 }

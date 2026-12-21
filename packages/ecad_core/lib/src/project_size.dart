@@ -19,19 +19,7 @@ void requireProjectFileSize(EcadProject project) {
 
 Iterable<void> prepareProjectFileSize(EcadProject project) sync* {
   for (final measure in [_FileSize.estimate, _FileSize.exact]) {
-    // Renumbering can replace every component while keeping every sheet.
-    for (final component in project.components) {
-      measure._bytes[component] ??= measure._size(component.toJson());
-      yield null;
-    }
-    for (final sheet in project.pages) {
-      if (measure._bytes[sheet] != null) continue;
-      yield* measure._prepareSheet(sheet);
-      measure._bytes[sheet] ??= measure._measure(
-        (items) => sheet._json(items, expand: measure._exact),
-      );
-      yield null;
-    }
+    yield* measure._prepare(project);
     if (measure.project(project) <= ProjectLimits.maxFileBytes) return;
   }
   requireProjectFileSize(project);
@@ -73,6 +61,31 @@ class _FileSize {
       if (total > ProjectLimits.maxFileBytes) break;
     }
     return total;
+  }
+
+  Iterable<void> _prepare(EcadProject project) sync* {
+    if (_bytes[project] != null) return;
+    for (final block in project.blockDefinitions) {
+      if (_bytes[block] != null) continue;
+      final data = block.source.data;
+      yield* _prepare(data);
+      _bytes[block] ??=
+          _size(block.toJson(includeContent: false)) -
+          _size(null) +
+          this.project(data);
+      yield null;
+    }
+    // Renumbering can replace every component while keeping every sheet.
+    for (final component in project.components) {
+      _bytes[component] ??= _size(component.toJson());
+      yield null;
+    }
+    for (final sheet in project.pages) {
+      if (_bytes[sheet] != null) continue;
+      yield* _prepareSheet(sheet);
+      _bytes[sheet] ??= _measure((items) => sheet._json(items, expand: _exact));
+      yield null;
+    }
   }
 
   Iterable<void> _prepareSheet(Sheet sheet) sync* {
