@@ -355,6 +355,20 @@ void main() {
       ('list_wiring_ports', component),
       ('list_net_terminals', net),
       ('list_net_wires', net),
+      (
+        'preview_wire_numbering',
+        {
+          'prefix': 'W',
+          'digits': 3,
+          'start': 10,
+          'step': 10,
+          'fixed': [
+            {'wireId': 'wire_contact', 'number': 'W010'},
+          ],
+          'reserved': ['W020'],
+          'limit': 1,
+        },
+      ),
       ('list_physical_connections', {...net, 'limit': 1}),
       ('list_connection_targets', {'wireId': 'wire_contact'}),
       ('list_continuations', {'fromMarkerId': 'marker_a'}),

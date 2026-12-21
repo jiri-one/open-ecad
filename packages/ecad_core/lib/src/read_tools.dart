@@ -504,25 +504,29 @@ class ProjectReadTools {
           fixed: args['fixed'] as List<FixedWireNumber>? ?? const [],
           reserved: args['reserved'] as List<String>? ?? const [],
         );
-        rows = plan
-            .rowsFor(project)
-            .where((row) => sheetId == null || row.target.sheet.id == sheetId)
-            .map(
-              (row) => {
-                'sheetId': row.target.sheet.id,
-                'firstWireId': row.target.firstWireId,
-                'stepCount': row.target.path.steps.length,
-                'closed': row.target.path.closed,
-                'number': row.number,
-                'fixed': row.fixed,
-                'position': row.target.position.toJson(),
-                if (row.target.address case final address?)
-                  'address': address.label,
-                if (row.target.path.from case final from?)
-                  'from': from.toJson(),
-                if (row.target.path.to case final to?) 'to': to.toJson(),
-              },
-            );
+        final assignments = plan.rowsFor(project);
+        return page(
+          QueryPage.fromRows(
+            project,
+            window,
+            sheetId == null
+                ? assignments
+                : assignments.where((row) => row.target.sheet.id == sheetId),
+          ),
+          (row) => {
+            'sheetId': row.target.sheet.id,
+            'firstWireId': row.target.firstWireId,
+            'stepCount': row.target.path.steps.length,
+            'closed': row.target.path.closed,
+            'number': row.number,
+            'fixed': row.fixed,
+            'position': row.target.position.toJson(),
+            if (row.target.address case final address?)
+              'address': address.label,
+            if (row.target.path.from case final from?) 'from': from.toJson(),
+            if (row.target.path.to case final to?) 'to': to.toJson(),
+          },
+        );
       case 'preview_device_numbering':
         final numbering = DeviceNumbering(_resolver.project);
         final preview = numbering.preview(

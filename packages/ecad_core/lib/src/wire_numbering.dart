@@ -95,6 +95,7 @@ final class WireNumbering {
       targets.addAll(rows..sort(_compare));
       yield null;
     }
+    if (_targets != null) return;
     _targets = List.unmodifiable(targets);
     _byWire = byWire;
   }
@@ -199,7 +200,7 @@ final class WireNumbering {
         do {
           number = prefix + next.toString().padLeft(digits, '0');
           next += step;
-        } while (!used.add(number));
+        } while (used.contains(number));
       }
       rows.add((target: target, number: number, fixed: manual != null));
       yield null;

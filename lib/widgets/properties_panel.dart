@@ -14,6 +14,7 @@ import 'sheet_settings.dart';
 import 'terminal_editor.dart';
 import 'symbol_replacement.dart';
 import 'continuation_editor.dart';
+import 'wire_numbering.dart';
 
 Future<void> showDeviceProperties(
   BuildContext context,
@@ -474,6 +475,11 @@ class _WireDetails extends StatelessWidget {
       ...children,
       if (path != null) ...[
         const SizedBox(height: 16),
+        OutlinedButton(
+          onPressed: () => showWireNumbering(context, controller, path),
+          child: Text(l10n.wireNumberPreview),
+        ),
+        const SizedBox(height: 12),
         Text(l10n.localWireEnds, style: Theme.of(context).textTheme.titleSmall),
         if (path.closed)
           Text(l10n.closedWireLoop)

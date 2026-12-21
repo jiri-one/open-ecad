@@ -1493,6 +1493,143 @@ void main() {
   );
 
   test(
+    'wire numbers are fixed across pages, filters and both locales',
+    () async {
+      const tool = 'preview_wire_numbering';
+      const fixed = {'wireId': 'wire_contact', 'number': 'W010'};
+      const options = {
+        'start': 10,
+        'step': 10,
+        'prefix': 'W',
+        'digits': 3,
+        'fixed': [fixed],
+        'reserved': ['W020'],
+      };
+      final before = await file.readAsBytes();
+      for (final language in ['cs', 'en']) {
+        final client = await start(language: language);
+        final list = await client.send('tools/list');
+        final schema =
+            (list['tools'] as List).singleWhere(
+              (t) => t['name'] == tool,
+            )['inputSchema']['properties'];
+        expect(schema['fixed']['maxItems'], WireNumbering.maxInputs);
+        expect(schema['fixed']['items']['additionalProperties'], isFalse);
+        expect(schema['fixed']['items']['required'], ['wireId', 'number']);
+        expect(
+          schema['reserved']['items']['maxLength'],
+          WireNumbering.maxNumber,
+        );
+        expect(schema['digits']['maximum'], WireNumbering.maxDigits);
+        final first = await client.call(tool, {...options, 'limit': 1});
+        final coil = (first['items'] as List).single;
+        expect(coil['number'], 'W030');
+        expect(coil['fixed'], isFalse);
+        expect(coil['firstWireId'], 'wire_coil');
+        expect(coil['closed'], isFalse);
+        expect(coil['stepCount'], 1);
+        expect(first['nextOffset'], 1);
+        final second = await client.call(tool, {
+          ...options,
+          'offset': 1,
+          'limit': 1,
+        });
+        final automatic = (second['items'] as List).single;
+        expect(automatic['firstWireId'], startsWith('@auto:'));
+        expect(automatic['number'], 'W040');
+        expect(second['nextOffset'], 2);
+        final third = await client.call(tool, {
+          ...options,
+          'offset': 2,
+          'limit': 1,
+        });
+        final contact = (third['items'] as List).single;
+        expect(contact['number'], 'W010');
+        expect(contact['fixed'], isTrue);
+        expect(contact['firstWireId'], 'wire_contact');
+        expect(third, isNot(contains('nextOffset')));
+        expect(
+          await client.pages(tool, {...options, 'sheetId': 'sheet_control'}),
+          [coil, automatic],
+        );
+        expect(
+          await client.pages(tool, {...options, 'sheetId': 'sheet_contact'}),
+          [contact],
+        );
+        expect(
+          (await client.pages(tool, {
+            'sheetId': 'sheet_contact',
+          })).single['number'],
+          '3',
+        );
+        final pinned = await client.pages(tool, {
+          'fixed': [
+            {'wireId': automatic['firstWireId'], 'number': '1'},
+          ],
+        });
+        expect(pinned.map((row) => row['number']), ['2', '1', '3']);
+        final error = await client.call(tool, {
+          ...options,
+          'reserved': ['W010'],
+        }, 'wire_number_in_use');
+        expect(error['message'], Msg.wireNumberInUse('W010').render(language));
+        await client.call(tool, {
+          'fixed': [fixed, fixed],
+        }, 'duplicate_wire_target');
+        await client.call(tool, {
+          'fixed': [
+            {'wireId': 'missing', 'number': '1'},
+          ],
+        }, 'missing_wire');
+        await client.call(tool, {'sheetId': 'missing'}, 'missing_sheet');
+        for (final args in [
+          {'digits': 13},
+          {'start': 0},
+          {'step': 0.5},
+          {'prefix': 'W '},
+          {
+            'reserved': [''],
+          },
+          {
+            'reserved': ['a,b'],
+          },
+          {'reserved': List.filled(1001, '0')},
+          {'fixed': 'x'},
+          {
+            'fixed': [
+              {'number': '1'},
+            ],
+          },
+          {
+            'fixed': [
+              {'wireId': 'wire_coil', 'number': 1},
+            ],
+          },
+          {
+            'fixed': [
+              {...fixed, 'extra': true},
+            ],
+          },
+          {
+            'fixed': [
+              {...fixed, 'wireId': 'bad id'},
+            ],
+          },
+          {
+            'fixed': [
+              {...fixed, 'number': 'ä' * 65},
+            ],
+          },
+        ]) {
+          await client.call(tool, args, 'invalid_schema');
+        }
+        await client.close();
+      }
+      expect(await file.readAsBytes(), before);
+    },
+  );
+
+  test(
     'all query tools reject unadvertised fields and stale or invalid arguments',
     () async {
       final client = await start();
