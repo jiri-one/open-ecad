@@ -254,6 +254,22 @@
     }
   },
   "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
+  "lineCompareSource": "Differences from the source sheet",
+  "lineCurrent": "The overview matches the source sheet.",
+  "lineRefreshHint": "Refresh only the derived lines. Symbols, labels and manual drawings stay in place. Add or correct functions manually.",
+  "linePreviewRefresh": "Preview line refresh",
+  "lineRefresh": "Refresh lines",
+  "lineRefreshSummary": "Sheet {page} · Line changes {count}",
+  "@lineRefreshSummary": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "lineNoFunctions": "No supported power functions on analysed sheets.",
   "linePreviewSingle": "Preview single-line diagram",
   "linePreviewMulti": "Preview multi-line diagram",

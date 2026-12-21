@@ -97,7 +97,8 @@ bool _preservesWiring(EcadCommand command) => switch (command) {
   SetReferenceOverrides() ||
   SetMainFunction() ||
   SetPreferredOccurrence() ||
-  ReorderSheets() => true,
+  ReorderSheets() ||
+  RefreshLineView() => true,
   AddSheet(:final sheet, :final electricalLinks) =>
     electricalLinks.isEmpty &&
         sheet.wires.isEmpty &&

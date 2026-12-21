@@ -436,6 +436,38 @@ sealed class EcadCommand {
           );
         }
         return DeleteDevices(sheetId(), ids);
+      case 'refreshLineView':
+        fields({
+          'projectId',
+          'baseRevision',
+          'sourceFingerprint',
+          'sheetId',
+          'sourceId',
+          'before',
+          'added',
+          'updated',
+          'removed',
+        });
+        Iterable<DrawingElement> lines(String key) => jsonList(
+          map,
+          key,
+          max: ProjectLimits.maxGraphics,
+        ).map(DrawingElement.fromJson);
+        return RefreshLineView._(
+          projectId: jsonString(map, 'projectId', max: 128),
+          baseRevision: jsonInteger(map, 'baseRevision'),
+          fingerprint: jsonString(map, 'sourceFingerprint', max: 64),
+          sheetId: sheetId(),
+          sourceId: jsonString(map, 'sourceId', max: 128),
+          before: lines('before'),
+          added: lines('added'),
+          updated: lines('updated'),
+          removed: jsonList(
+            map,
+            'removed',
+            max: ProjectLimits.maxGraphics,
+          ).map((id) => jsonString({'id': id}, 'id', max: 128)),
+        );
       case 'addGraphics':
         fields({'sheetId', 'graphics'});
         final graphics = jsonList(
@@ -1139,6 +1171,93 @@ class Connect extends AddWire {
     'to': wire.to.toJson(),
     if (wire.waypoints.isNotEmpty)
       'via': wire.waypoints.map((p) => p.toJson()).toList(),
+  };
+}
+
+final class RefreshLineView extends EcadCommand {
+  RefreshLineView({
+    required EcadProject project,
+    required String sheetId,
+    required String sourceId,
+    required Iterable<DrawingElement> before,
+    required Iterable<DrawingElement> added,
+    required Iterable<DrawingElement> updated,
+    required Iterable<String> removed,
+  }) : this._(
+         projectId: project.id,
+         baseRevision: project.revision,
+         project: project,
+         sheetId: sheetId,
+         sourceId: sourceId,
+         before: before,
+         added: added,
+         updated: updated,
+         removed: removed,
+       );
+
+  RefreshLineView._({
+    required this.projectId,
+    required this.baseRevision,
+    required this.sheetId,
+    required this.sourceId,
+    EcadProject? project,
+    String? fingerprint,
+    required Iterable<DrawingElement> before,
+    required Iterable<DrawingElement> added,
+    required Iterable<DrawingElement> updated,
+    required Iterable<String> removed,
+  }) : _project = project,
+       _stored = fingerprint,
+       before = List.unmodifiable(before),
+       added = List.unmodifiable(added),
+       updated = List.unmodifiable(updated),
+       removed = List.unmodifiable(removed);
+
+  final String projectId, sheetId, sourceId;
+  final int baseRevision;
+  final List<DrawingElement> before, added, updated;
+  final List<String> removed;
+  final EcadProject? _project;
+  final String? _stored;
+
+  // Only an exported transaction loses the identity of the immutable snapshot.
+  late final String sourceFingerprint = _stored ?? _fingerprint(_project!);
+
+  static String _fingerprint(EcadProject project) {
+    late Digest result;
+    final sink = sha256.startChunkedConversion(
+      ChunkedConversionSink<Digest>.withCallback(
+        (chunks) => result = chunks.single,
+      ),
+    );
+    JsonUtf8Encoder().startChunkedConversion(sink)
+      ..add(canonicalJson(project.toJson()))
+      ..close();
+    return result.toString();
+  }
+
+  bool matchesSource(EcadProject project) =>
+      identical(_project, project) ||
+      sourceFingerprint == _fingerprint(project);
+
+  bool matchesLine(int index, DrawingElement line) =>
+      identical(before[index], line) ||
+      jsonEncode(before[index]) == jsonEncode(line);
+
+  int get count => added.length + updated.length + removed.length;
+
+  @override
+  Map<String, Object?> toJson() => {
+    'type': 'refreshLineView',
+    'projectId': projectId,
+    'baseRevision': baseRevision,
+    'sourceFingerprint': sourceFingerprint,
+    'sheetId': sheetId,
+    'sourceId': sourceId,
+    'before': [for (final g in before) g.toJson()],
+    'added': [for (final g in added) g.toJson()],
+    'updated': [for (final g in updated) g.toJson()],
+    'removed': removed,
   };
 }
 

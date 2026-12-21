@@ -89,6 +89,10 @@ class SchematicFragment extends SchematicSelection {
       'instance': instanceId,
       'fragment': sheet.id,
       'sourceSheet': sourceSheetId,
+      if (sheet.lineSourceId != null) ...{
+        'lineSourceId': sheet.lineSourceId,
+        'sheetType': sheet.type.name,
+      },
       if (cut) 'cut': true,
       'session': sessionId,
       'generation': generation,
@@ -155,6 +159,8 @@ class SchematicFragment extends SchematicSelection {
         'instance',
         'fragment',
         'sourceSheet',
+        'lineSourceId',
+        'sheetType',
         'cut',
         'session',
         'generation',
@@ -210,6 +216,14 @@ class SchematicFragment extends SchematicSelection {
           id: jsonString(map, 'fragment', max: 128),
           name: l10n.clipboard,
           number: '1',
+          type:
+              map.containsKey('sheetType')
+                  ? jsonSheetType(map, 'sheetType')
+                  : SheetType.multiLine,
+          lineSourceId:
+              map.containsKey('lineSourceId')
+                  ? jsonString(map, 'lineSourceId', max: 128)
+                  : null,
           devices: read('devices', Device.fromJson),
           continuations: read('markers', ContinuationMarker.fromJson),
           corners: read('corners', ConnectionCorner.fromJson),
@@ -426,7 +440,11 @@ class SchematicFragment extends SchematicSelection {
       electricalLinks: allocation.electricalLinks.plus(
         copy.preview.electricalLinks,
       ),
-      components: [...allocation.components, ...copy.preview.components],
+      components: [
+        ...allocation.components,
+        for (final c in copy.dependencies.whereType<AddComponent>())
+          c.component,
+      ],
       continuationLinks: [
         ...allocation.continuationLinks,
         ...copy.preview.continuationLinks,
