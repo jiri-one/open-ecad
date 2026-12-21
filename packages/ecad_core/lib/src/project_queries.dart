@@ -315,7 +315,7 @@ class ProjectQueries {
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
-    final key = designation == null ? null : referenceKey(designation);
+    final key = designation == null ? null : designationKey(designation);
     if (key == '') {
       throw const EcadException(
         Msg.designationRequired,
@@ -326,7 +326,8 @@ class ProjectQueries {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
           (cable == null || (c.cable != null) == cable) &&
-          (key == null || referenceKey(_resolver.fullDesignation(c)) == key) &&
+          (key == null ||
+              designationKey(_resolver.fullDesignation(c)) == key) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
           (articleId == null || c.articleId == articleId) &&

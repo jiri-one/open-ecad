@@ -89,7 +89,13 @@ class CabinetGuides {
     ProjectResolver resolver,
     Sheet sheet, {
     double minimumStroke = 0,
-  }) {
+  }) => prepare(resolver, sheet, minimumStroke: minimumStroke).last!;
+
+  static Iterable<CabinetGuides?> prepare(
+    ProjectResolver resolver,
+    Sheet sheet, {
+    double minimumStroke = 0,
+  }) sync* {
     final view = sheet.mountingView!;
     final transform = MountingTransform(sheet, view);
     final limit = _strokeLimit(transform, minimumStroke);
@@ -98,20 +104,31 @@ class CabinetGuides {
     if (old != null &&
         old.minimumStroke == limit &&
         identical(old._fonts, ExportFonts.loaded)) {
-      return old;
+      yield old;
+      return;
     }
-    final result = CabinetGuides(
+    final result = CabinetGuides._empty(
       resolver,
       resolver.layouts[view.layoutId]!,
       transform,
-      minimumStroke: minimumStroke,
+      limit,
     );
+    for (final _ in result._build(null)) {
+      yield null;
+    }
     if (minimumStroke <=
         ExportOptions.minimumWidthsMm.last / transform.paper.mmPerUnit) {
       cache[sheet] = result;
     }
-    return result;
+    yield result;
   }
+
+  CabinetGuides._empty(
+    this._resolver,
+    this.layout,
+    this._view,
+    this.minimumStroke,
+  );
 
   CabinetGuides._(
     this._resolver,
@@ -120,6 +137,10 @@ class CabinetGuides {
     CabinetGuides? original,
     this.minimumStroke,
   ) {
+    for (final _ in _build(original)) {}
+  }
+
+  Iterable<void> _build(CabinetGuides? original) sync* {
     final viewport = _view.view.viewport;
     final paper = _view.paper.paperBoundsUnits;
     final window =
@@ -141,19 +162,21 @@ class CabinetGuides {
     if (_view.view.projection.holesOnly) {
       _background = _DrawingObstacles(this);
       _metrics = {};
-      _CabinetCallouts(this).layout(null, const []);
+      yield* _CabinetCallouts(this).layout(null, const []);
       return;
     }
     if (!layout.marginsMm.isEmpty) {
       _outline('usable-area', layout.id, layout.usableArea, dashed: true);
     }
     for (final area in layout.keepoutsMm) {
+      yield null;
       if (!mountingOverlap(area, _window)) continue;
       _outline('mounting-zone', layout.id, area);
       _cross('mounting-zone', layout.id, area, dashed: true);
     }
     final changed = <RectUnits>[];
     for (final (i, p) in layout.placements.indexed) {
+      if (i % 16 == 0) yield null;
       final old = original?.layout.placements[i];
       final same = identical(old, p);
       final box = same ? original!._bounds[i] : _resolver.mountingBounds(p)!;
@@ -197,6 +220,7 @@ class CabinetGuides {
       }
     }
     for (final r in layout.rails) {
+      yield null;
       final area = r.bounds;
       if (!mountingOverlap(area, _window)) continue;
       _outline('din-rail', r.id, area);
@@ -221,7 +245,7 @@ class CabinetGuides {
     }
     _background = original?._background ?? _DrawingObstacles(this);
     _metrics = original?._metrics ?? {};
-    _CabinetCallouts(this).layout(original, changed);
+    yield* _CabinetCallouts(this).layout(original, changed);
   }
 
   static const labelSize = 9.0;
@@ -266,7 +290,8 @@ class CabinetGuides {
   final _clips = <(String, String), Rect>{};
   Rect? markClip(String kind, String id) => _clips[(kind, id)];
   double get _markStroke => math.max(.9, minimumStroke);
-  double get _border => math.max(1.5, minimumStroke) / 2 + .6;
+  double get _border =>
+      math.max(1.5, minimumStroke) / 2 + _PrintableBody.textMargin;
   Rect get printWindow => _clip.isEmpty ? Rect.zero : _clip;
 
   void _omit(

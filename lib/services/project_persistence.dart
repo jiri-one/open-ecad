@@ -93,17 +93,8 @@ class _PayloadTooLarge extends LocalizedFormatException {
   _PayloadTooLarge() : super(() => l10n.projectExceedsThe128MibLimit);
 }
 
-Object? _canonicalJson(Object? value) {
-  if (value is Map<String, Object?>) {
-    final keys = value.keys.toList()..sort();
-    return {for (final key in keys) key: _canonicalJson(value[key])};
-  }
-  if (value is List) return value.map(_canonicalJson).toList();
-  return value;
-}
-
 String _projectSource(EcadProject project) =>
-    jsonEncode(_canonicalJson(project.toJson()));
+    jsonEncode(canonicalJson(project.toJson()));
 
 EncodedProject _encodeProject(EcadProject project) {
   if (project.description.length > ProjectPersistence.maxFileBytes) {
@@ -281,6 +272,9 @@ WorkingCopy _decodeWorkingCopy((String, String) input) {
 
 ProjectEngine _createEngine(EcadProject project) =>
     ProjectEngine(project, allowMissingSymbols: true);
+
+ProjectEngine _decodeEngine(Uint8List bytes) =>
+    _createEngine(_decodeProjectBytes(bytes));
 
 bool _projectsMatch((EcadProject, EcadProject) input) =>
     _projectSource(input.$1) == _projectSource(input.$2);
@@ -476,10 +470,18 @@ class ProjectPersistence {
           ? computeLocalized(_encodeProject, project)
           : _encodeProject(project);
 
-  Future<ProjectEngine> prepareEngine(EcadProject project) async =>
-      _largeProject(project)
-          ? computeLocalized(_createEngine, project)
-          : _createEngine(project);
+  final _loadedEngines = Expando<ProjectEngine>();
+
+  Future<ProjectEngine> prepareEngine(EcadProject project) async {
+    if (_loadedEngines[project] case final engine?) {
+      // An engine belongs to exactly one editing session.
+      _loadedEngines[project] = null;
+      return engine;
+    }
+    return _largeProject(project)
+        ? computeLocalized(_createEngine, project)
+        : _createEngine(project);
+  }
 
   Future<bool> projectsMatch(EcadProject a, EcadProject b) async {
     if (identical(a, b)) return true;
@@ -509,13 +511,22 @@ class ProjectPersistence {
   Future<LoadedProject> loadPath(String path) async =>
       _load(await files.readPath(path));
 
-  Future<LoadedProject> _load(ProjectFileData file) async => LoadedProject(
-    file.bytes.length > _backgroundThreshold
-        ? await computeLocalized(_decodeProjectBytes, file.bytes)
-        : _decodeProjectBytes(file.bytes),
-    origin: file.origin,
-    fileName: file.origin?.path ?? file.name,
-  );
+  Future<LoadedProject> _load(ProjectFileData file) async {
+    final EcadProject project;
+    if (file.bytes.length > _backgroundThreshold) {
+      // A second isolate would copy the entire model and repeat validation.
+      final engine = await computeLocalized(_decodeEngine, file.bytes);
+      project = engine.project;
+      _loadedEngines[project] = engine;
+    } else {
+      project = _decodeProjectBytes(file.bytes);
+    }
+    return LoadedProject(
+      project,
+      origin: file.origin,
+      fileName: file.origin?.path ?? file.name,
+    );
+  }
 
   Future<SavedProjectFile?> saveTo(
     EcadProject project,

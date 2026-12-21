@@ -106,6 +106,8 @@ class _DrawingObstacles {
 typedef _Leader = ({Offset start, Offset end});
 
 class _PrintableBody {
+  static const textMargin = .6;
+
   _PrintableBody(Rect visible, double border, this.id, this.space)
     : bounds = visible.deflate(border) {
     if (!visible.isEmpty) space.reserve(visible.inflate(border), owner: id);
@@ -164,8 +166,12 @@ class _CabinetCallouts {
     );
   }
 
-  void layout(CabinetGuides? original, List<RectUnits> changed) {
+  Iterable<void> layout(
+    CabinetGuides? original,
+    List<RectUnits> changed,
+  ) sync* {
     for (final p in drawing.visible) {
+      yield null;
       printable[p.id] = _PrintableBody(
         bodies[p.id]!,
         drawing._border,
@@ -174,15 +180,21 @@ class _CabinetCallouts {
       );
     }
     for (final line in drawing._lines) {
+      yield null;
       if (line.kind == 'clearance') {
         underlay.reserve(drawing._stroke(line.a, line.b), owner: line.id);
       }
     }
-    final notes = _prepareMechanics(original, changed);
+    late List<_MechanicalNote> notes;
+    for (final step in _prepareMechanics(original, changed)) {
+      if (step != null) notes = step;
+      yield null;
+    }
     final fresh =
         original == null ? drawing.visible : _reuse(original, changed);
     final pending = <MountingPlacement>[];
     for (final p in fresh) {
+      yield null;
       final entry = resolver.mountingEntry(p);
       if (entry == null) continue;
       if (_entryMark(p, entry)) {
@@ -210,9 +222,11 @@ class _CabinetCallouts {
     }
     final external = <MountingPlacement>[];
     for (final p in fresh) {
+      yield null;
       if (!_designation(p, inside: true)) external.add(p);
     }
     for (final e in drawing._railLabels.entries) {
+      yield null;
       final label = e.value;
       if (label == null || !space.free(label.bounds)) {
         if (original == null) {
@@ -229,13 +243,15 @@ class _CabinetCallouts {
     }
     if (!drawing._view.view.projection.holesOnly) {
       for (final rail in drawing.layout.rails) {
+        yield null;
         if (mountingOverlap(rail.bounds, drawing._window)) {
           underlay.reserve(drawing._box(rail.bounds));
         }
       }
     }
-    _placeMechanics(notes, preview: original != null);
+    yield* _placeMechanics(notes, preview: original != null);
     for (final p in external) {
+      yield null;
       if (!_designation(p, inside: false)) {
         _fallback(
           p.id,
@@ -246,6 +262,7 @@ class _CabinetCallouts {
     }
     if (drawing._view.view.showComponentDimensions) {
       for (final p in fresh) {
+        yield null;
         final size = resolver.dimensionsFor(
           resolver.components[p.componentId]!,
         );
@@ -257,12 +274,15 @@ class _CabinetCallouts {
       }
     }
     for (final p in pending) {
+      yield null;
       final caption = _measure(Msg.mountEntryPending.render(language));
       if (!_callout(p.id, caption, entry: true)) {
         _fallback(p.id, _Omission.entry, caption.text);
       }
     }
-    if (fallback.isNotEmpty) _legend(fresh, preview: original != null);
+    if (fallback.isNotEmpty) {
+      yield* _legend(fresh, preview: original != null);
+    }
   }
 
   List<MountingPlacement> _reuse(
@@ -399,7 +419,7 @@ class _CabinetCallouts {
     final end = _nearest(slot, start);
     // Reserve the entire corridor so later labels cannot cut the leader.
     final corridor = drawing._stroke(start, end).intersect(clip);
-    if (!space.free(corridor, owner: id)) return null;
+    if (!space.free(corridor, owner: id, leader: true)) return null;
     final delta = end - start;
     // PDF font ascenders can extend past the Flutter paragraph box.
     final gap = 2.5 + drawing.minimumStroke / 2;
@@ -578,10 +598,14 @@ class _CabinetCallouts {
     return null;
   }
 
-  void _legend(List<MountingPlacement> fresh, {required bool preview}) {
+  Iterable<void> _legend(
+    List<MountingPlacement> fresh, {
+    required bool preview,
+  }) sync* {
     final bg = drawing._background;
     final inner = clip.intersect(bg.frame);
     for (final p in fresh) {
+      yield null;
       final parts = fallback[p.id];
       if (parts == null) continue;
       final key =
@@ -676,17 +700,18 @@ class _CalloutSpace {
     }
   }
 
-  bool free(Rect r, {String? owner}) =>
+  bool free(Rect r, {String? owner, bool leader = false}) =>
       r.left >= clip.left &&
       r.right <= clip.right &&
       r.top >= clip.top &&
       r.bottom <= clip.bottom &&
-      _blocker(r, owner) == null;
+      _blocker(r, owner, leader: leader) == null;
 
   Rect? _blocker(
     Rect r,
     String? owner, {
     bool foregroundOnly = false,
+    bool leader = false,
     Set<String>? except,
   }) {
     for (final (layer, replaced) in shared) {
@@ -694,16 +719,26 @@ class _CalloutSpace {
         r,
         owner,
         except: replaced,
+        leader: leader,
         foregroundOnly: foregroundOnly,
       );
       if (hit != null) return hit;
     }
     // An inset mark can share the footprint of a rail hidden by the body.
     final fixed = foregroundOnly ? null : base?._blocker(r, owner);
-    bool blocks(_Obstacle o) =>
-        (owner == null || o.owner != owner) &&
-        except?.contains(o.owner) != true &&
-        r.overlaps(foregroundOnly ? o.bounds.deflate(2) : o.bounds);
+    bool blocks(_Obstacle o) {
+      if (owner != null && o.owner == owner ||
+          except?.contains(o.owner) == true) {
+        return false;
+      }
+      if (foregroundOnly) return r.overlaps(o.bounds.deflate(2));
+      // A leader needs the stroke clearance, without the extra text margin.
+      if (leader && o.owner != null) {
+        return r.overlaps(o.bounds.deflate(_PrintableBody.textMargin));
+      }
+      return r.overlaps(o.bounds);
+    }
+
     if (fixed != null) return fixed;
     for (final o in _large) {
       if (blocks(o)) {

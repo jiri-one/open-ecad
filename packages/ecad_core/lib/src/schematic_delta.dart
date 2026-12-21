@@ -222,6 +222,16 @@ class SchematicDelta {
     }
   }
 
+  Set<Sheet> relatedSheets() => {
+    ...changed,
+    for (final id in {
+      for (final s in changed)
+        for (final d in s.devices) d.componentId,
+    })
+      for (final sheet in _index._occurrences[id] ?? const <Sheet>{})
+        if (!previous.contains(sheet)) sheet,
+  };
+
   bool withinLimits() {
     var ports = _index._portsTotal;
     final mains = <(String, String)>{};

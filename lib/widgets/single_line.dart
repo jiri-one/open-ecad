@@ -28,10 +28,13 @@ class _LineViewsDialog extends StatefulWidget {
 
 class _LineViewsDialogState extends State<_LineViewsDialog> {
   late final project = widget.guard.project;
-  late final source = project.sheetById(widget.guard.sheetId!)!;
+  late final active = project.sheetById(widget.guard.sheetId!)!;
+  late final linked = active.lineSourceId != null;
+  LineComparison? comparison;
   SingleLineIndex? index;
   final viewport = SchematicViewportController();
   SingleLinePreview? preview;
+  bool preparing = false;
   String? failure;
 
   @override
@@ -43,17 +46,41 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
   Future<void> _prepare() async {
     await WidgetsBinding.instance.endOfFrame;
     if (!mounted) return;
+    try {
+      final result =
+          linked ? null : await _read(SingleLineIndex.prepare(project));
+      final diff =
+          linked
+              ? await _read(LineComparison.prepare(project, active.id))
+              : null;
+      if (!mounted || result == null && diff == null || !_current()) return;
+      setState(() {
+        index = result;
+        comparison = diff;
+        failure = diff?.problem?.message;
+        if (diff != null && (diff.source.locked || active.locked)) {
+          failure = Msg.lockedSheetEdit.render();
+        }
+      });
+    } on EcadException catch (error) {
+      if (mounted) setState(() => failure = error.message);
+    }
+  }
+
+  Future<T?> _read<T>(Iterable<T?> steps) async {
     final clock = Stopwatch()..start();
-    for (final result in SingleLineIndex.prepare(project)) {
-      if (result != null) {
-        setState(() => index = result);
-        return;
-      }
+    for (final result in steps) {
+      if (result != null) return result;
       if (clock.elapsedMicroseconds < 3000) continue;
       await Future<void>.delayed(const Duration(milliseconds: 1));
-      if (!mounted || ModalRoute.of(context)?.isActive == false) return;
+      if (!mounted ||
+          ModalRoute.of(context)?.isActive == false ||
+          !_current()) {
+        return null;
+      }
       clock.reset();
     }
+    return null;
   }
 
   @override
@@ -79,19 +106,26 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     widget.guard.app.navigateToDevice(sheetId, deviceId);
   }
 
-  void _preview() {
-    if (!_current()) return;
+  Future<void> _preview() async {
+    if (preparing || !_current()) return;
     setState(() {
+      preparing = true;
       failure = null;
-      try {
-        preview = index!.preview(source.id);
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted && preview != null) viewport.focus();
-        });
-      } on EcadException catch (e) {
-        failure = e.message;
-      }
     });
+    try {
+      final result = await _read(
+        comparison?.previewSteps() ?? index!.previewSteps(active.id),
+      );
+      if (!mounted || result == null || !_current()) return;
+      setState(() => preview = result);
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && preview != null) viewport.focus();
+      });
+    } on EcadException catch (e) {
+      if (mounted) setState(() => failure = e.message);
+    } finally {
+      if (mounted) setState(() => preparing = false);
+    }
   }
 
   void _apply(SingleLinePreview view) {
@@ -99,7 +133,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     final app = widget.guard.app;
     if (!app.executeEdit(
       view.commands,
-      () => view.label.render(),
+      view.label.render,
       expectedRevision: view.source.revision,
     )) {
       setState(() => failure = app.status);
@@ -113,7 +147,10 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
     dense: true,
     leading: const Icon(Icons.warning_amber),
     title: Text(issue.text.render()),
-    onTap: () => _jump(issue.sheetId, issue.deviceId),
+    onTap:
+        project.sheetById(issue.sheetId)?.deviceById(issue.deviceId) == null
+            ? null
+            : () => _jump(issue.sheetId, issue.deviceId),
   );
 
   Widget _row(LineView row) => ListTile(
@@ -134,9 +171,28 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
 
   Widget _comparison() {
     final index = this.index;
-    if (index == null) {
+    if (comparison == null && index == null && failure != null) {
+      return const SizedBox.shrink();
+    }
+    if (preparing) {
       return const Center(child: CircularProgressIndicator());
     }
+    if (comparison case final diff?) {
+      final count = diff.differences.length;
+      if (count == 0 && diff.issues.isEmpty) {
+        return diff.problem == null
+            ? Center(child: Text(l10n.lineCurrent))
+            : const SizedBox.shrink();
+      }
+      return ListView.builder(
+        itemCount: count + diff.issues.length,
+        itemBuilder:
+            (_, i) => _issue(
+              i < count ? diff.differences[i] : diff.issues[i - count],
+            ),
+      );
+    }
+    if (index == null) return const Center(child: CircularProgressIndicator());
     final issues = index.differences;
     if (issues.isEmpty && index.rows.isEmpty) {
       return Center(child: Text(l10n.lineNoFunctions));
@@ -158,11 +214,16 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
         children: [
           Expanded(
             child: Text(
-              l10n.lineSummary(
-                '${fullPageDesignation(view.sheet)} · ${view.sheet.name}',
-                view.sheet.devices.length,
-                view.sheet.graphics.length,
-              ),
+              view.refreshed > 0
+                  ? l10n.lineRefreshSummary(
+                    fullPageDesignation(view.sheet),
+                    view.refreshed,
+                  )
+                  : l10n.lineSummary(
+                    '${fullPageDesignation(view.sheet)} · ${view.sheet.name}',
+                    view.sheet.devices.length,
+                    view.sheet.graphics.length,
+                  ),
             ),
           ),
           IconButton(
@@ -237,6 +298,7 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
   Widget build(BuildContext context) {
     final view = preview;
     final theme = Theme.of(context);
+    final source = linked ? project.sheetById(active.lineSourceId!) : active;
     return Dialog(
       child: SizedBox(
         width: 860,
@@ -247,14 +309,22 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(l10n.lineDialogTitle, style: theme.textTheme.titleLarge),
-              Text(
-                l10n.lineSourceSheet(
-                  '${fullPageDesignation(source)} · ${source.name}',
+              if (linked)
+                Text(
+                  l10n.lineCompareSource,
+                  style: theme.textTheme.titleMedium,
                 ),
-              ),
+              if (source != null)
+                Text(
+                  l10n.lineSourceSheet(
+                    '${fullPageDesignation(source)} · ${source.name}',
+                  ),
+                ),
               const SizedBox(height: 8),
               Text(
-                project.analyses(source)
+                linked
+                    ? l10n.lineRefreshHint
+                    : project.analyses(active)
                     ? l10n.lineExplanation
                     : Msg.lineNotAnalysed.render(),
               ),
@@ -271,14 +341,22 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
                     onPressed: () => Navigator.pop(context),
                     child: Text(l10n.close),
                   ),
-                  if (view == null)
+                  if (view == null && linked) ...[
+                    if (comparison?.canRefresh == true)
+                      FilledButton(
+                        onPressed: preparing ? null : _preview,
+                        child: Text(l10n.linePreviewRefresh),
+                      ),
+                  ] else if (view == null)
                     FilledButton(
                       onPressed:
-                          index != null && project.analyses(source)
+                          index != null &&
+                                  !preparing &&
+                                  project.analyses(active)
                               ? _preview
                               : null,
                       child: Text(
-                        source.type == SheetType.singleLine
+                        active.type == SheetType.singleLine
                             ? l10n.linePreviewMulti
                             : l10n.linePreviewSingle,
                       ),
@@ -295,7 +373,9 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
                     FilledButton(
                       onPressed:
                           widget.guard.app.readOnly ? null : () => _apply(view),
-                      child: Text(l10n.lineCreateView),
+                      child: Text(
+                        linked ? l10n.lineRefresh : l10n.lineCreateView,
+                      ),
                     ),
                   ],
                 ],

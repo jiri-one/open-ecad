@@ -206,10 +206,9 @@ Map<String, Object> _regions(DocumentPage page) {
     }
     final address = layout.addressLines[id] ?? const <LabelLine>[];
     block(device, 'schematic_plc_address_omitted', address);
-    if (device == sheet.devices.last ||
-        page.minimumWidthMm == 2 && device.rotation % 180 == 0) {
+    if (device == sheet.devices.last) {
       expect(address, isEmpty);
-    } else if (page.minimumWidthMm < 2 || address.isNotEmpty) {
+    } else {
       expect(address.map((row) => row.text), ['I1', '2']);
     }
   }
@@ -238,7 +237,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   for (final language in ['cs', 'en']) {
-    for (final width in [.25, .50, 2.0]) {
+    for (final width in ExportOptions.minimumWidthsMm) {
       test(
         'each schematic row clears the complete print ($language, $width mm)',
         () async {

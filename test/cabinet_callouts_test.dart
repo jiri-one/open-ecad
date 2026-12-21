@@ -6,6 +6,10 @@ import 'dart:ui';
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' show MaterialApp, Scaffold;
+import 'package:open_ecad/app/controller.dart';
+import 'package:open_ecad/editor/layout_diagnostics.dart';
+import 'package:open_ecad/editor/mounting_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/document_layout.dart';
@@ -19,6 +23,7 @@ import 'package:open_ecad/widgets/diagnostic_text.dart';
 import 'package:xml/xml.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
+import 'mounting_report_integration_test.dart' show denseTerminals;
 import 'print_pixels.dart';
 
 typedef _Item =
@@ -1900,6 +1905,20 @@ void main() {
     );
   }
 
+  test('leaders fit between adjoining terminals at 0.70 mm', () async {
+    for (final rotation in [0.0, 90.0]) {
+      final drawing = await _checkPrint(
+        denseTerminals(2, rotation: rotation),
+        'terminals at $rotation',
+        width: .70,
+      );
+      expect(
+        drawing.texts.where((t) => t.kind == 'mounting-label'),
+        hasLength(24),
+      );
+    }
+  });
+
   test(
     'each adjoining component clips its own mark at every print preset',
     () async {
@@ -2364,6 +2383,40 @@ void main() {
       expect(await ProjectExportService().pdf(sample), isNotEmpty);
     },
   );
+
+  testWidgets('a clipped dimension is reported once on the mounting canvas', (
+    tester,
+  ) async {
+    final p = examples()['legend']!;
+    final sheet = p.pages.single;
+    final tiny = sheet.copyWith(
+      number: '42',
+      width: 50,
+      height: 50,
+      mountingView: sheet.mountingView!.copyWith(
+        viewport: const RectUnits(x: 0, y: 0, width: 50, height: 50),
+      ),
+    );
+    final project = p.copyWith(pages: [tiny]);
+    final app = EditorController(
+      initialProject: project,
+      autosaveEnabled: false,
+    );
+    addTearDown(app.dispose);
+    await tester.pumpWidget(
+      MaterialApp(home: Scaffold(body: MountingCanvas(app: app))),
+    );
+    final notice = layoutDocument(project).pages.single.warnings.singleWhere(
+      (d) => d.code == 'mounting_dimensions_omitted',
+    );
+    final messages =
+        tester
+            .widget<LayoutDiagnostics>(find.byType(LayoutDiagnostics))
+            .messages;
+    final label = messages.singleWhere((s) => s.contains(notice.message));
+    expect(label, contains('-K0'));
+    expect(label, contains('42'));
+  });
 
   test(
     'a tiny body reports each missing value and the missing number in the project check',

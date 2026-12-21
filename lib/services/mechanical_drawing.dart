@@ -192,10 +192,10 @@ class _MechanicalLayer {
 }
 
 extension _MechanicalDrawing on _CabinetCallouts {
-  List<_MechanicalNote> _prepareMechanics(
+  Iterable<List<_MechanicalNote>?> _prepareMechanics(
     CabinetGuides? original,
     List<RectUnits> changed,
-  ) {
+  ) sync* {
     if (original != null) {
       final layer = drawing._mechanics = original._mechanics;
       final notes = _movedMechanics(layer, changed);
@@ -203,7 +203,8 @@ extension _MechanicalDrawing on _CabinetCallouts {
         drawing._labels.add(l);
         if (!l.outside) space.reserve(l.bounds);
       }
-      return notes;
+      yield notes;
+      return;
     }
     final view = drawing._view.view;
     final sheet = drawing._view.sheet;
@@ -217,7 +218,9 @@ extension _MechanicalDrawing on _CabinetCallouts {
       fixed = _FixedMechanics(drawing);
       final first = drawing._lines.length;
       final warnings = drawing.warnings.length;
-      _drawFixed(fixed);
+      for (final _ in _drawFixed(fixed)) {
+        yield null;
+      }
       fixed.lines.addAll(drawing._lines.skip(first));
       fixed.circles.addAll(drawing._circles);
       fixed.warnings.addAll(drawing.warnings.skip(warnings));
@@ -232,6 +235,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final geometry = MountingGeometry(drawing.layout);
       final first = drawing._lines.length;
       for (final (i, opening) in fixed.attached) {
+        yield null;
         final h = geometry.resolve(opening);
         if (h == null) continue;
         (layer.attached[opening.ownerId!] ??= []).add(h);
@@ -244,7 +248,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
         projection.mirrored && !view.showSurfaceDimensions) {
       _title(mountingViewTitle(projection, language));
     }
-    return fixed.notes;
+    yield fixed.notes;
   }
 
   bool _onPaper(RectUnits b, String kind, String id, String index) {
@@ -269,13 +273,14 @@ extension _MechanicalDrawing on _CabinetCallouts {
     return true;
   }
 
-  void _drawFixed(_FixedMechanics layer) {
+  Iterable<void> _drawFixed(_FixedMechanics layer) sync* {
     final view = drawing._view.view;
     final projection = view.projection;
     final scale = drawing._view.unitsPerMm;
     final layout = drawing.layout;
     if (!projection.holesOnly) {
       for (final (i, b) in layout.busbars.indexed) {
+        yield null;
         if (!_onPaper(b.envelope, 'busbar', b.id, 'B${i + 1}')) continue;
         drawing._outline('busbar', b.id, b.bounds);
         if ((b.clearanceMm ?? 0) > 0) {
@@ -304,6 +309,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
     final geometry = MountingGeometry(layout);
     for (final (i, opening) in layout.openings.indexed) {
+      yield null;
       if (!projection.holesOnly && opening.ownerId != null) {
         layer.attached.add((i, opening));
         continue;
@@ -333,6 +339,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
           '(${_mm(p.x)} / ${_mm(projection.holesOnly ? layout.heightMm - p.y : p.y)})';
       final lanes = _DimensionLanes(drawing._markStroke / scale);
       for (final (i, m) in layout.measures.indexed) {
+        yield null;
         final index = 'M${i + 1}';
         final v = m.span / m.lengthMm;
         final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / scale);
@@ -578,9 +585,13 @@ extension _MechanicalDrawing on _CabinetCallouts {
     drawing._omit('mounting_datum_overlay', Msg.mountTightTitle);
   }
 
-  void _placeMechanics(List<_MechanicalNote> notes, {required bool preview}) {
+  Iterable<void> _placeMechanics(
+    List<_MechanicalNote> notes, {
+    required bool preview,
+  }) sync* {
     final missing = <_MechanicalNote>[];
     for (final note in notes) {
+      yield null;
       final direct = _label(note, 'label');
       if (direct != null) {
         if (note.hole case final hole?) _centre(hole);
@@ -591,8 +602,10 @@ extension _MechanicalDrawing on _CabinetCallouts {
         missing.add(note);
       }
     }
-    final map = _openingMap(missing);
+    final map = <String, GuideLabel>{};
+    yield* _openingMap(missing, map);
     for (final note in missing) {
+      yield null;
       final start = drawing._labels.length;
       final mapped = map[note.id];
       final compact = mapped ?? _label(note, 'index');
@@ -659,13 +672,16 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
   }
 
-  Map<String, GuideLabel> _openingMap(List<_MechanicalNote> missing) {
+  Iterable<void> _openingMap(
+    List<_MechanicalNote> missing,
+    Map<String, GuideLabel> map,
+  ) sync* {
     final holes = [
       for (final note in missing)
         if (note.hole != null && clip.contains(note.anchor.center)) note,
     ];
     if (holes.length < 2 || holes.every((n) => n.anchor.shortestSide >= 4)) {
-      return const {};
+      return;
     }
     final stroke = drawing._markStroke;
     final numbers = [
@@ -680,18 +696,19 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final pitch = radius * 2 + stroke + 3;
     if (holes.length * pitch * pitch >
         outside.clip.width * outside.clip.height) {
-      return const {};
+      return;
     }
     final points = holes.map((h) => h.anchor.center).toList();
     var bounds = Rect.fromPoints(points.first, points.first);
     var spacing = double.infinity;
     for (final (i, p) in points.indexed) {
+      yield null;
       bounds = bounds.expandToInclude(Rect.fromPoints(p, p));
       for (var j = 0; j < i; j++) {
         spacing = math.min(spacing, (points[j] - p).distance);
       }
     }
-    if (spacing <= 0) return const {};
+    if (spacing <= 0) return;
     final scale = pitch / spacing;
     final title = _measure(Msg.mountHoleMap.render(language));
     final size = Size(
@@ -699,7 +716,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       title.size.height + 3 + bounds.height * scale + pitch,
     );
     final slot = outside.legendSlot(size);
-    if (slot == null) return const {};
+    if (slot == null) return;
     outside.reserve(slot);
     drawing._labels.add(
       title.label(
@@ -711,18 +728,18 @@ extension _MechanicalDrawing on _CabinetCallouts {
     );
     final origin =
         slot.topLeft + Offset(pitch / 2, title.size.height + 3 + pitch / 2);
-    return {
-      for (final (i, p) in points.indexed)
-        holes[i].id: numbers[i].label(
-          'opening-index',
-          holes[i].id,
-          origin +
-              (p - bounds.topLeft) * scale -
-              numbers[i].size.center(Offset.zero),
-          ring: radius,
-          outside: true,
-        ),
-    };
+    for (final (i, p) in points.indexed) {
+      yield null;
+      map[holes[i].id] = numbers[i].label(
+        'opening-index',
+        holes[i].id,
+        origin +
+            (p - bounds.topLeft) * scale -
+            numbers[i].size.center(Offset.zero),
+        ring: radius,
+        outside: true,
+      );
+    }
   }
 
   bool _holeNumber(_MechanicalNote note) {

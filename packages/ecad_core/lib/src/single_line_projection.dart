@@ -8,17 +8,22 @@ final class SingleLinePreview {
     this.sheet,
     this.commands,
     this.result,
-    this.issues,
-  );
+    this.issues, {
+    this.refreshed = 0,
+  });
   final EcadProject source, result;
   final Sheet sheet;
   final List<EcadCommand> commands;
   final List<LineViewIssue> issues;
-  CoreText get label => Msg.lineCreated(
-    '${sheet.number} · ${sheet.name}',
-    sheet.devices.length,
-    sheet.graphics.length,
-  );
+  final int refreshed;
+  CoreText get label =>
+      refreshed > 0
+          ? Msg.lineRefreshed(sheet.number, refreshed)
+          : Msg.lineCreated(
+            '${sheet.number} · ${sheet.name}',
+            sheet.devices.length,
+            sheet.graphics.length,
+          );
 
   void apply(ProjectEngine engine) {
     requireRevision(engine.project, source.revision);
@@ -28,7 +33,7 @@ final class SingleLinePreview {
     engine.execute(
       commands,
       expectedRevision: source.revision,
-      renderLabel: () => label.render(),
+      renderLabel: label.render,
     );
   }
 }
@@ -42,8 +47,10 @@ BuiltinSymbolSpec? _powerSymbol(ProjectResolver resolver, Device device) {
   final ports = definition.ports;
   if (function.terminalIds.length != ports.length) return null;
   final actual = resolver.ports(device);
+  final terminals = actual.map((p) => p.node.terminalId).toSet();
   if (actual.length != ports.length ||
-      actual.map((p) => p.node).toSet().length != ports.length) {
+      terminals.length != ports.length ||
+      !terminals.containsAll(function.terminalIds)) {
     return null;
   }
   if (device.symbol case final BuiltinSymbolSpec symbol) return symbol;
@@ -79,7 +86,10 @@ PortBlockSpec _overview(BuiltinSymbolSpec symbol) {
   );
 }
 
-SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
+Iterable<SingleLinePreview?> _projectSheet(
+  SingleLineIndex index,
+  Sheet source,
+) sync* {
   final project = index.project;
   final resolver = index._resolver;
   if (source.locked) {
@@ -90,11 +100,14 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   }
   final single = source.type == SheetType.multiLine;
   final type = single ? SheetType.singleLine : SheetType.multiLine;
-  final existing = {
-    for (final page in project.pages)
-      if (page.type == type && project.analyses(page))
-        for (final d in page.devices) _key(d),
-  };
+  final existing = <_FunctionKey>{};
+  for (final page in project.pages) {
+    if (page.type != type || !project.analyses(page)) continue;
+    for (final d in page.devices) {
+      existing.add(_key(d));
+      yield null;
+    }
+  }
   final groups = <_FunctionKey, List<Device>>{};
   for (final d in source.devices) {
     if (d.mode == OccurrenceMode.wiring &&
@@ -102,12 +115,14 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
         _candidate(resolver, source, d)) {
       (groups[_key(d)] ??= []).add(d);
     }
+    yield null;
   }
   final circuit = single ? index._multi : index._single;
   final issues = <LineViewIssue>[...?circuit.issuesBySheet[source.id]];
   final devices = <Device>[];
   final origins = <String, Device>{};
   for (final group in groups.values) {
+    yield null;
     final d = group.first;
     final symbol = _powerSymbol(resolver, d);
     if (symbol == null || group.length != 1) {
@@ -147,6 +162,7 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   }
   final page = Sheet(
     id: newId('sheet'),
+    lineSourceId: source.id,
     number: nextPageNumber(project, source),
     type: type,
     name: defaultSheetName(type, project.documentLanguage),
@@ -163,21 +179,39 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   if (!project.analyses(page)) {
     throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
   }
-  final graphics = _connectors(page, resolver, circuit, (id, text) {
+  void warn(String id, CoreText text) {
     issues.add(
       LineViewIssue._('incomplete_bundle', text, source.id, origins[id]!.id),
     );
-  });
+  }
+
+  final connections = <LineEnds>[];
+  for (final ends in _connections(devices, resolver, circuit, warn)) {
+    if (ends != null) connections.add(ends);
+    yield null;
+  }
+  final graphics = <DrawingElement>[];
+  for (final graphic in _drawConnections(page, connections)) {
+    if (graphic != null) graphics.add(graphic);
+    yield null;
+  }
   final sheet = page.copyWith(graphics: graphics);
   final order = [for (final s in project.pages) s.id];
   final position = order.indexOf(source.id) + 1;
+  final add = AddSheet(sheet);
+  final reorder =
+      position < order.length
+          ? ReorderSheets(order..insert(position, sheet.id))
+          : null;
   final commands = List<EcadCommand>.unmodifiable([
-    AddSheet(sheet),
-    if (position < order.length)
-      ReorderSheets(order..insert(position, sheet.id)),
+    add,
+    if (reorder != null) reorder,
   ]);
-  final trial = ProjectEngine(project)..execute(commands);
-  return SingleLinePreview._(
+  for (final _ in prepareLineEdit(project, commands)) {
+    yield null;
+  }
+  final trial = ProjectEngine(project, prepareIndex: false)..execute(commands);
+  yield SingleLinePreview._(
     project,
     sheet,
     commands,
@@ -186,20 +220,21 @@ SingleLinePreview _projectSheet(SingleLineIndex index, Sheet source) {
   );
 }
 
-List<DrawingElement> _connectors(
-  Sheet page,
+Iterable<LineEnds?> _connections(
+  Iterable<Device> devices,
   ProjectResolver resolver,
   _Circuit circuit,
   void Function(String, CoreText) warn,
-) {
+) sync* {
   // A common phase is insufficient. Every pole must have the same net in order.
   final numbers = <ElectricalNode, int>{};
   final bundles = <String, List<TerminalRef>>{};
-  final shared = <int, Set<String>>{};
+  final firstBundle = <int, String>{};
+  final incomplete = <String>{};
   final repeated = <String>{};
-  final byId = {for (final d in page.devices) d.id: d};
-  final routingDevices = <Device>[];
-  for (final d in page.devices) {
+  final byId = <String, Device>{};
+  for (final d in devices) {
+    byId[d.id] = d;
     final points = <String, List<int>>{};
     for (final p in resolver.ports(d)) {
       final net = circuit.nets.root(p.node);
@@ -210,9 +245,54 @@ List<DrawingElement> _connectors(
       final key = entry.value.join('/');
       if (entry.value.toSet().length != entry.value.length) repeated.add(key);
       for (final n in entry.value) {
-        (shared[n] ??= {}).add(key);
+        final first = firstBundle.putIfAbsent(n, () => key);
+        if (first != key) {
+          incomplete.add(first);
+          incomplete.add(key);
+        }
       }
       (bundles[key] ??= []).add(TerminalRef(deviceId: d.id, portId: entry.key));
+    }
+    yield null;
+  }
+  for (final entry in bundles.entries) {
+    yield null;
+    final first = entry.value.first;
+    final short = repeated.contains(entry.key);
+    if (incomplete.contains(entry.key) || short) {
+      warn(
+        first.deviceId,
+        Msg.lineIncomplete(
+          _name(resolver, resolver.port(byId[first.deviceId]!, first.portId)!),
+        ),
+      );
+    }
+    if (short) continue;
+    for (final other in entry.value.skip(1)) {
+      yield LineEnds(first, other);
+    }
+  }
+}
+
+Iterable<DrawingElement?> _drawConnections(
+  Sheet page,
+  List<LineEnds> connections,
+) sync* {
+  if (connections.isEmpty) return;
+  final wires = <Wire>[];
+  final attached = <String>{};
+  for (final ends in connections) {
+    wires.add(Wire(id: newId('wire'), from: ends.from, to: ends.to));
+    attached.add(ends.from.deviceId);
+    attached.add(ends.to.deviceId);
+    yield null;
+  }
+  final routingDevices = <Device>[];
+  for (final d in page.devices) {
+    yield null;
+    if (!attached.contains(d.id)) {
+      routingDevices.add(d);
+      continue;
     }
     // Only the routing copy has connectable ports, one per drawn point.
     final symbol = d.symbol;
@@ -226,54 +306,35 @@ List<DrawingElement> _connectors(
                   height: symbol.height,
                   ports: [
                     for (final p in symbol.ports)
-                      if (points.containsKey(p.id)) p,
+                      if (d.pinLabelId(p.id) == p.id) p,
                   ],
                 )
                 : symbol,
-        manualPorts: ManualPorts(points.keys),
+        manualPorts: ManualPorts(geometryFor(d).ports.map((p) => p.id)),
       ),
     );
   }
-  final incomplete = {
-    for (final keys in shared.values)
-      if (keys.length > 1) ...keys,
-  };
-  final wires = <Wire>[];
-  for (final entry in bundles.entries) {
-    final first = entry.value.first;
-    final short = repeated.contains(entry.key);
-    if (incomplete.contains(entry.key) || short) {
-      warn(
-        first.deviceId,
-        Msg.lineIncomplete(
-          _name(resolver, resolver.port(byId[first.deviceId]!, first.portId)!),
-        ),
-      );
+  final drawing = page.copyWith(devices: routingDevices, wires: wires);
+  final routing = SheetRouting(drawing);
+  for (final (i, wire) in wires.indexed) {
+    late WireRoute route;
+    for (final result in routing.routeSteps(wire)) {
+      if (result == null) {
+        yield null;
+      } else {
+        route = result;
+      }
     }
-    if (short) continue;
-    for (final other in entry.value.skip(1)) {
-      wires.add(Wire(id: newId('wire'), from: first, to: other));
-    }
-  }
-  final routing = SheetRouting(
-    page.copyWith(devices: routingDevices, wires: wires),
-  );
-  final result = <DrawingElement>[];
-  for (final wire in wires) {
-    final route = routing.route(wire);
     if (route.problem case final problem?) throw problem;
     if (route.points.length < 2 || route.selfOverlap != null) {
       throw const EcadException(Msg.lineRoute, code: 'no_route');
     }
-    result.add(
-      drawingFromPoints(
-        newId('graphic'),
-        DrawingGeometry(
-          route.points.length == 2 ? DrawingShape.line : DrawingShape.polyline,
-          route.points,
-        ),
+    yield drawingFromPoints(
+      newId('graphic'),
+      DrawingGeometry(
+        route.points.length == 2 ? DrawingShape.line : DrawingShape.polyline,
+        route.points,
       ),
-    );
+    ).copyWith(lineEnds: connections[i]);
   }
-  return result;
 }

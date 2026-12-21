@@ -16,6 +16,21 @@ struct _MyApplication {
 
 G_DEFINE_TYPE(MyApplication, my_application, GTK_TYPE_APPLICATION)
 
+static gboolean quit_on_delete(GtkWidget* window, GdkEvent*,
+                               GApplication* application) {
+  // GTK would otherwise destroy Flutter's implicit view during rendering.
+  gtk_window_set_application(GTK_WINDOW(window), nullptr);
+  g_application_quit(application);
+  return TRUE;
+}
+
+static void stop_engine(GApplication*, FlView* view) {
+  // The detached window keeps the raster thread alive past GL teardown.
+  if (FlEngine* engine = fl_view_get_engine(view)) {
+    g_object_run_dispose(G_OBJECT(engine));
+  }
+}
+
 // Implements GApplication::activate.
 static void my_application_activate(GApplication* application) {
   MyApplication* self = MY_APPLICATION(application);
@@ -62,6 +77,11 @@ static void my_application_activate(GApplication* application) {
   gtk_container_add(GTK_CONTAINER(window), GTK_WIDGET(view));
 
   fl_register_plugins(FL_PLUGIN_REGISTRY(view));
+  // Let window_manager veto the request while Dart saves or asks the user.
+  g_signal_connect_object(window, "delete-event", G_CALLBACK(quit_on_delete),
+                          application, G_CONNECT_AFTER);
+  g_signal_connect_object(application, "shutdown", G_CALLBACK(stop_engine),
+                          view, static_cast<GConnectFlags>(0));
   register_pointer_warp(view);
   register_system_typography(view);
 

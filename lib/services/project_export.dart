@@ -3,6 +3,7 @@
 import '../l10n/language.dart';
 import 'dart:convert';
 import 'dart:math' as math;
+import 'dart:typed_data' show BytesBuilder;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
@@ -19,6 +20,7 @@ import 'export_pdf_objects.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
 import 'frame_layout.dart';
+import 'graphic_text.dart';
 import 'project_persistence.dart';
 import 'report_layout.dart';
 import 'schematic_annotations.dart';
@@ -142,9 +144,9 @@ class ProjectExportService {
     final context = pw.Context(document: document.document);
     final regularPdf = regular.getFont(context);
     final boldPdf = bold.getFont(context);
-    _TextMeasure measure(String text, bool isBold, double size) {
+    TextMeasure measure(String text, bool isBold, double size) {
       final font = isBold ? boldPdf : regularPdf;
-      return _TextMeasure(
+      return TextMeasure(
         (font.stringMetrics(text) * size).advanceWidth,
         size,
         font.ascent / font.emptyLineHeight * size,
@@ -238,19 +240,24 @@ class ProjectExportService {
     final slice = Stopwatch()..start();
     final layout = await _prepare(project, slice, ids, options);
     final output = StringBuffer();
+    final bytes = BytesBuilder(copy: false);
     final pages = _pages(layout, ids);
     final resources = _PrintResources(options);
     for (final page in pages) {
       await resources.prepare(page);
     }
     for (final _ in _writeSvg(output, project, pages, resources)) {
+      // Keep UTF-8 conversion inside the page budget.
+      bytes.add(utf8.encode(output.toString()));
+      output.clear();
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
         slice.reset();
       }
     }
+    bytes.add(utf8.encode(output.toString()));
     return _persistence.saveBytes(
-      utf8.encode(output.toString()),
+      bytes.takeBytes(),
       fileName: _fileName(project, sheetId, options, 'svg'),
       mimeType: 'image/svg+xml',
       extension: 'svg',
@@ -312,7 +319,7 @@ class _PageRenderer {
   final _PrintResources resources;
   final DocumentPage page;
   final _PdfLayers? layers;
-  final _TextMeasure Function(String, bool, double)? measureText;
+  final TextMeasure Function(String, bool, double)? measureText;
   final _PdfPageLinks? links;
   late final _transform = SheetTransform(page.sheet);
   late final _ink = resources.ink('#1e293b');
@@ -833,36 +840,21 @@ class _PageRenderer {
           '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
         );
       case DrawingKind.text:
-        final measure = measureText ?? _measureFlutterText;
-        final lines = element.text.split('\n');
-        final measurements = [
-          for (final line in lines)
-            measure(line, element.bold, element.fontSize),
-        ];
-        final naturalWidth = measurements.fold<double>(
-          0,
-          (value, item) => math.max(value, item.width),
+        final layout = GraphicTextLayout(
+          element,
+          measure: measureText ?? measureGraphicText,
         );
-        final lineHeight = measurements.first.lineHeight;
-        if (naturalWidth > 0 && lineHeight > 0) {
+        if (layout.rows.isNotEmpty) {
           buffer.writeln(
-            '<g transform="scale(${_n(element.width / naturalWidth)} ${_n(element.height / (lineHeight * lines.length))})">',
+            '<g transform="scale(${_n(layout.scaleX)} ${_n(layout.scaleY)})">',
           );
           final textInk = _textInk(element);
-          for (var i = 0; i < lines.length; i++) {
-            // Explicit indentation survives whitespace trimming by the PDF parser.
-            final leading = RegExp(r'^\s*').stringMatch(lines[i]) ?? '';
-            final content = lines[i].trim();
-            if (content.isEmpty) continue;
-            final advance =
-                measure(leading, element.bold, element.fontSize).width;
-            final contentWidth =
-                measure(content, element.bold, element.fontSize).width;
+          for (final row in layout.rows) {
             buffer.writeln(
-              '<text x="${_n(advance)}" y="${_n(measurements[i].ascent + i * lineHeight)}" '
+              '<text x="${_n(row.left)}" y="${_n(row.baseline)}" '
               'font-family="Noto Sans" font-size="${_n(element.fontSize)}" '
               'font-weight="${element.bold ? '600' : '400'}" fill="$textInk" '
-              'textLength="${_n(contentWidth)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(content)}</text>',
+              'textLength="${_n(row.width)}" lengthAdjust="spacingAndGlyphs" xml:space="preserve">${_xml(row.text)}</text>',
             );
           }
           buffer.writeln('</g>');
@@ -878,29 +870,6 @@ class _PageRenderer {
       buffer.write(_graphicSvg(part, language, decoration: true));
     }
     return buffer.toString();
-  }
-
-  static _TextMeasure _measureFlutterText(String text, bool bold, double size) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: text.isEmpty ? ' ' : text,
-        style: TextStyle(
-          fontFamily: 'NotoSans',
-          fontSize: size,
-          fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
-          height: 1,
-          leadingDistribution: TextLeadingDistribution.proportional,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
-    )..layout();
-    final result = _TextMeasure(
-      text.isEmpty ? 0 : painter.width,
-      painter.height,
-      painter.computeDistanceToActualBaseline(TextBaseline.alphabetic),
-    );
-    painter.dispose();
-    return result;
   }
 
   static String _graphicsSvg(
@@ -963,13 +932,6 @@ String _xml(String value) => value
     .replaceAll('>', '&gt;')
     .replaceAll('"', '&quot;')
     .replaceAll("'", '&apos;');
-
-class _TextMeasure {
-  const _TextMeasure(this.width, this.lineHeight, this.ascent);
-  final double width;
-  final double lineHeight;
-  final double ascent;
-}
 
 class _PdfPageLinks {
   _PdfPageLinks(this.sheet, this.font, this.targetIds);

@@ -255,30 +255,42 @@ class _MarkerPlacement {
   final ContinuationMarker marker;
   final _TextBlock name, refs;
 
-  ContinuationCrossReference place(
+  Iterable<ContinuationCrossReference?> place(
     _LabelObstacles occupied,
     Rect paper,
     VoidCallback onOmitted,
-  ) {
-    bool reserve(_TextBlock block, Vec2? anchor) {
-      if (anchor != null) return true;
+  ) sync* {
+    final hidden = <_TextBlock>{};
+    for (final (block, anchor) in [
+      (name, marker.nameAnchor),
+      (refs, marker.referenceAnchor),
+    ]) {
+      if (anchor != null) continue;
       final area = block.bounds;
-      final offset = _placeText(
+      Offset? offset;
+      for (final step in _placeText(
         occupied,
         paper,
         area,
         area,
         rows: block.runs.map((r) => r.bounds),
-      );
-      if (offset == null) return false;
-      block.bounds = area.shift(offset);
-      return true;
+      )) {
+        if (step == null) {
+          yield null;
+        } else {
+          offset = step;
+        }
+      }
+      if (offset == null) {
+        hidden.add(block);
+      } else {
+        block.bounds = area.shift(offset);
+      }
     }
-
-    final showName = reserve(name, marker.nameAnchor);
-    final showRefs = reserve(refs, marker.referenceAnchor);
-    if (!showName || !showRefs) onOmitted();
-    return ContinuationCrossReference(
+    final showName = !hidden.contains(name);
+    final showRefs = !hidden.contains(refs);
+    if (hidden.isNotEmpty) onOmitted();
+    yield ContinuationCrossReference(
       marker.id,
       showName ? name.bounds : Rect.zero,
       showRefs ? refs.bounds : Rect.zero,

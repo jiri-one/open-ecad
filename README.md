@@ -12,8 +12,8 @@ to apply it. You can undo the whole change in one step. The assistant can
 handle several edits in one request. This helps keep the editor simple.
 
 The interface and project documents are available in English and Czech. More
-languages are planned. AI assistants can read saved projects through the Model
-Context Protocol (MCP).
+languages are planned. External assistants can read saved projects and propose changes to an open
+desktop document through the Model Context Protocol (MCP).
 
 **[Download the latest Windows x64 test build (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -186,11 +186,42 @@ The HTTP tests use simulated responses. The web app is subject to the browser's
 cross-origin and HTTPS rules. See `OLLAMA_ORIGINS` in the
 [Ollama FAQ](https://docs.ollama.com/faq).
 
+### Review MCP proposals in the desktop editor
+
+1. On Linux or Windows, open a document. In the assistant panel, choose
+   **External assistant via MCP → Create pairing code**. The web editor
+   does not support local pairing.
+2. In the portable Windows folder, the editor is `open_ecad.exe` and the
+   stdio server command is `.\open_ecad_cli.exe mcp`. Set your client's
+   executable to the full path of `open_ecad_cli.exe` and pass `mcp` as its
+   only argument. From source, run `dart pub get` once in `packages/ecad_core`,
+   then use `dart bin/open_ecad.dart mcp`. Pass the code in the server process
+   environment as `OPEN_ECAD_PAIR_CODE` using your client's secret prompt.
+   Keep the code out of commands, saved configuration and model prompts.
+3. List the tools or call `editor_status`. Check the reported client name and
+   the local server PID in the editor. Choose **Allow this client** within
+   two minutes. This grants read access to the open document, including
+   unsaved changes. Only pair clients you trust with this data.
+4. Choose **Review MCP proposal** to compare the drawings, deletions,
+   connections and findings. **Apply changes** creates one undo step.
+   **Reject proposal** leaves the document unchanged. To end access, choose
+   **Disconnect and revoke pairing**. A new connection needs a new code.
+
+After confirmation, `editor_status` returns the live `documentId`, `sessionId`,
+`revision` and `now` in Unix milliseconds. Call `propose_actions` with these IDs,
+a unique `requestId`, `baseRevision` set to `revision`, `issuedAt` set to `now`,
+a `sheetId` from `list_sheets`, explicit `selectedDeviceIds` (use `[]` for none)
+and an `actions` array from `describe_actions`. Only edits are accepted.
+Check `proposal_status` with the document, session and request IDs.
+Repeating an identical request returns its status. A proposal expires after
+two minutes. On `editor_busy`, wait for the user to finish. On `stale_revision`,
+read the current state and submit a fresh proposal with a new ID.
+
 ### Read-only MCP server
 
-Run `dart pub get` in `packages/ecad_core` once. The command
-`open_ecad mcp project.oecad` serves one saved project over stdio. To run it
-from source, replace both absolute paths in this client configuration.
+To serve one saved project over stdio, run `.\open_ecad_cli.exe mcp project.oecad`
+from the portable Windows folder. From source, run `dart pub get` once in
+`packages/ecad_core` and replace both absolute paths in this client configuration.
 Tool descriptions and schemas are in English. Error messages follow the CLI
 language setting (environment or `--lang cs|en`). Error codes stay the same.
 
@@ -226,7 +257,7 @@ For a structurally valid project, use these additional tools.
 | Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | Where did a wire property come from? | In `get_sheet`, `list_net_wires` or `list_physical_connections`, inspect `propertySources` for the source sheet, wire and value of each field. An unresolved conflict gives two sources and omits the effective value. `get_sheet` also returns the local settings. |
 | Which wire numbers would this series assign? | `preview_wire_numbering` returns one row per physical connection. Pass optional `start`, `step`, `prefix`, `digits`, `fixed` and `reserved`. The `sheetId` filter and pagination apply after numbering. |
-| What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
+| What would renumbering change? | `preview_device_numbering` lists old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. Use `convertProfile: true` for class exceptions and `aboveMaximum` to override the project’s numbering preference. Include a reference-only main explicitly by ID. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
 | How do I find a contact copied on its own? | `list_components` returns `auxiliaryOnly: true` and omits `rowKey` until an article is assigned. |
@@ -273,7 +304,7 @@ on `limit_exceeded`.
 
 Use `validate` alone to keep the same revision. A snapshot has no history
 for `undo` or `redo`. Placement uses drawing geometry. The editor also
-measures text, so placement can differ. The server cannot write files or
+measures text, so placement can differ. In this mode the server cannot write files or
 connect to the editor. Restart it to read a newer revision.
 
 The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)
@@ -288,8 +319,10 @@ only symbols used in the project, with their counts across all sheets.
 
 Select one or more devices on a sheet and choose **Properties → Replace symbol…**.
 The picker offers compatible library symbols with the same number of connection
-points. The component, function and terminal names stay the same. Wires and
-labels follow the connection points in order. A lost automatic alignment
+points. Review the mapping of ports to terminals. By default only the drawing
+changes. **Also change the function type on this component** previews the
+mapping across sheets and keeps the function and terminal IDs. Wires and
+labels follow the mapped ports. A lost automatic alignment
 becomes a routed wire. If a replacement would create another connection or
 block a route, the edit is rejected. Undo restores the whole selection in one step.
 
@@ -595,9 +628,9 @@ Hover over a device in the schematic or cabinet layout to see its designation,
 description and available catalogue data. The tooltip hides while you draw
 or drag. To edit a device, double-click it or select it and press **F4**.
 
-One schematic view of a component is its main function. The others are auxiliary
-functions. Choose **Set as main function** in the properties panel to
-set the main function. Without an explicit choice, the editor prefers wiring
+Choose **Set as main function** in the properties panel to make one specific
+occurrence the target of links. Other views of that function show where the
+main occurrence is. Without an explicit choice, the editor prefers wiring
 views to reference views. Within each group, it follows the function order
 in the component definition (coil first for a relay), then the device ID.
 This choice leaves the view mode and the BOM quantity unchanged.
@@ -609,6 +642,29 @@ to open the sheet, centre the view and select the target at the current zoom.
 You can also jump from the properties panel. Identical designations on separate
 devices and graphics imported from PDF do not create links.
 
+**Ctrl+click** a placement in a mounting view or a designation in a component
+report to jump to the chosen main occurrence or the only wiring occurrence
+on an analysed sheet. Drafts remain available in the list of targets.
+If several targets remain, choose a function and sheet. **Show in mounting
+layout** in the schematic properties selects the placement. If several views
+show it, choose one of those views.
+
+Deleting a symbol removes its wires and keeps the component, functions, article
+and placement. In **Devices**, **Delete entire component** lists affected
+sheets, wires, placements, functions and the assigned article before confirmation.
+Deleting an unused component requires the same confirmation. Resolve dependencies first.
+One undo restores everything. **Transfer entire function** moves all its
+occurrences to another component. Map each terminal explicitly. Connected
+terminals or an ambiguous mapping block the transfer.
+
+**Devices → Unplaced functions** lists functions with no drawing or with
+only references or drafts. Templates and spares are optional. Select a function
+to start with its catalogue symbol. A different symbol may require explicit
+port assignments even when the counts match. For a generic block, select a
+subset of the terminals to draw a cutout. Wire each terminal in one place.
+Add terminals in a full block or a new function. Copying creates a new component.
+Use another occurrence to share the original one.
+
 Use **Rename branch** in the sheet or component tree to change one level
 throughout the project. The dialog counts all sheets, components and terminal
 strips on that path, including descendants in other groups. Renaming `+A+R1`
@@ -619,10 +675,22 @@ successful rename in one step.
 In **Devices**, choose **Renumber devices** to preview new numbers by sheet,
 frame column and position of the main function. Set the first number and
 increment for each series of letters within a structure. Clear a checkbox to
-reserve that designation, or limit the preview to the current sheet. Only
-structured codes such as `K7` with a main wiring view are eligible. Literal
-names, padded numbers, terminals and devices with locked views keep their
-designations. **Apply changes** records one undo step.
+reserve that designation, or limit the preview to the current sheet. The
+default fills gaps. You can start above each series’ previous maximum instead.
+Only structured codes such as `K7` qualify. Check a reference-only main
+explicitly to include it. Protected components and those with any locked
+occurrence or mounting view keep their designations. **Apply changes** records
+one undo step. Reopen the preview after any edit, undo or redo.
+
+Use the settings button beside **Renumber devices** to save a project profile.
+The standard edition and class list are drafts awaiting approval. By default
+new components use the catalogue letters. Class exceptions apply to new
+insertions. To convert existing designations, select the conversion option in
+the preview and confirm the changes. Set the class and protection flag on the
+component. A secondary contact never changes the class. Protection applies
+to renumbering and stays with the original component when you make a copy.
+Within one structure, `-K1` and `-k001` reserve the same number. The printed
+designation keeps its original spelling.
 
 ## Device properties and captions
 
@@ -655,14 +723,26 @@ groups must have the same size and the order of the ports matters.
 Preview the opposite diagram. Use **+** and **−** to zoom, the arrow keys
 to pan and **Home** to fit the sheet. Choose **Create sheet** to add the
 missing functions from the current sheet in one undo step. The new symbols refer
-to the same components, descriptions and terminals. Their connecting lines
-are a snapshot drawn as graphics. They add no wires or parts and stay in
-place if you change the wiring. Existing sheets keep their layout.
+to the same components, functions, descriptions and terminals. Connecting
+lines are graphics. They add no wires, lengths or parts and stay in place
+if you change the wiring.
+
+On the new overview, open **Compare schematics** again to see added,
+removed and changed functions and lines compared with the source sheet.
+Check the result with **Preview line refresh**. Choose **Refresh lines**
+to update the derived lines in one undo step. Symbol positions, labels and
+manual drawings stay in place. Place missing symbols and complete terminal
+mappings manually. Both sheets must be unlocked. An unlinked overview has
+no refresh option. Deleting the source leaves a visible broken link.
 
 Run `dart run ecad_core:open_ecad single-line project.oecad --preview <sheet-id>`
 to include an edit in the JSON comparison. Pass its `transaction` object to
-`apply` to create the sheet. The read-only MCP tools are `list_single_line`,
-`list_line_differences` and `preview_line_view`.
+`apply` to create the sheet. Replace `--preview` with `--diff <overview-id>`
+to read changes or `--refresh <overview-id>` to preview a refresh. The
+read-only MCP tools are `list_single_line`, `preview_line_view` and
+`list_line_differences`. Pass the overview's `sheetId` to the last tool.
+Simulate a refresh with `preview_actions`, the same `sheetId`, the current
+`baseRevision` and the single action `{"op":"refresh_line_view"}`.
 
 ## Continuation links
 
@@ -930,6 +1010,18 @@ file. If you see this conflict or the source file is unavailable, choose
 **File → Continue with local project** to keep your edits in a separate
 local project.
 
+While saving, the desktop editor and CLI share a temporary lock beside
+the project, such as `~motor.oecad.lock`. The lock is removed after the save.
+For long filenames, the lock uses a hash of the full filename. If a save
+is interrupted, a later save to the same file removes abandoned temporary
+files older than one hour.
+
+Retry after `file_lock_timeout` if the lock was busy for five seconds.
+If the lock is unavailable (`file_lock_unavailable`), the original file
+stays unchanged. Choose **Create project copy…** in the status bar.
+If the destination changes while `apply` runs, saving fails with
+`file_conflict`. Reload the project and prepare a fresh proposal.
+
 ### PDF, SVG and CSV
 
 In **File**, choose **Export PDF…** or **Export SVG…**. PDF defaults to the
@@ -943,12 +1035,15 @@ A range includes the sheets between its endpoints in project order. A report
 includes all its pages. PDF bookmarks follow this order and links lead only
 to included destinations. SVG stacks the pages vertically in one file.
 
-Choose colour, grayscale or black and white. You can set a minimum stroke
-width in millimetres on paper. Both formats keep the paper size, text and
-cabinet scale, and omit hidden layers and layers excluded from printing.
-The export dialog lists warnings for the selected sheets and stroke width.
-If a label would be omitted, try a narrower stroke or move the nearby objects
-before saving.
+Choose colour, grayscale or black and white. Keep the original line widths
+or choose a minimum of 0.25, 0.35, 0.50 or 0.70 mm on paper. Both formats
+keep the paper size, text and cabinet scale, and omit hidden layers and
+layers excluded from printing.
+
+The export button becomes available when the print check finishes. Click
+the warning icon beside it to see which labels may overlap or be omitted.
+If a line crosses a title block field or a note, use the sheet number and
+field or note ID to locate it. Try a narrower stroke or move the text.
 
 The Dart class `ProjectExportService` can also export a BOM report to CSV.
 The app has no CSV menu item yet.
@@ -1134,6 +1229,11 @@ and Noto Sans (`librsvg2-bin` and `fonts-noto-core` on Debian and Ubuntu).
 On Linux, run
 `./scripts/run_canvas_benchmark.sh` separately to measure drawing performance
 under Xvfb with software rendering.
+
+To test closing a Linux window, set `ECAD_LINUX_BINARY` to the built
+`open_ecad` executable and run `python3 -I scripts/test_linux_desktop.py`.
+The test uses a separate Xvfb display and a temporary home directory.
+It requires `dbus-run-session`, Xlib and libXtst.
 
 The publication check examines paths in the Git index. Review the content as
 well. To check the history before each push, enable the hook with

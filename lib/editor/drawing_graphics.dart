@@ -12,7 +12,12 @@ part 'drawing_ink.dart';
 /// Retained geometry for one editable drawing object. PDF page frames are
 /// tested against their strokes rather than their large, mostly empty bounds.
 class DrawingVisual {
-  DrawingVisual(this.element, {String? language, double minimumStroke = 0}) {
+  DrawingVisual(
+    this.element, {
+    String? language,
+    double minimumStroke = 0,
+    bool includeText = true,
+  }) {
     final appearance = element.presentation(language ?? Languages.current);
     final body = appearance.body;
     if (element.kind == DrawingKind.path) {
@@ -28,7 +33,12 @@ class DrawingVisual {
     if (appearance.decorations.isNotEmpty) {
       _decorations = [
         for (final part in appearance.decorations)
-          DrawingVisual(part, language: language, minimumStroke: minimumStroke),
+          if (includeText || part.kind != DrawingKind.text)
+            DrawingVisual(
+              part,
+              language: language,
+              minimumStroke: minimumStroke,
+            ),
       ];
     }
   }

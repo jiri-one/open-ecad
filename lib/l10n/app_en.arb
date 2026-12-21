@@ -1,5 +1,100 @@
 {
   "@@locale": "en",
+  "mcpTitle": "External assistant via MCP",
+  "mcpDocument": "Document {name} · {id}",
+  "@mcpDocument": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpDesktop": "Live MCP connections are available in the Linux and Windows desktop editor.",
+  "mcpAccess": "A paired client can read this document, including unsaved edits, and submit proposals. You decide on each change separately.",
+  "mcpPair": "Create pairing code",
+  "mcpWindowsCommand": "From the extracted editor folder, start the separate server with .\\open_ecad_cli.exe mcp",
+  "mcpSourceCommand": "In packages/ecad_core, run dart pub get once. Start the server with dart bin/open_ecad.dart mcp",
+  "mcpCode": "Pass the code in the server's OPEN_ECAD_PAIR_CODE environment variable at startup. The code works once for two minutes. Keep it out of prompts and configuration files.",
+  "mcpConnect": "Allow this client",
+  "mcpClient": "Client name supplied by the requester • {client} · PID {pid}",
+  "@mcpClient": {
+    "placeholders": {
+      "client": {
+        "type": "String"
+      },
+      "pid": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpWait": "Connected. You can close this dialog and continue drawing.",
+  "mcpDisconnect": "Disconnect and revoke pairing",
+  "mcpUnavailable": "Could not open a private local channel.",
+  "mcpReview": "Review MCP proposal",
+  "mcpReviewFirst": "Review or reject the pending MCP proposal first.",
+  "mcpReject": "Reject proposal",
+  "mcpEdit": "Apply MCP proposal",
+  "mcpStale": "This proposal is no longer available.",
+  "mcpRevision": "Sheet {sheet} · revision {revision} · request {request}",
+  "@mcpRevision": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "revision": {
+        "type": "int"
+      },
+      "request": {
+        "type": "String"
+      }
+    }
+  },
+  "mcpTotals": "Affected objects {count} · deletions {deleted} · connection changes {wires}",
+  "@mcpTotals": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "deleted": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpFindings": "New findings {added} · resolved {resolved} · unchanged {same}",
+  "@mcpFindings": {
+    "placeholders": {
+      "added": {
+        "type": "int"
+      },
+      "resolved": {
+        "type": "int"
+      },
+      "same": {
+        "type": "int"
+      }
+    }
+  },
+  "mcpUncompared": "Findings cannot be compared.",
+  "mcpNew": "New finding",
+  "mcpResolved": "Resolved finding",
+  "mcpCreated": "Create",
+  "mcpUpdated": "Change",
+  "mcpDeleted": "Delete",
+  "mcpStrip": "Terminal strip",
+  "mcpLink": "Continuation link",
+  "mcpFunction": "Function",
+  "mcpDevice": "Symbol",
+  "mcpMarker": "Continuation marker",
+  "mcpAutomatic": "Automatic wire",
+  "mcpBefore": "Before",
+  "mcpAfter": "After",
+  "mcpBusy": "Finish the current operation to review the change.",
   "electricalLinksTitle": "Bridges and connectors",
   "terminalBridges": "Terminal bridges",
   "connectorPairs": "Connectors",
@@ -132,6 +227,22 @@
     }
   },
   "lineExplanation": "The views share devices, functions and terminals. The single-line diagram represents several conductors with one line. Generated lines show the current connections and do not update when wiring changes.",
+  "lineCompareSource": "Differences from the source sheet",
+  "lineCurrent": "The overview matches the source sheet.",
+  "lineRefreshHint": "Refresh only the derived lines. Symbols, labels and manual drawings stay in place. Add or correct functions manually.",
+  "linePreviewRefresh": "Preview line refresh",
+  "lineRefresh": "Refresh lines",
+  "lineRefreshSummary": "Sheet {page} · Line changes {count}",
+  "@lineRefreshSummary": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      },
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "lineNoFunctions": "No supported power functions on analysed sheets.",
   "linePreviewSingle": "Preview single-line diagram",
   "linePreviewMulti": "Preview multi-line diagram",
@@ -164,18 +275,48 @@
   "exportAll": "All sheets",
   "exportActive": "Current sheet",
   "exportSection": "Section {title}",
-  "@exportSection": {"placeholders": {"title": {"type": "String"}}},
+  "@exportSection": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "exportChoose": "Selected sheets and sections",
   "exportRange": "Sheet numbers, ranges and sections",
   "exportRangeHelp": "For example 1, 3–6, =F1, +A, &D. Use quotes for designations with commas or semicolons, e.g. \"A,B\".",
   "quoteSheetSelection": "Use quotes around \"{item}\" for one sheet or around each entry for a list.",
-  "@quoteSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@quoteSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "exportCount": "Sheets selected: {count}",
-  "@exportCount": {"placeholders": {"count": {"type": "int"}}},
+  "@exportCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "unknownSheetSelection": "Sheet, range or section “{item}” does not exist.",
-  "@unknownSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@unknownSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "ambiguousSheetSelection": "“{item}” is ambiguous. Use the full sheet designation.",
-  "@ambiguousSheetSelection": {"placeholders": {"item": {"type": "String"}}},
+  "@ambiguousSheetSelection": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "exportPrintMode": "Print mode",
   "exportGrayscale": "Grayscale",
   "exportMono": "Black and white",
@@ -183,7 +324,13 @@
   "exportMinWidth": "Minimum line width",
   "exportOriginalWidth": "As drawn",
   "exportWidthMm": "{width} mm",
-  "@exportWidthMm": {"placeholders": {"width": {"type": "String"}}},
+  "@exportWidthMm": {
+    "placeholders": {
+      "width": {
+        "type": "String"
+      }
+    }
+  },
   "exportConfirm": "Export",
   "exportPickSheets": "Sheets to export",
   "editDimensionLine": "Edit dimension line position",
@@ -192,7 +339,13 @@
   "drawingAngleStart": "Start angle (°)",
   "drawingAngleEnd": "End angle (°)",
   "drawingPointGrip": "Point grip {number}",
-  "@drawingPointGrip": {"placeholders": {"number": {"type": "int"}}},
+  "@drawingPointGrip": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
   "drawingTurnGrip": "Rotation grip",
   "drawingSizeGrip": "Resize grip",
   "drawingRadiusGrip": "Radius grip",
@@ -254,7 +407,13 @@
   "frameOwnTitle": "Frame’s title block",
   "frameNoTitle": "No title block",
   "framePitchMm": "{value} mm",
-  "@framePitchMm": {"placeholders": {"value": {"type": "int"}}},
+  "@framePitchMm": {
+    "placeholders": {
+      "value": {
+        "type": "int"
+      }
+    }
+  },
   "frameSheetCount": "Sheets in project",
   "frameSheetStructure": "Sheet structure",
   "frameFirstColumn": "First grid column",
@@ -483,14 +642,20 @@
   "potentialSource": "Source on sheet {sheet} · {marker}",
   "@potentialSource": {
     "placeholders": {
-      "sheet": { "type": "String" },
-      "marker": { "type": "String" }
+      "sheet": {
+        "type": "String"
+      },
+      "marker": {
+        "type": "String"
+      }
     }
   },
   "potentialPassages": "Poles crossed · {count}",
   "@potentialPassages": {
     "placeholders": {
-      "count": { "type": "int" }
+      "count": {
+        "type": "int"
+      }
     }
   },
   "protectiveConductor": "Protective conductor",
@@ -2314,13 +2479,37 @@
   "articleDuplicate": "Duplicate part number",
   "noMatchingArticles": "No articles match these criteria.",
   "articlePackSize": "Pack size ({unit})",
-  "@articlePackSize": {"placeholders": {"unit": {"type": "String"}}},
+  "@articlePackSize": {
+    "placeholders": {
+      "unit": {
+        "type": "String"
+      }
+    }
+  },
   "articlePack": "Pack of {amount}",
-  "@articlePack": {"placeholders": {"amount": {"type": "String"}}},
+  "@articlePack": {
+    "placeholders": {
+      "amount": {
+        "type": "String"
+      }
+    }
+  },
   "articlePackCount": "Packs to purchase: {count}",
-  "@articlePackCount": {"placeholders": {"count": {"type": "int"}}},
+  "@articlePackCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "articleFileCount": "Attachments: {count}",
-  "@articleFileCount": {"placeholders": {"count": {"type": "int"}}},
+  "@articleFileCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "articleAttach": "Attach document…",
   "articleDetach": "Remove attachment",
   "articleChanged": "This article has changed. Close the dialog and reopen it.",
@@ -3127,7 +3316,13 @@
   "moveUnverifiedRoute": "Unverified route · Release to finish checking",
   "ambiguousWireWarning": "Several wires meet here. Choose a wire from the list or click a clear part of the exclamation mark.",
   "drawnWithSymbol": "Symbol: {label}",
-  "@drawnWithSymbol": { "placeholders": { "label": { "type": "String" } } },
+  "@drawnWithSymbol": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
   "replaceSymbols": "Replace symbol…",
   "chooseReplacement": "Replace symbol",
   "symbolReplaced": "Symbol replacement",
@@ -3216,7 +3411,7 @@
   "devicesRenumbered": "Devices renumbered",
   "numberingOutdated": "The project changed. Reopen the numbering preview.",
   "deviceNumberingHint": "Numbering restarts for each structure and letter prefix. Clear a checkbox to keep that device’s current designation.",
-  "noNumberedDevices": "No devices in this scope can be renumbered. Each needs a structured designation such as K1, a main wiring occurrence and unlocked sheets for all occurrences.",
+  "noNumberedDevices": "No devices in this selection can be renumbered.",
   "sheetNumbers": "Sheet numbering…",
   "sheetNumbersChanged": "Sheets renumbered",
   "sheetSeparator": "Section and sheet separator",
@@ -3238,7 +3433,13 @@
   "sheetTemplateDeleted": "Sheet template deleted",
   "copySheetToProject": "Copy sheet to project…",
   "copiedSheetDesignations": "Sheet copied with updated designations ({changes}).",
-  "@copiedSheetDesignations": {"placeholders": {"changes": {"type": "String"}}},
+  "@copiedSheetDesignations": {
+    "placeholders": {
+      "changes": {
+        "type": "String"
+      }
+    }
+  },
   "sheetCopiedToProject": "Sheet copied from another project",
   "insertAfterSheet": "Insert after sheet {number}",
   "@insertAfterSheet": {
@@ -3484,6 +3685,130 @@
       }
     }
   },
+  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+  "@protectedDesignationNotice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removedFunctionCount": "Number of functions to remove: {count}",
+  "@removedFunctionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removedArticleAssignment": "The assignment to article {name} will be removed.",
+  "@removedArticleAssignment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "functionTypePreview": "Function {name} · {before} → {after}",
+  "@functionTypePreview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "designationProfile": "Designation profile",
+  "designationProfileDraft": "Version {version} · The standard edition and class list are drafts awaiting approval. Saving the profile keeps existing designations.",
+  "@designationProfileDraft": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "designationEdition": "Proposed standard edition (optional)",
+  "designationDefaultLetters": "Leave a class blank to keep the current letters. Exceptions apply to new components. Converting existing designations requires a separate preview.",
+  "designationClass": "Component class for designation",
+  "designationClassUnset": "Keep current letters",
+  "designationProtected": "Protect designation from renumbering",
+  "designationAboveMaximum": "Always start above the highest number in each series",
+  "convertDesignationProfile": "Convert letters using the saved class exceptions",
+  "designationProfileSaved": "Designation profile saved",
+  "numberingReferenceMain": "Main occurrence is a reference. Select explicitly to include.",
+  "unplacedFunctions": "Unplaced functions",
+  "withoutWiringImage": "Without a wiring occurrence",
+  "onlyReferences": "Reference only",
+  "onlyDrafts": "Draft only",
+  "missingDrawing": "No occurrence",
+  "showTemplatesAndSpares": "Include article templates and spares",
+  "unusedFunctionTemplate": "Unused article template",
+  "noUnplacedFunctions": "No functions match this filter.",
+  "blockTerminalSelection": "Terminals shown in this block",
+  "blockCutoutHint": "A cutout can only use existing terminals. Add terminals in a full block or a new function.",
+  "movePortEarlier": "Move port up",
+  "movePortLater": "Move port down",
+  "previewPinMapping": "Port mapping",
+  "changeFunctionType": "Also change the function type on this component",
+  "functionTypeHint": "The function and its terminal IDs stay the same. Check the mapping for every affected occurrence.",
+  "deleteWholeComponent": "Delete entire component",
+  "removeComponentQuestion": "Delete {name} and all its functions? This also removes the occurrences, wiring and mounting placements listed below.",
+  "@removeComponentQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeSheetImpact": "{sheet} · Occurrences {images} · Wires {wires}",
+  "@removeSheetImpact": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "images": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLayoutImpact": "Mounting layout · {name}",
+  "@removeLayoutImpact": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferFunction": "Transfer entire function",
+  "transferFunctionHint": "All occurrences will move with the function. Assign each terminal explicitly. The source terminals stay with the original component.",
+  "transferTarget": "Destination component",
+  "transferTerminal": "Destination for terminal {name}",
+  "@transferTerminal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "functionTransferred": "Function transferred",
+  "chooseSchematicOccurrence": "Show on schematic",
+  "chooseMountingView": "Show in mounting layout",
+  "mainOccurrenceAt": "Main occurrence · {address}",
+  "@mainOccurrenceAt": {
+    "placeholders": {
+      "address": {
+        "type": "String"
+      }
+    }
+  },
   "cabinetSetup": "Enclosure and DIN rails",
   "cabinetSaved": "Mounting surface and rails saved",
   "cabinetAreaName": "Mounting surface name",
@@ -3649,6 +3974,14 @@
     }
   },
   "cabinetDetach": "Detach components and remove rail",
+  "textOnFrameLine": "Text {item} overlaps a frame line.",
+  "@textOnFrameLine": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  },
   "cabinetMechanics": "Mechanics and totals",
   "mechanicsSaved": "Mechanical details saved",
   "viewDirection": "View",

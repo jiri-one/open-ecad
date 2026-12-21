@@ -20,6 +20,7 @@ import '../services/mounting_annotations.dart';
 import '../app/controller.dart';
 import '../app/navigation_press.dart';
 import '../widgets/inventory.dart';
+import '../widgets/component_operations.dart';
 import '../widgets/sheet_settings.dart';
 import '../widgets/occurrence_dialog.dart';
 import '../widgets/diagnostic_text.dart';
@@ -119,7 +120,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   bool _navigationConsumed = false, _navigationMoved = false;
   ({
     String placementId,
-    DeviceOccurrence target,
+    String componentId,
     Offset position,
     int pointer,
     NavigationPress guard,
@@ -149,7 +150,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     return false;
   }
 
-  ({String placementId, DeviceOccurrence target})? _linkAt(Offset global) {
+  ({String placementId, String componentId})? _linkAt(Offset global) {
     final app = widget.app;
     if (app.showingProposal ||
         app.mode != CanvasMode.select ||
@@ -190,10 +191,9 @@ class _MountingCanvasState extends State<MountingCanvas> {
         (a) => a.placementId == placement.id && a.bounds.contains(point),
       );
       if (!body && !label) continue;
-      final target = _resolver!.schematicOccurrence(component.id);
-      return target == null
-          ? null
-          : (placementId: placement.id, target: target);
+      return _resolver!.canNavigateToComponent(component.id)
+          ? (placementId: placement.id, componentId: component.id)
+          : null;
     }
     return null;
   }
@@ -331,7 +331,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
             ? null
             : (
               placementId: link.placementId,
-              target: link.target,
+              componentId: link.componentId,
               position: event.position,
               pointer: event.pointer,
               guard: NavigationPress(
@@ -378,7 +378,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
         !_navigationMoved &&
         (event.position - pressed.position).distance < 3 &&
         _linkAt(event.position)?.placementId == pressed.placementId) {
-      app.navigateToDevice(pressed.target.sheet.id, pressed.target.device.id);
+      navigateToComponent(context, app, pressed.componentId);
     }
   }
 
@@ -478,13 +478,14 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     final sheet = app.sheet;
     final documentPage = layoutDocument(app.project).firstPageFor(sheet.id);
-    Iterable<String> messages = [
-      ...documentPage.diagnostics,
-      if (layout != null)
-        ...diagnostics
-            .where((d) => d.layoutId == layout.id)
-            .map((d) => diagnosticText(app.project, d)),
-    ];
+    final warnings = {
+      ...documentPage.warnings,
+      if (layout != null) ...diagnostics.where((d) => d.layoutId == layout.id),
+    };
+    final project = app.project;
+    final messages = documentPage.layoutMessages.followedBy(
+      warnings.map((warning) => diagnosticText(project, warning)),
+    );
     final bounds = SheetTransform(sheet).paperBoundsUnits;
     final palette = EcadColors.forAppearance(app.appearance).canvasPalette;
     final view =
@@ -498,11 +499,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
         );
     final transform = MountingTransform(sheet, view);
     if (layout != null) {
-      _guides ??= CabinetGuides.forSheet(_resolver!, sheet);
-      final project = app.project;
-      messages = messages.followedBy(
-        _guides!.warnings.map((d) => diagnosticText(project, d)),
-      );
+      _guides ??= documentPage.guides;
     }
     return Column(
       children: [

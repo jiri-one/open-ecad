@@ -151,7 +151,8 @@ void main() {
       const ExportOptions(sheetIds: {}),
       const ExportOptions(sheetIds: {'a', 'missing'}),
       const ExportOptions(minimumWidthMm: -1),
-      const ExportOptions(minimumWidthMm: 2.01),
+      const ExportOptions(minimumWidthMm: .70001),
+      const ExportOptions(minimumWidthMm: 2),
       const ExportOptions(minimumWidthMm: double.nan),
       const ExportOptions(minimumWidthMm: double.infinity),
     ]) {

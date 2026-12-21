@@ -64,6 +64,8 @@ final class DeviceNumberingPreview {
       return prepared.result;
     final preview = DeviceNumbering(project).preview(
       componentIds: command.componentIds,
+      aboveMaximum: command.aboveMaximum,
+      convertProfile: command.convertProfile,
       start: command.start,
       step: command.step,
     );
@@ -85,12 +87,16 @@ final class DeviceNumbering {
 
   final EcadProject project;
   List<NumberingCandidate>? _candidates;
-  List<NumberingCandidate> get candidates {
+  List<NumberingCandidate> get selectable {
     if (_candidates == null) {
       for (final _ in prepare()) {}
     }
     return _candidates!;
   }
+
+  late final List<NumberingCandidate> candidates = List.unmodifiable(
+    selectable.where((row) => row.device.mode == OccurrenceMode.wiring),
+  );
 
   Iterable<void> prepare() sync* {
     if (_candidates != null) return;
@@ -120,16 +126,14 @@ final class DeviceNumbering {
       final views = occurrences[component.id];
       if (component.kind != ComponentKind.physical ||
           reference == null ||
+          component.designationProtected ||
           component.terminal != null ||
           locked.contains(component.id) ||
           views == null)
         continue;
       final prefix = numbered.firstMatch(reference.localDesignation)?.group(1);
       final main = ProjectResolver.chooseMainOccurrence(component, views);
-      if (prefix == null ||
-          main.device.mode != OccurrenceMode.wiring ||
-          !project.analyses(main.sheet))
-        continue;
+      if (prefix == null || !project.analyses(main.sheet)) continue;
       (bySheet[main.sheet.id] ??= []).add((
         reference: reference,
         prefix: prefix,
@@ -163,10 +167,14 @@ final class DeviceNumbering {
     Iterable<String>? componentIds,
     int start = 1,
     int step = 1,
+    bool convertProfile = false,
+    bool? aboveMaximum,
   }) =>
       previewSteps(
         sheetId: sheetId,
         componentIds: componentIds,
+        convertProfile: convertProfile,
+        aboveMaximum: aboveMaximum,
         start: start,
         step: step,
       ).last!;
@@ -176,6 +184,8 @@ final class DeviceNumbering {
     Iterable<String>? componentIds,
     int start = 1,
     int step = 1,
+    bool convertProfile = false,
+    bool? aboveMaximum,
   }) sync* {
     if (sheetId != null && project.sheetById(sheetId) == null)
       throw missingSheet(sheetId);
@@ -193,7 +203,7 @@ final class DeviceNumbering {
     }
     final rows = <NumberingCandidate>[];
     final ids = <String>{};
-    for (final row in candidates) {
+    for (final row in componentIds == null ? candidates : selectable) {
       yield null;
       if (sheetId != null && row.sheet.id != sheetId) continue;
       final id = row.device.componentId;
@@ -210,6 +220,7 @@ final class DeviceNumbering {
     // Release every selected name before assigning any, so swaps are atomic.
     final sequence = LocalDesignationSequence(
       project,
+      aboveMaximum: aboveMaximum,
       excluding: ids,
       start: start,
       step: step,
@@ -219,15 +230,21 @@ final class DeviceNumbering {
     }
     final changes = <String, ComponentReference>{};
     final assignments = <DeviceNumberAssignment>[];
+    final profile = project.designationProfile;
+    late final components = ProjectResolver(project).components;
     for (final row in rows) {
-      final next = sequence.take(row.reference.context, prefix: row.prefix);
+      final id = row.device.componentId;
+      final prefix =
+          convertProfile
+              ? profile.prefix(components[id]!.designationClass, row.prefix)
+              : row.prefix;
+      final next = sequence.take(row.reference.context, prefix: prefix);
       if (!validReferenceSegment(next.localDesignation)) {
         throw const EcadException(
           Msg.componentReferenceContainsAnInvalidSegment,
           code: 'invalid_structure',
         );
       }
-      final id = row.device.componentId;
       assignments.add((
         componentId: id,
         before: row.reference.full,
@@ -243,6 +260,8 @@ final class DeviceNumbering {
         projectId: project.id,
         baseRevision: project.revision,
         assignments: assignments,
+        aboveMaximum: aboveMaximum ?? profile.aboveMaximum,
+        convertProfile: convertProfile,
         start: start,
         step: step,
       ),

@@ -80,11 +80,17 @@ class _Seam {
 }
 
 class _BodyRegions {
-  _BodyRegions(_Index<String> bodies) {
+  _BodyRegions(this._bodies);
+  final _Index<String> _bodies;
+  late final _steps = _collect(_bodies).iterator;
+
+  Iterable<void> _collect(_Index<String> bodies) sync* {
     const e = WireRouter.tolerance;
-    var work = 0;
+    var work = 0, batch = 0;
     for (final (box, _) in bodies._all) {
+      if (++batch % 64 == 0) yield null;
       for (final (other, _) in bodies.near(box)) {
+        if (++batch % 64 == 0) yield null;
         if (other == box) continue;
         if (++work > _regionLimit) {
           _seams.clear();
@@ -111,12 +117,18 @@ class _BodyRegions {
     if (_seams.isEmpty) return;
     final xs = SplayTreeMap<double, Null>(), ys = SplayTreeMap<double, Null>();
     for (final (box, _) in bodies._all) {
+      if (++batch % 64 == 0) yield null;
       xs[box.left] = null;
       xs[box.right] = null;
       ys[box.top] = null;
       ys[box.bottom] = null;
     }
-    _seams.removeWhere((s) => s.hasAlternative(xs, ys));
+    var kept = 0;
+    for (final s in _seams) {
+      if (!s.hasAlternative(xs, ys)) _seams[kept++] = s;
+      if (++batch % 64 == 0) yield null;
+    }
+    _seams.length = kept;
   }
 
   final _walls = <RouteBox>{};
@@ -127,27 +139,55 @@ class _BodyRegions {
     for (final seam in _seams) seam.wall,
   ]);
 
-  RouteBox? separatingWall(_Corridor corridor, Vec2 a, Vec2 b) {
+  Iterable<RouteBox?> separatingWall(_Corridor corridor, Vec2 a, Vec2 b) sync* {
+    while (_steps.moveNext()) {
+      yield null;
+    }
+    while (_open.steps.moveNext()) {
+      yield null;
+    }
     final wall = _open.separatingWall(a, b);
-    if (wall != null || _seams.isEmpty) return wall;
+    if (wall != null) {
+      yield wall;
+      return;
+    }
+    if (_seams.isEmpty) return;
+    while (_closed.steps.moveNext()) {
+      yield null;
+    }
     final possible = _closed.separatingWall(a, b);
-    if (possible == null) return null;
+    if (possible == null) return;
     // Reservations change after each verified wire.
-    final blocked = [
-      for (final seam in _seams)
-        if (seam.blocked(corridor, a, b)) seam.wall,
-    ];
-    if (blocked.isEmpty) return null;
-    if (blocked.length == _seams.length) return possible;
-    return _Regions([..._walls, ...blocked]).separatingWall(a, b);
+    final blocked = <RouteBox>[];
+    for (final (i, seam) in _seams.indexed) {
+      if (seam.blocked(corridor, a, b)) blocked.add(seam.wall);
+      if (i % 64 == 63) yield null;
+    }
+    if (blocked.isEmpty) return;
+    if (blocked.length == _seams.length) {
+      yield possible;
+      return;
+    }
+    final partial = _Regions(_walls.followedBy(blocked));
+    while (partial.steps.moveNext()) {
+      yield null;
+    }
+    if (partial.separatingWall(a, b) case final found?) yield found;
   }
 }
 
 class _Regions {
   _Regions(Iterable<RouteBox> walls) {
+    steps = _collect(walls).iterator;
+  }
+  late final Iterator<void> steps;
+
+  Iterable<void> _collect(Iterable<RouteBox> walls) sync* {
     const e = WireRouter.tolerance;
     final edges = SplayTreeMap<double, List<RouteBox>>();
+    var batch = 0;
     for (final box in walls) {
+      if (++batch % 64 == 0) yield null;
       _bounds = _bounds == null ? box : _union(_bounds!, box);
       (edges[box.left + e] ??= []).add(box);
       (edges[box.right - e] ??= []).add(box);
@@ -173,6 +213,11 @@ class _Regions {
     for (final MapEntry(key: x, value: boxes) in edges.entries) {
       // Dense overlapping artwork can have quadratically many intervals.
       work += active.length + boxes.length;
+      batch += active.length + boxes.length;
+      if (batch >= 128) {
+        yield null;
+        batch = 0;
+      }
       if (work > _regionLimit) {
         _columns.clear();
         return;
