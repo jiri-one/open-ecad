@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
 // openecraft-analysis/tests/it/design_crate/routing.rs: off-grid insertion and wire cuts.
 // openecraft-canvas/src/editor/tests.rs: rotated symbols, arrows and dragging. See THIRD_PARTY_NOTICES.md.
@@ -16,6 +17,7 @@ import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/wire_hover_info.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
@@ -102,6 +104,8 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               onMoveIntoWire: app.confirmWireMove,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
+              onEditWire: app.editWire,
+              onMakeWireManual: app.makeWireManual,
               onPlacementError: app.reportLocalized,
             ),
       ),
@@ -156,6 +160,174 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  _routingTest(
+    'properties show both local branch targets of the selected lead',
+    (tester, english) async {
+      final source = junction.scene(crossing: false);
+      final engine = ProjectEngine(source)
+        ..execute(JunctionPlacement(source, 'diagram', junction.tee).choices());
+      final app = _editor(engine.project);
+      await _mountWorkspace(tester, app);
+      final lead = AutoConnect.automaticWires(app.sheet).single;
+      app.select({lead.id});
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      expect(
+        find.text(
+          english
+              ? 'Physical endpoints on this sheet'
+              : 'Fyzické konce na listu',
+        ),
+        findsOneWidget,
+      );
+      for (final ref in [junction.left, junction.top, junction.right]) {
+        final label =
+            describeWireHoverEndpoint(
+              resolver: app.resolver,
+              sheet: app.sheet,
+              endpoint: ref,
+            ).label;
+        final from = (lead.from == junction.top) == (ref == junction.top);
+        expect(
+          find.text(from ? l10n.labelFrom(label) : l10n.to(label)),
+          findsOneWidget,
+        );
+      }
+      expect(app.canUndo, isFalse);
+    },
+  );
+
+  _routingTest(
+    'each same-name branch target opens its own continuation marker',
+    (tester, english) async {
+      final sheet = Sheet(
+        id: 'diagram',
+        number: '1',
+        name: 'Branch',
+        corners: const [
+          ConnectionCorner(
+            id: 'tee',
+            position: Vec2(300, 240),
+            kind: JunctionKind.tee,
+          ),
+        ],
+        continuations: const [
+          ContinuationMarker(
+            id: 'leftMark',
+            linkId: 'signal',
+            position: Vec2(120, 240),
+            direction: PortSide.right,
+          ),
+          ContinuationMarker(
+            id: 'rightMark',
+            linkId: 'signal',
+            position: Vec2(480, 240),
+          ),
+          ContinuationMarker(
+            id: 'feedMark',
+            linkId: 'supply',
+            position: Vec2(300, 400),
+            direction: PortSide.top,
+          ),
+        ],
+        wires: [
+          for (final (id, arm) in [
+            ('feed', 'branch'),
+            ('left', 'inlet'),
+            ('right', 'outlet'),
+          ])
+            Wire(
+              id: id,
+              from: ContinuationRef(markerId: '${id}Mark'),
+              to: CornerRef(cornerId: 'tee', portId: arm),
+            ),
+        ],
+      );
+      final app = _editor(
+        EcadProject(
+          id: 'project',
+          name: 'Branch',
+          pages: [sheet],
+          continuationLinks: const [
+            ContinuationLink(id: 'signal', label: 'SIGNAL'),
+            ContinuationLink(id: 'supply', label: 'SUPPLY'),
+          ],
+        ),
+      );
+      await _mountWorkspace(tester, app);
+      app.setPanel(SidePanel.properties);
+      for (final id in ['leftMark', 'rightMark']) {
+        app.select({'feed'});
+        await tester.pumpAndSettle();
+        final row = find.ancestor(
+          of: find.textContaining(id),
+          matching: find.byType(ListTile),
+        );
+        expect(
+          find.descendant(
+            of: row,
+            matching: find.text(l10n.to(l10n.continuation('SIGNAL'))),
+          ),
+          findsOneWidget,
+        );
+        await tester.ensureVisible(row);
+        await tester.tap(row);
+        await tester.pumpAndSettle();
+        expect(app.selectedMarkers.single.id, id);
+        expect(app.canUndo, isFalse);
+      }
+    },
+  );
+
+  _routingTest('a closed ring has no terminal labels in properties', (
+    tester,
+    english,
+  ) async {
+    const points = [
+      Vec2(100, 150),
+      Vec2(400, 150),
+      Vec2(400, 380),
+      Vec2(100, 380),
+    ];
+    final page = Sheet(
+      id: 'sheet',
+      number: '1',
+      name: 'Loop',
+      corners: [
+        for (final (i, position) in points.indexed)
+          ConnectionCorner(
+            id: 'c$i',
+            position: position,
+            orientation: CornerOrientation.values[i],
+          ),
+      ],
+      wires: [
+        for (var i = 0; i < points.length; i++)
+          Wire(
+            id: 'w$i',
+            from: CornerRef(cornerId: 'c$i', portId: 'a'),
+            to: CornerRef(cornerId: 'c${(i + 1) % points.length}', portId: 'b'),
+          ),
+      ],
+    );
+    final app = _editor(EcadProject(id: 'p', name: 'Ring', pages: [page]));
+    await _mountWorkspace(tester, app);
+    app.select({'w1'});
+    app.setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        english ? 'Closed loop without terminals' : 'Uzavřený okruh bez vývodů',
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.textContaining(l10n.routeWithoutAConnectedDeviceTerminal),
+      findsNothing,
+    );
+    expect(app.canUndo, isFalse);
+  });
+
   _routingTest('idle Shift+R keeps the automatic tee drop connected', (
     tester,
     english,
@@ -193,6 +365,114 @@ void main() {
     expect(app.sheet.toJson(), expected.toJson());
     await tester.pumpAndSettle();
   });
+
+  _routingTest('Enter only completes a wire at another terminal', (
+    tester,
+    english,
+  ) async {
+    final original = _project();
+    final app = _editor(original)..setMode(CanvasMode.wire);
+    await _mount(tester, app);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(60, 40));
+    app.viewport.focus();
+    await tester.pump();
+    Future<void> confirm(Vec2 point) async {
+      await mouse.moveTo(app.viewport.worldToLocal(point)!);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+      await tester.pump();
+      expect(app.viewport.keyboardPoint, point);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    final ports = SheetRouting(app.sheet).ports;
+    await confirm(ports[_a]!.point);
+    await confirm(_via.first);
+    expect(app.sheet.wires, isEmpty);
+    expect(app.project, same(original));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(app.canUndo, isFalse);
+    await confirm(ports[_a]!.point);
+    for (final point in _via) {
+      await confirm(point);
+      expect(app.project, same(original));
+    }
+    await confirm(ports[_b]!.point);
+    await mouse.removePointer();
+    final wire = app.sheet.wires.single;
+    expect((wire.from, wire.to), (_a, _b));
+    expect(wire.waypoints, _via);
+    expect(app.undoHistory, hasLength(1));
+    expect(app.status, english ? 'Wire connected' : 'Připojen vodič');
+  });
+
+  _routingTest(
+    'an automatic wire requires explicit conversion before dragging',
+    (tester, english) async {
+      final base = _project(x: 300);
+      final app = _editor(base);
+      final origin = await _mountWorkspace(tester, app);
+      Offset at(Vec2 p) => origin + app.viewport.worldToLocal(p)!;
+      final automatic = AutoConnect.wires(app.sheet).single;
+      const start = Vec2(300, 300);
+      const end = Vec2(360, 330);
+      Future<void> pull() async {
+        final gesture = await tester.startGesture(
+          at(start),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveTo(at(end));
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      await pull();
+      expect(app.selectedIds, {automatic.id});
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+      final convert =
+          english ? 'Convert to manual wire' : 'Převést na ruční vodič';
+      await tester.tapAt(at(start), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(convert).last);
+      await tester.pumpAndSettle();
+      final manual = app.sheet.wires.single;
+      expect(app.selectedIds, {manual.id});
+      expect(manual.joins(automatic.from, automatic.to), isTrue);
+      expect(manual.isAutomatic, isFalse);
+      expect(app.undoHistory, hasLength(1));
+      await pull();
+      final changed = app.sheet.wires.single;
+      expect(changed.waypoints.map((p) => p.x), [360, 360]);
+      expect(changed.id, manual.id);
+      expect(app.undoHistory, hasLength(2));
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      final straighten = find.text(
+        english ? 'Straighten wire' : 'Narovnat vodič',
+      );
+      await tester.ensureVisible(straighten);
+      await tester.pumpAndSettle();
+      await tester.tap(straighten);
+      await tester.pumpAndSettle();
+      expect(app.sheet.wires.single.toJson(), manual.toJson());
+      expect(app.undoHistory, hasLength(3));
+      app.undo();
+      expect(app.sheet.wires.single.toJson(), changed.toJson());
+      app.undo();
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.sheet.wires, isEmpty);
+      expect(AutoConnect.wires(app.sheet).single.id, automatic.id);
+      app.select({automatic.id});
+      await tester.pumpAndSettle();
+      expect(find.text(convert), findsOneWidget);
+    },
+  );
 
   _routingTest('editing menu distributes three selected origins vertically', (
     tester,

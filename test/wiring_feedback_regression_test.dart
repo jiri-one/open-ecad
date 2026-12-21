@@ -138,6 +138,8 @@ Future<EditorController> mountWiring(
               onPlaceDevice: app.placeDevice,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
+              onEditWire: app.editWire,
+              onMakeWireManual: app.makeWireManual,
               onPlacementError: app.reportLocalized,
             ),
       ),
@@ -182,6 +184,85 @@ List<Offset> _textCentres(WidgetTester tester) {
 }
 
 void main() {
+  Sheet facing({double x = 500, bool neighbor = false}) => Sheet(
+    id: 's',
+    name: 'Wires',
+    number: '1',
+    devices: [
+      block('a', const Vec2(100, 240), PortSide.right),
+      block('b', Vec2(x, 240), PortSide.left),
+      if (neighbor) ...[
+        block('c', const Vec2(200, 350), PortSide.top),
+        block('d', const Vec2(400, 130), PortSide.bottom),
+      ],
+    ],
+    wires: [
+      if (neighbor)
+        Wire(
+          id: 'other',
+          from: const TerminalRef(deviceId: 'c', portId: 'port'),
+          to: const TerminalRef(deviceId: 'd', portId: 'port'),
+        ),
+    ],
+  );
+
+  testWidgets('a unique pair of touching pins can become a manual wire', (
+    tester,
+  ) async {
+    final app = await mountWiring(tester, facing(x: 120), {});
+    final wire = AutoConnect.automaticWires(app.sheet).single;
+    final before = SheetRouting(app.sheet).route(wire).points;
+    app.makeWireManual(app.project, wire);
+    await tester.pump();
+    expect(app.sheet.wires, hasLength(1), reason: app.status);
+    final manual = app.sheet.wires.single;
+    expect(manual.orderedEnds, wire.orderedEnds);
+    final route = SheetRouting(app.sheet).route(manual);
+    expect(route.problem, isNull);
+    expect(route.points, WireRouter.simplify(before));
+    expect(AutoConnect.automaticWires(app.sheet), isEmpty);
+  });
+
+  testWidgets(
+    'conversion keeps both the auto route and its crossing neighbor',
+    (tester) async {
+      final app = await mountWiring(tester, facing(neighbor: true), {});
+      final page = app.sheet;
+      final plan = SheetRouting(page);
+      final wire = AutoConnect.automaticWires(page).single;
+      app.makeWireManual(app.project, wire);
+      await tester.pump();
+      expect(app.sheet.wires, hasLength(2), reason: app.status);
+      for (final next in [app.sheet, Sheet.fromJson(app.sheet.toJson())]) {
+        for (final w in next.wires) {
+          expect(
+            SheetRouting(next).route(w).points,
+            plan.route(w.id == 'other' ? page.wires.single : wire).points,
+          );
+        }
+      }
+    },
+  );
+
+  testWidgets('converting again after undo assigns the same manual ID', (
+    tester,
+  ) async {
+    final app = await mountWiring(tester, facing(), {});
+    void convert() => app.makeWireManual(
+      app.project,
+      AutoConnect.automaticWires(app.sheet).single,
+    );
+    convert();
+    final id = app.sheet.wires.single.id;
+    app.undo();
+    app.redo();
+    expect(app.sheet.wires.single.id, id);
+    app.undo();
+    convert();
+    await tester.pump();
+    expect(app.sheet.wires.single.id, id);
+  });
+
   testWidgets('a configured arrow turns the selection during a drag', (
     tester,
   ) async {

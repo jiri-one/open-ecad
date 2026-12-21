@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'model.dart';
 
 const unchanged = Object();
@@ -280,6 +280,25 @@ class RectUnits {
   Vec2 get topLeft => Vec2(x, y);
 }
 
+final class ArticleAttachments {
+  const ArticleAttachments.empty() : files = const [];
+
+  ArticleAttachments(Iterable<SheetDocument> documents)
+    : files = List.unmodifiable(documents) {
+    final names = <String>{};
+    if (files.length > maxFiles ||
+        files.any((file) => !names.add(file.name.toUpperCase()))) {
+      throw const EcadException(
+        Msg.invalidArticleAttachments,
+        code: 'invalid_article_attachments',
+      );
+    }
+  }
+
+  static const maxFiles = 16;
+  final List<SheetDocument> files;
+}
+
 class Article {
   const Article({
     required this.id,
@@ -291,6 +310,8 @@ class Article {
     this.dimensionsMm,
     this.note = '',
     this.sourceUrl,
+    this.packSize,
+    this.attachments = const ArticleAttachments.empty(),
   });
   final String id;
   final String name;
@@ -301,6 +322,23 @@ class Article {
   final DimensionsMm? dimensionsMm;
   final String note;
   final String? sourceUrl;
+  final Quantity? packSize;
+  final ArticleAttachments attachments;
+
+  bool get missingManufacturer => (manufacturer ?? '').trim().isEmpty;
+  bool get missingPartNumber => (partNumber ?? '').trim().isEmpty;
+  bool get complete => !missingManufacturer && !missingPartNumber;
+
+  bool get validPackSize {
+    final size = packSize;
+    if (size == null) return true;
+    final count = size.baseUnits;
+    return size.unit == unit &&
+        count != null &&
+        count > 0 &&
+        count <= Quantity.maxBaseUnits;
+  }
+
   Article copyWith({
     String? id,
     String? name,
@@ -311,6 +349,8 @@ class Article {
     Object? dimensionsMm = unchanged,
     String? note,
     Object? sourceUrl = unchanged,
+    Object? packSize = unchanged,
+    ArticleAttachments? attachments,
   }) => Article(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -331,8 +371,11 @@ class Article {
     note: note ?? this.note,
     sourceUrl:
         identical(sourceUrl, unchanged) ? this.sourceUrl : sourceUrl as String?,
+    packSize:
+        identical(packSize, unchanged) ? this.packSize : packSize as Quantity?,
+    attachments: attachments ?? this.attachments,
   );
-  Map<String, Object?> toJson() => {
+  Map<String, Object?> toJson({JsonRecords records = encodeRecords}) => {
     'id': id,
     'name': name,
     'unit': unit.name,
@@ -342,6 +385,9 @@ class Article {
     if (dimensionsMm != null) 'dimensionsMm': dimensionsMm!.toJson(),
     'note': note,
     if (sourceUrl != null) 'sourceUrl': sourceUrl,
+    if (packSize != null) 'packSize': packSize!.toJson(),
+    if (attachments.files.isNotEmpty)
+      'attachments': records(attachments.files, (file) => file.toJson()),
   };
   factory Article.fromJson(Object? value) {
     final map = jsonObject(
@@ -357,6 +403,8 @@ class Article {
         'dimensionsMm',
         'note',
         'sourceUrl',
+        'packSize',
+        'attachments',
       },
     );
     return Article(
@@ -381,6 +429,18 @@ class Article {
           map['sourceUrl'] == null
               ? null
               : jsonString(map, 'sourceUrl', max: 2048),
+      packSize:
+          map['packSize'] == null ? null : Quantity.fromJson(map['packSize']),
+      attachments:
+          map.containsKey('attachments')
+              ? ArticleAttachments(
+                jsonList(
+                  map,
+                  'attachments',
+                  max: ArticleAttachments.maxFiles,
+                ).map(SheetDocument.fromJson),
+              )
+              : const ArticleAttachments.empty(),
     );
   }
 }
@@ -569,6 +629,33 @@ class ElectricalModel {
        functions = List.unmodifiable(functions);
   final List<ComponentTerminal> terminals;
   final List<ComponentFunction> functions;
+
+  static String nextTerminalDesignation(Iterable<String> names) {
+    final suffix = RegExp(r'[0-9]+$');
+    final used = <String>{};
+    var prefix = '';
+    var highest = -BigInt.one;
+    for (final raw in names) {
+      final name = raw.trim();
+      if (name.length > 64) continue;
+      used.add(name);
+      final match = suffix.firstMatch(name);
+      if (match == null) continue;
+      final number = BigInt.parse(match[0]!);
+      if (number > highest) {
+        highest = number;
+        prefix = name.substring(0, match.start);
+      }
+    }
+    final next = '$prefix${highest + BigInt.one}';
+    if (highest >= BigInt.zero && next.length <= 64) return next;
+    var n = 1;
+    while (used.contains('$n')) {
+      n++;
+    }
+    return '$n';
+  }
+
   ElectricalModel copyWith({
     List<ComponentTerminal>? terminals,
     List<ComponentFunction>? functions,
@@ -909,6 +996,7 @@ class BlockPort {
   final PortSide side;
   final double fraction;
   final PortSide? labelSide;
+  (PortSide, double) get location => (side, fraction);
   BlockPort copyWith({
     String? id,
     String? terminalId,
@@ -960,6 +1048,50 @@ class PortBlockSpec extends SymbolSpec {
   final double width;
   final double height;
   final List<BlockPort> ports;
+
+  DeviceLabels labelsAfterEdit(DeviceLabels labels, List<BlockPort> edited) {
+    if (labels.pins.isEmpty) return labels;
+    final old = {for (final p in ports) p.id: p.location};
+    final byLocation = {
+      for (final p in ports)
+        if (labels.pins[p.id] case final label?) p.location: label,
+    };
+    final owners = <(PortSide, double), String>{};
+    final retained = <(PortSide, double), String>{};
+    final moved = <(PortSide, double), String>{};
+    for (final port in edited) {
+      final owner = owners.putIfAbsent(port.location, () => port.id);
+      final original = old[port.id];
+      if (original == null || !byLocation.containsKey(original)) continue;
+      if (original == port.location) {
+        retained[original] = owner;
+      } else {
+        moved.putIfAbsent(original, () => owner);
+      }
+    }
+    // A shared label stays at its point while any original member remains there.
+    return labels.copyWith(
+      pins: {
+        for (final e in moved.entries)
+          if (!retained.containsKey(e.key)) e.value: byLocation[e.key]!,
+        for (final e in retained.entries) e.value: byLocation[e.key]!,
+      },
+    );
+  }
+
+  static double freeFraction(Iterable<double> positions) {
+    final edges = [0.0, ...positions.where((p) => p > 0 && p < 1), 1.0]..sort();
+    var gap = 0.0, middle = 0.5;
+    for (var i = 1; i < edges.length; i++) {
+      final width = edges[i] - edges[i - 1];
+      if (width > gap) {
+        gap = width;
+        middle = edges[i - 1] + width / 2;
+      }
+    }
+    return middle;
+  }
+
   PortBlockSpec copyWith({
     double? width,
     double? height,
@@ -1059,6 +1191,7 @@ class ContinuationMarker {
   const ContinuationMarker({
     required this.id,
     required this.linkId,
+    this.pairGroup,
     required this.position,
     this.direction = PortSide.left,
     this.glyph = ContinuationGlyph.arrow,
@@ -1075,6 +1208,7 @@ class ContinuationMarker {
   });
   final String id;
   final String linkId;
+  final String? pairGroup;
   final Vec2 position;
   final PortSide direction;
   final ContinuationGlyph glyph;
@@ -1165,6 +1299,7 @@ class ContinuationMarker {
   ContinuationMarker copyWith({
     String? id,
     String? linkId,
+    Object? pairGroup = unchanged,
     Vec2? position,
     PortSide? direction,
     ContinuationGlyph? glyph,
@@ -1181,6 +1316,10 @@ class ContinuationMarker {
   }) => ContinuationMarker(
     id: id ?? this.id,
     linkId: linkId ?? this.linkId,
+    pairGroup:
+        identical(pairGroup, unchanged)
+            ? (linkId == null || linkId == this.linkId ? this.pairGroup : null)
+            : pairGroup as String?,
     position: position ?? this.position,
     direction: direction ?? this.direction,
     glyph: glyph ?? this.glyph,
@@ -1215,6 +1354,7 @@ class ContinuationMarker {
   Map<String, Object?> toJson() => {
     'id': id,
     'linkId': linkId,
+    if (pairGroup != null) 'pairGroup': pairGroup,
     'position': position.toJson(),
     'direction': direction.name,
     'glyph': glyph.name,
@@ -1237,6 +1377,7 @@ class ContinuationMarker {
       allowed: const {
         'id',
         'linkId',
+        'pairGroup',
         'position',
         'direction',
         'glyph',
@@ -1255,6 +1396,10 @@ class ContinuationMarker {
     return ContinuationMarker(
       id: jsonString(map, 'id', max: 128),
       linkId: jsonString(map, 'linkId', max: 128),
+      pairGroup:
+          map.containsKey('pairGroup')
+              ? jsonString(map, 'pairGroup', max: 128)
+              : null,
       position: Vec2.fromJson(map['position']),
       direction: jsonEnum(map, 'direction', PortSide.values),
       glyph: jsonEnum(map, 'glyph', ContinuationGlyph.values),

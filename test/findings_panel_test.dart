@@ -122,7 +122,7 @@ void main() {
       expect(
         _inPanel(
           find.textContaining(
-            Msg.articleLacksManufacturerOrPartNumber('Q').render(),
+            Msg.articleLacksManufacturerAndPartNumber('Q').render(),
           ),
         ),
         findsOneWidget,

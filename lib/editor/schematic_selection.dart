@@ -39,6 +39,14 @@ class SelectionTarget {
   final List<Offset>? route;
   final Offset? warning;
 
+  bool hitWireEnd(Offset point, double radius) {
+    final path = route;
+    return path != null &&
+        path.length >= 2 &&
+        ((point - path.first).distance <= radius ||
+            (point - path.last).distance <= radius);
+  }
+
   SelectionTarget moved(Vec2 position) {
     final delta = _offset(position - origin!);
     return SelectionTarget(
@@ -141,6 +149,7 @@ class SelectionIndex {
     Offset point,
     double tolerance, {
     double? wireTolerance,
+    double wireEndTolerance = 0,
   }) {
     final result = [
       for (final target in nearby(
@@ -159,7 +168,12 @@ class SelectionIndex {
           target,
     ];
     if (result.any((item) => item.hit(point, 0))) {
-      result.removeWhere((item) => item.route != null && !item.hit(point, 0));
+      result.removeWhere(
+        (item) =>
+            item.route != null &&
+            !item.hit(point, 0) &&
+            !item.hitWireEnd(point, wireEndTolerance),
+      );
     }
     result.sort((a, b) {
       final kind = a.kind.index.compareTo(b.kind.index);

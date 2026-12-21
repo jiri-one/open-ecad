@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_catalog.dart';
 import 'bom.dart';
 import 'findings.dart';
 import 'model.dart';
+import 'physical_connections.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
@@ -75,7 +77,18 @@ typedef BomItemUse =
       int represented,
     });
 
-typedef ArticleUse = ({String articleId, String? rowKey, int components});
+typedef ArticleUse =
+    ({
+      String articleId,
+      String? rowKey,
+      int components,
+      QuantityUnit unit,
+      bool incomplete,
+      bool duplicate,
+      int attachments,
+      int? packBaseUnits,
+      int? packsToPurchase,
+    });
 
 typedef SchematicOccurrence =
     ({
@@ -127,6 +140,31 @@ typedef NetWire =
       ElectricalNode fromNode,
       ElectricalNode toNode,
       bool automatic,
+    });
+
+typedef PhysicalWire =
+    ({
+      String netId,
+      String sheetId,
+      String firstWireId,
+      int stepIndex,
+      int stepCount,
+      PhysicalStep step,
+      bool closed,
+      WireEndpoint? from,
+      WireEndpoint? to,
+      ElectricalNode? fromNode,
+      ElectricalNode? toNode,
+    });
+
+typedef ConnectionTarget =
+    ({
+      String netId,
+      String sheetId,
+      WireSide side,
+      WireEndpoint endpoint,
+      ElectricalNode node,
+      String reachingWireId,
     });
 
 typedef MarkerOccurrence =
@@ -187,7 +225,7 @@ class ProjectQueries {
   }
 
   late final _index = ConnectivityIndex.build(_project);
-  ProjectResolver get _resolver => _index.resolver;
+  late final _resolver = ProjectResolver(_project);
   late final _devices = {
     for (final s in _project.pages)
       for (final d in s.devices) d.id: (sheet: s, device: d),
@@ -296,23 +334,32 @@ class ProjectQueries {
 
   QueryPage<ArticleUse> articles({
     bool? assigned,
+    ArticleFilter filter = const ArticleFilter(),
     QueryWindow window = const QueryWindow(),
   }) {
-    final ids = _resolver.articles.keys.toList()..sort();
+    final catalog = ArticleCatalog(_project);
     return QueryPage.fromRows(
       _project,
       window,
-      ids
+      catalog
+          .search(filter)
           .where(
-            (id) => assigned == null || _byArticle.containsKey(id) == assigned,
+            (a) => assigned == null || _byArticle.containsKey(a.id) == assigned,
           )
-          .map(
-            (id) => (
-              articleId: id,
-              rowKey: _byArticle[id]?.rowKey,
-              components: _byArticle[id]?.componentIds.length ?? 0,
-            ),
-          ),
+          .map((a) {
+            final row = _byArticle[a.id];
+            return (
+              articleId: a.id,
+              rowKey: row?.rowKey,
+              components: row?.componentIds.length ?? 0,
+              unit: a.unit,
+              incomplete: !a.complete,
+              duplicate: catalog.isDuplicate(a),
+              attachments: a.attachments.files.length,
+              packBaseUnits: a.packSize?.baseUnits,
+              packsToPurchase: row?.packsToPurchase,
+            );
+          }),
     );
   }
 
@@ -328,6 +375,23 @@ class ProjectQueries {
       isMain: _resolver.isMainFunction(device),
     );
   }
+
+  QueryPage<FunctionUse> functions(
+    String componentId, {
+    bool? represented,
+    QueryWindow window = const QueryWindow(),
+  }) => QueryPage.fromRows(
+    _project,
+    window,
+    _resolver
+        .functionsOf(componentId)
+        .where(
+          (row) =>
+              represented == null ||
+              (row.wiringOccurrences + row.referenceOccurrences > 0) ==
+                  represented,
+        ),
+  );
 
   QueryPage<SchematicOccurrence> occurrences(
     String componentId, {
@@ -512,6 +576,98 @@ class ProjectQueries {
         ),
       ),
     );
+  }
+
+  late final _wireSheets = {
+    for (final sheet in _project.pages)
+      if (_project.analyses(sheet))
+        for (final wire in _resolver.wires(sheet)) wire.id: sheet,
+  };
+
+  bool hasWire(String id) => _wireSheets.containsKey(id);
+
+  QueryPage<PhysicalWire> physicalConnections({
+    String? sheetId,
+    String? netId,
+    String? wireId,
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<(Sheet, PhysicalConnection)> paths() sync* {
+      if (wireId != null) {
+        final sheet = _wireSheets[wireId];
+        if (sheet != null && (sheetId == null || sheet.id == sheetId)) {
+          yield (sheet, PhysicalConnections(sheet).ofWire(wireId)!);
+        }
+        return;
+      }
+      if (netId != null) {
+        for (final w in _nets.wires[netId] ?? const <Wire>[]) {
+          final sheet = _wireSheets[w.id]!;
+          if (sheetId != null && sheetId != sheet.id) continue;
+          final path = PhysicalConnections(sheet).ofWire(w.id)!;
+          // All steps are on this net. Emit each path once, at its first wire.
+          if (path.steps.first.wire.id == w.id) yield (sheet, path);
+        }
+        return;
+      }
+      for (final sheet in _project.pages) {
+        if (!_project.analyses(sheet) || sheetId != null && sheet.id != sheetId)
+          continue;
+        for (final path in PhysicalConnections(sheet).connections) {
+          yield (sheet, path);
+        }
+      }
+    }
+
+    Iterable<PhysicalWire> rows() sync* {
+      for (final (sheet, path) in paths()) {
+        final first = path.steps.first;
+        final id = _nets.ids[_index.portNodes[first.from]]!;
+        if (netId != null && id != netId) continue;
+        final fromNode = _index.portNodes[path.from],
+            toNode = _index.portNodes[path.to];
+        for (final (i, step) in path.steps.indexed) {
+          yield (
+            netId: id,
+            sheetId: sheet.id,
+            firstWireId: first.wire.id,
+            stepIndex: i,
+            stepCount: path.steps.length,
+            step: step,
+            closed: path.closed,
+            from: path.from,
+            to: path.to,
+            fromNode: fromNode,
+            toNode: toNode,
+          );
+        }
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
+  }
+
+  QueryPage<ConnectionTarget> connectionTargets(
+    String wireId, {
+    QueryWindow window = const QueryWindow(),
+  }) {
+    Iterable<ConnectionTarget> rows() sync* {
+      final sheet = _wireSheets[wireId];
+      if (sheet == null) return;
+      for (final target in PhysicalConnections(sheet).targets(wireId)) {
+        final node = _index.portNodes[target.endpoint]!;
+        yield (
+          netId: _nets.ids[node]!,
+          sheetId: sheet.id,
+          side: target.side,
+          endpoint: target.endpoint,
+          node: node,
+          reachingWireId: target.wire.id,
+        );
+      }
+    }
+
+    return QueryPage.fromRows(_project, window, rows());
   }
 
   QueryPage<MarkerOccurrence> continuations({

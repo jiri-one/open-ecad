@@ -5,8 +5,6 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/foundation.dart';
 
-import 'sheet_types.dart';
-
 typedef SheetPaperFormat = ({double shortSide, double longSide});
 
 enum SheetOrientation {

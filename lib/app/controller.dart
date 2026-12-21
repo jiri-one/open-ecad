@@ -189,6 +189,7 @@ class EditorController extends ChangeNotifier {
   double _placementRotation = 0;
   bool _placementMirrored = false;
   String? placingContinuationLinkId;
+  String? placingContinuationPairGroup;
   ContinuationGlyph placingContinuationGlyph = ContinuationGlyph.arrow;
   String placingContinuationLabel = '';
   Set<PortSide> terminalSides = const {PortSide.top, PortSide.bottom};
@@ -483,6 +484,7 @@ class EditorController extends ChangeNotifier {
     _placementMirrored = false;
     if (value != CanvasMode.continuation) {
       placingContinuationLinkId = null;
+      placingContinuationPairGroup = null;
       placingContinuationGlyph = ContinuationGlyph.arrow;
       placingContinuationLabel = '';
     }
@@ -514,11 +516,13 @@ class EditorController extends ChangeNotifier {
 
   void setContinuationTool({
     String? linkId,
+    String? pairGroup,
     ContinuationGlyph glyph = ContinuationGlyph.arrow,
     String label = '',
   }) {
     if (linkId != null && project.continuationLinkById(linkId) == null) return;
     placingContinuationLinkId = linkId;
+    placingContinuationPairGroup = pairGroup;
     placingContinuationGlyph = glyph;
     placingContinuationLabel = label;
     setMode(CanvasMode.continuation);
@@ -571,6 +575,7 @@ class EditorController extends ChangeNotifier {
     mode = CanvasMode.select;
     placingKind = null;
     placingContinuationLinkId = null;
+    placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     notifyListeners();
@@ -1226,6 +1231,36 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.wireConnected);
   }
 
+  void editWire(EcadProject source, WireEdit edit) {
+    if (!identical(source, project) || !identical(edit.sheet, sheet)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    if (identical(edit.wire, edit.original)) return;
+    _commitPreview(
+      SchematicPreview(project, sheet.id, [UpdateWire(sheet.id, edit.wire)]),
+      () =>
+          edit.wire.waypoints.isEmpty
+              ? l10n.wireStraightened
+              : l10n.wireReshaped,
+    );
+  }
+
+  void makeWireManual(EcadProject source, Wire wire) {
+    if (!identical(source, project) ||
+        !AutoConnect.automaticWires(sheet).contains(wire)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    final command = Connect.fromAutomatic(project, sheet, wire);
+    if (_commitPreview(
+      SchematicPreview(project, sheet.id, [command]),
+      () => l10n.wireMadeManual,
+    )) {
+      select({command.wire.id});
+    }
+  }
+
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
       _setStatus(() => l10n.anAutomaticConnectionCannotBeDeletedAs);
@@ -1286,11 +1321,23 @@ class EditorController extends ChangeNotifier {
           pastePreview != null ||
           mode == CanvasMode.select && selectedDevices.isNotEmpty);
 
+  void _transformPaste(ClipboardPlacement paste, SymbolTransform transform) {
+    final next = _pastePreview = paste.transformed(transform);
+    if (next.isBlock) {
+      _setStatus(
+        () =>
+            next.validOrientation
+                ? l10n.pasteSelectionMoveToPositionClickTo
+                : Msg.blockWiringChanged.render(),
+      );
+    }
+    notifyListeners();
+  }
+
   void mirrorSelection() {
     if (!canMirror) return;
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(const SymbolTransform(mirrored: true));
-      notifyListeners();
+      _transformPaste(paste, const SymbolTransform(mirrored: true));
     } else if (mode == CanvasMode.place) {
       _placementMirrored = !_placementMirrored;
       notifyListeners();
@@ -1313,8 +1360,7 @@ class EditorController extends ChangeNotifier {
     if (viewport.rotateDrag(steps) || viewport.hasActiveGesture) return;
     final turn = SymbolTransform(rotation: steps * 90.0);
     if (pastePreview case final paste?) {
-      _pastePreview = paste.transformed(turn);
-      notifyListeners();
+      _transformPaste(paste, turn);
       return;
     }
     if (mode == CanvasMode.place) {
@@ -1603,6 +1649,7 @@ class EditorController extends ChangeNotifier {
   Future<void> beginClipboardPaste({
     bool Function()? isActive,
     bool inPlace = false,
+    bool asBlock = false,
   }) async {
     if (sheet.locked) {
       reportLocalized(() => Msg.lockedSheetEdit.render());
@@ -1639,6 +1686,17 @@ class EditorController extends ChangeNotifier {
         _clipboardInstanceId,
         generation,
       );
+      if (asBlock) {
+        final block = fragment.independentBlock(
+          project,
+          sheet,
+          sameDocument: local,
+        );
+        _pasteCurrent = current;
+        _pastePreview = block;
+        reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
+        return;
+      }
       final originalIds = fragment.objectIds;
       final move =
           local &&
@@ -1712,16 +1770,23 @@ class EditorController extends ChangeNotifier {
       final commands = placement.commandsAt(position);
       if (executeEdit(
         commands,
-        () => l10n.pasteFromClipboard,
+        () =>
+            placement.isBlock
+                ? l10n.pasteIndependentBlock
+                : l10n.pasteFromClipboard,
         expectedRevision: revision,
       )) {
         if (moving) _pendingCut = null;
-        (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
+        if (!placement.isBlock) {
+          (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
+        }
         select(placement.selectedIds);
         return true;
       }
     } catch (error) {
-      cancelClipboardPreview();
+      if (error is! EcadException || error.code != 'block_wiring_changed') {
+        cancelClipboardPreview();
+      }
       reportLocalized(() => l10n.pasteFailed(_clipboardError(error)));
     }
     return false;
@@ -2521,6 +2586,7 @@ class EditorController extends ChangeNotifier {
     placingKind = null;
     proposal = null;
     placingContinuationLinkId = null;
+    placingContinuationPairGroup = null;
     placingContinuationGlyph = ContinuationGlyph.arrow;
     placingContinuationLabel = '';
     _proposalPreview = null;

@@ -2,10 +2,15 @@
 library;
 
 export 'src/assistant_actions.dart';
+export 'src/article_catalog.dart';
 export 'src/action_plan.dart';
 export 'src/action_placement.dart' show ActionPlacement;
 export 'src/schematic_selection.dart'
-    show SchematicSelection, SchematicConnections, insertSchematicObjects;
+    show
+        BlockWiring,
+        SchematicSelection,
+        SchematicConnections,
+        insertSchematicObjects;
 export 'src/catalog.dart';
 export 'src/l10n/messages.dart';
 export 'src/commands.dart';
@@ -22,10 +27,12 @@ export 'src/findings.dart';
 export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
+export 'src/physical_connections.dart';
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
 export 'src/routing.dart';
+export 'src/search_text.dart';
 export 'src/sheet_coordinates.dart';
 export 'src/sheet_routing.dart' hide PasteWiringIndex;
 export 'src/schematic_preview.dart';

@@ -416,6 +416,17 @@ class Wire {
   // A fixed bend can land on the moving lead's axis and look attached after reload.
   final int? fromLeadLimit, toLeadLimit;
   bool get isAutomatic => false;
+  bool get validRouteGeometry {
+    bool validLimit(int? n) => n == null || n >= 0 && n < waypoints.length;
+    return waypoints.length <= ProjectLimits.maxWaypoints &&
+        validLimit(fromLeadLimit) &&
+        validLimit(toLeadLimit) &&
+        waypoints.every(
+          (p) =>
+              p.x.abs() <= ProjectLimits.maxCoordinate &&
+              p.y.abs() <= ProjectLimits.maxCoordinate,
+        );
+  }
 
   (WireEndpoint, WireEndpoint) get orderedEnds =>
       from.orderKey.compareTo(to.orderKey) <= 0 ? (from, to) : (to, from);
@@ -1318,7 +1329,7 @@ class EcadProject {
     ..._metadata(),
     'revision': revision,
     'frameTemplates': items(frameTemplates, (v) => v.toJson()),
-    'articles': items(articles, (v) => v.toJson()),
+    'articles': items(articles, (v) => v.toJson(records: nested)),
     'components': items(components, (v) => v.toJson()),
     'continuationLinks': items(continuationLinks, (v) => v.toJson()),
     if (terminalStrips.isNotEmpty)
@@ -1449,20 +1460,33 @@ class EcadProject {
     var segmentCount = 0;
     var imageChars = 0;
     // Enforce whole-project limits before allocating domain object collections.
-    for (final raw in rawPages) {
-      final page = jsonObject(raw, Msg.schemaSheet);
-      if (page.containsKey('document')) {
-        final doc = jsonObject(page['document'], Msg.schemaSheetDocument);
-        if (doc['data'] case final String data) {
-          imageChars += data.length;
-          if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
-            throw const EcadException(
-              Msg.invalidSheetDocument,
-              code: 'limit_exceeded',
-            );
-          }
+    void countDocument(Object? raw) {
+      final doc = jsonObject(raw, Msg.schemaSheetDocument);
+      if (doc['data'] case final String data) {
+        imageChars += data.length;
+        if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
+          throw const EcadException(
+            Msg.projectExceedsPathOrImageLimits,
+            code: 'limit_exceeded',
+          );
         }
       }
+    }
+
+    for (final raw in rawArticles) {
+      final article = jsonObject(raw, Msg.schemaArticle);
+      for (final file in jsonList(
+        article,
+        'attachments',
+        max: ArticleAttachments.maxFiles,
+        optional: true,
+      )) {
+        countDocument(file);
+      }
+    }
+    for (final raw in rawPages) {
+      final page = jsonObject(raw, Msg.schemaSheet);
+      if (page.containsKey('document')) countDocument(page['document']);
       cornerCount +=
           jsonList(
             page,

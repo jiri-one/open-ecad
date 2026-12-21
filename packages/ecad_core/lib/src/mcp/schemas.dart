@@ -2,6 +2,7 @@
 import '../assistant_actions.dart';
 import '../input_fields.dart';
 import '../model.dart';
+import '../physical_connections.dart';
 import '../validation.dart';
 
 typedef Json = Map<String, Object?>;
@@ -10,6 +11,13 @@ const maxLimit = 50;
 const _string = {'type': 'string'};
 const _id = {'type': 'string', 'maxLength': 128};
 final _lookupId = InputField.text(128, pattern: ProjectLimits.identifier);
+// Derived wire IDs encode two typed owner and port pairs.
+final _wireId = InputField.text(
+  533,
+  pattern: RegExp(
+    r'^(?:[a-zA-Z0-9][a-zA-Z0-9_.:-]{0,127}|@auto:[a-zA-Z0-9_.:-]{1,263}>[a-zA-Z0-9_.:-]{1,263})$',
+  ),
+);
 final _revision = InputField.integer(0, ProjectLimits.maxRevision);
 final _offset = InputField.integer(0, ProjectLimits.maxRevision, fallback: 0);
 final _limit = InputField.integer(1, maxLimit, fallback: 20);
@@ -135,6 +143,8 @@ final _sheetItem = {
         'position': _point,
       },
       {
+        'pairGroup': _id,
+        'manualOnly': _bool,
         'flow': _enum(ContinuationFlow.values),
         'scope': _string,
         'mode': _enum(ContinuationMode.values),
@@ -148,13 +158,18 @@ final _sheetItem = {
         'referenceFormat': _string,
       },
     ),
-    _object({
-      'type': {'const': 'corner'},
-      'id': _id,
-      'kind': _enum(JunctionKind.values),
-      'orientation': _string,
-      'position': _point,
-    }),
+    _object(
+      {
+        'type': {'const': 'corner'},
+        'id': _id,
+        'kind': _enum(JunctionKind.values),
+        'orientation': _string,
+        'position': _point,
+      },
+      {
+        'manualPorts': {'type': 'array', 'items': _id},
+      },
+    ),
     _object(
       {
         'type': {'const': 'wire'},
@@ -503,11 +518,53 @@ final tools = {
     ),
     Tool(
       'list_articles',
-      'List catalogue articles and component counts. Set assigned to false to find unused articles.',
-      optional: {'assigned': _flag},
+      'List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. attachments is a count.',
+      optional: {
+        'assigned': _flag,
+        'query': InputField.text(256, forbidden: RegExp(r'\u0000')),
+        'manufacturer': InputField.text(200, forbidden: RegExp(r'\u0000')),
+        'partNumber': InputField.text(200, forbidden: RegExp(r'\u0000')),
+        'unit': InputField(
+          _enum(QuantityUnit.values),
+          (key, value) => jsonEnum({key: value}, key, QuantityUnit.values),
+        ),
+        'incomplete': _flag,
+        'duplicate': _flag,
+      },
       item: _object(
-        {'articleId': _id, 'components': _integer},
-        {'rowKey': _string},
+        {
+          'articleId': _id,
+          'components': _integer,
+          'unit': _enum(QuantityUnit.values),
+          'incomplete': _bool,
+          'duplicate': _bool,
+          'attachments': _integer,
+        },
+        {
+          'rowKey': _string,
+          'packBaseUnits': _integer,
+          'packsToPurchase': _integer,
+        },
+      ),
+    ),
+    Tool(
+      'list_functions',
+      'List the electrical functions of a component in definition order with their terminal IDs and counts of wiring and reference occurrences across all sheets, including drafts. Set represented to false to find functions with no occurrence. To continue a long terminal list, keep offset and pass nextTerminalOffset as terminalOffset for that function.',
+      required: {'componentId': _lookupId},
+      optional: {
+        'represented': _flag,
+        'terminalOffset': InputField.integer(0, 256),
+      },
+      item: _object(
+        {
+          'componentId': _id,
+          'functionId': _id,
+          'name': _string,
+          'terminalIds': {'type': 'array', 'items': _id, 'maxItems': 256},
+          'wiringOccurrences': _integer,
+          'referenceOccurrences': _integer,
+        },
+        {'terminalOffset': _integer, 'nextTerminalOffset': _integer},
       ),
     ),
     Tool(
@@ -582,6 +639,45 @@ final tools = {
         },
         {'effectiveCrossSectionMm2': _number},
       ),
+    ),
+    Tool(
+      'list_physical_connections',
+      'List physical connections on analysed sheets, one row per wire. A wireId selects its whole path. Group by firstWireId and order by zero-based stepIndex. A closed ring has no outer endpoints.',
+      optional: {'sheetId': _lookupId, 'netId': _lookupId, 'wireId': _wireId},
+      item: _object(
+        {
+          'netId': _id,
+          'sheetId': _id,
+          'firstWireId': _string,
+          'wireId': _string,
+          'automatic': _bool,
+          'reversed': _bool,
+          'stepIndex': _integer,
+          'stepCount': _integer,
+          'stepFrom': _endpoint,
+          'stepTo': _endpoint,
+          'closed': _bool,
+        },
+        {
+          'from': _endpoint,
+          'to': _endpoint,
+          'fromNode': _node,
+          'toNode': _node,
+        },
+      ),
+    ),
+    Tool(
+      'list_connection_targets',
+      'Follow both sides of a wire through local branches to each first device pin or continuation marker. Side refers to the stored wire direction. Use a wireId from list_net_wires or list_physical_connections.',
+      required: {'wireId': _wireId},
+      item: _object({
+        'netId': _id,
+        'sheetId': _id,
+        'side': _enum(WireSide.values),
+        'endpoint': _endpoint,
+        'node': _node,
+        'reachingWireId': _string,
+      }),
     ),
     Tool(
       'list_continuations',

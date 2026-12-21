@@ -18,10 +18,136 @@ import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:pdf/pdf.dart';
 
+import 'function_reference_fixture.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
   final exporter = ProjectExportService();
+
+  test('automatic reference rows at sheet edges stay on the PDF', () async {
+    final seed = relayViews();
+    final first = seed.pages.first;
+    for (final point in const [
+      Vec2(460, 750),
+      Vec2(1060, 750),
+      Vec2(1060, 40),
+      Vec2(60, 40),
+    ]) {
+      final coil = first.devices.single.copyWith(
+        position: point,
+        labels: const DeviceLabels.automatic(),
+      );
+      final sheet = first.copyWith(devices: [coil]);
+      final project = seed.copyWith(pages: [sheet, ...seed.pages.skip(1)]);
+      requireValidProject(project);
+      expect(frameAddress(project, sheet, point, clamp: false), isNotNull);
+      final layout = SchematicLayout(ProjectResolver(project), sheet);
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      final links = pdf.links.where((l) => l.page == 0);
+      expect(
+        links.map((l) => l.target),
+        unorderedEquals(['dev_contact', 'other', 'copy1', 'copy2']),
+      );
+      final caption = layout.captionAreas[coil.id]!;
+      final content = schematicContent(project, sheet).inflate(1e-6);
+      expect(content.intersect(caption), caption);
+      expect(caption.overlaps(symbolBounds(coil)), isFalse);
+      for (final row in layout.references[coil.id]!) {
+        final center = _paperRect(sheet, row.bounds).center;
+        final hit = links.singleWhere((link) => link.rect.contains(center));
+        expect(hit.target, row.target.device.id);
+      }
+    }
+  });
+
+  test(
+    'each wrapped function row keeps its own PDF destination across transforms',
+    () async {
+      for (final angle in [0.0, 90.0, 180.0, 270.0]) {
+        for (final mirror in [false, true]) {
+          final project = relayViews(
+            rotation: angle,
+            mirrored: mirror,
+            wrap: true,
+          );
+          final resolver = ProjectResolver(project);
+          final pdf = _PdfNavigation(await exporter.pdf(project));
+          for (final (index, sheet) in project.pages.indexed) {
+            final layout = SchematicLayout(resolver, sheet);
+            final links = pdf.links.where((l) => l.page == index);
+            final rows = layout.references.values.expand((rows) => rows);
+            expect(links.length, rows.length);
+            for (final device in sheet.devices) {
+              _expectDestination(pdf, device.id, index, sheet, device.position);
+            }
+            for (final row in rows) {
+              final area = _paperRect(sheet, row.bounds);
+              expect(
+                links
+                    .where((l) => l.rect.contains(area.center))
+                    .map((l) => l.target),
+                [row.target.device.id],
+                reason:
+                    '$angle, $mirror, ${row.sourceId} to ${row.target.device.id}',
+              );
+            }
+          }
+          final coilLinks =
+              pdf.links.where((l) => l.page == 0).toList()
+                ..sort((a, b) => b.rect.center.dy.compareTo(a.rect.center.dy));
+          expect(coilLinks.take(2).map((l) => l.target), [
+            'dev_contact',
+            'other',
+          ]);
+          for (final id in ['copy1', 'copy2']) {
+            expect(
+              coilLinks.where((l) => l.target == id).length,
+              greaterThan(1),
+            );
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'omitted function drawings have no active rectangle in a partial PDF',
+    () async {
+      final project = relayViews();
+      final pdf = _PdfNavigation(
+        await exporter.pdf(
+          project,
+          options: const ExportOptions(sheetIds: {'control', 'overview'}),
+        ),
+      );
+      final first = project.pages.first;
+      final rows =
+          SchematicLayout(
+            ProjectResolver(project),
+            first,
+          ).references['dev_coil']!;
+      expect(rows, hasLength(4));
+      for (final row in rows) {
+        final center = _paperRect(first, row.bounds).center;
+        final hits = pdf.links.where(
+          (l) => l.page == 0 && l.rect.contains(center),
+        );
+        if (row.target.sheet.id == 'contacts') {
+          expect(hits, isEmpty);
+        } else {
+          expect(hits.single.target, row.target.device.id);
+          _expectDestination(
+            pdf,
+            hits.single.target,
+            1,
+            project.pages.last,
+            row.target.device.position,
+          );
+        }
+      }
+    },
+  );
 
   EcadProject group(int pages, int count, {ContinuationMarker? source}) =>
       EcadProject(

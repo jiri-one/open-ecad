@@ -314,6 +314,14 @@
     }
   },
   "connectionCornerInserted": "Connection corner inserted",
+  "makeWireManual": "Convert to manual wire",
+  "wireMadeManual": "Wire converted to manual",
+  "straightenWire": "Straighten wire",
+  "wireStraightened": "Wire straightened",
+  "wireReshaped": "Wire route changed",
+  "dragWireSegment": "Drag a segment perpendicular to the wire. Press Esc to cancel.",
+  "localWireEnds": "Physical endpoints on this sheet",
+  "closedWireLoop": "Closed loop without terminals",
   "wireConnected": "Wire connected",
   "anAutomaticConnectionCannotBeDeletedAs": "An automatic connection cannot be deleted as a manual wire.",
   "wireRemoved": "Wire removed",
@@ -599,6 +607,7 @@
   "editHistory": "Edit history",
   "cutSelection": "Cut selection",
   "selectionCut": "Selection cut to clipboard",
+  "pasteIndependentBlock": "Paste as independent block",
   "pasteInPlace": "Paste in place",
   "multipleCopies": "Multiple copies…",
   "multipleCopiesCreated": "Multiple copies created",
@@ -2125,6 +2134,23 @@
   "newPhysicalComponentBasedOnThis": "New physical component based on this…",
   "deleteUnusedComponent": "Delete unused component",
   "createAPhysicalDeviceOrMaterialSymbols": "Create a physical device or material. Symbols and mounting views represent existing components.",
+  "articleFilter": "Filter articles",
+  "articleSearchHint": "Search by name, code, manufacturer, ID or specification. Use * for any text and ? for one character.",
+  "articleMissingData": "Missing manufacturer or part number",
+  "articleDuplicate": "Duplicate part number",
+  "noMatchingArticles": "No articles match these criteria.",
+  "articlePackSize": "Pack size ({unit})",
+  "@articlePackSize": {"placeholders": {"unit": {"type": "String"}}},
+  "articlePack": "Pack of {amount}",
+  "@articlePack": {"placeholders": {"amount": {"type": "String"}}},
+  "articlePackCount": "Packs to purchase: {count}",
+  "@articlePackCount": {"placeholders": {"count": {"type": "int"}}},
+  "articleFileCount": "Attachments: {count}",
+  "@articleFileCount": {"placeholders": {"count": {"type": "int"}}},
+  "articleAttach": "Attach document…",
+  "articleDetach": "Remove attachment",
+  "articleChanged": "This article has changed. Close the dialog and reopen it.",
+  "articleUnitChange": "Clear the pack size before changing the unit.",
   "newArticle": "New article",
   "newComponentMaterial": "New component / material",
   "originalProjectIsNoLongerOpen": "Original project is no longer open.",
@@ -2262,6 +2288,17 @@
   "selectAnExistingFunctionAndTheExact": "Select an existing function and the exact terminal for each port.",
   "existingPhysicalComponent": "Existing physical component",
   "electricalFunction": "Electrical function",
+  "functionOccurrences": "Wiring {wiring} · References {references}",
+  "@functionOccurrences": {
+    "placeholders": {
+      "wiring": {
+        "type": "int"
+      },
+      "references": {
+        "type": "int"
+      }
+    }
+  },
   "newFunctionForThisComponent": "New function for this component",
   "selectFunction": "Select function",
   "terminals": "{value} (terminals: {length})",
@@ -2765,7 +2802,6 @@
   "installedUsage": "installed",
   "gridSpacing": "10 units",
   "seePrefix": "see ",
-  "mainFunctionSuffix": " (M)",
   "templateCopy": "{template} – copy",
   "@templateCopy": {
     "placeholders": {

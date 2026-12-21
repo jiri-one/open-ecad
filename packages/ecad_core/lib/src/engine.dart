@@ -8,6 +8,7 @@ import 'device_numbering.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
+import 'resolver.dart';
 import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
@@ -121,10 +122,42 @@ class ProjectEngine {
         for (final layout in _project.mountingLayouts)
           if (!layouts.contains(layout)) layout.id,
       };
+      late final before = ProjectResolver(_project);
+      late final after = ProjectResolver(candidate);
+      bool deviceTextChanged(Device device) {
+        final id = device.componentId;
+        final old = before.components[id], next = after.components[id];
+        if (old == null || next == null) return true;
+        if (device.symbol case TerminalSymbolSpec(:final hideStripLabel)) {
+          return old.terminal?.number != next.terminal?.number ||
+              !hideStripLabel &&
+                  before.terminalStripLabel(old) !=
+                      after.terminalStripLabel(next);
+        }
+        final article = before.articles[old.articleId];
+        final replacement = after.articles[next.articleId];
+        if (identical(old, next) &&
+            identical(article, replacement) &&
+            (old.terminal == null ||
+                identical(_project.terminalStrips, candidate.terminalStrips)))
+          return false;
+        final language = _project.documentLanguage;
+        if (before.fullDesignation(old) != after.fullDesignation(next) ||
+            old.description != next.description ||
+            deviceSubtitle(device, old, article, language) !=
+                deviceSubtitle(device, next, replacement, language) ||
+            before.embeddedAddress(device) != after.embeddedAddress(device))
+          return true;
+        final a = before.pinLabels(device), b = after.pinLabels(device);
+        return a.length != b.length ||
+            a.indexed.any((e) => e.$2.text != b[e.$1].text);
+      }
+
       for (final page in _project.pages) {
         if (!page.locked) continue;
         if (identical(page, pages[page.id]) &&
-            !changedLayouts.contains(page.mountingView?.layoutId))
+            !changedLayouts.contains(page.mountingView?.layoutId) &&
+            (local || !page.devices.any(deviceTextChanged)))
           continue;
         if (commands case [
           SetSheetLocked(:final sheetId),
@@ -651,7 +684,9 @@ class _Draft {
         _requireDevices(sheet.devices, command.ids);
         sheet.deleteDevices(command.ids);
       case AddWire():
-        _sheet(command.sheetId).addWire(command.wire);
+        _sheet(
+          command.sheetId,
+        ).addWire(command.wire, connect: command is Connect);
         explicitWires[command.wire.id] = command.wire;
       case DeleteWire():
         final wires = _sheet(command.sheetId).wires;
@@ -923,11 +958,31 @@ class _SheetDraft {
     devices: _devices?.toList(),
     continuations: _markers?.toList(),
     corners: _corners?.toList(),
-    wires: _wires?.toList(),
+    wires: _orderedWires(),
     graphics: _graphics?.toList(),
   );
 
-  void addWire(Wire wire) {
+  late final _automaticPairs = {
+    for (final wire in AutoConnect.automaticWires(_sheet)) wire.orderedEnds,
+  };
+  final _converted = <Wire>{};
+
+  List<Wire>? _orderedWires() {
+    final all = _wires?.toList();
+    if (all == null || _converted.isEmpty) return all;
+    // Automatic wires reserve their runs before any stored wire.
+    return [
+      ...all.where(_converted.contains),
+      ...all.where((w) => !_converted.contains(w)),
+    ];
+  }
+
+  void addWire(Wire wire, {required bool connect}) {
+    if (connect &&
+        wire.waypoints.isEmpty &&
+        _automaticPairs.contains(wire.orderedEnds)) {
+      _converted.add(wire);
+    }
     final position = wires.add(wire);
     if (_wiresByDevice case final index?) _attach(index, wire, position);
   }

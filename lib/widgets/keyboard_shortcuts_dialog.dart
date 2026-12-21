@@ -5,7 +5,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../services/keyboard_shortcuts.dart';
-import 'sheet_types.dart';
+import 'package:ecad_core/ecad_core.dart' show foldForSearch;
 
 Future<void> showKeyboardShortcutsDialog(
   BuildContext context, {

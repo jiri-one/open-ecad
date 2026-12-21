@@ -142,9 +142,12 @@ příkazu pokračujete od první nezobrazené položky ve stejné revizi.
 Pro stránku ve formátu JSON zadejte `Čti`, název nástroje
 z [oddílu o MCP](#server-mcp-jen-pro-čtení) a případně objekt JSON. Například
 `Čti list_findings {"code":"unconnected_port","limit":5}` vypíše nejvýše pět
-nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB. Odpověď obsahuje celé
-položky do 16 KiB. Pro pokračování předejte `nextOffset` jako `offset`
-a `revision` jako `baseRevision`. Čtení probíhá místně a nevytváří návrh změn.
+nezapojených vývodů. Příkaz `Čti` přijímá až 64 KiB a vrací nejvýše 16 KiB.
+Pro další stránku předejte `nextOffset` jako `offset` a `revision` jako
+`baseRevision`. Pokud funkce ve výpisu `list_functions` obsahuje
+`nextTerminalOffset`, dočtěte nejprve její vývody. Ponechte stejný `offset`
+a předejte tuto hodnotu jako `terminalOffset`. Při přechodu na další funkci
+`terminalOffset` vynechte. Čtení probíhá místně a nevytváří návrh změn.
 
 Chcete-li vyzkoušet úpravu, zjistěte aktuální revizi příkazem `Čti project_info`.
 Pro revizi 7 zadejte
@@ -214,7 +217,9 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 |---|---|
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
+| Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
@@ -315,6 +320,12 @@ Klávesou **W** zapněte nástroj **Vodič**. Klikněte na první vývod, příp
 lomové body a cílový vývod. Náhled vede až ke kurzoru. **Esc** rozpracovaný
 spoj zruší. Hotový vodič včetně všech lomů vrátíte jediným krokem zpět.
 
+V režimu **Výběr** táhněte úsek ručního vodiče kolmo k jeho směru. Oba
+vývody zůstanou připojené. Klávesou **Esc** úpravu zrušíte. Kliknutím pravým
+tlačítkem na vodič nebo na panelu **Vlastnosti** vyberte **Narovnat vodič**.
+Odstraníte tím zbytečné lomy. Zvolená objížďka kolem překážky zůstane.
+U automatického spoje před tažením zvolte **Převést na ruční vodič**.
+
 Protilehlé vývody se mohou propojit automaticky, pokud je mezi nimi volná
 vodorovná nebo svislá cesta. Ruční vodiče zůstanou připojené i při přesunu
 nebo otočení přístroje. Vodiče vycházejí z vývodů směrem ven a lomí se
@@ -339,7 +350,8 @@ Když nenajde trasu pro nový vodič, hlášení ve stavovém řádku začíná 
 souřadnic. Pokud je na stejném místě několik vývodů, editor vás vyzve
 k výběru jiného vývodu. Příkazový nástroj ohlásí `ambiguous_port`.
 
-Zablokovaný ruční vodič zůstane po přesunu připojený. Ve schématu, SVG i PDF
+Editor odmítne úpravu, která by novou trasu zablokovala nebo vynechala
+lomový bod. Dříve zablokovaný vodič zůstává připojený. Ve schématu, SVG i PDF
 označuje místo problému červený vykřičník. Kliknutím na něj v editoru
 vyberete vodič, i když jeho čára není vidět. Pokud kliknutím zasáhnete
 i další vykřičník nebo čáru jiného vodiče, editor zobrazí upozornění
@@ -360,6 +372,20 @@ Při přesunu s dalšími objekty roh vodič nikdy nepřeruší. Pokud místem p
 vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstanou jen
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
+
+## Katalog projektu
+
+Na kartě **Artikly** zadejte slova z názvu, objednacího kódu, výrobce, ID nebo
+specifikace. Každé slovo se musí v artiklu najít. Maska jako `XY-?` platí pro
+celé pole. Znak `?` zastoupí jeden znak, `*` libovolný počet znaků. Ve filtru
+vyberte výrobce, jednotku, chybějící údaje nebo shodné kódy. Na stejný kód
+u téhož výrobce editor upozorní jednou. Každému artiklu zůstanou jeho vazby
+na komponenty.
+
+V detailu artiklu můžete připojit místní dokumenty a zadat velikost balení
+v kusech nebo metrech. Pokud je množství k nákupu známé, katalog zobrazí
+počet celých balení. Například pro 13 kusů po šesti potřebujete tři balení.
+V kusovníku zůstane 13 kusů. Připojené soubory se ukládají do projektu.
 
 ## Odkazy u přístrojů
 
@@ -478,6 +504,18 @@ souřadnice, pokud se tam vejde a místo je volné. Jinak můžete náhled posun
 **Ctrl+Shift+V** vždy použije původní souřadnice a vložení odmítne, pokud
 se tam výběr nevejde.
 
+Chcete-li zapojení použít opakovaně, vyberte ho, stiskněte **Ctrl+C**
+a v nabídce kreslení nebo v paletě příkazů (**Ctrl+K**) zvolte **Vložit jako
+samostatný blok**. Každou kopii i na jiném listu umístíte kliknutím nebo
+klávesou **Enter**. Kopie si zachová vnitřní zapojení a dostane vlastní
+odkazy pokračování. Pokud by otočení, zrcadlení nebo posun bloku změnily
+některý spoj, editor ponechá náhled otevřený pro úpravu polohy či orientace.
+Dvojice značek pokračování zůstanou spolu i po otočení nebo zrcadlení.
+Vyberete-li jen jednu značku z dvojice, protějšek můžete přidat z vlastností
+zkopírované značky. Volné vývody zůstanou otevřené pro ruční připojení.
+Vložené objekty můžete upravovat jednotlivě. Změny předlohy se do dříve
+vložených kopií nepromítnou.
+
 **Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.
 **Ctrl+Shift+D** vytvoří 1 až 20 kopií s vodorovným a svislým krokem
@@ -502,7 +540,7 @@ jediným krokem zpět.
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
   síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
-  sestavy kusovníku, cesty k projektům ani poznámky.
+  sestavy kusovníku, cesty k projektům, poznámky ani přílohy artiklů.
 - Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
   a 10 000 segmentů cest. Obrázky mohou mít dohromady až 16 777 216 pixelů.
 

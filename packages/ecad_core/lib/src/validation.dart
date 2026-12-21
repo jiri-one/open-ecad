@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+import 'article_catalog.dart';
 import 'catalog.dart';
 import 'continuations.dart';
 import 'graphics.dart';
@@ -116,6 +117,7 @@ class _Validation {
   final ProjectResolver resolver;
   final diagnostics = <Diagnostic>[];
   final ids = <String>{};
+  final _pairCounts = <(String, String), int>{};
 
   void add(
     String code,
@@ -339,9 +341,26 @@ class _Validation {
       return;
     }
     yield null;
+    var imageChars = 0;
     for (final article in project.articles) {
       yield null;
       validateArticle(article);
+      for (final file in article.attachments.files) {
+        imageChars += file.encodedLength;
+        if (imageChars > ProjectLimits.maxTotalImageBase64Chars) {
+          add('limit_exceeded', Msg.projectExceedsPathOrImageLimits);
+          return;
+        }
+      }
+    }
+    for (final article in ArticleCatalog(project).duplicateLeaders) {
+      yield null;
+      add(
+        'duplicate_article_code',
+        Msg.duplicateArticleCode(article.partNumber!.trim()),
+        warning: true,
+        articleId: article.id,
+      );
     }
     final designations = <String>{};
     final componentKeys = <String>{};
@@ -410,7 +429,6 @@ class _Validation {
     final numbers = <String>{};
     final pageLabels = <String>{};
     var segments = 0;
-    var imageChars = 0;
     for (final sheet in project.pages) {
       yield null;
       validateSheet(sheet);
@@ -513,14 +531,21 @@ class _Validation {
           articleId: a.id,
         );
     }
-    if ((a.manufacturer ?? '').trim().isEmpty ||
-        (a.partNumber ?? '').trim().isEmpty)
+    if (!a.validPackSize) {
+      add('invalid_pack_size', Msg.invalidArticlePackSize, articleId: a.id);
+    }
+    if (!a.complete) {
       add(
         'incomplete_article',
-        Msg.articleLacksManufacturerOrPartNumber(a.name),
+        switch ((a.missingManufacturer, a.missingPartNumber)) {
+          (true, true) => Msg.articleLacksManufacturerAndPartNumber(a.name),
+          (true, false) => Msg.articleLacksManufacturer(a.name),
+          _ => Msg.articleLacksPartNumber(a.name),
+        },
         articleId: a.id,
         warning: true,
       );
+    }
   }
 
   void validateComponent(Component c) {
@@ -657,22 +682,27 @@ class _Validation {
         componentId: c.id,
       );
     final terminals = electrical.terminals.map((t) => t.id).toSet();
-    final names = <String>{};
+    final names = <String, String>{};
     for (final terminal in electrical.terminals) {
       id(terminal.id);
       if (!text(terminal.designation, 64, required: true) ||
           !text(terminal.signal, 200))
         add(
           'invalid_metadata',
-          Msg.terminalRequiresABoundedDesignationAndSignal,
+          Msg.invalidTerminalData(terminal.id),
           componentId: c.id,
         );
-      if (!names.add(terminal.designation.trim().toLowerCase()))
+      final name = terminal.designation.trim();
+      final key = name.toLowerCase();
+      if (names[key] case final first?) {
         add(
           'duplicate_terminal_designation',
-          Msg.terminalDesignationsMustBeUniqueWithinA,
+          Msg.duplicateTerminalDesignation(name, first, terminal.id),
           componentId: c.id,
         );
+      } else {
+        names[key] = terminal.id;
+      }
     }
     for (final function in electrical.functions) {
       id(function.id);
@@ -819,29 +849,28 @@ class _Validation {
       case PortBlockSpec(:final width, :final height, :final ports):
         if (!positive(width) || !positive(height))
           issue('invalid_geometry', Msg.blockDimensionsMustBePositive);
-        final positions = <(PortSide, double, String)>{};
+        final positions = <(PortSide, double, String), String>{};
         for (final p in ports) {
           if (!ProjectLimits.identifier.hasMatch(p.id) ||
               boundPorts.contains(p.id))
-            issue('invalid_port', Msg.blockPortIdsMustBeDistinctValid);
-          if (!p.fraction.isFinite ||
-              p.fraction <= 0 ||
-              p.fraction >= 1 ||
-              !positions.add((p.side, p.fraction, p.terminalId)))
+            issue('invalid_port', Msg.invalidBlockPortId(p.id));
+          final key = (p.side, p.fraction, p.terminalId);
+          if (!p.fraction.isFinite || p.fraction <= 0 || p.fraction >= 1) {
+            issue('invalid_port_geometry', Msg.invalidBlockPortPosition(p.id));
+          } else if (positions[key] case final first?) {
             issue(
               'invalid_port_geometry',
-              Msg.blockPortsRequireDistinctPositionsStrictlyInside,
+              Msg.overlappingTerminalPorts(first, p.id, p.terminalId),
             );
+          } else {
+            positions[key] = p.id;
+          }
           bind(p.id, p.terminalId);
         }
     }
-    if (d.manualPorts.ids.any((id) => !boundPorts.contains(id))) {
-      add(
-        'invalid_port',
-        Msg.blockPortIdsMustBeDistinctValid,
-        sheetId: sheet.id,
-        deviceId: d.id,
-      );
+    for (final portId in d.manualPorts.ids) {
+      if (!boundPorts.contains(portId))
+        issue('invalid_port', Msg.missingManualPort(portId));
     }
     final labels = d.labels;
     if (labels.caption != null && !point(labels.caption!) ||
@@ -965,6 +994,23 @@ class _Validation {
     }
     for (final m in s.continuations) {
       id(m.id);
+      if (m.pairGroup case final group?) {
+        if (!ProjectLimits.identifier.hasMatch(group)) {
+          add('invalid_id', Msg.invalidIdentifier(group), markerId: m.id);
+        } else if (_pairCounts.update(
+              (m.linkId, group),
+              (count) => count + 1,
+              ifAbsent: () => 1,
+            ) >
+            2) {
+          add(
+            'invalid_continuation_pair',
+            Msg.continuationPairTooLarge,
+            sheetId: s.id,
+            markerId: m.id,
+          );
+        }
+      }
       if (!m.validTextAngles) {
         add('invalid_label', Msg.invalidContinuationTurn, markerId: m.id);
       }
@@ -1005,12 +1051,7 @@ class _Validation {
           wireId: w.id,
         );
       }
-      if (w.waypoints.length > ProjectLimits.maxWaypoints ||
-          [
-            w.fromLeadLimit,
-            w.toLeadLimit,
-          ].any((n) => n != null && (n < 0 || n >= w.waypoints.length)) ||
-          w.waypoints.any((p) => !point(p)))
+      if (!w.validRouteGeometry)
         add(
           'invalid_geometry',
           Msg.wireRouteExceedsFormatLimits,

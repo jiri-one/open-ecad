@@ -29,6 +29,10 @@ EcadProject _schematic({
     position: const Vec2(200, 200),
   );
   final device = seed.device.copyWith(
+    labels:
+        nearEdge
+            ? DeviceLabels(caption: const Vec2(120, 0))
+            : const DeviceLabels.automatic(),
     position: Vec2(
       nearEdge
           ? content.x + content.width - geometryFor(seed.device).width / 2 - 2
@@ -77,7 +81,7 @@ void main() {
   setUpAll(ExportFonts.load);
 
   test(
-    'diagnostics include cross references and port text beyond symbol body',
+    'diagnostics include manually anchored cross references beyond the frame',
     () {
       final project = _schematic(nearEdge: true, reference: true);
       final sheet = project.pages.first;

@@ -305,6 +305,7 @@ class SchematicLayout {
                 paper,
                 area,
                 area.translate(left - area.right, 0),
+                keepInside: refs.isNotEmpty,
               )
               : _center(d.transform, anchor) - caption.center;
       if (anchor != null && !terminal) {
@@ -450,15 +451,25 @@ class SchematicLayout {
 Offset _placeText(
   SpatialIndex<Rect> occupied,
   Rect paper,
-  Rect area,
-  Rect other,
-) {
-  Rect place() {
-    bool fits(Rect r) =>
-        r.left >= paper.left &&
-        r.right <= paper.right &&
-        r.top >= paper.top &&
-        r.bottom <= paper.bottom;
+  Rect preferred,
+  Rect alternate, {
+  bool keepInside = false,
+}) {
+  bool fits(Rect r) =>
+      r.left >= paper.left &&
+      r.right <= paper.right &&
+      r.top >= paper.top &&
+      r.bottom <= paper.bottom;
+
+  Rect start(Rect r) {
+    if (!keepInside || fits(r)) return r;
+    return r.translate(
+      math.max(paper.left - r.left, math.min(0, paper.right - r.right)),
+      math.max(paper.top - r.top, math.min(0, paper.bottom - r.bottom)),
+    );
+  }
+
+  Rect place(Rect area, Rect other) {
     final hits = occupied.query(area.inflate(1));
     if (hits.isEmpty) return area;
     if (fits(other) && occupied.query(other.inflate(1)).isEmpty) {
@@ -488,9 +499,14 @@ Offset _placeText(
     return area.top - above.top <= below.top - area.top ? above : below;
   }
 
-  final result = place();
+  final first = start(preferred), second = start(alternate);
+  var result = place(first, second);
+  if (keepInside && !fits(result)) {
+    final other = place(second, first);
+    if (fits(other)) result = other;
+  }
   occupied.insert(result, result);
-  return result.topLeft - area.topLeft;
+  return result.topLeft - preferred.topLeft;
 }
 
 SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
@@ -670,16 +686,11 @@ List<String> deviceCaptionDetails(
   Article? article,
   String language,
 ) {
-  final function = component.electrical?.functionById(device.functionId);
   final subtitle = [
     if (device.mode == OccurrenceMode.reference)
       translations(language).reference,
-    if (article?.specification.isNotEmpty ?? false)
-      article!.specification
-    else if (function != null)
-      function.nameFor(language)
-    else if (device.kind != null)
-      definitionFor(device.kind!).labelFor(language),
+    if (deviceSubtitle(device, component, article, language) case final text?)
+      text,
   ].join(' · ');
   return [
     ...wrapSchematicText(subtitle, 42),
@@ -746,12 +757,7 @@ List<DeviceCrossReference> _references(
   final language = resolver.project.documentLanguage;
   final result = <DeviceCrossReference>[];
   for (final target in targets) {
-    final point = target.device.position;
-    final address =
-        frameAddress(resolver.project, target.sheet, point)?.label ??
-        '${localDecimal(point.x.toStringAsFixed(1), language)}/${localDecimal(point.y.toStringAsFixed(1), language)}';
-    final text =
-        '${fullPageDesignation(target.sheet)}${resolver.isMainFunction(target.device) ? translations(language).mainFunctionSuffix : ''} · $address';
+    final text = resolver.referenceText(target);
     final prefix =
         terminal == null && result.isEmpty
             ? translations(language).seePrefix
@@ -784,28 +790,13 @@ List<PortAnnotation> _placePorts(
   bool manualOnly = false,
   Map<TerminalRef, PortAnnotation> pinned = const {},
 }) {
-  if (device.symbol is TerminalSymbolSpec) return const [];
   final result = <PortAnnotation>[];
-  final groups = <Vec2, List<ResolvedPort>>{};
-  for (final port in resolver.ports(device)) {
-    (groups[port.geometry.point] ??= []).add(port);
-  }
-  final defaults = {
-    if (device.symbol case PortBlockSpec(:final ports))
-      for (final p in ports) p.id: p.labelSide,
-  };
-  for (final group in groups.values) {
-    final port = group.first;
-    final id = port.ref.portId;
-    final options = device.labels.pins[id] ?? const PinLabel();
-    if (options.hidden || manualOnly && options.anchor == null) continue;
+  for (final (:port, text: label, :options) in resolver.pinLabels(device)) {
+    if (manualOnly && options.anchor == null) continue;
     if (pinned[port.ref] case final fixed?) {
       result.add(fixed);
       continue;
     }
-    final label = group
-        .map((p) => [p.label, p.signal].where((s) => s.isNotEmpty).join(' · '))
-        .join('/');
     final painter = reportTextPainter(label, 9)..layout(maxWidth: 180);
     final metrics = painter.computeLineMetrics();
     final lines = [
@@ -842,9 +833,7 @@ List<PortAnnotation> _placePorts(
         n.x == 0
             ? rect.translate(-width - 8, 0)
             : rect.translate(0, height + 6);
-    final side =
-        options.side ??
-        group.map((p) => defaults[p.ref.portId]).nonNulls.firstOrNull;
+    final side = options.side;
     final anchor = options.anchor;
     late final Rect bounds;
     if (anchor != null) {

@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -26,6 +27,7 @@ const _reads = <String, Json>{
   'list_components': {},
   'list_bom_items': {},
   'list_articles': {},
+  'list_functions': _component,
   'list_occurrences': _component,
   'list_cross_references': {'deviceId': 'dev_coil'},
   'list_mounting': _component,
@@ -33,6 +35,8 @@ const _reads = <String, Json>{
   'list_wiring_ports': _component,
   'list_net_terminals': _net,
   'list_net_wires': _net,
+  'list_physical_connections': {},
+  'list_connection_targets': {'wireId': 'wire_coil'},
   'list_continuations': {},
 };
 
@@ -917,6 +921,51 @@ void main() {
     await client.close();
   });
 
+  test('sheet schema includes isolated marker pairs and manual arms', () async {
+    final sheet = project.pages.first;
+    final marker = sheet.continuations.first;
+    final copy = project.copyWith(
+      continuationLinks: [
+        for (final l in project.continuationLinks)
+          l.id == marker.linkId ? l.copyWith(mode: ContinuationMode.pairs) : l,
+      ],
+      pages: [
+        sheet.copyWith(
+          continuations: [
+            marker.copyWith(pairGroup: 'pair', manualOnly: true),
+            ...sheet.continuations.skip(1),
+          ],
+          corners: [
+            sheet.corners.single.copyWith(manualPorts: ManualPorts(['a'])),
+          ],
+        ),
+        ...project.pages.skip(1),
+      ],
+    );
+    await file.writeAsString(jsonEncode(copy));
+    final client = await start();
+    final list = await client.send('tools/list');
+    final tool = (list['tools'] as List).singleWhere(
+      (t) => t['name'] == 'get_sheet',
+    );
+    final variants =
+        tool['outputSchema']['oneOf'][0]['properties']['items']['items']['oneOf']
+            as List;
+    final rows = await client.pages('get_sheet', {'sheetId': sheet.id});
+    final item = rows.singleWhere((r) => r['id'] == marker.id);
+    expect(item['pairGroup'], 'pair');
+    expect(item['manualOnly'], isTrue);
+    final corner = rows.singleWhere((r) => r['type'] == 'corner');
+    expect(corner['manualPorts'], ['a']);
+    for (final row in [item, corner]) {
+      final schema = variants.singleWhere(
+        (v) => v['properties']['type']['const'] == row['type'],
+      );
+      expect((schema['properties'] as Map).keys, containsAll(row.keys));
+    }
+    await client.close();
+  });
+
   test('sheet and port pages ignore storage order within the sheet', () async {
     final other = createBuiltinComponent(
       componentId: 'earlier',
@@ -1130,6 +1179,28 @@ void main() {
         ),
       );
       expect(wires.map((w) => w['automatic']), everyElement(true));
+      final physical = await client.pages('list_physical_connections', net);
+      expect(
+        physical.map((w) => w['wireId']),
+        unorderedEquals(wires.map((w) => w['wireId'])),
+      );
+      for (final row in physical) {
+        expect(row['automatic'], isTrue);
+        expect(row['stepCount'], 1);
+        expect(row['closed'], isFalse);
+        final id = {'wireId': row['wireId']};
+        expect(await client.pages('list_physical_connections', id), [row]);
+        final targets = await client.pages('list_connection_targets', id);
+        expect(targets.map((t) => t['side']), ['from', 'to']);
+        expect(
+          targets.map((t) => t['endpoint']),
+          unorderedEquals([row['from'], row['to']]),
+        );
+        expect(
+          targets.map((t) => t['reachingWireId']),
+          everyElement(row['wireId']),
+        );
+      }
       await client.close();
     },
   );
@@ -1214,6 +1285,69 @@ void main() {
   );
 
   test(
+    'functions with and without occurrences can be read separately',
+    () async {
+      final piece = project.components.first;
+      final model = piece.electrical!;
+      final extra = model.functions.first.copyWith(
+        id: 'free',
+        terminalIds: ['terminal_a2'],
+      );
+      final updated = project.copyWith(
+        components: [
+          piece.copyWith(
+            electrical: model.copyWith(functions: [...model.functions, extra]),
+          ),
+          ...project.components.skip(1),
+        ],
+      );
+      await file.writeAsString(jsonEncode(updated));
+      final client = await start();
+      final rows = await client.pages('list_functions', _component);
+      expect(rows.map((r) => r['functionId']), [
+        'function_coil',
+        'function_contact',
+        'free',
+      ]);
+      expect(rows.first['wiringOccurrences'], 1);
+      expect(rows.first['referenceOccurrences'], 1);
+      final tail = await client.call('list_functions', {
+        ..._component,
+        'terminalOffset': 1,
+      });
+      expect((tail['items'] as List).single, {
+        ...rows.first,
+        'terminalIds': ['terminal_a2'],
+        'terminalOffset': 1,
+      });
+      expect(tail['nextOffset'], 1);
+      expect(rows.last, {
+        ..._component,
+        'name': extra.name,
+        'terminalIds': ['terminal_a2'],
+        'functionId': 'free',
+        'wiringOccurrences': 0,
+        'referenceOccurrences': 0,
+      });
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': false,
+        }),
+        [rows.last],
+      );
+      expect(
+        await client.pages('list_functions', {
+          ..._component,
+          'represented': true,
+        }),
+        rows.take(2),
+      );
+      await client.close();
+    },
+  );
+
+  test(
     'unknown identifiers fail while incompatible existing IDs give an empty page',
     () async {
       final client = await start();
@@ -1222,6 +1356,7 @@ void main() {
         ('list_components', {'stripId': 'missing'}, 'missing_strip'),
         ('list_components', {'articleId': 'missing'}, 'missing_article'),
         ('list_components', {'rowKey': 'missing'}, 'missing_bom_row'),
+        ('list_functions', {'componentId': 'missing'}, 'missing_component'),
         (
           'list_occurrences',
           {..._component, 'exceptDeviceId': 'missing'},
@@ -1247,6 +1382,9 @@ void main() {
         ),
         ('list_net_terminals', {'netId': 'terminal_a1'}, 'missing_net'),
         ('list_net_wires', {'netId': 'missing'}, 'missing_net'),
+        ('list_connection_targets', {'wireId': 'missing'}, 'missing_wire'),
+        ('list_physical_connections', {'wireId': 'missing'}, 'missing_wire'),
+        ('list_physical_connections', {'netId': 'missing'}, 'missing_net'),
         ('list_continuations', {'linkId': 'missing'}, 'missing_link'),
         ('list_continuations', {'fromMarkerId': 'missing'}, 'missing_marker'),
         (
@@ -1294,6 +1432,7 @@ void main() {
       }
       for (final (tool, args) in <(String, Json)>[
         ('list_components', {..._component, 'articleId': 'article_material'}),
+        ('list_functions', {'componentId': 'material_run'}),
         ('list_occurrences', {'componentId': 'material_run'}),
         (
           'list_wiring_ports',

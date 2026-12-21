@@ -36,6 +36,7 @@ Future<void> editContinuation(
   ContinuationMarker? marker,
   Vec2? position,
   String? initialLinkId,
+  String? initialPairGroup,
   ContinuationGlyph initialGlyph = ContinuationGlyph.arrow,
   String initialLabel = '',
   bool Function()? isActive,
@@ -44,6 +45,7 @@ Future<void> editContinuation(
   if (marker == null && position == null) {
     app.setContinuationTool(
       linkId: initialLinkId,
+      pairGroup: initialPairGroup,
       glyph: initialGlyph,
       label: initialLabel,
     );
@@ -57,12 +59,21 @@ Future<void> editContinuation(
   final snapshot = app.project;
   final index = ContinuationIndex(snapshot);
   var linkId = marker?.linkId ?? initialLinkId;
+  final link = snapshot.continuationLinkById(linkId ?? '');
+  final orphan =
+      initialPairGroup != null && link?.mode == ContinuationMode.pairs
+          ? index
+              .occurrences(link!.id)
+              .where((target) => target.marker.pairGroup == initialPairGroup)
+              .singleOrNull
+          : null;
   var glyph = marker?.glyph ?? initialGlyph;
   var draft =
       marker ??
       ContinuationMarker(
         id: newId('marker'),
         linkId: linkId ?? newId('link'),
+        pairGroup: orphan?.marker.pairGroup,
         position: position!,
         direction: switch (glyph) {
           ContinuationGlyph.arrow => PortSide.left,
@@ -70,7 +81,6 @@ Future<void> editContinuation(
           ContinuationGlyph.potential => PortSide.bottom,
         },
       );
-  final link = snapshot.continuationLinkById(linkId ?? '');
   var mode = link?.mode ?? ContinuationMode.all;
   final scope = TextEditingController(text: link?.scope ?? '');
   final projectFormat = TextEditingController(
@@ -96,6 +106,10 @@ Future<void> editContinuation(
                     ? index.counterparts(marker)
                     : linkId == null
                     ? <ContinuationTarget>[]
+                    : orphan != null &&
+                        linkId == orphan.marker.linkId &&
+                        mode == ContinuationMode.pairs
+                    ? [orphan]
                     : index.occurrences(linkId!);
             return editorDialog(
               ctx,

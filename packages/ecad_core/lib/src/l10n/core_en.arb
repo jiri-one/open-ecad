@@ -1,5 +1,6 @@
 {
   "@@locale": "en",
+  "mainFunctionSuffix": " (M)",
   "lockedDrawingLayer": "Objects on hidden or locked layers cannot be edited.",
   "invalidDrawingLayer": "Layers require unique names, valid styles and existing references.",
   "invalidDrawingShape": "Check the number of points, lengths, angles and scale.",
@@ -696,7 +697,17 @@
       }
     }
   },
-  "projectExceedsPathOrImageLimits": "Project exceeds path or image limits.",
+  "projectExceedsPathOrImageLimits": "Project exceeds path, image or attachment limits.",
+  "duplicateArticleCode": "Several articles share part number “{number}” and the same manufacturer entry.",
+  "@duplicateArticleCode": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidArticlePackSize": "Enter a positive pack size in the article unit or leave it blank.",
+  "invalidArticleAttachments": "An article can have up to 16 documents with distinct file names.",
   "sheetNumberIsReservedForReportContinuation": "Sheet number \"{sheet}\" is reserved for report continuation pages.",
   "@sheetNumberIsReservedForReportContinuation": {
     "placeholders": {
@@ -708,8 +719,24 @@
   "articleTextExceedsFormatLimits": "Article text exceeds format limits.",
   "articleDimensionsMustBePositiveFiniteMm": "Article dimensions must be positive finite mm.",
   "articleSourceMustBeAnHttpS": "Article source must be an HTTP(S) URL without credentials.",
-  "articleLacksManufacturerOrPartNumber": "Article \"{name}\" lacks manufacturer or part number.",
-  "@articleLacksManufacturerOrPartNumber": {
+  "articleLacksManufacturer": "Article \"{name}\" lacks a manufacturer.",
+  "@articleLacksManufacturer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksPartNumber": "Article \"{name}\" lacks a part number.",
+  "@articleLacksPartNumber": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksManufacturerAndPartNumber": "Article \"{name}\" lacks both a manufacturer and a part number.",
+  "@articleLacksManufacturerAndPartNumber": {
     "placeholders": {
       "name": {
         "type": "String"
@@ -730,8 +757,28 @@
   "onlyIncludedSupplyMayReferenceAnotherComponent": "Only included supply may reference another component.",
   "mountingDimensionsBelongToPhysicalComponentsAnd": "Mounting dimensions belong to physical components and must be positive mm.",
   "onlyInstalledPhysicalComponentsMayHaveElectrical": "Only installed physical components may have electrical functions.",
-  "terminalRequiresABoundedDesignationAndSignal": "Terminal requires a bounded designation and signal.",
-  "terminalDesignationsMustBeUniqueWithinA": "Terminal designations must be unique within a component.",
+  "invalidTerminalData": "Enter a designation for terminal {terminalId} and check the lengths of its designation and signal.",
+  "@invalidTerminalData": {
+    "placeholders": {
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "duplicateTerminalDesignation": "Designation “{designation}” is already used by terminal {firstTerminalId}. Choose another designation for {terminalId}.",
+  "@duplicateTerminalDesignation": {
+    "placeholders": {
+      "designation": {
+        "type": "String"
+      },
+      "firstTerminalId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
   "functionRequiresABoundedName": "Function requires a bounded name.",
   "functionTerminalLimit": "A function can reference at most {limit} terminals.",
   "@functionTerminalLimit": {
@@ -797,7 +844,44 @@
   },
   "blockDimensionsMustBePositive": "Block dimensions must be positive.",
   "blockPortIdsMustBeDistinctValid": "Block port IDs must be distinct valid local identifiers.",
-  "blockPortsRequireDistinctPositionsStrictlyInside": "Ports of the same terminal need distinct positions inside an edge.",
+  "invalidBlockPortId": "Block port ID “{portId}” is invalid or repeated.",
+  "@invalidBlockPortId": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "overlappingTerminalPorts": "Ports {firstPortId} and {portId} of terminal {terminalId} must be at different positions.",
+  "@overlappingTerminalPorts": {
+    "placeholders": {
+      "firstPortId": {
+        "type": "String"
+      },
+      "portId": {
+        "type": "String"
+      },
+      "terminalId": {
+        "type": "String"
+      }
+    }
+  },
+  "missingManualPort": "Manual wiring refers to missing port {portId}.",
+  "@missingManualPort": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidBlockPortPosition": "Choose a position strictly between 0 and 1 for port {portId}.",
+  "@invalidBlockPortPosition": {
+    "placeholders": {
+      "portId": {
+        "type": "String"
+      }
+    }
+  },
   "schemaLabels": "symbol labels",
   "invalidLabelAnchor": "Check the label position and the selected pin.",
   "invalidFunctionPortBinding": "Port {portId} refers to terminal {terminalId} outside the selected function.",
@@ -979,6 +1063,8 @@
   "invalidJson": "Invalid JSON input.",
   "fileError": "File operation failed.",
   "pasteWiringConflict": "Pasting here would change the wiring. Choose a clear position.",
+  "blockWiringChanged": "This would change the wiring inside the block. Choose another orientation or position.",
+  "continuationPairTooLarge": "A pair on the same net can have at most two continuation markers.",
   "occupied": "A symbol, label or wire occupies this position. Choose a clear position.",
   "clearSegment": "No suitable straight segment on this wire. Move the device or adjust the route.",
   "oppositePorts": "Only devices with two opposite terminals can be inserted into a wire.",
@@ -1370,6 +1456,7 @@
   "incompatibleReplacement": "Choose a compatible symbol with the same number of connection points.",
   "unchangedReplacement": "Choose a different symbol.",
   "replacementChangesWiring": "Replacing these symbols would create an unintended connection.",
+  "invalidClipboardPair": "The clipboard contains an invalid pair of continuation markers.",
   "invalidContinuationTurn": "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
   "invalidContinuationFormat": "Enter a reference format of 1–200 characters.",
   "continuationNoEarlierSheet": "No earlier sheet has a counterpart for this incoming marker.",

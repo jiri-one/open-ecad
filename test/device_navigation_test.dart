@@ -1,4 +1,5 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -14,6 +15,8 @@ import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/property_search.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'function_reference_fixture.dart';
 
 class _MemoryPersistence extends ProjectPersistence {
   @override
@@ -177,6 +180,98 @@ void main() {
       expect(app.selectedIds, {'source'});
       expect(app.viewport.worldViewport!.contains(point), isTrue);
       expect(app.canUndo, isFalse);
+      await _finish(tester);
+    },
+  );
+
+  testWidgets(
+    'properties omit a nonexistent zone and still focus the occurrence',
+    (tester) async {
+      final seed = _project();
+      final first = seed.pages.first;
+      final outside = first.devices.first.copyWith(
+        position: const Vec2(5, 750),
+      );
+      final project = seed.copyWith(
+        pages: [
+          first.copyWith(devices: [outside, first.devices.last]),
+          seed.pages.last,
+        ],
+      );
+      final app = EditorController(
+        initialProject: project,
+        persistence: _MemoryPersistence(),
+      );
+      await _mount(tester, app);
+      app.setSheet('second');
+      app.select({'other-sheet'});
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      final link = find.textContaining('Hlavní funkce: 1 · First · X');
+      await tester.ensureVisible(link);
+      await tester.tap(link);
+      await tester.pumpAndSettle();
+      expect(app.sheet.id, first.id);
+      expect(app.selectedIds, {outside.id});
+      expect(app.viewport.deviceFocus, outside.position);
+      expect(app.project, same(project));
+      await _finish(tester);
+    },
+  );
+
+  testWidgets(
+    'equal zone labels and repeated contacts lead to their own occurrences',
+    (tester) async {
+      final project = relayViews(rotation: 90, mirrored: true, wrap: true);
+      final app = EditorController(
+        initialProject: project,
+        persistence: _MemoryPersistence(),
+      );
+      await _mount(tester, app);
+      final coil = app.sheet.devices.single;
+      final links = layoutDeviceCrossReferences(app.resolver, coil);
+      expect(links.take(2).map((l) => l.text), ['see 2 · A1', '2 · A1']);
+      Future<void> follow(
+        String source,
+        String page,
+        String id, {
+        bool wrapped = false,
+      }) async {
+        final rows = layoutDeviceCrossReferences(
+          app.resolver,
+          app.sheet.deviceById(source)!,
+        ).where((r) => r.target.device.id == id);
+        if (wrapped) expect(rows.length, greaterThan(1));
+        final center = rows.last.bounds.center;
+        final point = _point(tester, app, Vec2(center.dx, center.dy));
+        expect(
+          tester.getRect(find.byType(SchematicCanvas)).contains(point),
+          isTrue,
+        );
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.tapAt(point);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await tester.pumpAndSettle();
+        expect(app.sheet.id, page);
+        expect(app.selectedIds, {id});
+        expect(
+          app.viewport.deviceFocus,
+          project.sheetById(page)!.deviceById(id)!.position,
+        );
+      }
+
+      for (final (contact, copy) in [
+        ('dev_contact', 'copy1'),
+        ('other', 'copy2'),
+      ]) {
+        await follow(coil.id, 'contacts', contact);
+        await follow(contact, 'overview', copy, wrapped: true);
+        await follow(copy, 'contacts', contact);
+        await follow(contact, 'control', coil.id);
+      }
+      expect(app.project, same(project));
+      expect(app.canUndo, isFalse);
+      expect(app.dirty, isFalse);
       await _finish(tester);
     },
   );

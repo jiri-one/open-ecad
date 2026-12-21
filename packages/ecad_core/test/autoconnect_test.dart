@@ -27,6 +27,25 @@ EcadProject project(Sheet s) =>
     syntheticProject(id: 'project', name: 'Synthetic', pages: [s]);
 
 void main() {
+  test('overlapping tolerances keep neighbouring rows separate', () {
+    final devices = [
+      block('a', const Vec2(200, 300), PortSide.left),
+      block('b', const Vec2(500, 300.0000006), PortSide.right),
+      block('c', const Vec2(800, 300.0000012), PortSide.left),
+      block('d', const Vec2(1100, 300.0000018), PortSide.right),
+    ];
+    for (final mirrored in [true, false]) {
+      for (var turn = 0; turn < 4; turn++) {
+        final transform = SymbolTransform(
+          rotation: 90.0 * turn,
+          mirrored: mirrored,
+        );
+        final page = sheet(devices.map(transform.transformDevice).toList());
+        expect(AutoConnect.automaticWires(page), isEmpty);
+      }
+    }
+  });
+
   test('local paste checks match the complete sheet across distant wires', () {
     final target = sheet(
       [

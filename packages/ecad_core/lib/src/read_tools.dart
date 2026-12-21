@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'action_preview.dart';
+import 'article_catalog.dart';
 import 'assistant_actions.dart';
 import 'catalog.dart';
 import 'device_numbering.dart';
@@ -70,6 +71,8 @@ class ProjectReadTools {
         case 'terminalId':
         case 'exceptTerminalId':
           require(id, _terminals.contains(id), 'missing_terminal');
+        case 'wireId':
+          require(id, _queries.hasWire(id), 'missing_wire');
         case 'netId':
           require(id, _queries.hasNet(id), 'missing_net');
         case 'linkId':
@@ -149,7 +152,11 @@ class ProjectReadTools {
     final sheet = sheetId == null ? null : _resolver.requireSheet(sheetId);
     _checkIds(args);
     final window = QueryWindow(offset: offset, limit: limit);
-    Json page<T>(QueryPage<T> source, Json Function(T) encode) {
+    Json page<T>(
+      QueryPage<T> source,
+      Json Function(T) encode, {
+      Json Function(Json row, int bytes)? fitFirst,
+    }) {
       final items = <Json>[];
       // MCP also sends an escaped text copy of the structured result.
       var remaining = _maxResultBytes;
@@ -163,9 +170,19 @@ class ProjectReadTools {
       }
       var next = source.nextOffset;
       for (final item in source.items) {
-        final row = encode(item);
+        var row = encode(item);
         if (items.isNotEmpty && maxPageBytes != null) remaining--;
-        if ((remaining -= utf8.encode(jsonEncode(row)).length) < 0) {
+        var size = utf8.encode(jsonEncode(row)).length;
+        if (items.isEmpty && size > remaining && fitFirst != null) {
+          row = fitFirst(row, remaining);
+          size = utf8.encode(jsonEncode(row)).length;
+          if (source.items.length > 1) next = offset + 1;
+          if (size <= remaining) {
+            items.add(row);
+            break;
+          }
+        }
+        if ((remaining -= size) < 0) {
           if (items.isEmpty) {
             throw const EcadException(
               Msg.resultSizeLimit,
@@ -285,12 +302,67 @@ class ProjectReadTools {
         return page(
           _queries.articles(
             assigned: args['assigned'] as bool?,
+            filter: ArticleFilter(
+              text: args['query'] as String? ?? '',
+              manufacturer: args['manufacturer'] as String?,
+              partNumber: args['partNumber'] as String?,
+              unit: args['unit'] as QuantityUnit?,
+              incomplete: args['incomplete'] as bool?,
+              duplicate: args['duplicate'] as bool?,
+            ),
             window: window,
           ),
           (r) => {
             'articleId': r.articleId,
             if (r.rowKey != null) 'rowKey': r.rowKey,
             'components': r.components,
+            'unit': r.unit.name,
+            'incomplete': r.incomplete,
+            'duplicate': r.duplicate,
+            'attachments': r.attachments,
+            if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
+            if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
+          },
+        );
+      case 'list_functions':
+        final start = args['terminalOffset'] as int? ?? 0;
+        return page(
+          _queries.functions(
+            componentId!,
+            represented: represented,
+            window: start == 0 ? window : QueryWindow(offset: offset, limit: 1),
+          ),
+          (r) => {
+            'componentId': r.componentId,
+            'functionId': r.function.id,
+            'name': r.function.name,
+            'terminalIds':
+                start == 0
+                    ? r.function.terminalIds
+                    : r.function.terminalIds.skip(start).toList(),
+            if (start != 0) 'terminalOffset': start,
+            'wiringOccurrences': r.wiringOccurrences,
+            'referenceOccurrences': r.referenceOccurrences,
+          },
+          fitFirst: (row, bytes) {
+            final ids = row['terminalIds'] as List<String>;
+            final part = <String>[];
+            final slice = {
+              ...row,
+              'terminalIds': part,
+              'terminalOffset': start,
+              'nextTerminalOffset': start + ids.length,
+            };
+            var left = bytes - utf8.encode(jsonEncode(slice)).length;
+            for (final id in ids) {
+              left -=
+                  utf8.encode(jsonEncode(id)).length + (part.isEmpty ? 0 : 1);
+              if (left < 0) break;
+              part.add(id);
+            }
+            if (part.isEmpty) return row;
+            slice['nextTerminalOffset'] = start + part.length;
+            return slice;
           },
         );
       case 'list_occurrences':
@@ -359,6 +431,46 @@ class ProjectReadTools {
             'fromNode': _node(r.fromNode),
             'toNode': _node(r.toNode),
             'automatic': r.automatic,
+          },
+        );
+      case 'list_physical_connections':
+        return page(
+          _queries.physicalConnections(
+            sheetId: sheetId,
+            netId: netId,
+            wireId: args['wireId'] as String?,
+            window: window,
+          ),
+          (r) => {
+            'netId': r.netId,
+            'sheetId': r.sheetId,
+            'firstWireId': r.firstWireId,
+            'wireId': r.step.wire.id,
+            'automatic': r.step.wire.isAutomatic,
+            'reversed': r.step.reversed,
+            'stepIndex': r.stepIndex,
+            'stepCount': r.stepCount,
+            'stepFrom': r.step.from.toJson(),
+            'stepTo': r.step.to.toJson(),
+            'closed': r.closed,
+            if (!r.closed) ...{
+              'from': r.from!.toJson(),
+              'to': r.to!.toJson(),
+              'fromNode': _node(r.fromNode!),
+              'toNode': _node(r.toNode!),
+            },
+          },
+        );
+      case 'list_connection_targets':
+        return page(
+          _queries.connectionTargets(args['wireId'] as String, window: window),
+          (r) => {
+            'netId': r.netId,
+            'sheetId': r.sheetId,
+            'side': r.side.name,
+            'endpoint': r.endpoint.toJson(),
+            'node': _node(r.node),
+            'reachingWireId': r.reachingWireId,
           },
         );
       case 'list_continuations':
