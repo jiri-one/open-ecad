@@ -498,6 +498,8 @@ void main() {
   testWidgets('report canvas uses the same cached physical report pages', (
     tester,
   ) async {
+    expect(l10n.reportProperties, 'Vlastnosti výkazu');
+    expect(l10n.reportPropertiesLabel, l10n.reportProperties);
     final app = EditorController(
       initialProject: _project(),
       persistence: _MemoryPersistence(),
@@ -517,7 +519,7 @@ void main() {
       find.text('${pages.first.number} · 1/${pages.length}'),
       findsOneWidget,
     );
-    await tester.tap(findTooltip('Další strana reportu'));
+    await tester.tap(findTooltip('Další strana výkazu'));
     await tester.pumpAndSettle();
     expect(find.text('${pages[1].number} · 2/${pages.length}'), findsOneWidget);
   });

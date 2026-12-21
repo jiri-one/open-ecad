@@ -3333,6 +3333,7 @@
   "partsBreakdown": "Assembly parts and accessories",
   "showPurchasePrices": "Include prices and currency totals",
   "purchasePriceHint": "Prices will also appear in exports of this sheet.",
+  "articlePricePerPiece": "Price per piece",
   "articleUnitPrice": "Price per {unit}",
   "@articleUnitPrice": {
     "placeholders": {

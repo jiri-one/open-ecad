@@ -950,7 +950,9 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         onChanged: (_) => setState(() {}),
       ),
       formField(
-        l10n.articleUnitPrice(unitLabel(unit)),
+        unit == QuantityUnit.piece
+            ? l10n.articlePricePerPiece
+            : l10n.articleUnitPrice(unitLabel(unit)),
         price,
         onChanged: (_) => setState(() {}),
       ),
