@@ -27,7 +27,7 @@ export 'src/graphics.dart';
 export 'src/frame_graphics.dart';
 export 'src/model.dart' hide projectFileSizeBound;
 export 'src/physical_connections.dart';
-export 'src/potentials.dart';
+export 'src/potentials.dart' hide reuseWirePotentials;
 export 'src/project_queries.dart';
 export 'src/project_templates.dart';
 export 'src/read_tools.dart' show ProjectReadTools;
@@ -43,7 +43,7 @@ export 'src/sheet_organizer.dart';
 export 'src/validation.dart' hide requireValidEdit;
 
 export 'src/bom.dart';
-export 'src/resolver.dart';
+export 'src/resolver.dart' hide boundTerminals;
 
 export 'src/autoconnect.dart';
 export 'src/terminal_symbol_geometry.dart';

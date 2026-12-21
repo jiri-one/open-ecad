@@ -16,43 +16,211 @@ List<NetPotential?> _values(EcadProject project) {
 Iterable<Diagnostic> _conflicts(EcadProject p) =>
     validateProject(p).where((d) => d.code == 'potential_conflict');
 
+Sheet _feed(String id, String group) => Sheet(
+  id: 'sheet$id',
+  number: id,
+  name: 'Supply $id',
+  continuations: [
+    ContinuationMarker(
+      id: 'source$id',
+      linkId: 'link$id',
+      position: const Vec2(200, 220),
+      direction: PortSide.right,
+      glyph: ContinuationGlyph.potential,
+    ),
+    ContinuationMarker(
+      id: 'exit$id',
+      linkId: group,
+      position: const Vec2(420, 220),
+    ),
+  ],
+  wires: [
+    Wire(
+      id: 'wire$id',
+      from: ContinuationRef(markerId: 'source$id'),
+      to: ContinuationRef(markerId: 'exit$id'),
+    ),
+  ],
+);
+
 void main() {
+  test(
+    'changing a cross-section preserves the potential index through undo and redo',
+    () {
+      final p = potentialChain([
+        DeviceKind.breaker,
+        DeviceKind.fuse,
+      ], other: 'Other');
+      final engine = ProjectEngine(p);
+      final original = PotentialIndex(p);
+      final before = original.conflicts.single;
+      final sheet = p.pages.single;
+      final wire = sheet.wires[1];
+      engine.execute([
+        UpdateWire(sheet.id, wire.copyWith(crossSectionMm2: 2.5)),
+      ]);
+      void check(double? size) {
+        final current = engine.project;
+        final index = PotentialIndex(current);
+        expect(index, same(original));
+        expect(index.conflicts.single, before);
+        expect(index.ofWire(wire), before.potential);
+        final net =
+            ProjectQueries(
+              current,
+            ).physicalConnections(wireId: wire.id).items.single.netId;
+        expect(
+          ProjectQueries(
+            current,
+          ).netWires(net).items.single.effectiveCrossSectionMm2,
+          size,
+        );
+      }
+
+      check(2.5);
+      engine.undo();
+      check(null);
+      engine.redo();
+      check(2.5);
+    },
+  );
+
+  test(
+    'reading one wire leaves unrelated circuits for incremental validation',
+    () {
+      const n = 80;
+      final p = EcadProject(
+        id: 'project',
+        name: 'Independent',
+        pages: [for (var i = 1; i <= n; i++) _feed('$i', 'exitLink$i')],
+        continuationLinks: [
+          for (var i = 1; i <= n; i++) ...[
+            ContinuationLink(id: 'link$i', label: 'Supply $i'),
+            ContinuationLink(id: 'exitLink$i', label: 'Output $i'),
+          ],
+        ],
+      );
+      final index = PotentialIndex(p);
+      expect(index.ofWire(p.pages.last.wires.single)!.name, 'Supply 80');
+      expect(index.prepareConflicts().length, n - 1);
+      expect(index.prepareConflicts(), isEmpty);
+      expect(index.conflicts, isEmpty);
+      final cold = PotentialIndex(p.copyWith());
+      final steps = cold.prepareConflicts().iterator;
+      expect(steps.moveNext(), isTrue);
+      expect(cold.ofWire(p.pages.last.wires.single)!.name, 'Supply 80');
+      while (steps.moveNext()) {}
+      expect(cold.conflicts, isEmpty);
+    },
+  );
+
+  test(
+    'a reused page sees added and removed remote sources, renames and draft changes',
+    () {
+      final a = _feed('1', 'shared'), b = _feed('2', 'shared');
+      final base = EcadProject(
+        id: 'project',
+        name: 'Scope',
+        pages: [a],
+        continuationLinks: const [
+          ContinuationLink(id: 'shared', label: 'Bus'),
+          ContinuationLink(id: 'link1', label: 'First'),
+          ContinuationLink(id: 'link2', label: 'Second'),
+        ],
+      );
+      void check(EcadProject p, String? name) {
+        final index = PotentialIndex(p);
+        final value = index.ofWire(a.wires.single)!;
+        expect(value.name, name);
+        expect(index.conflicts.length, name == null ? 1 : 0);
+        final fresh = EcadProject.fromJson(jsonDecode(jsonEncode(p)));
+        expect(value, PotentialIndex(fresh).ofWire(a.wires.single));
+        expect(
+          _conflicts(p).map((d) => d.toJson()),
+          _conflicts(fresh).map((d) => d.toJson()),
+        );
+      }
+
+      check(base, 'First');
+      final both = base.copyWith(pages: [a, b]);
+      check(both, null);
+      check(base.copyWith(), 'First');
+      check(both.copyWith(), null);
+      final renamed = both.copyWith(
+        continuationLinks: [
+          ...both.continuationLinks.take(2),
+          const ContinuationLink(id: 'link2', label: 'First', scope: 'East'),
+        ],
+      );
+      check(renamed, 'First');
+      expect(PotentialIndex(renamed).sourceAt('source2')!.scope, 'East');
+      check(both.copyWith(), null);
+      check(
+        both.copyWith(
+          pages: [a, b.copyWith(profileId: 'draft')],
+          sheetProfiles: const [
+            SheetProfile(
+              id: 'draft',
+              name: 'Draft',
+              base: SheetType.multiLine,
+              analysed: false,
+            ),
+          ],
+        ),
+        'First',
+      );
+      check(both, null);
+    },
+  );
+
+  test('moving a wired source to another group invalidates both sides', () {
+    final p = EcadProject(
+      id: 'project',
+      name: 'Transfer',
+      pages: [_feed('1', 'one'), _feed('2', 'one'), _feed('3', 'two')],
+      continuationLinks: const [
+        ContinuationLink(id: 'one', label: 'One'),
+        ContinuationLink(id: 'two', label: 'Two'),
+        ContinuationLink(id: 'link1', label: 'First'),
+        ContinuationLink(id: 'link2', label: 'Second'),
+        ContinuationLink(id: 'link3', label: 'Third'),
+      ],
+    );
+    final engine = ProjectEngine(p);
+    final original = PotentialIndex(p);
+    expect(original.conflicts.single.potential.conflict!.markerId, 'source2');
+    final middle = p.pages[1];
+    engine.execute([
+      UpdateContinuationMarker(
+        middle.id,
+        middle.continuations.last.copyWith(linkId: 'two'),
+      ),
+    ]);
+    final result = PotentialIndex(engine.project);
+    expect(result, isNot(same(original)));
+    expect(result.ofWire(p.pages.first.wires.single)!.name, 'First');
+    final issue = result.conflicts.single.potential;
+    expect(
+      (issue.source.markerId, issue.conflict!.markerId),
+      ('source2', 'source3'),
+    );
+    expect(original.ofWire(p.pages.last.wires.single)!.name, 'Third');
+    engine.undo();
+    expect(_values(engine.project), _values(p));
+    engine.redo();
+    expect(_values(engine.project).last, issue);
+  });
+
   test(
     'a conflict identifies both remote sources, excluding a namesake on another net',
     () {
-      Sheet feed(String id, String group) => Sheet(
-        id: 'sheet$id',
-        number: id,
-        name: 'Supply $id',
-        continuations: [
-          ContinuationMarker(
-            id: 'source$id',
-            linkId: 'link$id',
-            position: const Vec2(200, 220),
-            direction: PortSide.right,
-            glyph: ContinuationGlyph.potential,
-          ),
-          ContinuationMarker(
-            id: 'exit$id',
-            linkId: group,
-            position: const Vec2(420, 220),
-          ),
-        ],
-        wires: [
-          Wire(
-            id: 'wire$id',
-            from: ContinuationRef(markerId: 'source$id'),
-            to: ContinuationRef(markerId: 'exit$id'),
-          ),
-        ],
-      );
       final project = EcadProject(
         id: 'project',
         name: 'Conflict',
         pages: [
-          feed('1', 'shared'),
-          feed('2', 'shared'),
-          feed('3', 'independent'),
+          _feed('1', 'shared'),
+          _feed('2', 'shared'),
+          _feed('3', 'independent'),
         ],
         continuationLinks: const [
           ContinuationLink(id: 'shared', label: 'Bus'),

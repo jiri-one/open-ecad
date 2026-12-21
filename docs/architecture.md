@@ -494,7 +494,15 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   z přímých zdrojů po vrstvách. Zem, PE a PEN dál neposílá. Při odlišných
   jménech ve stejné nejmenší vzdálenosti uvede dva zdroje
   a hlásí `potential_conflict` u místní značky nebo u vodiče mezi póly.
-  Výpočet nemění vodivost, průřezy ani soubor projektu.
+  V diagnostice i `list_findings` má každý z obou zdrojů vlastní
+  `markerId`, `sheetId`, `linkId`, `netId`, jméno a rozsah v polích
+  `potential.source` a `potential.conflict`. Výpočet nemění vodivost,
+  průřezy ani soubor projektu.
+- Dotaz na potenciál projde jen sítě dosažitelné po vodičích, společných
+  vývodech, vazbách pokračování a výslovných průchodech. Před opětovným
+  použitím výsledku ověří účast všech výskytů a názvy a rozsahy zdrojů.
+  Změna průřezu při stejných koncích zachová celý výpočet. Průběžná
+  kontrola může předat řízení po každém listu a každé skupině sítí.
 - `list_continuations` uvádí u každé zdrojové značky `source`.
   `get_sheet`, `list_net_wires` a `list_physical_connections` u vodičů
   a `list_ports` a `get_net` u portů vracejí volitelný objekt `potential`.

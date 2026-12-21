@@ -1252,7 +1252,9 @@ class _Validation {
       }
       yield null;
     }
-    for (final issue in PotentialIndex(project).conflicts) {
+    final potentials = PotentialIndex(project);
+    yield* potentials.prepareConflicts();
+    for (final issue in potentials.conflicts) {
       final p = issue.potential;
       add(
         'potential_conflict',

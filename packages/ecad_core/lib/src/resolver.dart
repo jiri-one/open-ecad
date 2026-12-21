@@ -28,6 +28,7 @@ class ElectricalNode {
   final String? componentId;
   final String? terminalId;
   final String? linkId;
+  String get id => terminalId ?? linkId ?? cornerId!;
   @override
   bool operator ==(Object other) =>
       other is ElectricalNode &&
@@ -38,6 +39,12 @@ class ElectricalNode {
   @override
   int get hashCode => Object.hash(componentId, terminalId, linkId, cornerId);
 }
+
+Iterable<String> boundTerminals(Device device) => switch (device.symbol) {
+  BuiltinSymbolSpec(:final bindings) => bindings.values,
+  TerminalSymbolSpec(:final terminalId) => [terminalId],
+  PortBlockSpec(:final ports) => ports.map((p) => p.terminalId),
+};
 
 class ResolvedPort {
   const ResolvedPort({
@@ -581,7 +588,7 @@ class ConnectivityIndex {
     final ids = <ElectricalNode, String>{};
     for (final node in wiredNodes) {
       final root = _roots[node]!;
-      final candidate = node.terminalId ?? node.linkId ?? node.cornerId!;
+      final candidate = node.id;
       final previous = ids[root];
       if (previous == null || candidate.compareTo(previous) < 0) {
         ids[root] = candidate;

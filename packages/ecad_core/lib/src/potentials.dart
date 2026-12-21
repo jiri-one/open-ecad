@@ -40,87 +40,331 @@ extension PotentialData on NetPotential {
   };
 }
 
-final class PotentialIndex {
-  static final _cache = Expando<PotentialIndex>();
+typedef PotentialConflict =
+    ({
+      String sheetId,
+      String? markerId,
+      String? wireId,
+      NetPotential potential,
+    });
 
-  factory PotentialIndex(EcadProject project) =>
-      _cache[project] ??= PotentialIndex._(project);
-
-  PotentialIndex._(this._project) {
-    final sheets = _project.pages.where(_project.analyses);
-    if (!sheets.any(
-      (s) => s.continuations.any((m) => m.glyph != ContinuationGlyph.arrow),
-    )) {
-      return;
-    }
-
-    final attached = <String>{
-      for (final wire in _index.wires) ...[
-        if (wire.from case ContinuationRef(:final markerId)) markerId,
-        if (wire.to case ContinuationRef(:final markerId)) markerId,
-      ],
-    };
-    final layer = <String, NetPotential>{};
-    for (final sheet in sheets) {
-      for (final marker in sheet.continuations) {
-        // Another marker on the same link may be wired while this one is loose.
-        if (marker.glyph == ContinuationGlyph.arrow ||
-            !attached.contains(marker.id)) {
-          continue;
-        }
-        final link = _index.resolver.links[marker.linkId]!;
-        final net = _index.netId(ElectricalNode.link(link.id))!;
-        final source = (
-          netId: net,
-          sheetId: sheet.id,
-          markerId: marker.id,
-          linkId: link.id,
-          name: link.label.trim(),
-          scope: link.scope,
-          protective:
-              marker.glyph == ContinuationGlyph.earth ||
-              const {'pe', 'pen'}.contains(link.key.$2),
-        );
-        _sources[marker.id] = source;
-        _offer(layer, net, source, 0);
-      }
-    }
-    if (layer.isEmpty) return;
-    _propagate(layer, _passages(sheets));
+void reuseWirePotentials(
+  EcadProject before,
+  EcadProject after,
+  Sheet a,
+  Sheet b,
+) {
+  final index = PotentialIndex._cache[before];
+  if (index == null ||
+      !identical(before.continuationLinks, after.continuationLinks) ||
+      !identical(before.sheetProfiles, after.sheetProfiles) ||
+      a.id != b.id ||
+      a.type != b.type ||
+      a.profileId != b.profileId) {
+    return;
   }
 
-  final EcadProject _project;
-  late final _index = ConnectivityIndex.build(_project);
-  final _byNet = <String, NetPotential>{};
-  final _sources = <String, PotentialSource>{};
+  bool same(List<Object> left, List<Object> right) =>
+      left.length == right.length &&
+      left.indexed.every((e) => identical(e.$2, right[e.$1]));
+  if (!same(a.devices, b.devices) ||
+      !same(a.corners, b.corners) ||
+      !same(a.continuations, b.continuations) ||
+      a.wires.length != b.wires.length) {
+    return;
+  }
+  for (final (i, w) in a.wires.indexed) {
+    final other = b.wires[i];
+    if (w.id != other.id || !w.joins(other.from, other.to)) return;
+  }
+  // Wire shape and gauge leave the occupied pins unchanged.
+  PotentialIndex._cache[after] ??= index;
+}
 
-  PotentialSource? sourceAt(String markerId) => _sources[markerId];
+final class PotentialIndex {
+  static final _cache = Expando<PotentialIndex>();
+  static final _pages = Expando<_Page>();
 
-  NetPotential? forNet(String netId) => _byNet[netId];
+  factory PotentialIndex(EcadProject project) =>
+      _cache[project] ??= PotentialIndex._(ProjectResolver(project));
 
-  NetPotential? at(WireEndpoint endpoint) =>
-      _byNet.isEmpty ? null : _byNet[_index.netId(_index.portNodes[endpoint])];
+  PotentialIndex._(this._resolver);
+  final ProjectResolver _resolver;
+  late final _hasSources = _resolver.project.pages.any(
+    (sheet) =>
+        _resolver.project.analyses(sheet) &&
+        sheet.continuations.any((m) => m.glyph != ContinuationGlyph.arrow),
+  );
+  final _owners = <String, Sheet>{};
+  final _locations = <String, Sheet>{};
+  final _shared = <String, Set<Sheet>>{};
+  final _seeds = <String>{};
+  final _known = <String, _Region>{};
+  final _conflicts = <PotentialConflict>[];
+  int _nextPage = 0;
+  bool _complete = false;
+
+  Iterable<void> _register() sync* {
+    if (!_hasSources) return;
+    final project = _resolver.project;
+    while (_nextPage < project.pages.length) {
+      final sheet = project.pages[_nextPage++];
+      if (!project.analyses(sheet)) continue;
+      void track(String id) {
+        final first = _locations[id];
+        if (first == null) {
+          _locations[id] = sheet;
+        } else if (!identical(first, sheet)) {
+          (_shared[id] ??= {}).add(sheet);
+        }
+      }
+
+      for (final m in sheet.continuations) {
+        _owners[m.id] = sheet;
+        track(m.linkId);
+        if (m.glyph != ContinuationGlyph.arrow) _seeds.add(m.linkId);
+      }
+      for (final c in sheet.corners) {
+        _owners[c.id] = sheet;
+        track(c.id);
+      }
+      for (final d in sheet.devices) {
+        if (d.mode != OccurrenceMode.wiring) continue;
+        _owners[d.id] = sheet;
+        for (final id in boundTerminals(d)) {
+          track(id);
+        }
+      }
+      yield null;
+    }
+  }
+
+  _Page _page(Sheet sheet) => _pages[sheet] ??= _Page(_resolver, sheet);
+
+  Iterable<_Point> _points(String id) sync* {
+    if (_locations[id] case final first?) yield _page(first).points[id]!;
+    for (final sheet in _shared[id] ?? const <Sheet>{}) {
+      yield _page(sheet).points[id]!;
+    }
+  }
+
+  _Region _resolve(String id) {
+    final known = _known[id];
+    if (known != null) return known;
+    final previous = _points(id).first.last;
+    final result =
+        previous != null && previous.matches(this)
+            ? previous
+            : _Region.build(this, id);
+    for (final member in result.ids) {
+      _known[member] = result;
+    }
+    _conflicts.addAll(result.conflicts);
+    return result;
+  }
+
+  NetPotential? forNet(String id) {
+    if (_known[id] case final cached?) return cached.byNet[id];
+    for (final _ in _register()) {}
+    if (!_locations.containsKey(id)) return null;
+    return _resolve(id).byNet[id];
+  }
+
+  String? _member(WireEndpoint endpoint) {
+    for (final _ in _register()) {}
+    final sheet = _owners[endpoint.ownerId];
+    return sheet == null ? null : _page(sheet).ports[endpoint]?.id;
+  }
+
+  PotentialSource? sourceAt(String markerId) {
+    final id = _member(ContinuationRef(markerId: markerId));
+    return id == null ? null : _resolve(id).sources[markerId];
+  }
+
+  NetPotential? at(WireEndpoint endpoint) {
+    final id = _member(endpoint);
+    if (id == null) return null;
+    final region = _resolve(id);
+    return region.byNet[region.netOf[id]];
+  }
 
   NetPotential? ofWire(Wire wire) => at(wire.from);
 
-  Map<String, Set<String>> _passages(Iterable<Sheet> sheets) {
-    final neighbors = <String, Set<String>>{};
-    for (final sheet in sheets) {
-      for (final device in sheet.devices) {
-        final kind = device.kind;
-        if (kind == null || device.mode != OccurrenceMode.wiring) continue;
-        String? net(PortDefinition port) => _index.netId(
-          _index.portNodes[TerminalRef(deviceId: device.id, portId: port.id)],
-        );
-        for (final (a, b) in definitionFor(kind).potentialPairs) {
-          final first = net(a), second = net(b);
-          if (first == null || second == null || first == second) continue;
-          (neighbors[first] ??= {}).add(second);
-          (neighbors[second] ??= {}).add(first);
+  Iterable<void> prepareConflicts() sync* {
+    if (_complete) return;
+    yield* _register();
+    for (final id in _seeds) {
+      if (_known.containsKey(id)) continue;
+      _resolve(id);
+      yield null;
+    }
+    _complete = true;
+  }
+
+  Iterable<PotentialConflict> get conflicts sync* {
+    for (final _ in prepareConflicts()) {}
+    yield* _conflicts;
+  }
+}
+
+class _Point {
+  _Point(this.node, this.sheetId);
+  final ElectricalNode node;
+  final String sheetId;
+  final ends = <WireEndpoint>{};
+  final outgoing = <Wire>[];
+  final neighbors = <String>{};
+  final poles = <String>{};
+  final sources = <ContinuationMarker>[];
+  _Region? last;
+}
+
+class _Page {
+  final ports = <WireEndpoint, ElectricalNode>{};
+  final points = <String, _Point>{};
+
+  _Page(ProjectResolver resolver, Sheet sheet) {
+    final wires = <Wire>[];
+    ConnectivityIndex.collectSheet(resolver, sheet, ports, wires);
+    for (final node in ports.values) {
+      points[node.id] ??= _Point(node, sheet.id);
+    }
+    _Point point(WireEndpoint ref) => points[ports[ref]!.id]!;
+    for (final w in wires) {
+      final a = point(w.from), b = point(w.to);
+      a.outgoing.add(w);
+      a.ends.add(w.from);
+      b.ends.add(w.to);
+      a.neighbors.add(b.node.id);
+      b.neighbors.add(a.node.id);
+    }
+    for (final m in sheet.continuations) {
+      if (m.glyph == ContinuationGlyph.arrow) continue;
+      final ref = ContinuationRef(markerId: m.id);
+      final local = point(ref);
+      if (local.ends.contains(ref)) local.sources.add(m);
+    }
+    for (final device in sheet.devices) {
+      final kind = device.kind;
+      if (kind == null || device.mode != OccurrenceMode.wiring) continue;
+      _Point pin(PortDefinition p) =>
+          point(TerminalRef(deviceId: device.id, portId: p.id));
+      for (final (a, b) in definitionFor(kind).potentialPairs) {
+        final first = pin(a), second = pin(b);
+        first.poles.add(second.node.id);
+        second.poles.add(first.node.id);
+      }
+    }
+  }
+}
+
+class _Region {
+  final ids = <String>{};
+  int _pointCount = 0;
+  final netOf = <String, String>{};
+  final byNet = <String, NetPotential>{};
+  final sources = <String, PotentialSource>{};
+  final conflicts = <PotentialConflict>[];
+
+  bool matches(PotentialIndex index) {
+    // A shared terminal or link can acquire or lose a remote occurrence.
+    var count = 0;
+    for (final id in ids) {
+      for (final point in index._points(id)) {
+        if (!identical(point.last, this)) return false;
+        count++;
+      }
+    }
+    if (count != _pointCount) return false;
+    for (final s in sources.values) {
+      final link = index._resolver.links[s.linkId];
+      if (link?.label.trim() != s.name || link?.scope != s.scope) return false;
+    }
+    return true;
+  }
+
+  _Region.build(PotentialIndex index, String start) {
+    final pending = [start];
+    final points = <_Point>[];
+    while (pending.isNotEmpty) {
+      final id = pending.removeLast();
+      if (!ids.add(id)) continue;
+      for (final p in index._points(id)) {
+        points.add(p);
+        pending.addAll(p.neighbors);
+        pending.addAll(p.poles);
+      }
+    }
+    _pointCount = points.length;
+    final resolver = index._resolver;
+    if (points.any((p) => p.sources.isNotEmpty)) {
+      final graph = ConnectivityIndex.fromWiring(
+        resolver,
+        {
+          for (final p in points)
+            for (final end in p.ends) end: p.node,
+        },
+        [for (final p in points) ...p.outgoing],
+      );
+      for (final p in points) {
+        if (graph.netId(p.node) case final id?) netOf[p.node.id] = id;
+      }
+      final layer = <String, NetPotential>{};
+      final neighbors = <String, Set<String>>{};
+      for (final p in points) {
+        final net = netOf[p.node.id];
+        if (net == null) continue;
+        for (final peer in p.poles) {
+          final other = netOf[peer];
+          if (other != null && net != other) (neighbors[net] ??= {}).add(other);
+        }
+        for (final marker in p.sources) {
+          final link = resolver.links[marker.linkId]!;
+          final source = (
+            netId: net,
+            sheetId: p.sheetId,
+            markerId: marker.id,
+            linkId: link.id,
+            name: link.label.trim(),
+            scope: link.scope,
+            protective:
+                marker.glyph == ContinuationGlyph.earth ||
+                const {'pe', 'pen'}.contains(link.key.$2),
+          );
+          sources[marker.id] = source;
+          _offer(layer, net, source, 0);
+        }
+      }
+      _propagate(layer, neighbors);
+      _locateConflicts(points);
+    }
+    for (final point in points) {
+      point.last = this;
+    }
+  }
+
+  void _locateConflicts(List<_Point> points) {
+    if (!byNet.values.any((p) => p.conflict != null)) return;
+    final anchors = <String, ({String sheetId, String wireId})>{};
+    for (final p in points) {
+      final id = netOf[p.node.id];
+      if (id == null || byNet[id]?.conflict == null) continue;
+      for (final wire in p.outgoing) {
+        final previous = anchors[id];
+        if (previous == null || wire.id.compareTo(previous.wireId) < 0) {
+          anchors[id] = (sheetId: p.sheetId, wireId: wire.id);
         }
       }
     }
-    return neighbors;
+    for (final MapEntry(key: id, value: anchor) in anchors.entries) {
+      final p = byNet[id]!;
+      conflicts.add((
+        sheetId: p.distance == 0 ? p.source.sheetId : anchor.sheetId,
+        markerId: p.distance == 0 ? p.source.markerId : null,
+        wireId: p.distance == 0 ? null : anchor.wireId,
+        potential: p,
+      ));
+    }
   }
 
   void _propagate(
@@ -129,12 +373,12 @@ final class PotentialIndex {
   ) {
     while (layer.isNotEmpty) {
       // Settle all equal-distance proposals before any one can travel farther.
-      _byNet.addAll(layer);
+      byNet.addAll(layer);
       final next = <String, NetPotential>{};
       for (final MapEntry(key: net, value: value) in layer.entries) {
         if (value.conflict != null || value.source.protective) continue;
         for (final other in neighbors[net] ?? const <String>{}) {
-          if (!_byNet.containsKey(other)) {
+          if (!byNet.containsKey(other)) {
             _offer(next, other, value.source, value.distance + 1);
           }
         }
@@ -172,46 +416,5 @@ final class PotentialIndex {
             .where((c) => c.name.toLowerCase() != first.name.toLowerCase())
             .firstOrNull;
     layer[net] = (source: first, conflict: second, distance: distance);
-  }
-
-  Iterable<
-    ({String sheetId, String? markerId, String? wireId, NetPotential potential})
-  >
-  get conflicts sync* {
-    final passed = <String, NetPotential>{};
-    for (final MapEntry(key: id, value: p) in _byNet.entries) {
-      if (p.conflict == null) continue;
-      if (p.distance == 0) {
-        yield (
-          sheetId: p.source.sheetId,
-          markerId: p.source.markerId,
-          wireId: null,
-          potential: p,
-        );
-      } else {
-        passed[id] = p;
-      }
-    }
-    if (passed.isEmpty) return;
-    // A conflict between poles must point to the affected wire.
-    final anchors = <String, ({String sheetId, String wireId})>{};
-    for (final sheet in _project.pages.where(_project.analyses)) {
-      for (final wire in _index.resolver.wires(sheet)) {
-        final id = _index.netId(_index.portNodes[wire.from])!;
-        if (!passed.containsKey(id)) continue;
-        final previous = anchors[id];
-        if (previous == null || wire.id.compareTo(previous.wireId) < 0) {
-          anchors[id] = (sheetId: sheet.id, wireId: wire.id);
-        }
-      }
-    }
-    for (final MapEntry(key: id, value: anchor) in anchors.entries) {
-      yield (
-        sheetId: anchor.sheetId,
-        markerId: null,
-        wireId: anchor.wireId,
-        potential: passed[id]!,
-      );
-    }
   }
 }
