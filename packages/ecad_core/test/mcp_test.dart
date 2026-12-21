@@ -9,6 +9,7 @@ import 'package:test/test.dart';
 
 import 'cli_support.dart';
 import 'obstacle_routing_test.dart' show barrier, horizontal, row;
+import 'single_line_fixture.dart';
 import 'support.dart';
 
 typedef Json = Map<String, dynamic>;
@@ -176,6 +177,39 @@ void main() {
     return _Client(process);
   }
 
+  test('line view queries and previews share the read-only snapshot', () async {
+    final p = feederViews(multi: false).copyWith(id: project.id, revision: 7);
+    await file.writeAsString(jsonEncode(p));
+    final client = await start();
+    final rows = await client.pages('list_single_line');
+    expect(rows, hasLength(3));
+    expect(rows.map((r) => r['status']), everyElement('planned'));
+    final preview = await client.call('preview_line_view', {'sheetId': 's'});
+    expect(preview['symbols'], 3);
+    expect(preview['lines'], 6);
+    expect(preview['sheetType'], 'multiLine');
+    expect(preview['items'], isEmpty);
+    expect(await client.pages('list_single_line'), rows);
+    await client.call('preview_line_view', {
+      'sheetId': 's',
+      'baseRevision': 5,
+    }, 'stale_revision');
+    await client.call('preview_line_view', {
+      'sheetId': 'absent',
+    }, 'missing_sheet');
+    await client.close();
+    expect(await file.readAsString(), jsonEncode(p));
+    await file.writeAsString(
+      jsonEncode(feederViews(phases: 2).copyWith(id: project.id, revision: 7)),
+    );
+    final comparison = await start(language: 'cs');
+    final differences = await comparison.pages('list_line_differences');
+    expect(differences, hasLength(2));
+    expect(differences.map((r) => r['code']), everyElement('missing_multi'));
+    expect(differences.first['message'], contains('chybí'));
+    await comparison.close();
+  });
+
   test(
     'stdio and worker share the CLI locale while tool schemas stay in English',
     () async {
@@ -320,6 +354,9 @@ void main() {
         'list_ports',
         'get_net',
         ..._reads.keys,
+        'list_single_line',
+        'list_line_differences',
+        'preview_line_view',
         'preview_device_numbering',
         'list_symbols',
         'list_symbol_replacements',
@@ -1836,7 +1873,7 @@ void main() {
     expect(discover['capabilities'], {'tools': <String, Object>{}});
     expect(
       (await client.send('tools/list'))['tools'],
-      hasLength(11 + _reads.length),
+      hasLength(14 + _reads.length),
     );
     final error = await client.send('tools/list', {
       '_meta': {..._meta, 'io.modelcontextprotocol/protocolVersion': 'unknown'},

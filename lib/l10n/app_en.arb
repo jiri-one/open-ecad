@@ -1,5 +1,35 @@
 {
   "@@locale": "en",
+  "compareLineViews": "Compare schematics",
+  "lineDialogTitle": "Single-line and multi-line diagrams",
+  "lineSourceSheet": "Source sheet {name}",
+  "@lineSourceSheet": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "lineExplanation": "The views share devices, functions and terminals. Lines on a generated sheet are a drawing of the current connections. They do not update when wiring changes.",
+  "lineNoFunctions": "No supported power functions on analysed sheets.",
+  "linePreviewSingle": "Preview single-line diagram",
+  "linePreviewMulti": "Preview multi-line schematic",
+  "lineSummary": "{page} · Reference symbols {symbols} · Drawing lines {lines}",
+  "@lineSummary": {
+    "placeholders": {
+      "page": {
+        "type": "String"
+      },
+      "symbols": {
+        "type": "int"
+      },
+      "lines": {
+        "type": "int"
+      }
+    }
+  },
+  "lineCreateView": "Create sheet",
+  "lineBack": "Back to comparison",
   "contactImage": "Contact image",
   "contactImageForm": "Image format",
   "contactImageMirror": "Rows with pin labels",
