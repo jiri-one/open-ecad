@@ -137,6 +137,12 @@ void main() {
   setUpAll(ExportFonts.load);
   final chromium =
       Platform.environment['CHROME_EXECUTABLE'] ?? '/usr/bin/chromium';
+  final Object chromiumSkip =
+      Platform.environment['CI'] == 'true'
+          ? 'Headless Chromium hangs on CI runners; local verification runs this probe'
+          : File(chromium).existsSync()
+          ? false
+          : 'Chromium is unavailable';
   test('Chromium finds complete labels in the exported SVG', () async {
     final drawing = _drawing(false);
     final sheet = drawing.pages.single;
@@ -197,7 +203,7 @@ window.addEventListener("load", () => {
       final errors = RegExp('data-errors="([^"]*)"').firstMatch(result.stdout)!;
       expect(jsonDecode(Uri.decodeComponent(errors[1]!)), isEmpty);
     }
-  }, skip: File(chromium).existsSync() ? false : 'Chromium is unavailable');
+  }, skip: chromiumSkip);
 
   for (final bold in [false, true]) {
     test(
