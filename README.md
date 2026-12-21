@@ -12,8 +12,8 @@ to apply it. You can undo the whole change in one step. The assistant can
 handle several edits in one request. This helps keep the editor simple.
 
 The interface and project documents are available in English and Czech. More
-languages are planned. AI assistants can read saved projects through the Model
-Context Protocol (MCP).
+languages are planned. External assistants can read saved projects and propose changes to an open
+desktop document through the Model Context Protocol (MCP).
 
 **[Download the latest Windows x64 test build (ZIP)](https://github.com/jiri-one/open-ecad/releases/latest/download/open-ecad-windows-x64-portable.zip)**
 
@@ -186,11 +186,42 @@ The HTTP tests use simulated responses. The web app is subject to the browser's
 cross-origin and HTTPS rules. See `OLLAMA_ORIGINS` in the
 [Ollama FAQ](https://docs.ollama.com/faq).
 
+### Review MCP proposals in the desktop editor
+
+1. On Linux or Windows, open a document. In the assistant panel, choose
+   **External assistant via MCP → Create pairing code**. The web editor
+   does not support local pairing.
+2. In the portable Windows folder, the editor is `open_ecad.exe` and the
+   stdio server command is `.\open_ecad_cli.exe mcp`. Set your client's
+   executable to the full path of `open_ecad_cli.exe` and pass `mcp` as its
+   only argument. From source, run `dart pub get` once in `packages/ecad_core`,
+   then use `dart bin/open_ecad.dart mcp`. Pass the code in the server process
+   environment as `OPEN_ECAD_PAIR_CODE` using your client's secret prompt.
+   Keep the code out of commands, saved configuration and model prompts.
+3. List the tools or call `editor_status`. Check the reported client name and
+   the local server PID in the editor. Choose **Allow this client** within
+   two minutes. This grants read access to the open document, including
+   unsaved changes. Only pair clients you trust with this data.
+4. Choose **Review MCP proposal** to compare the drawings, deletions,
+   connections and findings. **Apply changes** creates one undo step.
+   **Reject proposal** leaves the document unchanged. To end access, choose
+   **Disconnect and revoke pairing**. A new connection needs a new code.
+
+After confirmation, `editor_status` returns the live `documentId`, `sessionId`,
+`revision` and `now` in Unix milliseconds. Call `propose_actions` with these IDs,
+a unique `requestId`, `baseRevision` set to `revision`, `issuedAt` set to `now`,
+a `sheetId` from `list_sheets`, explicit `selectedDeviceIds` (use `[]` for none)
+and an `actions` array from `describe_actions`. Only edits are accepted.
+Check `proposal_status` with the document, session and request IDs.
+Repeating an identical request returns its status. A proposal expires after
+two minutes. On `editor_busy`, wait for the user to finish. On `stale_revision`,
+read the current state and submit a fresh proposal with a new ID.
+
 ### Read-only MCP server
 
-Run `dart pub get` in `packages/ecad_core` once. The command
-`open_ecad mcp project.oecad` serves one saved project over stdio. To run it
-from source, replace both absolute paths in this client configuration.
+To serve one saved project over stdio, run `.\open_ecad_cli.exe mcp project.oecad`
+from the portable Windows folder. From source, run `dart pub get` once in
+`packages/ecad_core` and replace both absolute paths in this client configuration.
 Tool descriptions and schemas are in English. Error messages follow the CLI
 language setting (environment or `--lang cs|en`). Error codes stay the same.
 
@@ -275,7 +306,7 @@ on `limit_exceeded`.
 
 Use `validate` alone to keep the same revision. A snapshot has no history
 for `undo` or `redo`. Placement uses drawing geometry. The editor also
-measures text, so placement can differ. The server cannot write files or
+measures text, so placement can differ. In this mode the server cannot write files or
 connect to the editor. Restart it to read a newer revision.
 
 The server supports [MCP 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28)

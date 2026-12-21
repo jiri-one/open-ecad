@@ -543,7 +543,7 @@ class AssistantService {
         sheetId: sheetId,
         selectedDeviceIds: selectedDeviceIds,
         insertionPoint: insertionPoint,
-        placement: const _EditorPlacement(),
+        placement: const EditorPlacement(),
       );
       final labels = <LocalizedText>[
         for (final op in plan.operations)
@@ -705,8 +705,8 @@ class AssistantService {
       foldForSearch(value).replaceAll('×', 'x');
 }
 
-class _EditorPlacement extends ActionPlacement {
-  const _EditorPlacement();
+class EditorPlacement extends ActionPlacement {
+  const EditorPlacement();
 
   @override
   List<EcadCommand> place(

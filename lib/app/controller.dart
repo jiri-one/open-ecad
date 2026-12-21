@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:ecad_core/mcp.dart';
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -284,6 +285,78 @@ class EditorController extends ChangeNotifier {
           (currentFile != null ||
               _autosaveFailure?.cause is ProjectStorageConflict));
   AiProviderSettings aiSettings = const AiProviderSettings();
+  McpHost? _mcp;
+  McpHost? get mcp => _mcp;
+  McpProposal? get mcpProposal => _mcp?.session?.pending;
+  bool get mcpBusy =>
+      _disposed ||
+      _initializing ||
+      readOnly ||
+      ioBusy ||
+      busy ||
+      proposal != null ||
+      showingProposal ||
+      pastePreview != null ||
+      viewport.hasActiveGesture ||
+      (mode != CanvasMode.select && mode != CanvasMode.pan);
+
+  Future<void> startMcp() async {
+    if (!McpHost.supported || _mcp != null || mcpBusy) return;
+    final generation = _documentGeneration;
+    final engine = _engine;
+    late final McpHost host;
+    int? hint;
+    void changed() {
+      if (_disposed || !identical(host, _mcp)) return;
+      if (host.closed) _mcp = null;
+      if (!_reportingSaveError && mcpProposal != null) {
+        _setStatus(() => l10n.mcpReview);
+        hint = _statusGeneration;
+      } else if (hint == _statusGeneration) {
+        _setStatus(() => l10n.ready);
+      }
+      notifyListeners();
+    }
+
+    host = McpHost(
+      changed: changed,
+      createSession:
+          () => McpSession(
+            current: () => engine.project,
+            busy: () => !_isCurrentDocument(generation) || mcpBusy,
+            changed: changed,
+            placement: const EditorPlacement(),
+            checkPlacement: checkSchematicPlacement,
+          ),
+    );
+    _mcp = host;
+    notifyListeners();
+    try {
+      await host.start();
+    } catch (_) {
+      if (!_isCurrentDocument(generation)) return;
+      _setStatus(() => l10n.mcpUnavailable);
+      notifyListeners();
+    }
+  }
+
+  void _detachMcp() {
+    final host = _mcp;
+    _mcp = null;
+    host?.close();
+  }
+
+  bool applyMcp(McpProposal pending) =>
+      _mcp?.session?.approve(
+        pending,
+        () => executeEdit(
+          pending.plan.commands,
+          () => l10n.mcpEdit,
+          expectedRevision: pending.before.revision,
+        ),
+      ) ??
+      false;
+
   AssistantProposal? proposal;
   EcadProject? _proposalPreview;
   EcadProject? get proposalPreview => _proposalPreview;
@@ -620,6 +693,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _changed() {
+    _mcp?.session?.invalidate();
     _placementSeed = null;
     _startupFailed = false;
     lastOpenError = null;
@@ -2600,6 +2674,7 @@ class EditorController extends ChangeNotifier {
   }
 
   void _resetDocumentView() {
+    _detachMcp();
     _saveGuard.clear();
     _interruptedRecovery = null;
     viewport.resetCoordinates();
@@ -2740,6 +2815,7 @@ class EditorController extends ChangeNotifier {
       )) {
         return false;
       }
+      _detachMcp();
       _autosavedProject = project;
       _saveGuard.clear();
       _clearSaveIssues();
@@ -2923,6 +2999,11 @@ class EditorController extends ChangeNotifier {
   Future<void> sendPrompt(String input) async {
     final prompt = input.trim();
     if (prompt.isEmpty || busy) return;
+    if (mcpProposal != null) {
+      _setStatus(() => l10n.mcpReviewFirst);
+      notifyListeners();
+      return;
+    }
     final request = ++_requestId;
     final requestSettings = aiSettings;
     conversation.add(ConversationEntry(prompt, isUser: true));
@@ -3078,6 +3159,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _detachMcp();
     _saveGuard.dispose();
     _session.dispose();
     _requestId++;
