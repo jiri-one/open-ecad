@@ -819,6 +819,10 @@ abstract final class Msg {
   static const invalidJson = CoreText._('invalidJson');
   static const fileError = CoreText._('fileError');
   static const pasteWiringConflict = CoreText._('pasteWiringConflict');
+  static const blockWiringChanged = CoreText._('blockWiringChanged');
+  static const continuationPairTooLarge = CoreText._(
+    'continuationPairTooLarge',
+  );
   static const occupied = CoreText._('occupied');
   static const clearSegment = CoreText._('clearSegment');
   static const oppositePorts = CoreText._('oppositePorts');
@@ -1093,6 +1097,7 @@ abstract final class Msg {
   static const replacementChangesWiring = CoreText._(
     'replacementChangesWiring',
   );
+  static const invalidClipboardPair = CoreText._('invalidClipboardPair');
   static const invalidContinuationTurn = CoreText._('invalidContinuationTurn');
   static const invalidContinuationFormat = CoreText._(
     'invalidContinuationFormat',
@@ -1680,6 +1685,10 @@ const _messages = {
     'fileError': "Operace se souborem selhala.",
     'pasteWiringConflict':
         "Vložení na toto místo by změnilo zapojení. Zvolte volné místo.",
+    'blockWiringChanged':
+        "Změnilo by se vnitřní zapojení bloku. Zvolte jinou orientaci nebo polohu.",
+    'continuationPairTooLarge':
+        "Ve stejné síti mohou do jedné dvojice patřit nejvýše dvě značky pokračování.",
     'occupied':
         "Místo je obsazené značkou, popisem nebo vodičem. Zvolte volné místo.",
     'clearSegment':
@@ -1895,6 +1904,8 @@ const _messages = {
     'unchangedReplacement': "Vyberte jinou značku.",
     'replacementChangesWiring':
         "Výměnou těchto značek by vznikl nechtěný spoj.",
+    'invalidClipboardPair':
+        "Schránka obsahuje neplatnou dvojici značek pokračování.",
     'invalidContinuationTurn':
         "Automatické otočení vyžaduje svislou značku, automatickou polohu a otočení o čtvrt otáčky.",
     'invalidContinuationFormat':
@@ -2481,6 +2492,10 @@ const _messages = {
     'fileError': "File operation failed.",
     'pasteWiringConflict':
         "Pasting here would change the wiring. Choose a clear position.",
+    'blockWiringChanged':
+        "This would change the wiring inside the block. Choose another orientation or position.",
+    'continuationPairTooLarge':
+        "A pair on the same net can have at most two continuation markers.",
     'occupied':
         "A symbol, label or wire occupies this position. Choose a clear position.",
     'clearSegment':
@@ -2691,6 +2706,8 @@ const _messages = {
     'unchangedReplacement': "Choose a different symbol.",
     'replacementChangesWiring':
         "Replacing these symbols would create an unintended connection.",
+    'invalidClipboardPair':
+        "The clipboard contains an invalid pair of continuation markers.",
     'invalidContinuationTurn':
         "Automatic rotation requires a vertical continuation, automatic placement and a quarter turn.",
     'invalidContinuationFormat':

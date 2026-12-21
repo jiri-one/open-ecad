@@ -535,12 +535,26 @@ void main() {
     const one = QueryWindow(limit: 1);
     expect(q.netTerminals('a0', window: one).items, isEmpty);
     expect(q.netWires('a0', window: one).items.single.wireId, 'w0');
+    expect(
+      q.physicalConnections(netId: 'a0', window: one).items.single.step.wire.id,
+      'w0',
+    );
     probe.reads = 0;
     for (var i = 1; i < size; i++) {
       final page = q.netTerminals('a$i', window: one);
       expect(page.items, isEmpty);
       expect(page.nextOffset, isNull);
       expect(q.netWires('a$i', window: one).items.single.wireId, 'w$i');
+      expect(
+        q
+            .physicalConnections(netId: 'a$i', window: one)
+            .items
+            .single
+            .step
+            .wire
+            .id,
+        'w$i',
+      );
     }
     expect(probe.reads, 0);
   });

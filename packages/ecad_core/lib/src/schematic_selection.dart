@@ -6,6 +6,7 @@ import 'autoconnect.dart';
 import 'article_relations.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'continuations.dart';
 import 'graphics.dart';
 import 'model.dart';
 import 'resolver.dart';
@@ -21,8 +22,37 @@ typedef SchematicCopy =
     });
 
 class SchematicSelection {
-  SchematicSelection(this.data, this.anchor);
+  SchematicSelection(
+    this.data,
+    this.anchor, {
+    Map<String, String> pairs = const {},
+  }) : pairs = Map.unmodifiable(pairs) {
+    if (pairs.isEmpty) return;
+    final links = _pairedLinks(data);
+    final markers = {
+      for (final m in sheet.continuations)
+        if (links.contains(m.linkId)) m.id: m.linkId,
+    };
+    final used = <String>{};
+    for (final MapEntry(key: a, value: b) in pairs.entries) {
+      if (!markers.containsKey(a) ||
+          markers[a] != markers[b] ||
+          !used.add(a) ||
+          !used.add(b)) {
+        throw const EcadException(
+          Msg.invalidClipboardPair,
+          code: 'invalid_schema',
+        );
+      }
+    }
+  }
 
+  static Set<String> _pairedLinks(EcadProject project) => {
+    for (final link in project.continuationLinks)
+      if (link.mode == ContinuationMode.pairs) link.id,
+  };
+
+  final Map<String, String> pairs;
   final EcadProject data;
   final Vec2 anchor;
   Sheet get sheet => data.pages.single;
@@ -126,6 +156,20 @@ class SchematicSelection {
     final articleIds = ArticleRelations(project).usedBy(components);
     final stripIds = components.map((c) => c.terminal?.stripId).toSet();
     final linkIds = markers.map((m) => m.linkId).toSet();
+    final pairs = <String, String>{};
+    if (markers.isNotEmpty) {
+      final paired = _pairedLinks(project);
+      late final index = ContinuationIndex(project);
+      for (final marker in markers) {
+        if (!paired.contains(marker.linkId)) continue;
+        final partner = index.counterparts(marker).singleOrNull?.marker.id;
+        if (partner != null &&
+            ids.contains(partner) &&
+            marker.id.compareTo(partner) < 0) {
+          pairs[marker.id] = partner;
+        }
+      }
+    }
     final positions = [
       for (final d in devices) d.position,
       for (final m in markers) m.position,
@@ -177,6 +221,7 @@ class SchematicSelection {
         positions.map((p) => p.x).reduce(math.min),
         positions.map((p) => p.y).reduce(math.min),
       ),
+      pairs: pairs,
     );
   }
 
@@ -198,6 +243,10 @@ class SchematicSelection {
     for (final wire in AutoConnect.automaticWires(fragment, reserved: ends)) {
       if (!original.contains(wire.id)) ends.addAll([wire.from, wire.to]);
     }
+    return _manualEnds(fragment, ends);
+  }
+
+  static Sheet _manualEnds(Sheet fragment, Set<WireEndpoint> ends) {
     if (ends.isEmpty) return fragment;
     final open = <String, Set<String>>{};
     for (final ref in ends) {
@@ -279,6 +328,40 @@ class SchematicSelection {
               page,
         ],
       ),
+    );
+  }
+
+  SchematicCopy prepareBlock(
+    EcadProject project,
+    Sheet target, {
+    required bool sameDocument,
+  }) {
+    requireValidProject(data);
+    final free = SheetRouting(sheet).ports.keys.toSet();
+    for (final wire in AutoConnect.wires(sheet)) {
+      free.remove(wire.from);
+      free.remove(wire.to);
+    }
+    final paired = _pairedLinks(data);
+    var fragment = _manualEnds(sheet, free);
+    if (paired.isNotEmpty) {
+      fragment = fragment.copyWith(
+        continuations: [
+          for (final m in fragment.continuations)
+            if (paired.contains(m.linkId))
+              m.copyWith(pairGroup: pairs[m.id] ?? m.id)
+            else
+              m,
+        ],
+      );
+    }
+    final isolated = data.copyWith(pages: [fragment]);
+    // Sharing a continuation with the source would join two copies electrically.
+    return SchematicSelection(isolated, anchor).prepareCopy(
+      project,
+      target,
+      sameDocument: sameDocument,
+      independentLinks: true,
     );
   }
 
@@ -538,6 +621,7 @@ class SchematicSelection {
       ContinuationRef e => ContinuationRef(markerId: ids[e.markerId]!),
       CornerRef e => CornerRef(cornerId: ids[e.cornerId]!, portId: e.portId),
     };
+    final pairGroups = <String, String>{};
     final cloned = Sheet(
       id: target.id,
       name: target.name,
@@ -569,7 +653,14 @@ class SchematicSelection {
       ],
       continuations: [
         for (final m in sheet.continuations)
-          m.copyWith(id: ids[m.id], linkId: linkIds[m.linkId]),
+          m.copyWith(
+            id: ids[m.id],
+            linkId: linkIds[m.linkId],
+            pairGroup:
+                m.pairGroup == null
+                    ? null
+                    : pairGroups.putIfAbsent(m.pairGroup!, () => newId('pair')),
+          ),
       ],
       corners: [for (final c in sheet.corners) c.copyWith(id: ids[c.id]!)],
       drawingLayers: target.drawingLayers,
@@ -666,11 +757,43 @@ List<EcadCommand> insertSchematicObjects(
   ];
 }
 
+final class BlockWiring {
+  BlockWiring(Sheet source)
+    : _ends = {
+        for (final w in AutoConnect.wires(source))
+          (w.isAutomatic ? null : w.id, w.from, w.to),
+      };
+  BlockWiring._(this._ends);
+
+  // The derived ID includes endpoint order, which a half turn can reverse.
+  final Set<(String?, WireEndpoint, WireEndpoint)> _ends;
+
+  BlockWiring remap(WireEndpoint Function(WireEndpoint) endpoint) =>
+      BlockWiring._({
+        for (final (id, from, to) in _ends) (id, endpoint(from), endpoint(to)),
+      });
+
+  bool matches(Sheet result) {
+    final actual = AutoConnect.wires(result);
+    if (actual.length != _ends.length) return false;
+    for (final wire in actual) {
+      final id = wire.isAutomatic ? null : wire.id;
+      if (!_ends.contains((id, wire.from, wire.to)) &&
+          !_ends.contains((id, wire.to, wire.from)))
+        return false;
+    }
+    return true;
+  }
+}
+
 class SchematicConnections {
-  SchematicConnections(this.target, this.incoming);
+  SchematicConnections(this.target, this.incoming, {this.block});
 
   final Sheet target, incoming;
+  final BlockWiring? block;
+  late final bool validOrientation = block?.matches(incoming) ?? true;
   late final _index = PasteWiringIndex(target);
+  late final _routing = SheetRouting(target);
   late final _internal = {
     for (final wire in AutoConnect.automaticWires(incoming)) wire.id,
   };
@@ -719,14 +842,10 @@ class SchematicConnections {
     }
   }
 
-  bool allowsOffset(Vec2 delta) {
-    final cached = _positions[delta];
-    if (cached != null) return cached;
-    if (_positions.length >= 64) _positions.remove(_positions.keys.first);
-    return _positions[delta] =
-        _moving.separateFrom(_fixed, delta) ||
-        _index.allows(
-          incoming.copyWith(
+  Sheet _shifted(Vec2 delta) =>
+      delta == Vec2.zero
+          ? incoming
+          : incoming.copyWith(
             devices: [
               for (final d in incoming.devices)
                 d.copyWith(position: d.position + delta),
@@ -739,9 +858,29 @@ class SchematicConnections {
               for (final c in incoming.corners)
                 c.copyWith(position: c.position + delta),
             ],
-          ),
-          _internal,
-        );
+          );
+
+  bool preservesBlock(Vec2 delta) =>
+      validOrientation && (block?.matches(_shifted(delta)) ?? true);
+
+  bool allowsOffset(Vec2 delta) {
+    final cached = _positions[delta];
+    if (cached != null) return cached;
+    if (_positions.length >= 64) _positions.remove(_positions.keys.first);
+    for (final wire in incoming.wires) {
+      for (final waypoint in wire.waypoints) {
+        final point = waypoint + delta;
+        if (_routing.obstruction(point, point) != null) {
+          return _positions[delta] = false;
+        }
+      }
+    }
+    late final shifted = _shifted(delta);
+    return _positions[delta] =
+        validOrientation &&
+        (block?.matches(shifted) ?? true) &&
+        (_moving.separateFrom(_fixed, delta) ||
+            _index.allows(shifted, _internal));
   }
 }
 

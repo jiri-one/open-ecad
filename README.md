@@ -216,6 +216,7 @@ For a structurally valid project, use these additional tools.
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | What connects to a terminal? | Pass `componentId` to `list_terminals` for physical terminals and to `list_wiring_ports` for their drawing endpoints. Pass a wired terminal’s `netId` to `list_net_terminals` and `list_net_wires`. Use `exceptTerminalId` to omit the starting terminal or `terminalId` to restrict wires to those touching it. |
+| Where does a wire end? | Use `list_physical_connections` with a `wireId` to follow the whole path on a sheet. Each row represents one wire. Group by `firstWireId` and follow `stepIndex` from zero. At a branch, `list_connection_targets` gives the first device pin or continuation marker on each side of the selected wire. |
 | What would renumbering change? | `preview_device_numbering` lists the old and new full designations without editing the project. Optionally pass `sheetId`, `componentIds`, `start` and `step`. |
 | Which symbols are used or available? | `list_symbols` accepts `usedOnly` and a library `key`. For common replacements pass `sheetId` and `deviceIds` to `list_symbol_replacements`. Use the returned `kind` in the CLI command `replaceSymbols` with `sheetId`, `ids` and a unique `wirePrefix` for newly routed wires. |
 | Where does a connection continue? | Use `list_continuations` with `linkId` for the whole net or `fromMarkerId` for a marker’s configured counterparts. |
@@ -510,6 +511,18 @@ On a different sheet or in another project, the first **Ctrl+V** places
 the selection at its original coordinates if it fits and the spot is free.
 Otherwise you can position the preview. **Ctrl+Shift+V** always requests the
 original coordinates and refuses a placement that does not fit.
+
+To reuse a circuit, select it, press **Ctrl+C** and choose **Paste as
+independent block** in the drawing menu or command palette (**Ctrl+K**).
+Click or press **Enter** to place each copy, even on a different sheet.
+Each copy keeps its internal wiring and has its own continuation links.
+If rotating, mirroring or moving the block would change a connection,
+the editor keeps the preview open so you can adjust it.
+Paired markers keep their partners through rotation and mirroring. If you
+select only one end of a pair, you can add its partner from the copied
+marker’s properties.
+Free pins stay open for manual wiring. You can edit the pasted objects
+individually. Changes to the source do not update earlier copies.
 
 **Ctrl+D** duplicates the selection without changing the clipboard. If placing
 the copy to the right would connect it to the original, the editor tries

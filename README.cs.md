@@ -219,6 +219,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Které funkce nemají žádný výskyt? | Nástroji `list_functions` předejte `componentId` a `represented: false`. Bez filtru uvidíte všechny funkce, ID jejich vývodů a počty zapojovacích a odkazových zobrazení včetně konceptů. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
@@ -496,6 +497,18 @@ Na jiném listu nebo v jiném projektu vloží první **Ctrl+V** výběr na pův
 souřadnice, pokud se tam vejde a místo je volné. Jinak můžete náhled posunout.
 **Ctrl+Shift+V** vždy použije původní souřadnice a vložení odmítne, pokud
 se tam výběr nevejde.
+
+Chcete-li zapojení použít opakovaně, vyberte ho, stiskněte **Ctrl+C**
+a v nabídce kreslení nebo v paletě příkazů (**Ctrl+K**) zvolte **Vložit jako
+samostatný blok**. Každou kopii i na jiném listu umístíte kliknutím nebo
+klávesou **Enter**. Kopie si zachová vnitřní zapojení a dostane vlastní
+odkazy pokračování. Pokud by otočení, zrcadlení nebo posun bloku změnily
+některý spoj, editor ponechá náhled otevřený pro úpravu polohy či orientace.
+Dvojice značek pokračování zůstanou spolu i po otočení nebo zrcadlení.
+Vyberete-li jen jednu značku z dvojice, protějšek můžete přidat z vlastností
+zkopírované značky. Volné vývody zůstanou otevřené pro ruční připojení.
+Vložené objekty můžete upravovat jednotlivě. Změny předlohy se do dříve
+vložených kopií nepromítnou.
 
 **Ctrl+D** duplikuje výběr a ponechá obsah schránky. Kdyby se kopie vpravo
 napojila na původní přístroj, editor vyzkouší i sousední řádky mřížky.

@@ -225,13 +225,24 @@ class SchematicDelta {
   bool withinLimits() {
     var ports = _index._portsTotal;
     final mains = <(String, String)>{};
+    final paired = <(String, String, String)>{};
     for (final s in previous) {
+      for (final m in s.continuations) {
+        if (m.pairGroup case final group?) paired.add((m.linkId, group, m.id));
+      }
       for (final d in s.devices) {
         ports -= _ports(d);
         if (d.isMainFunction) mains.add((d.componentId, d.id));
       }
     }
     for (final s in changed) {
+      // Other members of a newly assigned pair can be on unchanged sheets.
+      for (final m in s.continuations) {
+        if (m.pairGroup case final group?
+            when !paired.contains((m.linkId, group, m.id))) {
+          return false;
+        }
+      }
       for (final d in s.devices) {
         ports += _ports(d);
         if (_ports(d) > 256 ||

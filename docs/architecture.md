@@ -385,6 +385,21 @@ pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zan
 `DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
 kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
 
+Při zachycení výběru ukládá schránka do `pairs` jen dvojice značek
+pokračování, které mají oba členy ve výběru. Samostatný blok dostane nový
+`linkId` pro celou síť. V režimu dvojic navíc dostane každá dvojice i každá
+osamocená značka vlastní `pairGroup`. Tím zůstává párování při otočení
+nezávislé na poloze. Značky bez této hodnoty se dál párují podle polohy.
+Při změně odkazu se značka z původní dvojice uvolní. Protějšek přidaný
+z vlastností osamocené značky převezme její skupinu. V jedné síti smí mít
+skupina nejvýše dva členy napříč všemi listy.
+
+`BlockWiring` uchová konce vnitřních spojů před prvním otočením či posunem
+náhledu. Při zrcadlení přemapuje ramena uzlů. Náhled i příprava příkazů
+porovnají skutečné zapojení s původním bez ohledu na pořadí konců odvozeného
+vodiče. Tím se zachytí i změny na hranici geometrické tolerance. Zapojení
+v cílovém listu ověří ještě `SchematicConnections.validateCopies`.
+
 CLI umí tentýž příkazový protokol bez GUI. Příklad obálky:
 
 ```json
@@ -484,6 +499,16 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
+- `PhysicalConnections` sleduje na jednom listu skutečné vodiče přes
+  dvě různá obsazená ramena téhož rohu. Na vývodu, pokračovací značce
+  nebo při větvení trasa končí. Průchozí svorka může mít oba vývody
+  v téže síti a přitom na každém z nich končí jiný vodič.
+  `list_physical_connections` vrací jednu položku na vodič, ve směru
+  podle ID konců. Při souběžných cestách je rozlišuje `firstWireId`.
+  U uzavřeného okruhu je prvním vodičem ten s nejnižším ID.
+  `list_connection_targets` sleduje odbočky na každé straně vybraného
+  vodiče až k prvním vývodům a značkám. Strany `from` a `to` odpovídají
+  zápisu vybraného vodiče. Oba dotazy zahrnují jen analyzované listy.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
   počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm
