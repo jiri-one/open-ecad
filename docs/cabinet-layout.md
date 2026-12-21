@@ -188,19 +188,18 @@ odstupu musí zůstat v použitelné části plochy. Při odebrání lišty nebo
 přípojnice můžete otvory ponechat v poslední poloze, odebrat je s dílem
 nebo se vrátit do úprav.
 
-Vrtací výkres uvádí referenční roh přední strany. Středový křížek patří
-výhradně do skutečného středu otvoru. Pokud se obě ramena nevejdou
-do výřezu nebo je při zvoleném měřítku nelze odlišit od obrysu, výkres
-vynechá celý křížek. Upozornění nese číslo otvoru H. U husté skupiny otvorů
+Vrtací výkres uvádí referenční roh přední strany. Obrys a středový křížek
+každého otvoru zůstanou v kresbě i při překrytí. Hranice výřezu a papíru
+je oříznou ve skutečné poloze. Překrytí otvorů nebo nedodržení zadaného
+odstupu hlásí kontrola projektu jako konstrukční chybu. Při kontrole
+vychází ze skutečných rozměrů a poloh otvorů. U husté skupiny otvorů
 může být vedle výřezu zvětšený detail s čísly v kružnicích. Zachovává
 vzájemnou polohu a zrcadlení otvorů. Detail je bez měřítka. Ke každému
 číslu najdete rozměry a souřadnice v řádku H v legendě nebo v dialogu
 **Mechanika a bilance**. Zde najdete také kóty (M) a přípojnice (B).
 
-Kontrola projektu rozlišuje vynechaný popisek a chybějící část geometrie.
-Je-li otvor, kóta nebo pás ve výřezu a papír je částečně či úplně odřízne,
-uvede kontrola list a konkrétní prvek. Prvky zcela mimo zvolený výřez
-toto upozornění nevyvolají.
+Když se do výkresu nevejde popisek nebo úplná kóta, upozornění
+uvede dotčený prvek a důvod vynechání.
 
 Pro přenos celé mechanické kresby zrušte výběr a stiskněte Ctrl+C.
 Užší výběr osazení se přenese s příslušnými lištami a otvory. Na listu

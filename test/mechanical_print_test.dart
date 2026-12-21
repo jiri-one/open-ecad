@@ -96,6 +96,8 @@ Map<String, Object> _inspect(
   final guides = page.guides!;
   final transform = MountingTransform(page.sheet, view);
   final clip = guides.printWindow;
+  final v = view.viewport;
+  final viewport = Rect.fromLTWH(v.x, v.y, v.width, v.height);
   Offset project(Vec2 point) {
     final p = transform.toSheet(point);
     return Offset(p.x, p.y);
@@ -144,7 +146,7 @@ Map<String, Object> _inspect(
     page.readability.where((r) => r.removed && keys.contains(r.item)),
     isEmpty,
   );
-  for (final (i, opening) in layout.openings.indexed) {
+  for (final opening in layout.openings) {
     final h = geometry.resolve(opening)!;
     final center = project(h.centerMm);
     final box = Rect.fromCenter(
@@ -158,20 +160,14 @@ Map<String, Object> _inspect(
       (l) => l.id == h.id && l.kind == 'opening-cutout',
     );
     final arms = lines.where((l) => l.id == h.id && l.kind == 'opening-center');
-    final key = 'H${i + 1}';
     expect(
       circles.where((e) => e.getAttribute('data-opening') == h.id),
       hasLength(rims.length),
     );
-    if (rims.isEmpty && edges.isEmpty) {
-      expect(arms, isEmpty);
-      if (outline.overlaps(clip)) {
-        warning(h.id, key, 'mounting_opening_');
-        warning(h.id, key, 'mounting_opening_center_');
-      }
+    if (!outline.overlaps(viewport)) {
+      expect([...rims, ...edges, ...arms], isEmpty);
       continue;
     }
-    _inside(clip, outline, h.id);
     if (h.round) {
       expect(rims.single.center, center);
       expect(rims.single.radius, closeTo(box.width / 2, .00001));
@@ -194,17 +190,10 @@ Map<String, Object> _inspect(
         ]),
       );
     }
-    if (arms.isEmpty) {
-      warning(h.id, key, 'mounting_opening_center_');
-    } else {
-      expect(arms, hasLength(2));
-      for (final arm in arms) {
-        expect(((arm.a + arm.b) / 2 - center).distance, lessThan(.0001));
-        expect(
-          (arm.b - arm.a).distance,
-          closeTo(box.shortestSide * .64, .0001),
-        );
-      }
+    expect(arms, hasLength(2));
+    for (final arm in arms) {
+      expect(((arm.a + arm.b) / 2 - center).distance, lessThan(.0001));
+      expect((arm.b - arm.a).distance, closeTo(box.shortestSide * .64, .0001));
     }
   }
   for (final (i, m) in layout.measures.indexed) {
@@ -254,7 +243,9 @@ Map<String, Object> _inspect(
   for (final l in lines.where(
     (l) => keys.contains(l.id) && l.kind != 'opening-leader',
   )) {
-    _inside(clip, Rect.fromPoints(l.a, l.b).inflate(width / 2), l.id);
+    if (l.kind.startsWith('measure-')) {
+      _inside(clip, Rect.fromPoints(l.a, l.b).inflate(width / 2), l.id);
+    }
     final match = vectors
         .where((v) => v.getAttribute('data-${l.kind}') == l.id)
         .any((v) {
@@ -275,6 +266,7 @@ Map<String, Object> _inspect(
   }
   return {
     'mechanics': marks,
+    'window': [...at(clip.topLeft), ...at(clip.bottomRight)],
     'visible': [
       for (final label in guides.labels)
         if (keys.contains(label.id)) label.text,

@@ -585,10 +585,11 @@ the two specified points on the surface. Match compact references for
 openings (H), dimensions (M) and busbars (B) to the legend or the rows in
 **Mechanics and totals**. On a dense drilling sheet, match the circled
 numbers in the enlarged detail to the legend. Use the listed coordinates
-for drilling. The detail is not to scale. If a dimension or centre mark
-would overlap other drawing elements or extend beyond the crop or paper,
-the export omits the entire mark. The project check lists the sheet,
-item number and reason.
+for drilling. The detail is not to scale. Opening outlines and centre marks
+stay in the drawing, clipped at the crop and paper edges. The project check
+reports overlapping holes and insufficient clearance using their physical
+dimensions. If a label or dimension cannot fit, the export identifies the
+omitted item and the reason.
 
 To copy the mechanical contents, clear the selection and press Ctrl+C.
 Open the destination mounting surface and press Ctrl+V. The copy keeps

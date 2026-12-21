@@ -29,27 +29,14 @@ class _Trace {
 enum _Conflict { viewport, paper, overlap, scale }
 
 extension _MechanicalPrint on _CabinetCallouts {
-  _Conflict? _checkInk(_CalloutSpace map, _Trace mark, {String? owner}) {
-    if (!encloses(drawing._viewport, mark.bounds)) return _Conflict.viewport;
-    if (!encloses(clip, mark.bounds)) return _Conflict.paper;
-    if (map._blocker(mark.bounds, owner, trace: mark) != null) {
-      return _Conflict.overlap;
-    }
-    return null;
-  }
-
-  _Conflict? _checkLines(
-    _FixedMechanics layer,
-    List<GuideLine> lines, {
-    String? owner,
-  }) {
+  _Conflict? _checkLines(_FixedMechanics layer, List<GuideLine> lines) {
     for (final l in lines) {
-      final result = _checkInk(
-        layer.plan,
-        _Trace.line(l, layer.stroke),
-        owner: owner,
-      );
-      if (result != null) return result;
+      final mark = _Trace.line(l, layer.stroke);
+      if (!encloses(drawing._viewport, mark.bounds)) return _Conflict.viewport;
+      if (!encloses(clip, mark.bounds)) return _Conflict.paper;
+      if (layer.plan._blocker(mark.bounds, null, trace: mark) != null) {
+        return _Conflict.overlap;
+      }
     }
     return null;
   }
@@ -80,71 +67,26 @@ extension _MechanicalPrint on _CabinetCallouts {
     final id = h.id, index = 'H${i + 1}';
     final center = box.center;
     final half = box.shortestSide * .32;
-    final arms = [
-      for (final axis in [Offset(half, 0), Offset(0, half)])
-        _segment('opening-center', id, center - axis, center + axis),
-    ];
-    final edges = [
-      _segment('opening-cutout', id, box.topLeft, box.topRight),
-      _segment('opening-cutout', id, box.topRight, box.bottomRight),
-      _segment('opening-cutout', id, box.bottomRight, box.bottomLeft),
-      _segment('opening-cutout', id, box.bottomLeft, box.topLeft),
-    ];
-    final disk = _Trace(center, center, ink.width / 2);
-    final owner = h.opening.ownerId;
-    var outline =
-        h.round
-            ? _checkInk(layer.plan, disk, owner: owner)
-            : _checkLines(layer, edges, owner: owner);
-    if (box.shortestSide <= layer.stroke) outline ??= _Conflict.scale;
-    var cross = _checkLines(layer, arms, owner: owner);
-    if (half <= layer.stroke ||
-        box.shortestSide / 2 - half <= layer.stroke / 2) {
-      cross ??= _Conflict.scale;
-    }
-    cross ??= outline;
-    if (cross != null) {
-      final (code, why) = switch (cross) {
-        _Conflict.viewport => ('omitted', Msg.mountHoleCentreMissing),
-        _Conflict.paper => ('clipped', Msg.mountHoleCentrePaper),
-        _Conflict.overlap => ('overlap', Msg.mountHoleCentreOverlap),
-        _Conflict.scale => ('scale', Msg.mountHoleCentreScale),
-      };
-      drawing._omit(
-        'mounting_opening_center_$code',
-        why,
-        mechanicalId: id,
-        index: index,
-      );
-    }
-    if (outline != null) {
-      final (code, why) = switch (outline) {
-        _Conflict.viewport => ('view_clipped', Msg.mountHoleViewport),
-        _Conflict.paper => ('clipped', Msg.mountHoleClipped),
-        _Conflict.overlap => ('overlap', Msg.mountHoleOverlap),
-        _Conflict.scale => ('scale', Msg.mountHoleScale),
-      };
-      drawing._omit(
-        'mounting_opening_$code',
-        why,
-        mechanicalId: id,
-        index: index,
-      );
+    if (h.round) {
+      drawing._circles.add((id: id, center: center, radius: box.width / 2));
     } else {
-      if (h.round) {
-        drawing._circles.add((id: id, center: center, radius: box.width / 2));
-        layer.strokes.reserve(ink, owner: id, trace: disk);
-      } else {
-        _publish(layer, edges);
-      }
-      if (cross == null) _publish(layer, arms);
-      layer.strokes.reserve(ink, owner: id);
+      drawing._lines.addAll([
+        _segment('opening-cutout', id, box.topLeft, box.topRight),
+        _segment('opening-cutout', id, box.topRight, box.bottomRight),
+        _segment('opening-cutout', id, box.bottomRight, box.bottomLeft),
+        _segment('opening-cutout', id, box.bottomLeft, box.topLeft),
+      ]);
     }
-    if (outline == null) {
-      layer.holes[h.id] = (h, index);
-      if (!drawing._view.view.projection.holesOnly) return;
+    for (final axis in [Offset(half, 0), Offset(0, half)]) {
+      drawing._lines.add(
+        _segment('opening-center', id, center - axis, center + axis),
+      );
     }
-    (outline == null ? layer.notes : layer.omissions).add(_holeNote(h, index));
+    // The centre is a drilling coordinate, even when the print is crowded.
+    layer.strokes.reserve(ink, owner: id);
+    if (drawing._view.view.projection.holesOnly) {
+      layer.notes.add(_holeNote(h, index));
+    }
   }
 
   _MechanicalNote _holeNote(DrillingPoint h, String index) {

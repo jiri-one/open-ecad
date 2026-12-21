@@ -30,7 +30,7 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   final sizes = <String, double>{};
   final audit = _VisibleInk(paper, transform.mmPerUnit, schedule);
   final issues = <ReadabilityIssue>[];
-  final mechanical = <_Key, List<_Shape>>{};
+  final measures = <String, List<_Shape>>{};
   var paint = 0;
   void check(String id, Rect rect) {
     if (!encloses(usable, rect)) outside.add(id);
@@ -39,11 +39,8 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   for (final cmd in drawing._commands) {
     yield null;
     for (final mark in cmd.ink) {
-      if (cmd.key case (final id, final kind)
-          when kind == 'measure' ||
-              kind == 'opening-cutout' ||
-              kind == 'opening-center') {
-        (mechanical[(id, kind)] ??= []).add(mark);
+      if (cmd.key case (final id, 'measure')) {
+        (measures[id] ??= []).add(mark);
       }
       if (mark.bounds.isEmpty) continue;
       if (cmd.key case final key?) audit.keyedMarks.add(key);
@@ -75,13 +72,13 @@ Iterable<List<ReadabilityIssue>?> _auditPrint(
   final layout = page.guides?.layout;
   final indices = <String, String>{};
   if (layout != null) {
-    yield* _auditMechanics(
+    yield* _auditMeasures(
       sheet,
       layout,
       drawing,
       paper,
       audit.ink,
-      mechanical,
+      measures,
       indices,
       issues,
     );
@@ -367,13 +364,13 @@ class _VisibleInk {
   }
 }
 
-Iterable<List<ReadabilityIssue>?> _auditMechanics(
+Iterable<List<ReadabilityIssue>?> _auditMeasures(
   Sheet sheet,
   MountingLayout layout,
   PrintDrawing drawing,
   Rect paper,
   SpatialIndex<_PaintedMark> ink,
-  Map<_Key, List<_Shape>> mechanical,
+  Map<String, List<_Shape>> measures,
   Map<String, String> indices,
   List<ReadabilityIssue> issues,
 ) sync* {
@@ -386,7 +383,6 @@ Iterable<List<ReadabilityIssue>?> _auditMechanics(
   }
   for (final (i, h) in layout.openings.indexed) {
     indices[h.id] = 'H${i + 1}';
-    if (h.ownerId case final id?) anchors[h.id] = {id};
   }
   for (final (i, m) in layout.measures.indexed) {
     indices[m.id] = 'M${i + 1}';
@@ -395,19 +391,15 @@ Iterable<List<ReadabilityIssue>?> _auditMechanics(
       anchors[m.id] = owners;
     }
   }
-  for (final entry in mechanical.entries) {
-    final key = entry.key;
-    final (id, kind) = key;
+  for (final entry in measures.entries) {
+    final id = entry.key;
+    final key = (id, 'measure');
     if (drawing._omitted.contains(key)) continue;
     CoreText? problem;
     for (final mark in entry.value) {
       yield null;
       if (!encloses(paper, mark.raw) || !encloses(mark.bounds, mark.raw)) {
-        problem = switch (kind) {
-          'measure' => Msg.mountMeasureClipped,
-          'opening-center' => Msg.mountHoleCentrePaper,
-          _ => Msg.mountHoleClipped,
-        };
+        problem = Msg.mountMeasureClipped;
         break;
       }
       for (final hit in ink.scan(mark.bounds)) {
@@ -417,20 +409,13 @@ Iterable<List<ReadabilityIssue>?> _auditMechanics(
           continue;
         }
         if (!mark.contacts(hit.mark)) continue;
-        problem = switch (kind) {
-          'measure' => Msg.mountMeasureOverlap,
-          'opening-center' => Msg.mountHoleCentreOverlap,
-          _ => Msg.mountHoleOverlap,
-        };
+        problem = Msg.mountMeasureOverlap;
         break;
       }
       if (problem != null) break;
     }
     if (problem == null) continue;
     drawing._omitted.add(key);
-    if (kind == 'opening-cutout') {
-      drawing._omitted.add((id, 'opening-center'));
-    }
     issues.add(
       ReadabilityIssue(
         ReadabilityKind.omitted,

@@ -155,6 +155,7 @@ extension _MechanicalChecks on _Validation {
       }
     }
     final flagged = <String>{};
+    final overlaps = <String>{};
     var comparisons = 0;
     for (final (i, a) in footprints.indexed) {
       if (i % 128 == 0) yield null;
@@ -187,7 +188,7 @@ extension _MechanicalChecks on _Validation {
               })
             continue;
           if (other.part case final DrillingPoint next) {
-            if (h.overlaps(next) && flagged.add(h.id))
+            if (h.overlaps(next) && overlaps.add(h.id))
               add(
                 'mounting_opening_overlap',
                 Msg.openingCollision,

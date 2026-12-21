@@ -251,10 +251,10 @@ ve stejném pořadí jako při první kresbě. Změna geometrie, pohledu, písma
 jazyka nebo šířky tahu vynutí nový výpočet.
 
 Souběžné kótovací čáry se rozdělují podle směru a vzdálenosti od počátku.
-Hodnota musí být nejblíže vlastní čáře. Střed otvoru se promítá z fyzických
-souřadnic i při ořezu. Zvětšený detail bez měřítka zachovává vzájemné
-polohy čísel otvorů. Diagnostika porovnává výřez s jeho tisknutelnou částí
-i tehdy, když z prvku nezbyl na papíru žádný tah.
+Hodnota musí být nejblíže vlastní čáře. Obrysy a křížky otvorů jsou pevnou
+geometrií. Popisky a kóty jim uvolní místo. Překrytí otvorů a jejich odstupy
+ověřuje jádro v mm. Tato konstrukční chyba nebrání tisku obou otvorů.
+Zvětšený detail bez měřítka zachovává vzájemné polohy čísel otvorů.
 
 `CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
 hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících

@@ -111,7 +111,6 @@ class _FixedMechanics extends _MechanicalInk {
   final warnings = <Diagnostic>[];
   final owners = <String, MountingAnchor?>{};
   final omissions = <_MechanicalNote>[];
-  final holes = <String, (DrillingPoint, String)>{};
   late final hardware = _CalloutSpace(strokes.clip);
   late final plan = _CalloutSpace(strokes.clip)
     ..shared.addAll([(strokes, null), (hardware, null)]);
@@ -227,14 +226,10 @@ extension _MechanicalDrawing on _CabinetCallouts {
     fixed.plan.shared.clear();
     final layer = drawing._mechanics = _MechanicalLayer(fixed);
     // Moved parts affect only the strokes under their new footprints.
-    for (final body in bodies.entries) {
+    for (final body in bodies.values) {
       yield null;
-      final r = body.value.inflate(math.max(1.2, drawing.minimumStroke) / 2);
-      for (final id in fixed.strokes.objectsUnder(r)) {
-        if (fixed.holes[id]?.$1.opening.ownerId != body.key) {
-          layer.hidden.add(id);
-        }
-      }
+      final r = body.inflate(math.max(1.2, drawing.minimumStroke) / 2);
+      layer.hidden.addAll(fixed.strokes.objectsUnder(r));
     }
     space.shared.add((fixed.strokes, layer.hidden));
     if (projection.holesOnly ||
@@ -267,23 +262,6 @@ extension _MechanicalDrawing on _CabinetCallouts {
           note.details!,
         ),
       );
-    }
-    for (final id in layer.hidden) {
-      if (fixed.holes[id] case (final hole, final index)) {
-        drawing._omit(
-          'mounting_opening_overlap',
-          Msg.mountHoleOverlap,
-          mechanicalId: id,
-          index: index,
-        );
-        drawing._omit(
-          'mounting_opening_center_overlap',
-          Msg.mountHoleCentreOverlap,
-          mechanicalId: id,
-          index: index,
-        );
-        layer.omissions.add(_holeNote(hole, index));
-      }
     }
     yield visible;
   }
@@ -466,8 +444,6 @@ extension _MechanicalDrawing on _CabinetCallouts {
     final missing = <_MechanicalNote>[];
     final layer = drawing._mechanics;
     final hidden = layer.hidden;
-    final replaceCross = <String, String>{};
-    final marked = <String>{};
     for (final note in notes) {
       yield null;
       final direct = _label(note);
@@ -488,7 +464,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       final compact = mapped ?? _label(note, suffix: 'index');
       if (mapped != null) {
         drawing._labels.add(mapped);
-      } else if (compact == null && (note.hole == null || !_holeNumber(note))) {
+      } else if (compact == null) {
         if (!preview) {
           _missingKey(note);
           if (note.kind == _NoteKind.measure) hidden.add(note.id);
@@ -496,9 +472,6 @@ extension _MechanicalDrawing on _CabinetCallouts {
         continue;
       }
       if (preview) continue;
-      if (compact == null && note.hole != null) {
-        replaceCross[note.id] = note.index;
-      }
       final caption = _measure(
         [note.index, note.text, if (note.details case final d?) d].join(' · '),
       );
@@ -555,30 +528,12 @@ extension _MechanicalDrawing on _CabinetCallouts {
     }
     if (preview) return;
     final fixed = layer.fixed;
-    layer.ink = fixed;
-    if (hidden.isNotEmpty || replaceCross.isNotEmpty) {
-      final ink =
-          layer.ink =
-              _MechanicalInk()
-                ..circles.addAll(
-                  fixed.circles.where((c) => !hidden.contains(c.id)),
-                );
-      for (final l in fixed.lines) {
-        if (hidden.contains(l.id)) continue;
-        if (l.kind == 'opening-center' && replaceCross.containsKey(l.id)) {
-          if (marked.add(l.id)) {
-            drawing._omit(
-              'mounting_opening_center_overlap',
-              Msg.mountHoleCentreOverlap,
-              mechanicalId: l.id,
-              index: replaceCross[l.id],
-            );
-          }
-          continue;
-        }
-        ink.lines.add(l);
-      }
-    }
+    layer.ink =
+        hidden.isEmpty
+            ? fixed
+            : (_MechanicalInk()
+              ..circles.addAll(fixed.circles)
+              ..lines.addAll(fixed.lines.where((l) => !hidden.contains(l.id))));
     drawing._fixed.add(layer.ink);
     for (final n in fixed.omissions.followedBy(layer.omissions)) {
       yield null;
@@ -605,9 +560,7 @@ extension _MechanicalDrawing on _CabinetCallouts {
       for (final note in missing)
         if (note.hole != null && clip.contains(note.anchor.center)) note,
     ];
-    if (holes.length < 2 || holes.every((n) => n.anchor.shortestSide >= 4)) {
-      return;
-    }
+    if (holes.length < 2) return;
     final stroke = drawing._markStroke;
     final numbers = [
       for (final h in holes) _measure(h.index.substring(1), fontSize: 7),
@@ -665,34 +618,6 @@ extension _MechanicalDrawing on _CabinetCallouts {
         outside: true,
       );
     }
-  }
-
-  bool _holeNumber(_MechanicalNote note) {
-    final box = note.anchor;
-    if (!clip.contains(box.center)) return false;
-    final room = box.deflate(math.max(.9, drawing.minimumStroke) / 2);
-    final number = note.index.substring(1);
-    for (final size in [9.0, 6.0, 4.0, 3.0, 2.5, 1.9]) {
-      final caption = _measure(number, fontSize: size);
-      final rect = Rect.fromCenter(
-        center: box.center,
-        width: caption.size.width,
-        height: caption.size.height,
-      );
-      if (rect.width > room.width ||
-          rect.height > room.height ||
-          note.hole!.round &&
-              rect.size.bottomRight(Offset.zero).distance > room.width ||
-          !space.free(rect, owner: note.id)) {
-        continue;
-      }
-      drawing._labels.add(
-        caption.label('opening-index', note.id, rect.topLeft),
-      );
-      space.reserve(rect);
-      return true;
-    }
-    return false;
   }
 
   GuideLabel? _label(

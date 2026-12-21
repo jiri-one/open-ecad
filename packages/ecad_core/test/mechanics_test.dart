@@ -233,6 +233,36 @@ void main() {
       contains('opening_outside_surface'),
     );
   });
+  test('printing an overlap does not waive other construction errors', () {
+    final project = p.copyWith(
+      mountingLayouts: [
+        l.copyWith(
+          openings: const [
+            MountingOpening(id: 'a', centerMm: Vec2(90, 130), widthMm: 10),
+            MountingOpening(id: 'b', centerMm: Vec2(96, 130), widthMm: 10),
+          ],
+        ),
+      ],
+    );
+    final errors = validateProject(
+      project,
+    ).where((d) => d.severity == DiagnosticSeverity.error).map((d) => d.code);
+    expect(
+      errors,
+      containsAll(['mounting_opening_overlap', 'mounting_opening_obstructed']),
+    );
+    expect(
+      () => validateProjectStructure(project, forPrinting: true).toList(),
+      throwsA(
+        isA<EcadException>().having(
+          (e) => e.code,
+          'code',
+          'mounting_opening_obstructed',
+        ),
+      ),
+    );
+  });
+
   test(
     'round openings use actual radii and the larger specified clearance',
     () {

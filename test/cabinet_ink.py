@@ -145,7 +145,8 @@ def vectors(page):
     }
 
 
-def check_mechanics(pix, page, marks):
+def check_mechanics(pix, page, marks, window):
+    left, top, right, bottom = window
     pixels = pix.samples_mv
     trace = {}
     for owner, kind, *coords in marks:
@@ -160,6 +161,8 @@ def check_mechanics(pix, page, marks):
             steps = max(1, math.ceil(math.hypot(x1-x, y1-y) * ZOOM))
             points = ((x+(x1-x)*i/steps, y+(y1-y)*i/steps) for i in range(steps+1))
         for a, b in points:
+            if not (left <= a < right and top <= b < bottom):
+                continue
             cx, cy = a * ZOOM, b * ZOOM
             seen = False
             for py in range(math.floor(cy-radius), math.ceil(cy+radius)):
@@ -234,7 +237,7 @@ def audit_pair(svg, pdf, reference, geometry, cases):
             if "mechanics" in case:
                 if fmt == "PDF":
                     trace_vectors(page, case["mechanics"])
-                check_mechanics(actual, f"{fmt} {i+1}", case["mechanics"])
+                check_mechanics(actual, f"{fmt} {i+1}", case["mechanics"], case["window"])
                 continue
             if not i:
                 original[fmt] = text

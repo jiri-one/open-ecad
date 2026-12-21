@@ -1756,7 +1756,10 @@ void requireValidProject(EcadProject project) {
   for (final _ in validateProjectStructure(project)) {}
 }
 
-Iterable<void> validateProjectStructure(EcadProject project) sync* {
+Iterable<void> validateProjectStructure(
+  EcadProject project, {
+  bool forPrinting = false,
+}) sync* {
   if (_validEdits[project] == true || _validated[project] != null) return;
   var diagnostics = _projectDiagnostics[project];
   if (diagnostics == null) {
@@ -1767,6 +1770,11 @@ Iterable<void> validateProjectStructure(EcadProject project) sync* {
   final errors =
       diagnostics.where((d) => d.severity == DiagnosticSeverity.error).toList();
   if (errors.isNotEmpty) {
+    if (forPrinting) {
+      errors.removeWhere((d) => d.code == 'mounting_opening_overlap');
+      // A printable drawing may still be invalid for editing.
+      if (errors.isEmpty) return;
+    }
     throw EcadException(
       errors.take(6).map((e) => e.text).reduce(Msg.combined),
       code: errors.first.code,

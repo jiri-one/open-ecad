@@ -460,12 +460,6 @@ class _Drawing {
         }
       }
       for (final hole in holes.entries) {
-        if (t.kind == 'opening-index' &&
-            hole.key == t.id &&
-            hole.value.contains(t.bounds.center)) {
-          _insideOwner(t.bounds, hole.value, reason);
-          continue;
-        }
         expect(
           t.bounds.overlaps(hole.value.intersect(clip)),
           isFalse,
@@ -501,7 +495,10 @@ class _Drawing {
           reason: '$reason $line / $t',
         );
       }
-      if (border) continue;
+      if (border ||
+          line.kind == 'opening-center' ||
+          line.kind == 'opening-cutout')
+        continue;
       if (_isMark(line.kind)) {
         _insideOwner(
           Rect.fromPoints(line.a, line.b).inflate(line.width / 2),
@@ -547,6 +544,19 @@ class _Drawing {
         );
       }
     }
+  }
+}
+
+void _expectCross(_Drawing drawing, String id) {
+  final box = drawing.holes[id]!;
+  final arms = drawing.lines.where(
+    (l) => l.id == id && l.kind == 'opening-center',
+  );
+  expect(arms, hasLength(2));
+  expect(arms.where((l) => l.a.dx == l.b.dx), hasLength(1));
+  for (final l in arms) {
+    expect(((l.a + l.b) / 2 - box.center).distance, lessThan(.001));
+    expect((l.a - l.b).distance, closeTo(box.shortestSide * .64, .001));
   }
 }
 
@@ -902,13 +912,7 @@ void _checkVectors(
     for (final h in drawing.holes.entries) {
       if (drawing.cutouts.contains(h.key)) continue;
       final hole = box(h.value).intersect(box(drawing.clip));
-      if (t.kind == 'opening-index' &&
-          t.id == h.key &&
-          hole.contains(actual.center)) {
-        _insideOwner(actual, hole, 'PDF $t');
-      } else {
-        expect(hole.overlaps(actual), isFalse, reason: 'PDF $h / $t');
-      }
+      expect(hole.overlaps(actual), isFalse, reason: 'PDF $h / $t');
     }
     for (final (a, b, radius) in inks) {
       expect(
@@ -1205,6 +1209,113 @@ void main() {
     );
   }
 
+  Future<void> checkOpenings(
+    List<MountingOpening> holes, {
+    List<Busbar> bars = const [],
+    bool overlap = false,
+  }) async {
+    final base = drill(
+      MountingProjection.front,
+      holes,
+      origin: Vec2.zero,
+      width: 700,
+      height: 600,
+    );
+    final sheet = base.pages.single;
+    final layout = base.mountingLayouts.single.copyWith(busbars: bars);
+    final project = base.copyWith(
+      mountingLayouts: [layout],
+      pages: [
+        for (final (i, projection) in MountingProjection.values.indexed)
+          sheet.copyWith(
+            id: 'view-$i',
+            number: '${i + 1}',
+            mountingView: sheet.mountingView!.copyWith(projection: projection),
+          ),
+      ],
+    );
+    final errors = validateProject(
+      project,
+    ).where((d) => d.severity == DiagnosticSeverity.error);
+    if (overlap) {
+      expect(errors.single.code, 'mounting_opening_overlap');
+      expect(errors.single.layoutId, layout.id);
+      expect(holes.map((h) => h.id), contains(errors.single.mechanicalId));
+    } else {
+      expect(errors, isEmpty);
+    }
+    for (final width in [.36, .70]) {
+      final options = ExportOptions(minimumWidthMm: width);
+      final svg = ProjectExportService().svg(project, options: options);
+      final pages = layoutDocument(project, options: options).pages;
+      final drawings = <_Drawing>[];
+      for (final page in pages) {
+        final drawing = _Drawing(svg, page.sheet);
+        drawings.add(drawing);
+        expect(drawing.holes.keys, unorderedEquals(holes.map((h) => h.id)));
+        for (final h in holes) {
+          _expectCross(drawing, h.id);
+          expect(
+            page.readability.where((r) => r.removed && r.item == h.id),
+            isEmpty,
+          );
+        }
+      }
+      await _checkPages(project, drawings, options: options);
+    }
+    if (overlap) {
+      expect(() => requireValidProject(project), throwsA(isA<EcadException>()));
+    }
+  }
+
+  const a = MountingOpening(
+    id: 'circle-A',
+    centerMm: Vec2(100, 100),
+    widthMm: 20,
+  );
+  const b = MountingOpening(
+    id: 'circle-B',
+    centerMm: Vec2(115, 115),
+    widthMm: 20,
+  );
+  for (final reverse in [false, true]) {
+    test(
+      'diagonal holes keep both outlines and crosses, reversed $reverse',
+      () async {
+        await checkOpenings(reverse ? [b, a] : [a, b]);
+      },
+    );
+  }
+
+  test('an opening beside a busbar keeps its rim and cross', () async {
+    await checkOpenings(
+      const [
+        MountingOpening(id: 'ink-hole', centerMm: Vec2(95, 105), widthMm: 9.8),
+      ],
+      bars: const [
+        Busbar(
+          id: 'bar',
+          conductor: 'A',
+          startMm: Vec2(55, 115),
+          lengthMm: 90,
+          widthMm: 10,
+        ),
+      ],
+    );
+  });
+
+  test('a construction error still prints both overlapping openings', () async {
+    await checkOpenings(const [
+      a,
+      MountingOpening(
+        id: 'cut',
+        centerMm: Vec2(115, 100),
+        widthMm: 18,
+        heightMm: 12,
+      ),
+    ], overlap: true);
+  });
+
   for (final side in [
     MountingProjection.drilling,
     MountingProjection.rearDrilling,
@@ -1306,7 +1417,7 @@ void main() {
     );
 
     test(
-      'a partial span and a cropped centre never survive the viewport in $side',
+      'the viewport clips the cross at its true centre and omits the partial span in $side',
       () async {
         final p = drill(
           side,
@@ -1330,69 +1441,36 @@ void main() {
           ],
         );
         final drawing = _checkDrawing(p, 'cut $side');
-        expect(
-          drawing.lines.where(
-            (l) => l.id == 'short-span' || l.id == 'edge-cross',
-          ),
-          isEmpty,
-        );
-        expect(drawing.holes, isEmpty);
+        expect(drawing.lines.where((l) => l.id == 'short-span'), isEmpty);
         expect(drawing.texts.where((t) => t.id == 'short-span'), isEmpty);
-        expect(
-          drawing.texts.any(
-            (t) => t.id == 'edge-cross' && t.text.contains('H1'),
-          ),
-          isTrue,
-        );
+        _expectCross(drawing, 'edge-cross');
         final warnings =
             CabinetGuides.forSheet(ProjectResolver(p), p.pages.single).warnings;
-        for (final (id, code, index) in [
-          ('short-span', 'mounting_measure_view_clipped', 'M1'),
-          ('edge-cross', 'mounting_opening_center_omitted', 'H1'),
-          ('edge-cross', 'mounting_opening_view_clipped', 'H1'),
-        ]) {
-          final w = warnings.singleWhere(
-            (w) => w.mechanicalId == id && w.code == code,
-          );
-          expect(w.sheetId, p.pages.single.id);
-          expect(w.text.render(), contains(index));
-          expect(diagnosticText(p, w), contains(id));
-        }
-        await _checkPdf(p, drawing);
-      },
-    );
-    test(
-      'a tiny centre identifies the affected hole and scale in $side',
-      () async {
-        final p = drill(
-          side,
-          const [
-            MountingOpening(id: 'fine', centerMm: Vec2(108, 104), widthMm: 2),
-          ],
-          origin: Vec2.zero,
-          scale: 4,
-        );
-        final drawing = _checkDrawing(p, 'tiny cross $side');
-        expect(
-          drawing.lines.where(
-            (l) => l.id == 'fine' && l.kind == 'opening-center',
-          ),
-          isEmpty,
-        );
-        expect(drawing.holes, contains('fine'));
-        expect(drawing.texts.any((t) => t.id == 'fine'), isTrue);
-        final w = CabinetGuides.forSheet(
-          ProjectResolver(p),
-          p.pages.single,
-        ).warnings.singleWhere(
+        final w = warnings.singleWhere(
           (w) =>
-              w.mechanicalId == 'fine' &&
-              w.code == 'mounting_opening_center_scale',
+              w.mechanicalId == 'short-span' &&
+              w.code == 'mounting_measure_view_clipped',
         );
-        expect(w.text.render(), contains('H1'));
+        expect(w.sheetId, p.pages.single.id);
+        expect(w.text.render(), contains('M1'));
+        expect(diagnosticText(p, w), contains('short-span'));
         await _checkPdf(p, drawing);
       },
     );
+    test('a tiny opening keeps its centre mark in $side', () async {
+      final p = drill(
+        side,
+        const [
+          MountingOpening(id: 'fine', centerMm: Vec2(108, 104), widthMm: 2),
+        ],
+        origin: Vec2.zero,
+        scale: 4,
+      );
+      final drawing = _checkDrawing(p, 'tiny cross $side');
+      _expectCross(drawing, 'fine');
+      expect(drawing.texts.any((t) => t.id == 'fine'), isTrue);
+      await _checkPdf(p, drawing);
+    });
     for (final tick in [true, false]) {
       test(
         'a replacement lane respects ${tick ? "end ticks" : "hole centres"} in $side',
@@ -1497,15 +1575,8 @@ void main() {
         height: 20,
       );
       final drawing = _checkDrawing(sample, 'edge $side');
-      expect(drawing.holes, isEmpty);
-      expect(drawing.lines.where((l) => l.id == 'edge'), isEmpty);
-      expect(
-        CabinetGuides.forSheet(
-          ProjectResolver(sample),
-          sample.pages.single,
-        ).warnings.where((w) => w.mechanicalId == 'edge').map((w) => w.code),
-        contains('mounting_opening_center_omitted'),
-      );
+      _expectCross(drawing, 'edge');
+      expect(drawing.clip.contains(drawing.holes['edge']!.center), isFalse);
       await _checkPdf(sample, drawing);
     });
 
@@ -1529,12 +1600,9 @@ void main() {
         );
         final drawing = _checkDrawing(sample, 'quarter $side');
         expect(drawing.holes, hasLength(25));
-        expect(
-          drawing.lines.where(
-            (l) => l.kind == 'opening-marker' || l.kind == 'opening-center',
-          ),
-          isEmpty,
-        );
+        for (final id in drawing.holes.keys) {
+          _expectCross(drawing, id);
+        }
         expect(
           drawing.texts.singleWhere((t) => t.kind == 'opening-map').text,
           contains('H'),
@@ -1695,7 +1763,6 @@ void main() {
               if (d.mechanicalId != null) d.mechanicalId: d.code,
           },
           {
-            'cut': 'mounting_opening_clipped',
             'missing-span': 'mounting_measure_clipped',
             'bar': 'mounting_busbar_clipped',
           },
@@ -1713,8 +1780,8 @@ void main() {
             d.mechanicalId,
           );
         }
-        expect(drawing.holes, isEmpty);
-        expect(drawing.lines, isEmpty);
+        _expectCross(drawing, 'cut');
+        expect(drawing.holes, isNot(contains('beyond')));
         await _checkPdf(sample, drawing);
       },
     );
@@ -1742,13 +1809,9 @@ void main() {
         ProjectResolver(p),
         p.pages.single,
       ).warnings.map((d) => d.code),
-      containsAll([
-        'mounting_datum_overlay',
-        'mounting_opening_overlap',
-        'mounting_opening_center_overlap',
-        'mounting_measure_overlap',
-      ]),
+      containsAll(['mounting_datum_overlay', 'mounting_measure_overlap']),
     );
+    _expectCross(drawing, 'hole');
     await _checkPdf(p, drawing);
   });
 

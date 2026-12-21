@@ -286,7 +286,7 @@ DocumentLayout layoutDocument(
   ExportOptions options = const ExportOptions(),
 }) {
   options.resolve(project, null);
-  requireValidProject(project);
+  for (final _ in validateProjectStructure(project, forPrinting: true)) {}
   return _previewFor(project, options) ??
       _layoutDocument(
         project,
@@ -316,7 +316,7 @@ Iterable<DocumentLayout?> prepareExportLayout(
     yield preview;
     return;
   }
-  yield* validateProjectStructure(project).map((_) => null);
+  yield* validateProjectStructure(project, forPrinting: true).map((_) => null);
   for (final layout in _layoutDocument(
     project,
     minimumWidthMm: options.minimumWidthMm,
