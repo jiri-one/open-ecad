@@ -214,6 +214,7 @@ For a structurally valid project, use these additional tools.
 |---|---|
 | What needs attention? | `list_findings` combines optional `sheetId`, `code` and `severity` filters. Each item includes a stable `key`, code, severity, message and available location and object IDs. Compare keys across revisions, keeping repeated keys. |
 | Where is a component used? | Find its `componentId` with `list_components` by full `designation`, then call `list_occurrences` and `list_mounting`. For the other occurrences of a symbol, call `list_cross_references` with its `deviceId`. |
+| How much rail space is free? | Get the `layoutId` from `list_mounting_layouts` and pass it to `list_din_rails`. Each cut reports the total free length, longest span and its start offset in mm. Omit `layoutId` to include all surfaces. |
 | Which functions have no occurrences? | Call `list_functions` with `componentId` and `represented: false`. Omit the filter to see every function, its terminal IDs and counts of wiring and reference occurrences, including drafts. |
 | Which contacts are linked? | Use `list_terminal_bridges` for both ends of each bridge and `list_connector_pins` for matching contacts. Pass either `terminalId` to `list_physical_connections` to trace wiring on that side. |
 | How full is a terminal strip? | Use `list_terminal_strips` for bodies, installed reserves and known widths. Pass its `stripId` to `list_terminal_levels` for each level's node, contact labels and wire ends. |
@@ -489,6 +490,27 @@ same designation, look for **Cable** before the designation. Renaming or
 replacing the article affects only the selected item. **New cable of this
 type** copies the type, core count and article. Enter the new length and
 ends separately. Recording cable ends leaves the wiring unchanged.
+
+## Cabinet layout
+
+On a cabinet sheet, use **View and scale** to set the surface dimensions.
+Under **Enclosure and DIN rails**, select an enclosure and plate from the
+inventory if needed. Enter usable depth, edge margins and the start of each
+rail's centre line in millimetres. Horizontal rails run right and vertical
+rails run down. The cut length includes the reserved ends. Link the cuts
+to installed material measured in metres to check the available quantity.
+
+Choose **Place component** or open **Rail, entry and clearances** for an
+existing placement. Enter the manufacturer's clearances before rotation.
+For external terminals, select the cable entry edge. Use only the power
+dissipated inside the enclosure and leave unknown losses blank.
+
+**Suggest a rail position** checks the selected rail or searches all rails
+when the component is free on the surface. You can also snap to the nearest
+available space on a selected rail using the entered centre coordinates.
+Review and confirm the position. Other components stay in place. Dragging
+a mounted component follows the rail axis. Detach it by choosing **Free on
+the surface** before removing the rail. All views share the same positions.
 
 ## Purchase lists
 

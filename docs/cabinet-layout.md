@@ -108,6 +108,22 @@ a předpoklady o trasách. Ověřte skutečné rozměry včetně příslušenstv
 hloubku, přístup ke svorkám a konektorům a dostatečné návrhové délky vodičů.
 Po přesunu přístrojů aktualizujte všechny pohledy a navazující podklady.
 
-Open ECAD umožňuje ruční montážní návrh. Současný validátor ověřuje integritu
-dokumentu a konektivitu. Rozmístění, kompatibilitu příslušenství a teplotní
+V dialogu **Skříň a DIN lišty** se u každého profilu zobrazuje součet volných
+délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a konce
+úseků měřené od počátku její osy. Zkřížené čáry na koncích lišty označují
+rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Šipky na hranách
+ukazují směr vstupu kabelů. Vybraná instalovaná metráž se porovnává se součtem
+řezů na všech plochách. Volné náhradní kusy a přebytek z balení se do ní
+nepočítají. Prořez a rozdělení řezů mezi jednotlivé tyče ověřte zvlášť.
+
+Při návrhu místa se kontroluje obrys přístroje včetně odstupů, rezervované
+konce lišty a známá hloubka sestavy. Odstupy se otáčejí s přístrojem. Mezera
+mezi sousedy musí vyhovět oběma požadavkům. Do hloubky se započítává výška
+profilu nad deskou, hloubka přístroje a volné místo před ním.
+
+Návrh upřednostní hranu podle vstupu kabelu a u zdrojů tepla vyšší polohu.
+Přímý svislý průmět nad známým zdrojem tepla vynechá pro citlivé přístroje.
+Při ručním osazení upozorní na citlivý přístroj nad zdrojem, vzdálenější
+hranu nebo nepotvrzený směr vstupu. Polohy měňte vždy podle skutečných
+podmínek ve skříni. Kompatibilitu příslušenství, proudění vzduchu a tepelnou
 bilanci musí autor ověřit při návrhu a přejímce.

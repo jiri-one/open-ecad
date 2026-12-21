@@ -208,6 +208,15 @@ Canvas, PDF a SVG používají totožné pozice popisků. Živý report má tak�
 rozvržení pro obrazovku i export; stránkování nemění uložené listy ani množství.
 Grafické objekty z PDF nemají automaticky elektrický význam.
 
+`MountingLayout` váže desku, skříň a řezy DIN lišt na ID v inventáři.
+`MountingPlacement` sdílí mezi pohledy polohu, otočení a požadavky na
+osazení. Vazba na lištu míří na konkrétní řez. `CabinetAnalysis` odečítá
+od profilu sjednocení obsazených úseků a koncové rezervy. Při návrhu
+hledá přípustné polohy středu pro skutečný rozměr a otočení kusu. Návrh
+nemění projekt. Potvrzení nahradí plochu jedním příkazem a ověří zámky
+všech jejích pohledů. `CabinetGuides` převádí společnou geometrii do
+měřítka listu pro editor, SVG i PDF.
+
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
 rámeček výslovně vypíná. Obvod, razítko a souřadnicové zóny lze přepínat
@@ -543,7 +552,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 - `ProjectQueries` nad strukturálně platným projektem poskytuje vazby
   kusovníku (`list_articles`, `list_bom_items`, `list_components`), funkce
   a výskyty kusu (`list_functions`, `list_occurrences`, `list_cross_references`,
-  `list_mounting`) a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
+  `list_mounting`), plochy a lišty (`list_mounting_layouts`, `list_din_rails`)
+  a zapojení (`list_terminals`, `list_wiring_ports`, `list_net_terminals`,
   `list_net_wires`, `list_continuations`). Hodnota `netId` platí pro daný
   stav projektu. Nezapojený fyzický vývod ji nemá. Hlavní výskyt určuje
   `ProjectResolver` podle výslovné volby, pak upřednostní zapojovací režim.

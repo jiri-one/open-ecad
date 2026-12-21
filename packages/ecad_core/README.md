@@ -193,6 +193,18 @@ many small commands cost about as much as one bulk command.
 replacements with distinct existing IDs, such as a rotated selection.
 Deleting devices removes their attached wires in the same transaction.
 
+`addMountingLayout` and `updateMountingLayout` take a complete `layout`.
+Use `surfaceComponentId` for the plate, `enclosureComponentId` for the cabinet,
+`marginsMm` for the four reserved edges and `usableDepthMm` for room in front
+of the plate. A rail in `rails` has an `id`, `name`, `axis` (`horizontal` or
+`vertical`), `startMm` on the centre line, `lengthMm` and `widthMm`.
+`depthMm` measures projection from the plate. `reserveStartMm` and
+`reserveEndMm` stay clear. `materialComponentId` identifies installed stock
+measured in metres. A placement may reference a `railId` and specify
+`requirements` with `clearanceMm` before rotation, `frontMm`, `entry`
+(`top`, `bottom` or `unknown`), `heatSensitive` and `lossWatts`. Omit
+`entry` for an internal connection and `lossWatts` for an unknown loss.
+
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`
 (`automatic`, `incoming`, `outgoing`) independently of port direction.
