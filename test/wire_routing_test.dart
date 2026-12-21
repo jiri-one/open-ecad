@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:open_ecad/services/keyboard_shortcuts.dart';
-import 'wiring_feedback_regression_test.dart' show mountWiring;
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/ecad_services.dart';
+import 'package:open_ecad/services/keyboard_shortcuts.dart';
 
+import '../packages/ecad_core/test/junction_scene.dart' as junction;
+import '../packages/ecad_core/test/support.dart' show block;
 import 'connection_rendering_test.dart' show expectExportedGridRoute;
 import 'model_fixtures.dart';
+import 'wiring_feedback_regression_test.dart' show mountWiring;
 
 const _palette = CanvasPalette(
   background: Colors.white,
@@ -71,8 +75,7 @@ class _MemoryPersistence extends ProjectPersistence {
   }) async => 'memory';
 }
 
-/// Painted unselected wires, as recorded from the canvas painter.
-List<Path> _paintedWires(WidgetTester tester) {
+List<Path> _paintedWires(WidgetTester tester, {bool selected = false}) {
   final paths = <Path>[];
   expect(
     find.descendant(
@@ -84,7 +87,8 @@ List<Path> _paintedWires(WidgetTester tester) {
         final paint = arguments[1] as Paint;
         // Paint stores widths as 32-bit floats.
         if (paint.style == PaintingStyle.stroke &&
-            (paint.strokeWidth - 1.35).abs() < 1e-3) {
+            (paint.strokeWidth - (selected ? 2 : 1.35)).abs() < 1e-3 &&
+            (!selected || paint.color.toARGB32() == Colors.blue.toARGB32())) {
           paths.add(arguments[0] as Path);
         }
       }
@@ -242,6 +246,278 @@ void _expectJog(Sheet sheet, WireRoute route) {
 }
 
 void main() {
+  testWidgets(
+    'a segment follows the final pointer, with no history on return or cancel',
+    (tester) async {
+      final page = junction.scene(crossing: false).pages.single;
+      final app = await mountWiring(tester, page, {});
+      final before = app.project;
+      const start = Vec2(270, 240);
+      const finish = Vec2(350, 310);
+      final view = app.viewport;
+      final path = SheetRouting(page).route(page.wires.single).points;
+      final drag = WireSegmentDrag.pick(page, page.wires.single, start)!;
+      final direct = drag.move(finish - start)!;
+      final preview = direct.preview.routes.values.single.points;
+      Future<TestGesture> begin() async {
+        final gesture = await tester.startGesture(
+          view.worldToLocal(start)!,
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump();
+        expect(app.selectedIds, {'rail'});
+        for (final point in [
+          const Vec2(210, 390),
+          const Vec2(240, 190),
+          finish,
+        ]) {
+          await gesture.moveTo(view.worldToLocal(point)!);
+          await tester.pump();
+        }
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+        _expectPainted(_paintedWires(tester, selected: true).single, preview);
+        expect(view.hitIds(finish), contains('rail'));
+        expect(view.hitIds(start), isNot(contains('rail')));
+        return gesture;
+      }
+
+      for (final how in ['return', 'escape', 'cancel']) {
+        final gesture = await begin();
+        if (how == 'cancel') {
+          await gesture.cancel();
+        } else {
+          if (how == 'return') {
+            await gesture.moveTo(view.worldToLocal(start)!);
+          } else {
+            await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          }
+          await gesture.up();
+        }
+        await tester.pump();
+        expect(view.hasActiveGesture, isFalse);
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+        _expectPainted(_paintedWires(tester, selected: true).single, path);
+      }
+      final gesture = await begin();
+      await gesture.up();
+      await tester.pump();
+      expect(app.undoHistory, hasLength(1), reason: app.status);
+      expect(app.project.revision, before.revision + 1);
+      expect(app.sheet.wires.single.toJson(), direct.wire.toJson());
+      _expectPainted(_paintedWires(tester, selected: true).single, preview);
+      await tester.runAsync(
+        () => expectExportedGridRoute(app.project, preview),
+      );
+      final saved = EcadProject.fromJson(app.project.toJson()).pages.single;
+      expect(saved.wires.single.toJson(), direct.wire.toJson());
+      expect(SheetRouting(saved).route(saved.wires.single).points, preview);
+      app.undo();
+      await tester.pump();
+      expect(app.sheet.toJson(), page.toJson());
+      app.redo();
+      await tester.pump();
+      expect(app.sheet.toJson(), saved.toJson());
+      await tester.tapAt(
+        view.worldToLocal(finish)!,
+        buttons: kSecondaryMouseButton,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.straightenWire));
+      await tester.pumpAndSettle();
+      expect(app.sheet.wires.single.toJson(), page.wires.single.toJson());
+      expect(app.undoHistory, hasLength(2));
+      app.undo();
+      await tester.pump();
+      expect(app.sheet.toJson(), saved.toJson());
+      app.redo();
+      await tester.pump();
+      final reopened = EcadProject.fromJson(app.project.toJson());
+      expect(reopened.pages.single.toJson(), page.toJson());
+    },
+  );
+
+  for (final (selected, offset) in [
+    ('rail', Offset.zero),
+    (null, Offset.zero),
+    (null, const Offset(-.5, .5)),
+    ('north', const Offset(.5, -.5)),
+  ]) {
+    testWidgets(
+      'dragging a wire at the pin keeps its device and connection ($selected, $offset)',
+      (tester) async {
+        final page = junction.scene(crossing: false).pages.single;
+        final app = await mountWiring(tester, page, {
+          if (selected != null) selected,
+        });
+        if (offset != Offset.zero) {
+          app.viewport.zoomOut();
+          await tester.pump();
+        }
+        final wire = page.wires.single;
+        final point = SheetRouting(page).ports[wire.from]!.point;
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.altLeft);
+        final drag = await tester.startGesture(
+          app.viewport.worldToLocal(point)! + offset,
+          kind: PointerDeviceKind.mouse,
+        );
+        await drag.moveBy(const Offset(15, 60) * app.viewport.zoom);
+        await tester.pump();
+        await drag.up();
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.altLeft);
+        await tester.pump();
+        expect(app.undoHistory, hasLength(1), reason: app.status);
+        final changed = app.sheet.wires.single;
+        expect(
+          (changed.id, changed.from, changed.to),
+          (wire.id, wire.from, wire.to),
+        );
+        expect(changed.waypoints, const [Vec2(120, 300), Vec2(480, 300)]);
+        expect(app.sheet.devices, page.devices);
+        final plan = SheetRouting(app.sheet);
+        final path = plan.route(changed).points;
+        expect(path.first, point);
+        expect(path.last, plan.ports[wire.to]!.point);
+        for (var i = 1; i < path.length; i++) {
+          expect(
+            path[i].x == path[i - 1].x || path[i].y == path[i - 1].y,
+            isTrue,
+          );
+        }
+      },
+    );
+  }
+  testWidgets('a drag at an ambiguous pin picks neither wire nor device', (
+    tester,
+  ) async {
+    final page = junction.scene(crossing: false).pages.single;
+    final sheet = page.copyWith(
+      wires: [
+        ...page.wires,
+        Wire(
+          id: 'branch',
+          from: junction.left,
+          to: junction.top,
+          waypoints: const [Vec2(120, 240), Vec2(120, 120), Vec2(300, 120)],
+        ),
+      ],
+    );
+    final app = await mountWiring(tester, sheet, {});
+    final original = app.project;
+    final point = SheetRouting(sheet).ports[junction.left]!.point;
+    expect(app.viewport.hitIds(point), containsAll(['west', 'rail', 'branch']));
+    final drag = await tester.startGesture(
+      app.viewport.worldToLocal(point)! + const Offset(.25, .25),
+      kind: PointerDeviceKind.mouse,
+    );
+    await drag.moveBy(const Offset(10, 60));
+    await tester.pump();
+    await drag.up();
+    await tester.pump();
+    expect(app.project, same(original));
+    expect(app.selectedIds, isEmpty);
+    expect(app.undoHistory, isEmpty);
+  });
+
+  testWidgets(
+    'a blocked segment and an intervening edit leave no wire history',
+    (tester) async {
+      final base = junction.scene(crossing: false).pages.single;
+      final page = base.copyWith(
+        devices: [
+          ...base.devices,
+          block('wall', const Vec2(120, 340), PortSide.top),
+        ],
+      );
+      final app = await mountWiring(tester, page, {'rail'});
+      final before = app.project;
+      final view = app.viewport;
+      final gesture = await tester.startGesture(
+        view.worldToLocal(const Vec2(300, 240))!,
+      );
+      await gesture.moveBy(const Offset(0, 100));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('move-preview')), findsOneWidget);
+      await gesture.up();
+      await tester.pump();
+      expect(app.project, same(before));
+      expect(app.canUndo, isFalse);
+      final moving = await tester.startGesture(
+        view.worldToLocal(const Vec2(300, 240))!,
+      );
+      await moving.moveBy(const Offset(0, 60));
+      await tester.pump();
+      final stale =
+          WireSegmentDrag.pick(
+            page,
+            page.wires.single,
+            const Vec2(300, 240),
+          )!.move(const Vec2(0, 60))!;
+      app.updateDevice(
+        page.deviceById('north')!.copyWith(position: const Vec2(320, 100)),
+      );
+      await tester.pump();
+      final revised = app.project;
+      expect(revised.revision, before.revision + 1);
+      await moving.up();
+      await tester.pump();
+      app.editWire(before, stale);
+      await tester.pump();
+      expect(app.project, same(revised));
+      expect(app.sheet.wires.single, same(page.wires.single));
+      expect(app.undoHistory, hasLength(1));
+    },
+  );
+
+  testWidgets(
+    'a hidden crossing segment cannot take a drag from the visible wire',
+    (tester) async {
+      final page = junction.scene().pages.single.copyWith(
+        jumpStyle: JumpStyle.gap,
+        jumpWire: JumpWire.horizontal,
+      );
+      final app = await mountWiring(tester, page, {'rail'});
+      final view = app.viewport;
+      expect(view.hitIds(junction.center), ['drop']);
+      final gesture = await tester.startGesture(
+        view.worldToLocal(junction.center)!,
+      );
+      await gesture.moveBy(const Offset(50, 20));
+      await tester.pump();
+      expect(view.hitIds(const Vec2(350, 240)), ['drop']);
+      expect(view.hitIds(junction.center), ['rail']);
+      await gesture.up();
+      await tester.pump();
+      expect(app.sheet.wires.first, same(page.wires.first));
+      expect(app.sheet.wires.last.waypoints.map((p) => p.x), [350, 350]);
+      expect(view.hitIds(const Vec2(350, 240)), ['drop']);
+      expect(app.undoHistory, hasLength(1));
+    },
+  );
+
+  testWidgets('a newer revision wins even before the next canvas frame', (
+    tester,
+  ) async {
+    final page = junction.scene(crossing: false).pages.single;
+    final app = await mountWiring(tester, page, {'rail'});
+    final gesture = await tester.startGesture(
+      app.viewport.worldToLocal(const Vec2(220, 240))!,
+    );
+    await gesture.moveBy(const Offset(0, 40));
+    await tester.pump();
+    app.execute([
+      const SetProjectDescription('Current revision'),
+    ], 'Change title');
+    final revised = app.project;
+    expect(app.sheet, same(page));
+    await gesture.up();
+    await tester.pump();
+    expect(app.project, same(revised));
+    expect(app.undoHistory, hasLength(1));
+    expect(app.sheet.wires.single, same(page.wires.single));
+  });
+
   for (final reverse in [false, true]) {
     testWidgets(
       'a shortcut turns the dragged motor without ending its drag (reverse $reverse)',

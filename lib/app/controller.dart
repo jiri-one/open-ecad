@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -600,8 +601,7 @@ class EditorController extends ChangeNotifier {
         renderLabel: label,
         expectedRevision: expectedRevision,
         validateCandidate:
-            (candidate) =>
-                checkSchematicPlacement(project, candidate, commands),
+            (candidate) => checkSchematicPlacement(before, candidate, commands),
       );
       if (identical(before, project)) return true;
       _setStatus(label);
@@ -1226,6 +1226,36 @@ class EditorController extends ChangeNotifier {
     ], () => l10n.wireConnected);
   }
 
+  void editWire(EcadProject source, WireEdit edit) {
+    if (!identical(source, project) || !identical(edit.sheet, sheet)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    if (identical(edit.wire, edit.original)) return;
+    _commitPreview(
+      SchematicPreview(project, sheet.id, [UpdateWire(sheet.id, edit.wire)]),
+      () =>
+          edit.wire.waypoints.isEmpty
+              ? l10n.wireStraightened
+              : l10n.wireReshaped,
+    );
+  }
+
+  void makeWireManual(EcadProject source, Wire wire) {
+    if (!identical(source, project) ||
+        !AutoConnect.automaticWires(sheet).contains(wire)) {
+      reportLocalized(() => Msg.schematicPreviewChanged.render());
+      return;
+    }
+    final command = Connect.fromAutomatic(project, sheet, wire);
+    if (_commitPreview(
+      SchematicPreview(project, sheet.id, [command]),
+      () => l10n.wireMadeManual,
+    )) {
+      select({command.wire.id});
+    }
+  }
+
   void deleteWire(String id) {
     if (!sheet.wires.any((w) => w.id == id)) {
       _setStatus(() => l10n.anAutomaticConnectionCannotBeDeletedAs);
@@ -1235,8 +1265,7 @@ class EditorController extends ChangeNotifier {
     executeEdit([DeleteWire(activeSheetId, id)], () => l10n.wireRemoved);
   }
 
-  void deleteSelection() {
-    if (selectedIds.isEmpty) return;
+  List<EcadCommand> _selectionDeletion() {
     final devices = selectedDevices.map((d) => d.id).toSet();
     final graphics = selectedGraphics.map((g) => g.id).toSet();
     final corners = selectedCorners.map((c) => c.id).toSet();
@@ -1245,7 +1274,7 @@ class EditorController extends ChangeNotifier {
       for (final w in sheet.wires)
         if (selectedIds.contains(w.id)) w.id,
     };
-    final commands = <EcadCommand>[
+    return <EcadCommand>[
       if (wires.isNotEmpty || corners.isNotEmpty || markers.isNotEmpty)
         DeleteWiring(
           sheet.id,
@@ -1265,6 +1294,11 @@ class EditorController extends ChangeNotifier {
       if (devices.isNotEmpty) DeleteDevices(activeSheetId, devices),
       if (graphics.isNotEmpty) DeleteGraphics(activeSheetId, graphics),
     ];
+  }
+
+  void deleteSelection() {
+    if (selectedIds.isEmpty) return;
+    final commands = _selectionDeletion();
     if (commands.isNotEmpty) {
       executeEdit(commands, () => l10n.selectionRemoved);
     } else if (AutoConnect.automaticWires(
@@ -1506,6 +1540,10 @@ class EditorController extends ChangeNotifier {
 
   final String _clipboardInstanceId = newId('clipboard-owner');
   int _clipboardRequest = 0;
+  String? _pendingCut;
+  String? _lastFragment;
+  final _pastedIds = <String, Set<String>>{};
+  bool _movingCut = false;
   ClipboardPlacement? _pastePreview;
   bool Function()? _pasteCurrent;
   ClipboardPlacement? get pastePreview =>
@@ -1514,12 +1552,21 @@ class EditorController extends ChangeNotifier {
   void cancelClipboardPreview({bool notify = false}) {
     _clipboardRequest++;
     _pastePreview = null;
+    _movingCut = false;
     _pasteCurrent = null;
     if (notify && !_disposed) notifyListeners();
   }
 
-  Future<void> copySelectionToClipboard({bool Function()? isActive}) async {
-    if (showingProposal ||
+  Future<void> copySelectionToClipboard({
+    bool Function()? isActive,
+    bool cut = false,
+  }) async {
+    if (cut && sheet.locked) {
+      reportLocalized(() => Msg.lockedSheetEdit.render());
+      return;
+    }
+    if (readOnly ||
+        showingProposal ||
         ioBusy ||
         mode != CanvasMode.select ||
         viewport.hasActiveGesture ||
@@ -1528,13 +1575,22 @@ class EditorController extends ChangeNotifier {
     }
     final generation = documentGeneration, revision = project.revision;
     final sheetId = activeSheetId;
+    final selection = {...selectedIds};
+    final request = ++_clipboardRequest;
     bool current() =>
+        request == _clipboardRequest &&
+        !showingProposal &&
+        !ioBusy &&
+        mode == CanvasMode.select &&
+        !viewport.hasActiveGesture &&
+        setEquals(selection, selectedIds) &&
         isDocumentCurrent(generation) &&
         project.revision == revision &&
         activeSheetId == sheetId &&
         (isActive?.call() ?? true);
     try {
       final fragment = SchematicFragment.capture(
+        cut: cut,
         project: project,
         sheet: sheet,
         selectedIds: selectedIds,
@@ -1542,9 +1598,30 @@ class EditorController extends ChangeNotifier {
         instanceId: _clipboardInstanceId,
         generation: generation,
       );
-      await Clipboard.setData(ClipboardData(text: fragment.encode()));
-      if (current()) {
+      if (cut) {
+        final ids = fragment.objectIds;
+        if (AutoConnect.wires(sheet).any(
+          (w) =>
+              selection.contains(w.id) &&
+              (!ids.contains(w.from.ownerId) || !ids.contains(w.to.ownerId)),
+        )) {
+          reportLocalized(() => l10n.cutWireEnds);
+          return;
+        }
+      }
+      final text = fragment.encode();
+      await Clipboard.setData(ClipboardData(text: text));
+      if (!current()) return;
+      _pendingCut = null;
+      if (!cut) {
         reportLocalized(() => l10n.selectionCopiedToClipboard);
+      } else if (executeEdit(
+        _selectionDeletion(),
+        () => l10n.selectionCut,
+        expectedRevision: revision,
+      )) {
+        // Only a successful cut in this live document can authorize ID reuse.
+        _pendingCut = text;
       }
     } catch (error) {
       if (current()) {
@@ -1553,8 +1630,16 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> beginClipboardPaste({bool Function()? isActive}) async {
-    if (showingProposal ||
+  Future<void> beginClipboardPaste({
+    bool Function()? isActive,
+    bool inPlace = false,
+  }) async {
+    if (sheet.locked) {
+      reportLocalized(() => Msg.lockedSheetEdit.render());
+      return;
+    }
+    if (readOnly ||
+        showingProposal ||
         ioBusy ||
         mode != CanvasMode.select ||
         viewport.hasActiveGesture) {
@@ -1579,7 +1664,32 @@ class EditorController extends ChangeNotifier {
       final content = await Clipboard.getData(Clipboard.kTextPlain);
       if (!current() || viewport.hasActiveGesture) return;
       final fragment = SchematicFragment.decode(content?.text ?? '');
+      final local = fragment.belongsTo(
+        sessionId,
+        _clipboardInstanceId,
+        generation,
+      );
+      final originalIds = fragment.objectIds;
+      final move =
+          local &&
+          _pendingCut != null &&
+          fragment.encode() == _pendingCut &&
+          fragment.data.components.every(
+            (c) => project.componentById(c.id) != null,
+          ) &&
+          fragment.data.continuationLinks.every(
+            (l) => project.continuationLinkById(l.id) != null,
+          ) &&
+          !project.pages.any(
+            (page) =>
+                page.devices.any((d) => originalIds.contains(d.id)) ||
+                page.graphics.any((g) => originalIds.contains(g.id)) ||
+                page.wires.any((w) => originalIds.contains(w.id)) ||
+                page.corners.any((c) => originalIds.contains(c.id)) ||
+                page.continuations.any((m) => originalIds.contains(m.id)),
+          );
       final placement = fragment.prepare(
+        move: move,
         project: project,
         target: sheet,
         sessionId: sessionId,
@@ -1587,8 +1697,31 @@ class EditorController extends ChangeNotifier {
         generation: generation,
       );
       if (!current()) return;
+      if (_lastFragment != fragment.sheet.id) {
+        _lastFragment = fragment.sheet.id;
+        _pastedIds.clear();
+      }
+      final previous = _pastedIds[sheetId];
+      if (previous != null) previous.retainAll(_selectableIds);
+      final firstOnAnotherSheet =
+          (!local || fragment.sourceSheetId != sheetId) &&
+          (previous == null || previous.isEmpty);
+      _movingCut = move;
       _pasteCurrent = current;
       _pastePreview = placement;
+      if (inPlace || firstOnAnotherSheet) {
+        if (fitsDrawingArea(project, sheet, placement.preview, Vec2.zero)) {
+          if (placeClipboard(placement.anchor)) return;
+          if (inPlace || !current()) {
+            cancelClipboardPreview(notify: true);
+            return;
+          }
+        } else if (inPlace) {
+          cancelClipboardPreview();
+          reportLocalized(() => l10n.copyOutsideSheet);
+          return;
+        }
+      }
       reportLocalized(() => l10n.pasteSelectionMoveToPositionClickTo);
     } catch (error) {
       if (current()) {
@@ -1597,12 +1730,13 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  void placeClipboard(Vec2 position) {
+  bool placeClipboard(Vec2 position) {
     final placement = pastePreview;
     if (placement == null) {
       cancelClipboardPreview(notify: true);
-      return;
+      return false;
     }
+    final moving = _movingCut;
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
@@ -1611,12 +1745,16 @@ class EditorController extends ChangeNotifier {
         () => l10n.pasteFromClipboard,
         expectedRevision: revision,
       )) {
+        if (moving) _pendingCut = null;
+        (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
         select(placement.selectedIds);
+        return true;
       }
     } catch (error) {
       cancelClipboardPreview();
       reportLocalized(() => l10n.pasteFailed(_clipboardError(error)));
     }
+    return false;
   }
 
   String _clipboardError(Object error) => switch (error) {
@@ -1625,7 +1763,11 @@ class EditorController extends ChangeNotifier {
     _ => l10n.systemClipboardUnavailable,
   };
 
-  void duplicateSelection() {
+  void duplicateSelection({({int count, Vec2 step})? multiple}) {
+    if (sheet.locked) {
+      reportLocalized(() => Msg.lockedSheetEdit.render());
+      return;
+    }
     if (selectedIds.isEmpty ||
         showingProposal ||
         ioBusy ||
@@ -1634,10 +1776,23 @@ class EditorController extends ChangeNotifier {
       return;
     }
     try {
-      executeEdit(
-        duplicateSchematicSelection(project, sheet, selectedIds),
-        () => l10n.selectionDuplicated,
-      );
+      if (multiple == null) {
+        executeEdit(
+          duplicateSchematicSelection(project, sheet, selectedIds),
+          () => l10n.selectionDuplicated,
+        );
+      } else {
+        final batch = multipleSchematicCopies(
+          project,
+          sheet,
+          selectedIds,
+          multiple.count,
+          multiple.step,
+        );
+        if (executeEdit(batch.commands, () => l10n.multipleCopiesCreated)) {
+          select(batch.selectedIds);
+        }
+      }
     } on FormatException catch (error) {
       reportLocalized(() => error.message);
     } on EcadException catch (error) {
@@ -1862,7 +2017,34 @@ class EditorController extends ChangeNotifier {
   bool deleteSheetTemplate(String id) =>
       executeEdit([DeleteSheetTemplate(id)], () => l10n.sheetTemplateDeleted);
 
-  bool insertSheetTemplate(SheetTemplate template) {
+  bool get canReceiveSheet =>
+      !readOnly &&
+      !ioBusy &&
+      !showingProposal &&
+      !viewport.hasActiveGesture &&
+      pastePreview == null;
+
+  bool copySheetFrom(EcadProject origin, String sheetId) {
+    final source = origin.sheetById(sheetId);
+    if (source == null ||
+        source.type == SheetType.cabinetLayout ||
+        !canReceiveSheet) {
+      return false;
+    }
+    try {
+      return _insertTemplate(
+        SheetTemplates.capture(origin, source, source.name),
+        sourceNumber: SheetOrganizer(origin).tree.localNumber(source),
+      );
+    } on Exception catch (error) {
+      reportLocalized(() => errorText(error));
+      return false;
+    }
+  }
+
+  bool insertSheetTemplate(SheetTemplate template) => _insertTemplate(template);
+
+  bool _insertTemplate(SheetTemplate template, {String? sourceNumber}) {
     try {
       requireValidProject(template.content);
       final source = template.sheet;
@@ -1885,15 +2067,12 @@ class EditorController extends ChangeNotifier {
         return resolved.id;
       }
 
-      final target = source.copyWith(
+      final scoped = source.copyWith(sectionId: sheet.sectionId);
+      final target = scoped.copyWith(
         id: newId('sheet'),
         profileId: SheetTemplates.copyProfile(project, template, commands),
         frame: SheetTemplates.copyFrame(template.content, source, includeFrame),
-        sectionId: sheet.sectionId,
-        number: nextPageNumber(
-          project,
-          source.copyWith(sectionId: sheet.sectionId),
-        ),
+        number: nextPageNumber(project, scoped, preferred: sourceNumber),
       );
       commands.addAll(
         SheetTemplates.copyContents(
@@ -1901,17 +2080,44 @@ class EditorController extends ChangeNotifier {
           source,
           target,
           origin: template.content,
+          sameDocument: sourceNumber == null,
         ),
       );
-      return _insertSheet(
+      final inserted = _insertSheet(
         commands,
         target,
-        () => l10n.sheetTemplateInserted,
+        () =>
+            sourceNumber == null
+                ? l10n.sheetTemplateInserted
+                : l10n.sheetCopiedToProject,
         after: sheet.id,
       );
+      if (inserted && sourceNumber != null) {
+        _reportCopiedDesignations(template.content);
+      }
+      return inserted;
     } on Exception catch (error) {
       reportLocalized(() => errorText(error));
       return false;
+    }
+  }
+
+  void _reportCopiedDesignations(EcadProject original) {
+    final previous = ProjectResolver(original), current = resolver;
+    final changes = <String>{};
+    for (final (i, device) in original.pages.single.devices.indexed) {
+      final from = previous.fullDesignation(
+        previous.components[device.componentId]!,
+      );
+      final to = current.fullDesignation(
+        current.components[sheet.devices[i].componentId]!,
+      );
+      if (from != to) changes.add('$from → $to');
+      if (changes.length > 3) break;
+    }
+    if (changes.isNotEmpty) {
+      final text = [...changes.take(3), if (changes.length > 3) '…'].join(', ');
+      reportLocalized(() => l10n.copiedSheetDesignations(text));
     }
   }
 
@@ -2329,6 +2535,9 @@ class EditorController extends ChangeNotifier {
     _persistable = true;
     _clearSaveIssues();
     cancelClipboardPreview();
+    _pendingCut = null;
+    _lastFragment = null;
+    _pastedIds.clear();
     _autosaving = null;
     _autosavedProject = null;
     _saveState = readOnly ? _SaveState.noChanges : _SaveState.saving;

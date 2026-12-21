@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, drawing and export test scenarios are
+references, main occurrence selection, structure, device numbering, terminal
+numbering, port blocks, function queries, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -71,6 +72,22 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |
+| Widget `test/device_numbering_dialog_test.dart` | `openecraft/src/app/numbering_ui/tests.rs` (39, 78) | Project and sheet scope, single-step undo and unchanged history after refusal |
+| `test/port_block_test.dart` | `crates/openecraft-model/src/points/tests.rs` · `points_follow_their_designations_when_the_library_symbol_loses_a_middle_pin` | Removing a middle port preserves terminal and wire endpoint IDs on both sides |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/block_format.rs` · `the_functions_and_connection_points_of_a_device` | List function and terminal identities in definition order |
+| `test/port_block_test.dart`, Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-core/src/unplaced/tests.rs` · `part_functions_not_used_yet`, `generic_functions_are_placed_as_black_boxes_not_as_earth_electrodes` | Count wiring and reference views separately and place an existing function as a port block |
+| `test/mcp_test.dart`, Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-api/src/builtin/wiring/tests.rs` · `unplaced_functions_are_listed_and_placed` | Filter functions without occurrences by component and reuse the selected function on placement |
+| `lib/src/domain.dart`, `test/port_block_test.dart`, Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-design/src/device_boxes.rs` · `increment`, `next_designation`, `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `designations_count_on` | Suggest the next terminal designation using the highest numeric suffix on the component |
+| Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-api/src/builtin/device_boxes/tests.rs` · `boxes_with_connection_points_are_drawn_by_commands`, `the_device_box_commands_make_typed_steps_that_undo` | Add or remove a port in one undoable edit and keep settings of retained ports |
+| Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `boxes_and_points_survive_saving_and_export` | Persist terminal data and export the new designation to SVG |
+| Widget `test/edit_integrity_regression_test.dart` | `crates/openecraft-panes/src/app/properties_panel/steps/tests.rs` · `a_device_box_is_edited_by_id_in_open_edits`, `a_refused_change_of_a_device_box_reaches_the_messages_and_changes_nothing` | Stale block edits leave the current revision intact |
+| `test/port_block_test.dart` | `crates/openecraft-model/src/points/tests.rs` · `a_point_keeps_its_id_and_attributes_through_a_library_change_and_a_reopen`, `designations_of_its_own_in_another_order_stay_at_their_places` | Stable port and terminal references through reordering, undo and reopening |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/device_boxes.rs` · `the_points_of_a_box_are_separate_connections`, `resizing_moves_the_points_on_moving_edges_with_their_wires`, `copies_of_a_box_keep_their_points_on_the_copied_device` | Separate nets, attached wires during resizing and distinct component copies |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` · `a_further_placement_given_another_symbol_drops_no_points_of_its_function`, `crates/openecraft-analysis/tests/it/device_boxes.rs` · `views_only_show_points_the_device_has` | Reference views of a terminal subset and invalid bindings |
+| `test/port_block_test.dart` | `crates/openecraft-analysis/tests/it/device_boxes.rs` · `repeated_designations_of_a_device_are_reported` | Identify both terminals with a repeated designation |
 | `test/structure_branch_test.dart` | `cli/src/tools/files/tests.rs` (94, 293, 303, 316, 329) | Exact full designations, literal names with spaces and rejecting blank lookups |
 | `test/structure_branch_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs` (308, 355, 422), `structure.rs` (38, 258, 524), `structure_segments.rs` (139, 154), `structure_tag_fields.rs` (228, 239) in the same directory | Nested paths across all three aspects, sheet codes, similar prefixes, stable IDs and exact undo |
 | `test/structure_branch_test.dart` | `crates/openecraft-api/src/builtin/structure/tests.rs` (60, 144, 226, 354), `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (714, 847), `crates/openecraft-design/src/structure_boxes/tests.rs` (117) | Queries, wiring and mounting after rename and reload, locked sheets and atomic rejection of conflicting designations |
@@ -83,6 +100,9 @@ the repository root.
 | `test/component_occurrences_test.dart` | `crates/openecraft-analysis/src/checks/tests.rs` · `poles_drawn_one_by_one_are_one_device` | One installed piece for separately drawn poles |
 | `test/component_occurrences_test.dart` | `crates/openecraft-api/src/builtin/devices/tests.rs` · `list_placements_names_the_representation_type_of_every_place_of_a_device`, `physical_devices_without_a_schematic_or_extras_remain_listed` | Occurrence modes and inventory after removing the last drawing |
 | `test/component_occurrences_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/history.rs` · `a_step_that_swaps_two_device_tags_is_undone_and_redone`, `crates/openecraft-api/src/builtin/devices/tests.rs` · `renaming_the_device_takes_every_function_part_and_panel_item_along` | Stable function, part and placement ownership through a designation swap |
+| Widget `test/clipboard_transfer_test.dart`, `test/sheet_context_menu_test.dart` | `crates/openecraft-core/src/transfer/tests.rs` (53, 106–244), `openecraft/src/app/transfer_ui/tests.rs` (31, 63, 197, 223) | Copying sheets between open projects, isolated IDs, locked layers and destination history |
+| Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (1058, 1939–2154), `openecraft/src/app/commands_ui/tests.rs` (43) | Pointer and click placement, positions across sheets and projects, detached contacts and moving main functions |
+| Widget `test/clipboard_transfer_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (315–475, 873), `crates/openecraft-core/src/arrange/tests.rs` (57–87), `openecraft/src/app/arrange_ui/tests.rs` (297) | Free designations, procurement links, grouped copies, quantities and identity across undo and redo |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symbols.rs` · `builtin` | Library key lookup |
 | `lib/src/device_kind.dart`, `lib/src/catalog.dart` | `crates/openecraft-model/src/parts.rs` · `kind_of_symbol`, `crates/openecraft-model/src/functions.rs` · `default_for_symbol` | Function classification, pole pairs and switched neutral in the IEC catalogue |
 | `lib/src/catalog.dart` | `crates/openecraft-model/src/symlib.rs` · `usage_counts` | Count occurrences on all sheets |
@@ -186,6 +206,10 @@ the repository root.
 | Widget `test/templates_test.dart`, `test/project_template_storage_test.dart` | `openecraft/src/app/pages_ui/tests.rs`, `cli/src/tools/templates/tests.rs`, `cli/src/tools/project/tests.rs` | Undoable page template management, local template names, parameter values and creating an independent project |
 | Widget `test/sheet_document_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/document.rs`, `openecraft/src/app/pages_ui/tests.rs` | Inserting and replacing an attached document, undo and the file name in SVG |
 | `test/sheet_profile_test.dart`, Widget `test/sheet_profile_test.dart` | `crates/openecraft-model/src/model/page_types/tests.rs`, `crates/openecraft-api/src/builtin/pages/tests.rs`, `crates/openecraft-analysis/tests/it/check_queries.rs` | Named sheet types, electrical checks and nets on draft pages, incompatible assignments and type removal |
+| `test/routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (261, 1114, 1156, 1179, 1259, 1272) | Flattening steps, keeping branches separate and retaining terminal exits during a segment drag |
+| `test/connect_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` (518, 866) | Keeping terminal identities and poles separate while reshaping a wire |
+| Widget `test/wire_routing_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/routing.rs` (1139), `crates/openecraft-api/src/builtin/drawing/tests.rs` (1202, 1299), `crates/openecraft-canvas/src/editor/tests.rs` (1500, 1525, 1568) | Dragging from an immutable route, keeping both pins attached and straightening one wire across a save |
+| Widget `test/wire_operations_test.dart` | `crates/openecraft-canvas/src/editor/tests.rs` (988) | Completing a wire with Enter at a valid pin |
 
 ```text
 MIT License

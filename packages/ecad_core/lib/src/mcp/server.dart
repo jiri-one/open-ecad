@@ -12,6 +12,8 @@ import '../read_tools.dart';
 import 'schemas.dart';
 
 const _queueSize = 8;
+// 20,000 component IDs of up to 128 ASCII characters must fit in one selection.
+const _numberingRequestBytes = 3 * 1024 * 1024;
 const _timeout = Duration(seconds: 10);
 typedef _Loader = Future<EcadProject> Function();
 
@@ -166,11 +168,16 @@ Stream<Json> _messages() {
           final newline = chunk.indexOf(10, start);
           final end = newline == -1 ? chunk.length : newline;
           if (!oversized &&
-              buffer.length + end - start > ProjectReadTools.maxRequestBytes) {
+              buffer.length + end - start > _numberingRequestBytes) {
             oversized = true;
             buffer.clear();
             sink.add(
-              rpcError(null, -32600, 'limit_exceeded', Msg.requestSizeLimit),
+              rpcError(
+                null,
+                -32600,
+                'limit_exceeded',
+                Msg.numberingRequestLimit,
+              ),
             );
           }
           if (!oversized) buffer.add(chunk.sublist(start, end));
@@ -190,8 +197,12 @@ Stream<Json> _messages() {
 }
 
 Json _decode(Uint8List bytes) {
+  final large = bytes.length > ProjectReadTools.maxRequestBytes;
+  Json tooLarge() =>
+      rpcError(null, -32600, 'limit_exceeded', Msg.requestSizeLimit);
   try {
     final value = jsonDecode(utf8.decode(bytes));
+    if (large && !_numberingSelection(value, bytes.length)) return tooLarge();
     if (value is Json &&
         value['jsonrpc'] == '2.0' &&
         value['method'] is String &&
@@ -204,6 +215,26 @@ Json _decode(Uint8List bytes) {
     }
     return rpcError(null, -32600, 'invalid_request', Msg.invalidRpc);
   } on FormatException {
+    if (large) return tooLarge();
     return rpcError(null, -32700, 'invalid_json', Msg.invalidEncodingOrJson);
   }
+}
+
+bool _numberingSelection(Object? value, int bytes) {
+  if (value case {
+    'method': 'tools/call',
+    'params': {
+      'name': 'preview_device_numbering',
+      'arguments': {'componentIds': final List<Object?> ids},
+    },
+  }) {
+    if (ids.length > ProjectLimits.maxComponents) return false;
+    if (ids.isNotEmpty) bytes++;
+    for (final id in ids) {
+      if (id is! String || !ProjectLimits.identifier.hasMatch(id)) return false;
+      bytes -= id.length + 3;
+    }
+    return bytes <= ProjectReadTools.maxRequestBytes;
+  }
+  return false;
 }

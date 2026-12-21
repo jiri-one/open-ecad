@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
+// Ported from OpenECraft 7161e099a, see THIRD_PARTY_NOTICES.md.
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), under crates/.
 // openecraft-analysis/tests/it/design_crate/routing.rs: off-grid insertion and wire cuts.
 // openecraft-canvas/src/editor/tests.rs: rotated symbols, arrows and dragging. See THIRD_PARTY_NOTICES.md.
@@ -103,6 +104,8 @@ Future<void> _mount(WidgetTester tester, EditorController app) async {
               onMoveIntoWire: app.confirmWireMove,
               onConnect: app.connect,
               onDeleteWire: app.deleteWire,
+              onEditWire: app.editWire,
+              onMakeWireManual: app.makeWireManual,
               onPlacementError: app.reportLocalized,
             ),
       ),
@@ -231,6 +234,114 @@ void main() {
     expect(app.sheet.toJson(), expected.toJson());
     await tester.pumpAndSettle();
   });
+
+  _routingTest('Enter only completes a wire at another terminal', (
+    tester,
+    english,
+  ) async {
+    final original = _project();
+    final app = _editor(original)..setMode(CanvasMode.wire);
+    await _mount(tester, app);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: const Offset(60, 40));
+    app.viewport.focus();
+    await tester.pump();
+    Future<void> confirm(Vec2 point) async {
+      await mouse.moveTo(app.viewport.worldToLocal(point)!);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.f2);
+      await tester.pump();
+      expect(app.viewport.keyboardPoint, point);
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump();
+    }
+
+    final ports = SheetRouting(app.sheet).ports;
+    await confirm(ports[_a]!.point);
+    await confirm(_via.first);
+    expect(app.sheet.wires, isEmpty);
+    expect(app.project, same(original));
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pump();
+    expect(app.canUndo, isFalse);
+    await confirm(ports[_a]!.point);
+    for (final point in _via) {
+      await confirm(point);
+      expect(app.project, same(original));
+    }
+    await confirm(ports[_b]!.point);
+    await mouse.removePointer();
+    final wire = app.sheet.wires.single;
+    expect((wire.from, wire.to), (_a, _b));
+    expect(wire.waypoints, _via);
+    expect(app.undoHistory, hasLength(1));
+    expect(app.status, english ? 'Wire connected' : 'Připojen vodič');
+  });
+
+  _routingTest(
+    'an automatic wire requires explicit conversion before dragging',
+    (tester, english) async {
+      final base = _project(x: 300);
+      final app = _editor(base);
+      final origin = await _mountWorkspace(tester, app);
+      Offset at(Vec2 p) => origin + app.viewport.worldToLocal(p)!;
+      final automatic = AutoConnect.wires(app.sheet).single;
+      const start = Vec2(300, 300);
+      const end = Vec2(360, 330);
+      Future<void> pull() async {
+        final gesture = await tester.startGesture(
+          at(start),
+          kind: PointerDeviceKind.mouse,
+        );
+        await gesture.moveTo(at(end));
+        await tester.pump();
+        await gesture.up();
+        await tester.pumpAndSettle();
+      }
+
+      await pull();
+      expect(app.selectedIds, {automatic.id});
+      expect(app.project, same(base));
+      expect(app.canUndo, isFalse);
+      final convert =
+          english ? 'Convert to manual wire' : 'Převést na ruční vodič';
+      await tester.tapAt(at(start), buttons: kSecondaryMouseButton);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(convert).last);
+      await tester.pumpAndSettle();
+      final manual = app.sheet.wires.single;
+      expect(app.selectedIds, {manual.id});
+      expect(manual.joins(automatic.from, automatic.to), isTrue);
+      expect(manual.isAutomatic, isFalse);
+      expect(app.undoHistory, hasLength(1));
+      await pull();
+      final changed = app.sheet.wires.single;
+      expect(changed.waypoints.map((p) => p.x), [360, 360]);
+      expect(changed.id, manual.id);
+      expect(app.undoHistory, hasLength(2));
+      app.setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      final straighten = find.text(
+        english ? 'Straighten wire' : 'Narovnat vodič',
+      );
+      await tester.ensureVisible(straighten);
+      await tester.pumpAndSettle();
+      await tester.tap(straighten);
+      await tester.pumpAndSettle();
+      expect(app.sheet.wires.single.toJson(), manual.toJson());
+      expect(app.undoHistory, hasLength(3));
+      app.undo();
+      expect(app.sheet.wires.single.toJson(), changed.toJson());
+      app.undo();
+      app.undo();
+      await tester.pumpAndSettle();
+      expect(app.sheet.wires, isEmpty);
+      expect(AutoConnect.wires(app.sheet).single.id, automatic.id);
+      app.select({automatic.id});
+      await tester.pumpAndSettle();
+      expect(find.text(convert), findsOneWidget);
+    },
+  );
 
   _routingTest('editing menu distributes three selected origins vertically', (
     tester,

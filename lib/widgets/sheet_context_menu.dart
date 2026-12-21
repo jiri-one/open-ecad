@@ -52,6 +52,14 @@ class SheetContextMenu extends StatelessWidget {
         child: Text(l10n.renameSheet),
       ),
       PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
+      if (workspace != null && workspace!.documents.length > 1)
+        PopupMenuItem(
+          value: 'copyToProject',
+          enabled:
+              sheet.type != SheetType.cabinetLayout &&
+              workspace!.documents.any((d) => d != controller && !d.readOnly),
+          child: Text(l10n.copySheetToProject),
+        ),
       PopupMenuItem(
         value: 'profile',
         enabled: !sheet.locked,
@@ -150,6 +158,10 @@ class SheetContextMenu extends StatelessWidget {
       controller.toggleSheetLock(sheet.id);
       return;
     }
+    if (action == 'copyToProject') {
+      _chooseProject(context, workspace!);
+      return;
+    }
     if (action == 'duplicate') {
       if (controller.duplicateSheet(sheetId: sheet.id)) {
         workspace?.openSheet(controller, controller.activeSheetId);
@@ -181,6 +193,67 @@ class SheetContextMenu extends StatelessWidget {
         confirmDeleteSheet(context, controller);
       default:
         controller.setSheetType(SheetType.values.byName(action));
+    }
+  }
+
+  Future<void> _chooseProject(
+    BuildContext context,
+    WorkspaceController owner,
+  ) async {
+    final source = FrameEditGuard(controller, sheetId: sheet.id);
+    final navigation = owner.navigationGeneration;
+    final targets = [
+      for (final doc in owner.documents)
+        if (doc != controller && !doc.readOnly)
+          FrameEditGuard(doc, sheetId: doc.activeSheetId),
+    ];
+    final choice = await showDialog<FrameEditGuard>(
+      context: context,
+      builder:
+          (context) => SimpleDialog(
+            title: Text(l10n.copySheetToProject),
+            children: [
+              for (final t in targets)
+                ListTile(
+                  enabled: t.app.canReceiveSheet,
+                  title: Text(t.project.name),
+                  subtitle: Text(
+                    [
+                      if (t.app.fileName case final name?) name,
+                      l10n.insertAfterSheet(
+                        fullPageDesignation(t.project.sheetById(t.sheetId!)!),
+                      ),
+                    ].join(' · '),
+                  ),
+                  onTap: () => Navigator.pop(context, t),
+                ),
+              SimpleDialogOption(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.cancel),
+              ),
+            ],
+          ),
+    );
+    if (!context.mounted || choice == null) return;
+    final target = choice.app;
+    if (owner.navigationGeneration != navigation ||
+        !source.current ||
+        !choice.current ||
+        !target.canReceiveSheet ||
+        owner.document(source.sessionId) != controller ||
+        owner.document(choice.sessionId) != target ||
+        target.activeSheetId != choice.sheetId) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(FrameEditGuard.staleMessage)));
+      return;
+    }
+    if (target.copySheetFrom(source.project, sheet.id)) {
+      owner.openSheet(target, target.activeSheetId);
+    } else {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(target.status)));
     }
   }
 
