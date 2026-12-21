@@ -58,10 +58,11 @@ Future<DrawingElement?> editDrawingText(
   if (text == null || !inserting && text == graphic.text) return null;
   final painter = TextPainter(
     text: TextSpan(
-      text: text,
+      text: printedText(text),
       style: TextStyle(
         fontFamily: 'NotoSans',
         fontFamilyFallback: ExportFonts.fallback,
+        fontFeatures: ExportFonts.features,
         fontSize: graphic.fontSize,
         fontWeight: graphic.bold ? FontWeight.w600 : FontWeight.w400,
         height: 1,

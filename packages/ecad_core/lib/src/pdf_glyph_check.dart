@@ -9,7 +9,16 @@ import 'print_text.dart';
 import 'resolver.dart';
 import 'validation.dart';
 
-enum _Source { frame, report, row, graphic, placement, device, marker }
+enum _Source {
+  metadata,
+  frame,
+  report,
+  row,
+  graphic,
+  placement,
+  device,
+  marker,
+}
 
 final _missingPageGlyphs = Expando<bool>();
 final _warnings = Expando<Map<String, List<Diagnostic>>>();
@@ -50,6 +59,9 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
   }) {
     for (final match in printWarnings.allMatches(value)) {
       final char = match[0]!;
+      if (source == _Source.metadata && visibleDrawingText(char) == char) {
+        continue;
+      }
       final rune = char.runes.first;
       final code = 'U+${rune.toRadixString(16).padLeft(4, '0').toUpperCase()}';
       final key = '${source.name}/$id/$code';
@@ -62,8 +74,7 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
           text:
               omitted
                   ? Msg.ignoredPrintControl(page, id, code)
-                  : invalidXmlCharacter.hasMatch(char) ||
-                      visibleDrawingText(char) != char
+                  : visibleDrawingText(char) != char
                   ? Msg.invalidPrintCharacter(page, id, code)
                   : Msg.pdfMissingGlyph(page, id, char, code),
           sourceKey: key,
@@ -79,6 +90,11 @@ Iterable<Diagnostic?> pdfGlyphWarnings(
     }
   }
 
+  if (sheet.id == project.pages.first.id) {
+    check(_Source.metadata, 'project.name', project.name);
+    check(_Source.metadata, 'project.description', project.description);
+  }
+  check(_Source.metadata, 'sheet.name', sheet.name);
   final template = resolveSheetFrame(project, sheet);
   if (template != null) {
     try {

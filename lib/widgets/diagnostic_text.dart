@@ -53,6 +53,10 @@ LocalizedText findingLabel(ProjectResolver resolver, ProjectFinding finding) {
   return _label(finding.text, subjects, page, id, terminal, finding.potential);
 }
 
+bool _includesAddress(CoreText text) =>
+    text.parameters.containsKey('sheet') &&
+    text.parameters.containsKey('objectId');
+
 LocalizedText _label(
   CoreText text,
   List<String> subjects,
@@ -62,7 +66,7 @@ LocalizedText _label(
   NetPotential? potential,
 ) {
   return () {
-    final includesAddress = const {'pdfMissingGlyph', 'ignoredPrintControl', 'invalidPrintCharacter'}.contains(text.key);
+    final includesAddress = _includesAddress(text);
     final address = [
       ...subjects,
       if (!includesAddress && page != null) l10n.sheetAddress(page),

@@ -164,7 +164,7 @@ void main() {
   }
 
   test(
-    'unavailable characters are replaced only in the PDF, with a warning',
+    'unavailable characters have a warning and remain searchable in SVG',
     () async {
       final project = _panel('en', ['🧪🧪💡']);
       final warnings = validateProject(
@@ -261,6 +261,21 @@ void main() {
       );
       final bytes = await exporter.pdf(project);
       expect(bytes, isNotEmpty);
+      final svg = exporter.svg(project);
+      for (final code in symbols) {
+        final fonts = ExportFonts.loaded!;
+        final face = fonts.symbolGlyphs[fonts.symbolFamily[code]]!;
+        expect(
+          face.path(face.font.charToGlyphIndexMap[code]!),
+          startsWith('M'),
+        );
+      }
+      expect(
+        RegExp(
+          r'<path d="M[^>]+stroke="none"[^>]+scale\(',
+        ).allMatches(svg).length,
+        greaterThanOrEqualTo(symbols.length * 2),
+      );
       if (python != null) {
         final text = await _inspectPdf(bytes, python);
         for (final rune in symbols) {

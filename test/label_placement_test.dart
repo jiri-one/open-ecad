@@ -266,7 +266,7 @@ void main() {
           final svg = export.svg(project);
           final match =
               RegExp(
-                r'<text x="([^"]+)" y="([^"]+)" font-size="9"[^>]*>a/b/c</text>',
+                r'<text x="([^ "]+)[^"]*" y="([^"]+)" font-size="9"[^>]*>a/b/c</text>',
               ).firstMatch(svg)!;
           expect(double.parse(match.group(1)!), closeTo(pin.bounds.left, 1e-5));
           expect(

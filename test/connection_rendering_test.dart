@@ -301,7 +301,7 @@ void main() {
       final pdf = _pdfPage(await export.pdf(project));
       final texts =
           RegExp(
-            r'<text x="([^"]+)" y="([^"]+)" font-size="(12|9)"[^>]*>([^<]*)</text>',
+            r'<text x="([^ "]+)[^"]*" y="([^"]+)" font-size="(12|9)"[^>]*>([^<]*)</text>',
           ).allMatches(svg).toList();
       final matrices =
           RegExp(

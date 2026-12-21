@@ -725,12 +725,13 @@ class _MountingPainter extends CustomPainter {
   void text(Canvas canvas, String text, Offset at, {double size = 11}) {
     final p = TextPainter(
       text: TextSpan(
-        text: text,
+        text: printedText(text),
         style: TextStyle(
           color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
           fontSize: size,
           fontFamily: 'NotoSans',
           fontFamilyFallback: ExportFonts.fallback,
+          fontFeatures: ExportFonts.features,
           height: 1.25,
         ),
       ),

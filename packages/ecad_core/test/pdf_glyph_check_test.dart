@@ -73,6 +73,19 @@ void main() {
     },
   );
 
+  test('invalid metadata is reported even without a frame', () {
+    final drawing = _drawing('OK');
+    final project = drawing.copyWith(
+      name: 'Name\uffff',
+      description: 'Note\ufffe',
+      pages: [drawing.pages.single.copyWith(name: 'Page\uffff')],
+    );
+    expect(
+      _glyphs(project).map((w) => w.parameters['objectId']),
+      unorderedEquals(['project.name', 'project.description', 'sheet.name']),
+    );
+  });
+
   test('a frame field and a graphic can share an ID and a missing glyph', () {
     final drawing = _drawing('本本');
     final sheet = drawing.pages.single;

@@ -430,7 +430,7 @@ void main() {
       );
       expect(svg, contains('data-device="d" transform="translate(500 340)"'));
       final labels = RegExp(
-        r'<text x="([\d.-]+)" y="([\d.-]+)" font-size="(9|12)"[^>]*>([^<]+)</text>',
+        r'<text x="([\d.-]+)[^"]*" y="([\d.-]+)" font-size="(9|12)"[^>]*>([^<]+)</text>',
       ).allMatches(svg);
       final port = labels.singleWhere((m) => m[4] == label.text);
       final tag = labels.singleWhere((m) => m[3] == '12');

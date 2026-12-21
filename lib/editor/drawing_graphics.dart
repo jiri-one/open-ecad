@@ -219,10 +219,11 @@ class DrawingVisual {
           _textColor = textColor;
           _textPainter = TextPainter(
             text: TextSpan(
-              text: element.text,
+              text: printedText(element.text),
               style: TextStyle(
                 fontFamily: 'NotoSans',
                 fontFamilyFallback: ExportFonts.fallback,
+                fontFeatures: ExportFonts.features,
                 fontSize: element.fontSize,
                 fontWeight: element.bold ? FontWeight.w600 : FontWeight.w400,
                 color: textColor,

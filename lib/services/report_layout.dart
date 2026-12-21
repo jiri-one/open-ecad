@@ -5,6 +5,7 @@ import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/widgets.dart' show StringCharacters;
 
 import 'export_fonts.dart';
 import 'frame_layout.dart';
@@ -17,10 +18,11 @@ const reportHeader = Color(0xffedf1f5);
 TextPainter reportTextPainter(String text, double size, {bool bold = false}) =>
     TextPainter(
       text: TextSpan(
-        text: text,
+        text: printedText(text),
         style: TextStyle(
           fontFamily: 'NotoSans',
           fontFamilyFallback: ExportFonts.fallback,
+          fontFeatures: ExportFonts.features,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: reportInk,
@@ -238,7 +240,7 @@ void paintReportPage(
       bold: text.bold,
     );
     painter.text = TextSpan(
-      text: text.text,
+      text: printedText(text.text),
       style: (painter.text! as TextSpan).style!.copyWith(
         color:
             activeLink?.contains(Offset(text.x, text.baseline)) == true
@@ -268,7 +270,7 @@ class _Metrics {
 
   List<String> wrap(String text, double available, double size, bool bold) {
     final lines = <String>[];
-    for (final paragraph in text.split('\n')) {
+    for (final paragraph in visibleDrawingText(text).split('\n')) {
       var line = '';
       for (var word in paragraph
           .split(RegExp(r'\s+'))
@@ -281,23 +283,22 @@ class _Metrics {
         if (line.isNotEmpty) lines.add(line);
         line = '';
         while (width(word, size, bold) > available) {
-          final runes = word.runes.toList();
-          var low = 1, high = runes.length;
+          final clusters = word.characters.toList();
+          var low = 1, high = clusters.length;
           while (low < high) {
             final mid = (low + high + 1) ~/ 2;
-            if (width(String.fromCharCodes(runes.take(mid)), size, bold) <=
-                available) {
+            if (width(clusters.take(mid).join(), size, bold) <= available) {
               low = mid;
             } else {
               high = mid - 1;
             }
           }
-          final part = String.fromCharCodes(runes.take(low));
+          final part = clusters.take(low).join();
           if (width(part, size, bold) > available) {
             throw LocalizedFormatException(() => l10n.reportColumnIsTooNarrow);
           }
           lines.add(part);
-          word = String.fromCharCodes(runes.skip(low));
+          word = clusters.skip(low).join();
         }
         line = word;
       }

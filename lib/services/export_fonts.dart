@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:convert';
+import 'dart:ui' show FontFeature;
 
 import 'package:flutter/services.dart';
-import 'package:pdf/pdf.dart' show TtfParser;
+
+import 'print_glyphs.dart';
 
 class ExportFonts {
   ExportFonts._(this.regular, this.bold, this.symbols);
@@ -10,9 +12,19 @@ class ExportFonts {
   final Map<String, ByteData> symbols;
   static const svgFamily = 'Noto Sans';
   static const fallback = ['EcadSymbols', 'EcadMath', 'EcadSigns'];
+  // Keep the text searchable as the same sequence of characters in every output.
+  static const features = [
+    FontFeature.disable('liga'),
+    FontFeature.disable('clig'),
+  ];
+  late final normalGlyphs = PrintGlyphs(regular);
+  late final boldGlyphs = PrintGlyphs(bold);
+  late final symbolGlyphs = symbols.map(
+    (name, data) => MapEntry(name, PrintGlyphs(data)),
+  );
   late final symbolFamily = {
-    for (final entry in symbols.entries)
-      for (final glyph in TtfParser(entry.value).charToGlyphIndexMap.entries)
+    for (final entry in symbolGlyphs.entries)
+      for (final glyph in entry.value.font.charToGlyphIndexMap.entries)
         if (glyph.key != 32 && glyph.value != 0) glyph.key: entry.key,
   };
   static Future<ExportFonts>? _pending;
@@ -55,8 +67,7 @@ class ExportFonts {
       '<style>',
       face(svgFamily, regular, 400),
       face(svgFamily, bold, 600),
-      for (final entry in symbols.entries) face(entry.key, entry.value, 400),
-      'text{font-family:"$svgFamily",${fallback.join(',')}}',
+      'text{font-family:"$svgFamily";font-variant-ligatures:none}',
       '</style>',
     ].join();
   }

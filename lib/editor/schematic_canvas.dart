@@ -4804,12 +4804,13 @@ abstract final class _TextLayouts {
     }
     final painter = TextPainter(
       text: TextSpan(
-        text: text,
+        text: printedText(text),
         style: TextStyle(
           color: color,
           fontSize: size,
           fontFamily: 'NotoSans',
           fontFamilyFallback: ExportFonts.fallback,
+          fontFeatures: ExportFonts.features,
           fontWeight: weight,
           letterSpacing: spacing,
           height: 1.25,

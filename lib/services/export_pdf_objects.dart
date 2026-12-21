@@ -2,10 +2,11 @@
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 // The public constructors only accept uncompressed pixels and re-encode titles.
 // ignore: implementation_imports
 import 'package:pdf/src/priv.dart'
-    show PdfNum, PdfObjectStream, PdfString, PdfStringFormat;
+    show PdfStream, PdfNum, PdfObjectStream, PdfString, PdfStringFormat;
 
 class SheetBookmark extends PdfOutline {
   SheetBookmark(
@@ -61,4 +62,72 @@ class CompressedPdfImage extends PdfObjectStream implements PdfImage {
   String get name => '/I$objser';
   @override
   PdfImageOrientation get orientation => PdfImageOrientation.topLeft;
+}
+
+typedef PrintedGlyph = ({int code, double xEm, double rise});
+
+class PositionedPdfFont extends pw.TtfFont {
+  PositionedPdfFont(super.data);
+  final _runs = <List<PrintedGlyph>>[];
+
+  // The SVG intermediary both trims spaces and ignores per-character x values.
+  String register(List<PrintedGlyph> glyphs) {
+    final id = _runs.length;
+    _runs.add(glyphs);
+    return id.toString();
+  }
+
+  void endPage() => _runs.clear();
+
+  @override
+  PdfFont buildFont(PdfDocument pdfDocument) =>
+      _PositionedFont(pdfDocument, data, _runs);
+}
+
+class _PositionedFont extends PdfTtfFont {
+  _PositionedFont(super.document, super.bytes, this.runs);
+  final List<List<PrintedGlyph>> runs;
+
+  @override
+  PdfFontMetrics stringMetrics(String s, {double letterSpacing = 0}) =>
+      super.stringMetrics(
+        String.fromCharCodes(runs[int.parse(s)].map((g) => g.code)),
+        letterSpacing: letterSpacing,
+      );
+
+  @override
+  void putText(PdfStream stream, String text) {
+    final run = runs[int.parse(text)];
+    final marked = run.any((g) => g.rise != 0);
+    if (marked) {
+      final units = String.fromCharCodes(run.map((g) => g.code)).codeUnits;
+      final hex = units.map((n) => n.toRadixString(16).padLeft(4, '0')).join();
+      stream.putString(']TJ /Span << /ActualText <feff$hex> >> BDC [');
+    }
+    var cursor = 0, rise = 0.0;
+    final buffer = StringBuffer();
+    void flush() {
+      if (buffer.isNotEmpty) super.putText(stream, buffer.toString());
+      buffer.clear();
+    }
+
+    for (final glyph in run) {
+      // PDF advances by the truncated widths in the font's W array, in 1/1000 em.
+      final x = (1000 * glyph.xEm).round();
+      if (glyph.rise != rise) {
+        flush();
+        rise = glyph.rise;
+        stream.putString(']TJ\n${rise.toStringAsFixed(6)} Ts [');
+      }
+      if (x != cursor) {
+        flush();
+        stream.putString(' ${cursor - x} ');
+      }
+      buffer.writeCharCode(glyph.code);
+      cursor = x + (1000 * glyphMetrics(glyph.code).advanceWidth).toInt();
+    }
+    flush();
+    if (rise != 0) stream.putString(']TJ 0 Ts [');
+    if (marked) stream.putString(']TJ\nEMC [');
+  }
 }

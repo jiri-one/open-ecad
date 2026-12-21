@@ -110,10 +110,11 @@ class PreparedFrameLine {
 TextPainter _painterFor(String text, double size, bool bold, Color color) =>
     TextPainter(
       text: TextSpan(
-        text: text,
+        text: printedText(text),
         style: TextStyle(
           fontFamily: 'NotoSans',
           fontFamilyFallback: ExportFonts.fallback,
+          fontFeatures: ExportFonts.features,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: color,
@@ -206,7 +207,7 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
   for (final (index, field) in frame.texts.indexed) {
     final box = field.rectMm;
     final clip = Rect.fromLTWH(box.x, box.y, box.width, box.height);
-    final text = _xmlSafeText(field.text);
+    final text = visibleDrawingText(field.text);
     if (text.isEmpty) continue;
     var fontSize = field.fontSizeMm;
     var metrics = _TextMetrics(fontSize, field.bold);
@@ -353,19 +354,6 @@ String frameLayoutSvg(
 }
 
 String _n(double value) => value.toStringAsFixed(6);
-String _xmlSafeText(String text) => String.fromCharCodes(
-  text.runes.map(
-    (r) =>
-        r == 9 ||
-                r == 10 ||
-                r == 13 ||
-                (r >= 32 && r <= 0xd7ff) ||
-                (r >= 0xe000 && r <= 0xfffd) ||
-                (r >= 0x10000 && r <= 0x10ffff)
-            ? r
-            : 0xfffd,
-  ),
-);
 String _xml(String text) => text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'pdf_glyphs.g.dart';
 
-final invalidXmlCharacter = RegExp(
+final _invalidXmlCharacter = RegExp(
   r'[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]',
   unicode: true,
 );
@@ -21,7 +21,7 @@ bool omitPrintCharacter(Match match) =>
         match.start > 0 && !'\n\r'.contains(match.input[match.start - 1]));
 
 String visibleDrawingText(String text) => text
-    .replaceAll(invalidXmlCharacter, '\ufffd')
+    .replaceAll(_invalidXmlCharacter, '\ufffd')
     .replaceAllMapped(
       _format,
       (match) => omitPrintCharacter(match) ? '' : '\ufffd',

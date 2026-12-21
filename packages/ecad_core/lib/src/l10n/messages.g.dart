@@ -1422,7 +1422,7 @@ abstract final class Msg {
 const _messages = {
   'cs': {
     'pdfMissingGlyph':
-        "List {sheet}, objekt {objectId} — v PDF se místo znaku „{character}“ ({codePoint}) vytiskne �, protože přibalená písma tento znak neobsahují.",
+        "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
     'ignoredPrintControl':
         "List {sheet}, objekt {objectId} — řídicí znak {codePoint} se při zobrazení a tisku vynechá. Pořadí nebo tvar znaků se může lišit od zadaného textu.",
     'invalidPrintCharacter':
@@ -2396,7 +2396,7 @@ const _messages = {
   },
   'en': {
     'pdfMissingGlyph':
-        "Sheet {sheet}, object {objectId} — PDF will replace “{character}” ({codePoint}) with � because the bundled fonts lack this character.",
+        "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
     'ignoredPrintControl':
         "Sheet {sheet}, object {objectId} — formatting character {codePoint} is omitted from the drawing and print. The order or appearance of characters may differ from the input.",
     'invalidPrintCharacter':

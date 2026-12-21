@@ -1,6 +1,6 @@
 {
   "@@locale": "en",
-  "pdfMissingGlyph": "Sheet {sheet}, object {objectId} — PDF will replace “{character}” ({codePoint}) with � because the bundled fonts lack this character.",
+  "pdfMissingGlyph": "Sheet {sheet}, object {objectId} — the bundled fonts lack “{character}” ({codePoint}). The canvas, PDF and SVG will display �.",
   "@pdfMissingGlyph": {
     "placeholders": {
       "sheet": {

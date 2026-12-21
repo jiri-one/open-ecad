@@ -1,6 +1,6 @@
 {
   "@@locale": "cs",
-  "pdfMissingGlyph": "List {sheet}, objekt {objectId} — v PDF se místo znaku „{character}“ ({codePoint}) vytiskne �, protože přibalená písma tento znak neobsahují.",
+  "pdfMissingGlyph": "List {sheet}, objekt {objectId} — znak „{character}“ ({codePoint}) není v přibalených písmech. Na plátně, v PDF a SVG se zobrazí �.",
   "@pdfMissingGlyph": {
     "placeholders": {
       "sheet": {

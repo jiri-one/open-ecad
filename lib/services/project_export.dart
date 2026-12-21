@@ -2,6 +2,7 @@
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
 import 'dart:convert';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'dart:typed_data' show BytesBuilder;
 
@@ -124,16 +125,16 @@ class ProjectExportService {
         slice.reset();
       }
     }
-    final regular = pw.Font.ttf(fonts.regular);
-    final bold = pw.Font.ttf(fonts.bold);
+    final regular = PositionedPdfFont(fonts.regular);
+    final bold = PositionedPdfFont(fonts.bold);
     final document = pw.Document(
-      title: project.name,
-      subject: project.description,
+      title: visibleDrawingText(project.name),
+      subject: visibleDrawingText(project.description),
       creator: 'Open ECAD',
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
     );
     final resources = _PrintResources(options, document.document);
-    final pdfFonts = _PdfFonts(document.document, fonts, regular, bold);
+    final pdfFonts = _PdfFonts(fonts, regular, bold);
     for (final page in pages) {
       if (slice.elapsedMilliseconds >= 12) {
         await Future<void>.delayed(Duration.zero);
@@ -170,7 +171,7 @@ class ProjectExportService {
           context.document.outline.add(
             SheetBookmark(
               context.document,
-              title: '${page.number} · ${page.sheet.name}',
+              title: visibleDrawingText('${page.number} · ${page.sheet.name}'),
               dest: context.page,
             ),
           );
@@ -180,6 +181,7 @@ class ProjectExportService {
       );
       output.generate(document);
       output.postProcess(document);
+      pdfFonts.endPage();
     }
     return document.document.save();
   }
@@ -804,7 +806,7 @@ class _PageRenderer {
           '${element.dash.isEmpty ? '' : ' stroke-dasharray="${element.dash.map(_n).join(' ')}"'}/>',
         );
       case DrawingKind.text:
-        final lines = element.text.split('\n');
+        final lines = visibleDrawingText(element.text).split('\n');
         final measurements = [
           for (final line in lines)
             _measureFlutterText(line, element.bold, element.fontSize),
@@ -867,10 +869,11 @@ class _PageRenderer {
   static _TextMeasure _measureFlutterText(String text, bool bold, double size) {
     final painter = TextPainter(
       text: TextSpan(
-        text: text.isEmpty ? ' ' : text,
+        text: printedText(text.isEmpty ? ' ' : text),
         style: TextStyle(
           fontFamily: 'NotoSans',
           fontFamilyFallback: ExportFonts.fallback,
+          fontFeatures: ExportFonts.features,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           height: 1,
@@ -943,8 +946,7 @@ String _svgStart(double width, double height, {String unit = ''}) {
 
 String _n(num value) =>
     value.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), '');
-String _xml(String value) => value
-    .replaceAll(RegExp(r'[\x00-\x08\x0b\x0c\x0e-\x1f]'), '')
+String _xml(String value) => visibleDrawingText(value)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
