@@ -12,6 +12,8 @@ enum ReadabilityKind {
   outside,
   small,
   belowFloor,
+  covered,
+  clipped,
 }
 
 class ReadabilityIssue {
@@ -21,19 +23,24 @@ class ReadabilityIssue {
     this.other,
     this.size,
     this.omission,
+    this.removed = false,
   });
   final ReadabilityKind kind;
   final String item;
   final String? other;
   final double? size;
   final CoreText? omission;
+  final bool removed;
   String get _sizeLabel => l10n.drawingUnitCount((size! * 10).round() / 10);
   DiagnosticSeverity get severity =>
       kind == ReadabilityKind.belowFloor
           ? DiagnosticSeverity.error
           : DiagnosticSeverity.warning;
 
-  String get message => switch (kind) {
+  String get message => removed ? l10n.printOmission(_reason) : _reason;
+  String get _reason => switch (kind) {
+    ReadabilityKind.covered => l10n.printCovered(item, other!),
+    ReadabilityKind.clipped => l10n.printClipped(item),
     ReadabilityKind.omitted => l10n.sheet(
       other!,
       '$item · ${omission!.render()}',
@@ -78,11 +85,11 @@ List<ReadabilityIssue> checkReadability(
   double minimum = 8,
   double floor = 5,
 }) =>
+    page?.readability ??
     _readabilitySteps(
       resolver,
       sheet,
       frame,
-      page: page,
       clearance: clearance,
       minimum: minimum,
       floor: floor,
@@ -92,7 +99,6 @@ Iterable<List<ReadabilityIssue>?> _readabilitySteps(
   ProjectResolver resolver,
   Sheet sheet,
   FrameGeometry frame, {
-  DocumentPage? page,
   double clearance = 1,
   double minimum = 8,
   double floor = 5,
@@ -106,7 +112,7 @@ Iterable<List<ReadabilityIssue>?> _readabilitySteps(
     area.height,
   ).inflate(epsilon);
   final transform = SheetTransform(sheet);
-  final minStroke = (page?.minimumWidthMm ?? 0) / transform.mmPerUnit;
+  const minStroke = 0.0;
   final title = frame.titleBlockRectMm;
   Rect? titleArea;
   if (title != null) {
@@ -148,22 +154,11 @@ Iterable<List<ReadabilityIssue>?> _readabilitySteps(
     ink.insert(_Ink(id, rect, kind, test: path?.intersects), rect);
   }
 
-  final layout = page?.schematic ?? SchematicLayout(resolver, sheet);
+  final layout = SchematicLayout(resolver, sheet);
   final guides =
       sheet.mountingView == null
           ? null
-          : page?.guides ?? CabinetGuides.forSheet(resolver, sheet);
-  if (page != null) {
-    for (final item in _printedInk(page)) {
-      yield null;
-      if (item.bounds.isEmpty) continue;
-      if (item.group != null) {
-        texts.add(item);
-      } else {
-        ink.insert(item, item.bounds);
-      }
-    }
-  }
+          : CabinetGuides.forSheet(resolver, sheet);
   for (final entry in layout.bodies.entries) {
     yield null;
     for (final rect in entry.value) {

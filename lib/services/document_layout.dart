@@ -10,6 +10,7 @@ import '../editor/spatial_index.dart';
 import 'cabinet_guides.dart';
 import 'export_fonts.dart';
 import 'export_options.dart';
+import 'export_images.dart' show printLuma;
 import 'frame_layout.dart';
 import 'graphic_text.dart';
 import 'mounting_annotations.dart';
@@ -19,12 +20,15 @@ import 'wire_strokes.dart';
 
 part 'schematic_readability.dart';
 part 'print_ink.dart';
+part 'print_composition.dart';
+part 'print_drawing.dart';
 
 class DocumentPage {
   DocumentPage._({
     required this.sheet,
     required ProjectResolver resolver,
     required this.minimumWidthMm,
+    required this.mode,
     required this.index,
     required ({PreparedFrameLayout frame, LocalizedText? error}) Function()
     prepareFrame,
@@ -34,6 +38,13 @@ class DocumentPage {
   final Sheet sheet;
   final ProjectResolver _resolver;
   final double minimumWidthMm;
+  final PrintMode mode;
+  late PrintDrawing _drawing;
+  PrintDrawing get drawing {
+    for (final _ in _prepareReadability()) {}
+    return _drawing;
+  }
+
   SchematicLayout? _schematic;
   SchematicLayout get schematic =>
       _schematic ??= SchematicLayout(
@@ -91,14 +102,15 @@ class DocumentPage {
         yield null;
       }
     }
-    for (final step in _readabilitySteps(
-      _resolver,
-      sheet,
-      frame.source.geometry,
-      page: this,
-    )) {
+    final composer = _PrintComposer(this);
+    yield* composer.compose();
+    final list = composer.drawing;
+    for (final step in _auditPrint(this, list)) {
       if (_readability != null) return;
-      if (step != null) _readability = step;
+      if (step != null) {
+        _drawing = list;
+        _readability = step;
+      }
       yield null;
     }
   }
@@ -236,7 +248,7 @@ final class ExportPreview extends ExportOptions {
 
     final timer = Stopwatch()..start();
     for (final _ in steps()) {
-      if (timer.elapsedMicroseconds < 3500) continue;
+      if (timer.elapsedMicroseconds < 3000) continue;
       await Future<void>.delayed(Duration.zero);
       if (cancelled()) return null;
       timer.reset();
@@ -253,7 +265,7 @@ DocumentLayout? _previewFor(EcadProject project, ExportOptions options) =>
         : null;
 
 typedef _CachedLayout =
-    ({ExportFonts? fonts, double width, DocumentLayout layout});
+    ({ExportFonts? fonts, double width, PrintMode mode, DocumentLayout layout});
 final _cache = Expando<_CachedLayout>();
 final _printCache = Expando<_CachedLayout>();
 
@@ -264,7 +276,11 @@ DocumentLayout layoutDocument(
   options.resolve(project, null);
   requireValidProject(project);
   return _previewFor(project, options) ??
-      _layoutDocument(project, minimumWidthMm: options.minimumWidthMm).last!;
+      _layoutDocument(
+        project,
+        minimumWidthMm: options.minimumWidthMm,
+        mode: options.mode,
+      ).last!;
 }
 
 // Frame dialogs change only frame definitions, choices and document fields.
@@ -292,6 +308,7 @@ Iterable<DocumentLayout?> prepareExportLayout(
   for (final layout in _layoutDocument(
     project,
     minimumWidthMm: options.minimumWidthMm,
+    mode: options.mode,
   )) {
     if (layout != null) {
       yield* layout._prepareFrames(ids).map((_) => null);
@@ -303,12 +320,14 @@ Iterable<DocumentLayout?> prepareExportLayout(
 Iterable<DocumentLayout?> _layoutDocument(
   EcadProject project, {
   EcadProject? reportSource,
+  PrintMode mode = PrintMode.colour,
   double minimumWidthMm = 0,
 }) sync* {
   final cache = minimumWidthMm == 0 ? _cache : _printCache;
   final cached = reportSource == null ? cache[project] : null;
   if (cached != null &&
       cached.width == minimumWidthMm &&
+      cached.mode == mode &&
       identical(cached.fonts, ExportFonts.loaded)) {
     yield cached.layout;
     return;
@@ -357,6 +376,7 @@ Iterable<DocumentLayout?> _layoutDocument(
       resolver: resolver,
       minimumWidthMm: minimumWidthMm,
       index: index,
+      mode: mode,
       report: report,
       prepareFrame: () {
         try {
@@ -396,6 +416,7 @@ Iterable<DocumentLayout?> _layoutDocument(
     cache[project] = (
       fonts: ExportFonts.loaded,
       width: minimumWidthMm,
+      mode: mode,
       layout: result,
     );
   }

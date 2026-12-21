@@ -4093,5 +4093,32 @@
       }
     }
   },
-  "copyMountingOnly": "Copy mounting items and paste them at their original coordinates on the selected mounting surface."
+  "copyMountingOnly": "Copy mounting items and paste them at their original coordinates on the selected mounting surface.",
+  "printOmission": "Item omitted. {reason}",
+  "@printOmission": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "printCovered": "Text {item} is covered by the fill of {other}.",
+  "@printCovered": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "printClipped": "Text {item} would be clipped at the print boundary.",
+  "@printClipped": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
+  }
 }

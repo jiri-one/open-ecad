@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/semantics.dart';
 import 'app/controller.dart';
 import 'services/interface_preferences.dart';
+import 'services/export_fonts.dart';
 import 'app/workspace.dart';
 import 'services/startup_options.dart';
 import 'services/desktop_window.dart';
@@ -22,6 +23,7 @@ Future<void> main(List<String> args) async {
     startupProjectPath: options.projectPath,
     startupError: options.error,
   );
+  await ExportFonts.load();
   runApp(OpenEcadApp(controller: controller));
   unawaited(initialization);
 }

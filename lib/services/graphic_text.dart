@@ -4,6 +4,8 @@ import 'dart:math' as math;
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/widgets.dart';
 
+import 'export_fonts.dart';
+
 class TextMeasure {
   const TextMeasure(this.width, this.lineHeight, this.ascent);
   final double width;
@@ -17,6 +19,7 @@ TextMeasure measureGraphicText(String text, bool bold, double size) {
       text: text.isEmpty ? ' ' : text,
       style: TextStyle(
         fontFamily: 'NotoSans',
+        fontFeatures: printFeatures,
         fontSize: size,
         fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
         height: 1,

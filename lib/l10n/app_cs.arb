@@ -1962,5 +1962,8 @@
   "keepOpenings": "Přenést na plochu",
   "railOpenings": "Lišta „{rail}“ má vlastní otvory. Co s nimi po odebrání lišty?",
   "massIncludedIn": "Hmotnost je zahrnuta v sestavě {part}",
-  "copyMountingOnly": "Montážní prvky lze kopírovat a vložit v původních souřadnicích na vybranou montážní plochu."
+  "copyMountingOnly": "Montážní prvky lze kopírovat a vložit v původních souřadnicích na vybranou montážní plochu.",
+  "printOmission": "Prvek je vynechaný. {reason}",
+  "printCovered": "Text {item} zakrývá výplň objektu {other}.",
+  "printClipped": "Text {item} by se ořízl na hranici tiskové plochy."
 }

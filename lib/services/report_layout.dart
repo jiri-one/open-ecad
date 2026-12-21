@@ -25,6 +25,7 @@ TextPainter reportTextPainter(
     text: text,
     style: TextStyle(
       fontFamily: 'NotoSans',
+      fontFeatures: printFeatures,
       fontSize: size,
       fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
       color: color,

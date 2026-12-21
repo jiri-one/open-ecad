@@ -540,8 +540,8 @@ void _switches(_Builder b) {
     ..rect(-3, -1, 11, 6)
     ..line(-3, 6, 11, -1)
     ..row(-4, ['+', '-'], from: -1)
-    ..text(1, 4, 'p', 1.8)
-    ..text(8, 2, 'I', 1.8);
+    ..text(0, 1.3, 'p', 1.8)
+    ..text(8, 3.5, 'I', 1.8);
   add(DeviceKind.transmitter, 'B');
   b
     ..line(0, -4, 0, -3)

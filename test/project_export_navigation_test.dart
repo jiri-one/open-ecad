@@ -632,40 +632,53 @@ void main() {
     },
   );
 
-  test('PDF clips clickable labels at the page edge', () async {
-    final source = _project();
-    final first = source.pages.first;
-    final marker = first.continuations.first;
-    final width =
-        SchematicLayout(
-          ProjectResolver(source),
-          first,
-        ).markerLabels[marker.id]!.referenceBounds.width;
-    final project = source.copyWith(
-      pages: [
-        first.copyWith(
-          continuations: [
-            marker.copyWith(
-              referenceAnchor: marker.labelTransform.toLocal(
-                Vec2(1198 + width / 2, 200),
+  test(
+    'a clipped reference leaves neither a partial value nor a clickable PDF area',
+    () async {
+      final source = _project();
+      final first = source.pages.first;
+      final marker = first.continuations.first;
+      final width =
+          SchematicLayout(
+            ProjectResolver(source),
+            first,
+          ).markerLabels[marker.id]!.referenceBounds.width;
+      final project = source.copyWith(
+        pages: [
+          first.copyWith(
+            continuations: [
+              marker.copyWith(
+                referenceAnchor: marker.labelTransform.toLocal(
+                  Vec2(1198 + width / 2, 200),
+                ),
               ),
-            ),
-            ...first.continuations.skip(1),
-          ],
+              ...first.continuations.skip(1),
+            ],
+          ),
+          ...source.pages.skip(1),
+        ],
+      );
+      final pdf = _PdfNavigation(await exporter.pdf(project));
+      expect(
+        pdf.links.where((l) => l.page == 0 && l.target == 'peer'),
+        isEmpty,
+      );
+      final page = layoutDocument(project).pages.first;
+      expect(
+        page.readability.any(
+          (i) =>
+              i.kind == ReadabilityKind.clipped &&
+              i.removed &&
+              i.item == marker.id,
         ),
-        ...source.pages.skip(1),
-      ],
-    );
-    final pdf = _PdfNavigation(await exporter.pdf(project));
-    final link = pdf.links.singleWhere(
-      (l) => l.page == 0 && l.target == 'peer',
-    );
-    expect(
-      link.rect.right,
-      closeTo(first.paperSizeMm.width * PdfPageFormat.mm, .001),
-    );
-    expect(link.rect.width, lessThan(2));
-  });
+        isTrue,
+      );
+      expect(
+        exporter.svg(project, sheetId: first.id),
+        isNot(contains('data-continuation="peer"')),
+      );
+    },
+  );
 
   test(
     'mounting and terminal plans link exact labels to designated schematic identities',

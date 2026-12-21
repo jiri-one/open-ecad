@@ -1,47 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'project_export.dart';
 
-enum _SvgId { frame, viewport, mark }
-
 class _PrintResources {
   _PrintResources(this.options, [this.document]);
 
   final ExportOptions options;
-  int _nextId = 0;
-  String svgId(int page, _SvgId kind) => 'p${page}_${kind.name}_${_nextId++}';
-
   final PdfDocument? document;
   final _svgImages = <String, String>{};
   final _pdfImages = <String, PdfImage>{};
-  final _greys = <String, String>{};
-
-  bool get monochrome => options.mode == PrintMode.monochrome;
-
-  static int _tone(String colour) {
-    final rgb = int.parse(colour.substring(1), radix: 16);
-    return printLuma(rgb >> 16, (rgb >> 8) & 255, rgb & 255);
-  }
-
-  String ink(String colour) => switch (options.mode) {
-    PrintMode.colour => colour,
-    PrintMode.monochrome => '#000000',
-    PrintMode.grayscale => _greys.putIfAbsent(colour, () {
-      final grey = _tone(colour);
-      return '#${grey.toRadixString(16).padLeft(2, '0') * 3}';
-    }),
-  };
-
-  String fill(String colour, {bool background = false, bool outlined = false}) {
-    if (!monochrome) return ink(colour);
-    // Keep dark labels legible against pale panels without losing solid marks.
-    if (background ||
-        colour.toLowerCase() == '#ffffff' ||
-        outlined && _tone(colour) >= 224) {
-      return '#ffffff';
-    }
-    return '#000000';
-  }
-
   String svgImage(String data) =>
       _svgImages.putIfAbsent(data, () => svgPrintImage((data, options.mode)));
 

@@ -328,7 +328,7 @@ void _loads(_Builder b) {
   const five = ['L1', 'L2', 'L3', 'N', 'PE'];
   b
     ..arc(16, 2, 18, 0, 180)
-    ..text(16, -1.5, '3~', 2.5)
+    ..text(12, -1.5, '3~', 2.5)
     ..row(-4, five);
   for (final x in [0.0, 8.0, 16.0, 24.0, 32.0]) {
     b.line(x, -4, x, x == 16 ? 6 : 4);

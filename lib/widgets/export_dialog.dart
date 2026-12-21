@@ -21,10 +21,35 @@ Future<void> showExportDialog(
   final source = app.project;
   if (ExportFonts.loaded == null) await ExportFonts.load();
   if (!context.mounted || !identical(source, app.project)) return;
-  final options = await showDialog<ExportOptions>(
+  final navigator = Navigator.of(context, rootNavigator: true);
+  if (!navigator.mounted) return;
+  final sheet = app.sheet;
+  var cancelled = false;
+  final route = DialogRoute<ExportOptions>(
     context: context,
-    builder: (_) => ExportDialog(project: source, current: app.sheet, pdf: pdf),
+    themes: InheritedTheme.capture(from: context, to: navigator.context),
+    builder:
+        (_) => ExportDialog(
+          project: source,
+          current: sheet,
+          pdf: pdf,
+          cancelled: () => cancelled || !identical(app.project, source),
+        ),
   );
+  void checkSource() {
+    if (identical(app.project, source) || cancelled) return;
+    cancelled = true;
+    if (route.isActive) navigator.removeRoute(route);
+  }
+
+  app.addListener(checkSource);
+  final ExportOptions? options;
+  try {
+    options = await navigator.push(route);
+  } finally {
+    cancelled = true;
+    app.removeListener(checkSource);
+  }
   if (options != null && context.mounted && identical(source, app.project)) {
     await app.exportProject(pdf: pdf, options: options);
   }
@@ -38,10 +63,12 @@ class ExportDialog extends StatefulWidget {
     required this.project,
     required this.current,
     required this.pdf,
+    this.cancelled,
   });
   final EcadProject project;
   final Sheet current;
   final bool pdf;
+  final bool Function()? cancelled;
 
   @override
   State<ExportDialog> createState() => _ExportDialogState();
@@ -77,11 +104,24 @@ class _ExportDialogState extends State<ExportDialog> {
   String? failure;
   ExportPreview? preview;
   int _request = 0;
+  bool _building = true;
 
   @override
   void initState() {
     super.initState();
-    _prepare();
+    if (widget.cancelled == null) {
+      _building = false;
+      _prepare();
+      return;
+    }
+    // Give the first frame and input a turn before laying out the choices.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Timer(const Duration(milliseconds: 16), () {
+        if (!mounted || widget.cancelled?.call() == true) return;
+        setState(() => _building = false);
+        _prepare();
+      });
+    });
   }
 
   @override
@@ -125,7 +165,8 @@ class _ExportDialogState extends State<ExportDialog> {
   }
 
   Future<void> _finish(int request, ExportOptions options) async {
-    bool cancelled() => !mounted || request != _request;
+    bool cancelled() =>
+        !mounted || request != _request || widget.cancelled?.call() == true;
     try {
       final result = await ExportPreview.prepare(
         widget.project,
@@ -191,6 +232,33 @@ class _ExportDialogState extends State<ExportDialog> {
         ready == null &&
         failure == null &&
         (scope != _Scope.selection || selected.isNotEmpty);
+    final cancel = TextButton(
+      onPressed: () => Navigator.pop(context),
+      child: Text(l10n.cancel),
+    );
+    final confirm = FilledButton(
+      onPressed: ready == null ? null : () => Navigator.pop(context, ready),
+      child: Text(l10n.exportConfirm),
+    );
+    if (_building) {
+      return Dialog(
+        elevation: 0,
+        child: SizedBox(
+          width: 508,
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Row(
+              children: [
+                Expanded(child: Text(l10n.checkingProject)),
+                cancel,
+                const SizedBox(width: 8),
+                confirm,
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return AlertDialog(
       title: Text(widget.pdf ? l10n.exportPdf : l10n.exportSvg),
       content: SizedBox(
@@ -280,14 +348,8 @@ class _ExportDialogState extends State<ExportDialog> {
               Text('${l10n.layoutWarnings} (${warnings.length})'),
             ],
           ),
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(l10n.cancel),
-        ),
-        FilledButton(
-          onPressed: ready == null ? null : () => Navigator.pop(context, ready),
-          child: Text(l10n.exportConfirm),
-        ),
+        cancel,
+        confirm,
       ],
     );
   }

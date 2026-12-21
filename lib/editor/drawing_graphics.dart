@@ -143,6 +143,40 @@ class DrawingVisual {
     return element.stroke != null && _ink!.near(point, tolerance);
   }
 
+  // Gaps remain selectable in the editor but carry no ink on paper.
+  DrawingVisual? printedStroke() {
+    if (element.dash.isEmpty) return this;
+    final path = _dashed._dashes;
+    if (path == null) return this;
+    final parts = <PathSegment>[];
+    void add(PathVerb verb, Offset p) {
+      parts.add(PathSegment(verb: verb, points: [Vec2(p.dx, p.dy)]));
+    }
+
+    for (final m in path.computeMetrics()) {
+      if (m.length == 0) continue;
+      Offset at(double t) => m.getTangentForOffset(t)!.position;
+      void trace(double start, Offset a, double end, Offset b, int depth) {
+        final length = end - start;
+        if (depth >= 12 || length * length - (b - a).distanceSquared <= .04) {
+          add(PathVerb.lineTo, b);
+          return;
+        }
+        final t = (start + end) / 2;
+        final mid = at(t);
+        trace(start, a, t, mid, depth + 1);
+        trace(t, mid, end, b, depth + 1);
+      }
+
+      final first = at(0);
+      add(PathVerb.moveTo, first);
+      trace(0, first, m.length, at(m.length), 0);
+    }
+    return parts.isEmpty
+        ? null
+        : DrawingVisual(element.copyWith(path: parts, dash: const []));
+  }
+
   bool intersects(Rect area) {
     if (element.opacity == 0 || !touches(inkBounds, area)) return false;
     if (_decorations.any((part) => part.intersects(area))) return true;
