@@ -268,6 +268,39 @@ class _StripDialogState extends State<_StripDialog> {
     ],
   );
 
+  Widget _contactCounts(TerminalTier tier) {
+    final summary = l10n.terminalContactStats(
+      tier.occupied,
+      tier.contacts.length,
+      tier.wireEnds,
+    );
+    final details = tier.contacts
+        .map((c) => l10n.terminalContactCount(c.label, c.wireEnds))
+        .join('\n');
+    return Tooltip(
+      message: details,
+      child: TextButton(
+        key: ValueKey('terminal-contacts-${tier.function.id}'),
+        onPressed:
+            () => showDialog<void>(
+              context: context,
+              builder:
+                  (context) => AlertDialog(
+                    title: Text(summary),
+                    content: SingleChildScrollView(child: Text(details)),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(l10n.close),
+                      ),
+                    ],
+                  ),
+            ),
+        child: Text(summary),
+      ),
+    );
+  }
+
   Widget _tier(TerminalBody body, TerminalTier tier) => Padding(
     padding: const EdgeInsets.only(left: 10, bottom: 6),
     child: Wrap(
@@ -296,18 +329,7 @@ class _StripDialogState extends State<_StripDialog> {
         if (tier.contacts.isEmpty)
           Text(l10n.terminalNoContacts)
         else
-          Tooltip(
-            message: tier.contacts
-                .map((c) => l10n.terminalContactCount(c.label, c.wireEnds))
-                .join('\n'),
-            child: Text(
-              l10n.terminalContactStats(
-                tier.occupied,
-                tier.contacts.length,
-                tier.wireEnds,
-              ),
-            ),
-          ),
+          _contactCounts(tier),
         for (final o in tier.occurrences)
           TextButton(
             onPressed: () {
@@ -336,7 +358,7 @@ class _StripDialogState extends State<_StripDialog> {
                   },
           icon: const Icon(Icons.add_location_alt_outlined),
         ),
-        if (tier.occurrences.isEmpty && body.levels.length > 1)
+        if (!tier.inUse && body.levels.length > 1)
           IconButton(
             tooltip: l10n.terminalRemoveLevel,
             icon: const Icon(Icons.remove_circle_outline),

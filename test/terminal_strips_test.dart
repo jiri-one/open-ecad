@@ -3,6 +3,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
@@ -39,6 +40,87 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets(
+    'a level in a draft cannot be removed and its contacts stay out of the analysis',
+    (tester) async {
+      final e = ProjectEngine(terminalProject(const {'base': Vec2(200, 300)}));
+      e.execute(
+        TerminalStripIndex(
+          e.project,
+        ).addLevel('component_base', 2).commandsFor(e.project),
+      );
+      final upper = e.project.components.single.electrical!.functions.last;
+      final draft = Sheet(
+        id: 'draftPage',
+        number: '2',
+        name: 'Draft',
+        profileId: 'draft',
+        devices: [
+          Device(
+            id: 'upper',
+            componentId: 'component_base',
+            functionId: upper.id,
+            position: const Vec2(300, 300),
+            symbol: TerminalSymbolSpec(
+              terminalId: upper.terminalIds.single,
+              sides: const {PortSide.top, PortSide.bottom},
+            ),
+          ),
+        ],
+      );
+      final p = e.project.copyWith(
+        pages: [...e.project.pages, draft],
+        sheetProfiles: const [
+          SheetProfile(
+            id: 'draft',
+            name: 'Draft',
+            base: SheetType.multiLine,
+            analysed: false,
+          ),
+        ],
+      );
+      await mountEditor(tester, p);
+      await _tap(tester, find.text(l10n.devices).first);
+      await _tap(tester, _key('terminal-strips'));
+      expect(find.text(l10n.terminalNoContacts), findsOneWidget);
+      expect(find.byTooltip(l10n.terminalRemoveLevel), findsNothing);
+      final index = TerminalStripIndex(p);
+      expect(index.layouts.single.levels.last.inUse, isTrue);
+      expect(
+        () => index.removeLevel('component_base', upper.id),
+        throwsA(isA<EcadException>()),
+      );
+    },
+  );
+
+  testWidgets('the keyboard opens and dismisses individual contact counts', (
+    tester,
+  ) async {
+    final app = await _open(tester);
+    final tier = TerminalStripIndex(app.project).layouts.single.levels.first;
+    final button = _key('terminal-contacts-${tier.function.id}');
+    bool focused() =>
+        FocusManager.instance.primaryFocus?.context
+            ?.findAncestorWidgetOfExactType<TextButton>()
+            ?.key ==
+        ValueKey('terminal-contacts-${tier.function.id}');
+    expect(button, findsOneWidget);
+    for (var i = 0; i < 30 && !focused(); i++) {
+      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+      await tester.pumpAndSettle();
+    }
+    expect(focused(), isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    final details = tier.contacts
+        .map((c) => l10n.terminalContactCount(c.label, c.wireEnds))
+        .join('\n');
+    expect(find.text(details), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.text(details), findsNothing);
+    expect(app.undoHistory, isEmpty);
+  });
   testWidgets(
     'a level change edits the existing symbol and its references in one step',
     (tester) async {

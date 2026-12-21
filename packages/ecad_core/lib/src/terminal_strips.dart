@@ -17,6 +17,7 @@ final class TerminalTier {
     this.key,
     List<TerminalContact> contacts,
     List<DeviceOccurrence> occurrences,
+    this.inUse,
   ) : contacts = List.unmodifiable(contacts),
       occurrences = List.unmodifiable(occurrences);
 
@@ -25,6 +26,7 @@ final class TerminalTier {
   final String key;
   final List<TerminalContact> contacts;
   final List<DeviceOccurrence> occurrences;
+  final bool inUse;
   int get occupied => contacts.where((c) => c.wireEnds != 0).length;
   int get wireEnds => contacts.fold(0, (n, c) => n + c.wireEnds);
 }
@@ -187,11 +189,14 @@ final class TerminalStripIndex {
     final resolver = ProjectResolver(project);
     final appearances = <String, List<DeviceOccurrence>>{};
     final ends = <TerminalRef, int>{};
+    final used = <String>{};
     for (final sheet in project.pages) {
-      if (!project.analyses(sheet)) continue;
+      final analysed = project.analyses(sheet);
       var wired = false;
       for (final d in sheet.devices) {
         if (resolver.components[d.componentId]?.terminal == null) continue;
+        used.add(d.functionId);
+        if (!analysed) continue;
         (appearances[d.functionId] ??= []).add((sheet: sheet, device: d));
         if (d.mode == OccurrenceMode.wiring) wired = true;
       }
@@ -224,6 +229,7 @@ final class TerminalStripIndex {
         contacts.values.toList()
           ..sort((a, b) => naturalCompare(a.label, b.label)),
         occurrences,
+        used.contains(f.id),
       );
     }
 
@@ -458,13 +464,15 @@ final class TerminalStripIndex {
   }
 
   TerminalStripEdit removeLevel(String id, String functionId) {
-    final c = body(id).component;
+    final item = body(id);
+    final c = item.component;
     final model = c.electrical!;
-    final f = model.functionById(functionId) ?? (throw _targetError);
-    if (model.functions.length == 1 ||
-        project.pages.any(
-          (s) => s.devices.any((d) => d.functionId == functionId),
-        )) {
+    final tier = item.levels.firstWhere(
+      (l) => l.function.id == functionId,
+      orElse: () => throw _targetError,
+    );
+    final f = tier.function;
+    if (model.functions.length == 1 || tier.inUse) {
       throw const EcadException(
         Msg.terminalLevelInUse,
         code: 'terminal_level_in_use',

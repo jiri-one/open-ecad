@@ -603,6 +603,23 @@ class SheetTransform {
   }
 }
 
+bool visibleInMountingView(RectUnits boundsMm, Sheet sheet) {
+  final view = sheet.mountingView!;
+  final transform = MountingTransform(sheet, view);
+  final topLeft = transform.toMountingMm(view.viewport.topLeft);
+  final bottomRight = transform.toMountingMm(
+    Vec2(
+      view.viewport.x + view.viewport.width,
+      view.viewport.y + view.viewport.height,
+    ),
+  );
+  const toleranceMm = 1e-8;
+  return boundsMm.x < bottomRight.x - toleranceMm &&
+      boundsMm.x + boundsMm.width > topLeft.x + toleranceMm &&
+      boundsMm.y < bottomRight.y - toleranceMm &&
+      boundsMm.y + boundsMm.height > topLeft.y + toleranceMm;
+}
+
 class MountingTransform {
   MountingTransform(Sheet sheet, this.view) : paper = SheetTransform(sheet);
   final SheetTransform paper;

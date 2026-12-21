@@ -69,6 +69,11 @@ class SchematicSelection {
     final selected = devices.map((d) => d.id).toSet();
     final full = {
       ...requiredComponents,
+      // Every wired level belongs to the physical terminal even when the main symbol is elsewhere.
+      for (final d in devices)
+        if (d.mode == OccurrenceMode.wiring &&
+            resolver.components[d.componentId]?.terminal != null)
+          d.componentId,
       for (final id in ids)
         if (selected.contains(resolver.mainOccurrence(id)?.device.id)) id,
     };

@@ -62,6 +62,190 @@ ProjectEngine _twoLevels() {
 
 void main() {
   test(
+    'copying a wired level without its main symbol keeps one installed body',
+    () {
+      final base = _twoLevels().project;
+      final sheet = base.pages.single;
+      final part = base.components.single;
+      final source = base.copyWith(
+        components: [
+          part.copyWith(
+            articleId: _article.id,
+            terminal: part.terminal!.copyWith(
+              installedReserve: true,
+              order: 30,
+            ),
+          ),
+        ],
+        pages: [
+          sheet.copyWith(devices: [sheet.devices.first]),
+          Sheet(
+            id: 'second',
+            name: 'Upper',
+            number: '2',
+            devices: [sheet.devices.last],
+          ),
+        ],
+      );
+      requireValidProject(source);
+      final upper = source.pages.last;
+      expect(
+        ProjectResolver(source).mainOccurrence(part.id)!.sheet.id,
+        sheet.id,
+      );
+      final selection = SchematicSelection.capture(source, upper, {'upper'});
+      final target = terminalProject({});
+      final page = target.pages.single;
+      final template = SheetTemplates.capture(source, upper, 'Upper');
+      final copied = ProjectEngine(target)..execute(
+        SheetTemplates.copyContents(
+          target,
+          template.sheet,
+          Sheet(id: 'copy', name: 'Copy', number: '2'),
+          origin: template.content,
+          sameDocument: false,
+        ),
+      );
+      for (final p in [
+        selection.prepareCopy(target, page, sameDocument: false).preview,
+        selection.prepareBlock(target, page, sameDocument: false).preview,
+        copied.project,
+      ]) {
+        final row = TerminalStripIndex(p).layouts.single;
+        expect(row.bodies.single.assignment.order, 30);
+        expect(row.reserves, 1);
+        expect(row.knownWidthMm, 5.2);
+        expect(
+          row.levels.last.occurrences.single.device.mode,
+          OccurrenceMode.wiring,
+        );
+        expect(buildBom(p).articles.single.installed.knownBaseUnits, 1);
+      }
+      final reference = upper.copyWith(
+        devices: [
+          upper.devices.single.copyWith(mode: OccurrenceMode.reference),
+        ],
+      );
+      final ref = source.copyWith(pages: [source.pages.first, reference]);
+      final aux =
+          SchematicSelection.capture(ref, reference, {
+            'upper',
+          }).data.components.single;
+      expect(aux.auxiliaryOnly, isTrue);
+      expect(aux.articleId, isNull);
+    },
+  );
+
+  final lockedSheet = throwsA(
+    isA<EcadException>().having((e) => e.code, 'code', 'locked_sheet'),
+  );
+  test(
+    'visible mounting labels protect terminal numbers on locked cabinet sheets',
+    () {
+      final source = _twoLevels().project;
+      final part = source.components.single;
+      final cabinet = Sheet(
+        id: 'cabinet',
+        name: 'Mounting',
+        number: '2',
+        locked: true,
+        type: SheetType.cabinetLayout,
+        mountingView: const MountingView(
+          layoutId: 'rail',
+          viewport: RectUnits(x: 0, y: 0, width: 800, height: 650),
+        ),
+      );
+      final p = source.copyWith(
+        pages: [...source.pages, cabinet],
+        components: [
+          part.copyWith(
+            mountingSizeOverrideMm: const DimensionsMm(width: 6, height: 20),
+          ),
+        ],
+        mountingLayouts: [
+          MountingLayout(
+            id: 'rail',
+            name: 'Rail',
+            widthMm: 160,
+            heightMm: 150,
+            placements: [
+              MountingPlacement(
+                id: 'mounted',
+                componentId: part.id,
+                centerMm: const Vec2(25, 30),
+              ),
+            ],
+          ),
+        ],
+      );
+      final e = ProjectEngine(p);
+      expect(() => e.index.renumber('strip'), lockedSheet);
+      expect(() => e.index.updateBody(part.id, stripId: 'empty'), lockedSheet);
+      expect(e.canUndo, isFalse);
+      e.apply(
+        e.index.changeLevel(part.id, part.electrical!.functions.last.id, 3),
+      );
+      expect(e.row.levels.last.key, '7@3');
+    },
+  );
+
+  test(
+    'locked continuation labels protect a remote terminal only when the rendered text changes',
+    () {
+      final source = _twoLevels().project;
+      final part = source.components.single;
+      final f = part.electrical!.functions.last;
+      const target = ContinuationMarker(
+        id: 'target',
+        linkId: 'line',
+        position: Vec2(500, 150),
+        direction: PortSide.bottom,
+      );
+      final page = source.pages.single.copyWith(
+        continuations: [target],
+        wires: [
+          Wire(
+            id: 'w',
+            from: const ContinuationRef(markerId: 'target'),
+            to: const TerminalRef(deviceId: 'upper', portId: 'top'),
+          ),
+        ],
+      );
+      for (final format in ['{device}', '{device.short}', '{page}']) {
+        final marker = ContinuationMarker(
+          id: 'remote',
+          linkId: 'line',
+          position: const Vec2(220, 170),
+          direction: PortSide.bottom,
+          referenceFormat: format,
+        );
+        final p = source.copyWith(
+          continuationLinks: const [ContinuationLink(id: 'line', label: 'S1')],
+          pages: [
+            page,
+            Sheet(
+              id: 'other',
+              name: 'Other',
+              number: '2',
+              locked: true,
+              continuations: [marker],
+            ),
+          ],
+        );
+        final e = ProjectEngine(p);
+        if (format == '{page}') {
+          e.apply(e.index.changeLevel(part.id, f.id, 3));
+          expect(e.row.levels.last.key, '7@3');
+        } else {
+          expect(() => e.index.changeLevel(part.id, f.id, 3), lockedSheet);
+          expect(() => e.index.renumber('strip'), lockedSheet);
+          expect(e.project, same(p));
+        }
+      }
+    },
+  );
+
+  test(
     'renumbering fixes a new body between ordered neighbours before labels change',
     () {
       final p = _row(['20', '10', '15', 'N']);
