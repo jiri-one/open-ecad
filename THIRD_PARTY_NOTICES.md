@@ -63,7 +63,7 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, device numbering, drawing
+references, main occurrence selection, structure, device numbering, properties, drawing
 and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
@@ -72,6 +72,7 @@ the repository root.
 
 | File | Source in OpenECraft | Adaptation |
 | --- | --- | --- |
+| `test/device_properties_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/properties.rs` (232), `crates/openecraft-core/src/search/tests.rs` (5–48, 98) | Inherited values, per-axis overrides, Unicode and whole-word search, shared components and locked sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
 | `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |

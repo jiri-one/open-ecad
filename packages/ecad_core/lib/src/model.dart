@@ -34,6 +34,8 @@ abstract final class ProjectLimits {
   static const maxPages = 10000;
   static const maxArticles = 20000;
   static const maxComponents = 20000;
+  static const maxComponentDescription = 8192;
+  static const maxComponentLocation = 200;
   static const maxTerminals = 100000;
   static const maxTerminalReferences = 1000000;
   static const maxPorts = 100000;
