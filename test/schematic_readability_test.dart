@@ -229,8 +229,14 @@ void main() {
     ).copyWith(labels: DeviceLabels(caption: const Vec2(-500, 0)));
     final project = _project([], devices: [d]);
     final page = layoutDocument(project).pages.single;
-    expect(page.readability.single.kind, ReadabilityKind.outside);
-    expect(page.diagnostics, [l10n.objectsOutsideTheUsableFrameAreaCheck(1)]);
+    expect(page.readability.map((i) => i.kind), [
+      ReadabilityKind.outside,
+      ReadabilityKind.clipped,
+    ]);
+    expect(page.diagnostics, [
+      l10n.objectsOutsideTheUsableFrameAreaCheck(1),
+      l10n.sheet(page.number, l10n.printOmission(l10n.printClipped('a'))),
+    ]);
     expect(
       SchematicLayout(
         ProjectResolver(project),

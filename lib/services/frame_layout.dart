@@ -7,6 +7,8 @@ import 'package:flutter/foundation.dart' show ChangeNotifier, Listenable;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:flutter/painting.dart';
 
+import 'export_fonts.dart';
+
 class PreparedFrameLayout {
   PreparedFrameLayout(
     this.source,
@@ -111,6 +113,7 @@ TextPainter _painterFor(String text, double size, bool bold, Color color) =>
         text: text,
         style: TextStyle(
           fontFamily: 'NotoSans',
+          fontFeatures: printFeatures,
           fontSize: size,
           fontWeight: bold ? FontWeight.w600 : FontWeight.w400,
           color: color,
@@ -248,13 +251,22 @@ PreparedFrameLayout prepareFrameLayout(FrameLayout frame) {
         box.y + math.max(0, (box.height - wrapped.length * metrics.height) / 2);
     for (var i = 0; i < wrapped.length; i++) {
       final value = wrapped[i];
-      final left =
+      var left =
           box.x +
           switch (field.align) {
             FrameTextAlign.left => 0.0,
             FrameTextAlign.center => (box.width - metrics.width(value)) / 2,
             FrameTextAlign.right => box.width - metrics.width(value),
           };
+      if (ExportFonts.loaded != null) {
+        final glyphs = PrintRun(value, field.bold, fontSize).boxes;
+        if (glyphs.isNotEmpty) {
+          final ink = glyphs.reduce((a, b) => a.expandToInclude(b));
+          final min = clip.left - ink.left;
+          final max = clip.right - ink.right;
+          if (min <= max) left = left.clamp(min, max).toDouble();
+        }
+      }
       final y = top + i * metrics.height;
       lines.add(
         PreparedFrameLine(

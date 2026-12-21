@@ -70,7 +70,7 @@ void main() {
         addTearDown(() => Languages.current = previous);
         Languages.current = language;
         final p = _framed().copyWith(documentLanguage: language);
-        for (final width in [0.0, ...ExportOptions.minimumWidthsMm, .51]) {
+        for (final width in [0.0, ...ExportOptions.minimumWidthsMm, .51, .61]) {
           final options = ExportOptions(minimumWidthMm: width);
           final page = layoutDocument(p, options: options).pages.single;
           final fields = page.frame.lines.where(
@@ -82,14 +82,17 @@ void main() {
           );
           expect(
             issues.map((i) => i.item),
-            unorderedEquals(width > .50 ? ['identity', 'margin'] : <String>[]),
+            unorderedEquals(width >= .61 ? ['margin'] : <String>[]),
             reason: '$width',
           );
           for (final id in ['margin', 'identity']) {
-            final message = l10n.sheet('42', l10n.textOnFrameLine(id));
+            final message = l10n.sheet(
+              '42',
+              l10n.printOmission(l10n.textOnFrameLine(id)),
+            );
             expect(
               page.diagnostics.where((m) => m == message),
-              hasLength(width > .50 ? 1 : 0),
+              hasLength(width >= .61 && id == 'margin' ? 1 : 0),
             );
           }
           if (width != .50 && width != .70) continue;
@@ -97,7 +100,13 @@ void main() {
           final svg = service.svg(p, options: options);
           final pdf = await service.pdf(p, options: options);
           for (final line in ['I 7', 'I 8', 'Note', 'Two']) {
-            expect(svg, contains('>$line</text>'));
+            final visible = width == .50 || line.startsWith('I');
+            expect(
+              svg,
+              visible
+                  ? contains('>$line</text>')
+                  : isNot(contains('>$line</text>')),
+            );
           }
           if (width == .50 && Platform.environment['ECAD_PDF_PYTHON'] != null) {
             List<double> bounds(Rect r) => [
@@ -168,7 +177,7 @@ void main() {
     (tester) async {
       await tester.binding.setSurfaceSize(const Size(960, 640));
       addTearDown(() => tester.binding.setSurfaceSize(null));
-      final project = _framed();
+      final project = _framed(inset: .1);
       final on = project.pages.single;
       final clean = Sheet(
         id: 'empty',
@@ -235,7 +244,9 @@ void main() {
       await tester.pumpAndSettle();
       for (final id in ['margin', 'identity']) {
         expect(
-          find.textContaining(l10n.sheet('42', l10n.textOnFrameLine(id))),
+          find.textContaining(
+            l10n.sheet('42', l10n.printOmission(l10n.textOnFrameLine(id))),
+          ),
           findsOneWidget,
         );
       }

@@ -2,6 +2,7 @@
 from collections import Counter
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -21,9 +22,12 @@ def render_svg(svg):
     if not renderer:
         sys.exit("Install rsvg-convert (librsvg) to check shared SVG clips.")
     dpi = str(72 * ZOOM)
+    # Flutter's test font configuration hides Noto Sans from librsvg.
+    env = os.environ.copy()
+    env.pop("FONTCONFIG_FILE", None)
     png = subprocess.run(
         [renderer, "--dpi-x", dpi, "--dpi-y", dpi, "--background-color", "white"],
-        input=svg, capture_output=True, check=True,
+        input=svg, capture_output=True, check=True, env=env,
     ).stdout
     return fitz.Pixmap(GRAY, fitz.Pixmap(png))
 
@@ -141,11 +145,74 @@ def vectors(page):
     }
 
 
+def audit_pair(svg, pdf, reference, geometry, cases):
+    original = {}
+    boxes = {}
+    for i, (page, case, sheet) in enumerate(zip(pdf, cases, sheets, strict=True)):
+        sheet.attrib.pop("y")
+        for size in ("width", "height"):
+            sheet.set(size, sheet.get(size) + "mm")
+        for style in ET.fromstring(svg).findall("{*}style"):
+            sheet.insert(0, style)
+        source = ET.tostring(sheet, encoding="utf-8")
+        svg_rows = ["".join(e.itertext()) for e in sheet.iterfind(".//{*}text")]
+        pdf_rows = []
+        for span in page.get_texttrace():
+            text = "".join(chr(c[0]) for c in span["chars"])
+            pdf_rows.append(text)
+            if not i:
+                boxes[text] = span["bbox"]
+
+        for fmt, rows, actual, text, drawing in [
+            ("SVG", svg_rows, render_svg(source), render_svg(svg_layer(source)),
+             render_svg(svg_layer(source, strokes=True))),
+            ("PDF", pdf_rows, page.get_pixmap(matrix=MATRIX, colorspace=GRAY),
+             pdf_layer(reference[i]), pdf_layer(geometry[i], strokes=True)),
+        ]:
+            for name in case["visible"]:
+                assert name in rows, (fmt, i, name, rows)
+            for name in case.get("missing", []):
+                assert name not in rows, (fmt, i, name)
+            assert actual.irect == text.irect == drawing.irect
+            # One bit per byte keeps full-page comparisons in native code.
+            def dark(image, threshold):
+                return int.from_bytes(image.samples.translate(
+                    bytes([1] * threshold + [0] * (256 - threshold))), "little")
+
+            ink = dark(text, 173)
+            assert ink and not ink & dark(drawing, 218), (fmt, i, "stroke over text")
+            assert not ink & ~dark(actual, 207), (fmt, i, "incomplete text")
+            if not i:
+                original[fmt] = text
+                continue
+            before = original[fmt]
+            assert before.irect == drawing.irect
+            prior = before.samples_mv
+            foreign = drawing.samples_mv
+            for name in case["contacts"]:
+                x0, y0, x1, y1 = [round(p * ZOOM) for p in boxes[name]]
+                hits = 0
+                for y in range(max(y0 - 28, 0), min(y1 + 28, drawing.height)):
+                    start = y * drawing.stride
+                    for x in range(max(x0 - 24, 0), min(x1 + 24, drawing.width)):
+                        if (prior[start+x] < 173
+                                and foreign[start+x] < 248):
+                            hits += 1
+                assert hits >= 2, (fmt, name, "unjustified omission", hits)
+
+
 source = sys.stdin.buffer
 header = json.loads(source.readline())
 pdf_bytes = source.read(header["length"])
 svg_bytes = source.read()
 sheets = ET.fromstring(svg_bytes).findall("{*}svg")
+if header["pages"][0].get("audit"):
+    with fitz.open(stream=pdf_bytes, filetype="pdf") as pdf, \
+            fitz.open(stream=pdf_bytes, filetype="pdf") as reference, \
+            fitz.open(stream=pdf_bytes, filetype="pdf") as geometry:
+        audit_pair(svg_bytes, pdf, reference, geometry, header["pages"])
+    print("[]")
+    sys.exit(0)
 svg = render_svg(svg_bytes)
 expected = render_svg(svg_layer(svg_bytes))
 strokes = render_svg(svg_layer(svg_bytes, strokes=True))

@@ -3981,5 +3981,32 @@
         "type": "String"
       }
     }
+  },
+  "printOmission": "Item omitted. {reason}",
+  "@printOmission": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
+  "printCovered": "Text {item} is covered by the fill of {other}.",
+  "@printCovered": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      },
+      "other": {
+        "type": "String"
+      }
+    }
+  },
+  "printClipped": "Text {item} would be clipped at the print boundary.",
+  "@printClipped": {
+    "placeholders": {
+      "item": {
+        "type": "String"
+      }
+    }
   }
 }
