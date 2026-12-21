@@ -88,16 +88,27 @@ abstract final class Msg {
       CoreText._('lineFunctionRemoved', {'name': name});
   static CoreText lineFunctionChanged(String name) =>
       CoreText._('lineFunctionChanged', {'name': name});
-  static CoreText lineConnectorAdded(String ends) =>
-      CoreText._('lineConnectorAdded', {'ends': ends});
-  static CoreText lineConnectorRemoved(String ends) =>
-      CoreText._('lineConnectorRemoved', {'ends': ends});
-  static CoreText lineConnectorChanged(String previous, String next) =>
-      CoreText._('lineConnectorChanged', {'previous': previous, 'next': next});
-  static CoreText linePathChanged(String ends) =>
-      CoreText._('linePathChanged', {'ends': ends});
-  static CoreText lineNeedsSymbol(String ends) =>
-      CoreText._('lineNeedsSymbol', {'ends': ends});
+  static CoreText lineDeletedSymbol(String id) =>
+      CoreText._('lineDeletedSymbol', {'id': id});
+  static CoreText lineConnectorAdded(Object first, Object second) =>
+      CoreText._('lineConnectorAdded', {'first': first, 'second': second});
+  static CoreText lineConnectorRemoved(Object first, Object second) =>
+      CoreText._('lineConnectorRemoved', {'first': first, 'second': second});
+  static CoreText lineConnectorChanged(
+    Object first,
+    Object second,
+    Object newFirst,
+    Object newSecond,
+  ) => CoreText._('lineConnectorChanged', {
+    'first': first,
+    'second': second,
+    'newFirst': newFirst,
+    'newSecond': newSecond,
+  });
+  static CoreText linePathChanged(Object first, Object second) =>
+      CoreText._('linePathChanged', {'first': first, 'second': second});
+  static CoreText lineNeedsSymbol(Object first, Object second) =>
+      CoreText._('lineNeedsSymbol', {'first': first, 'second': second});
   static const lineRefreshAlone = CoreText._('lineRefreshAlone');
   static const lineStale = CoreText._('lineStale');
   static const lineNotAnalysed = CoreText._('lineNotAnalysed');
@@ -1386,12 +1397,14 @@ const _messages = {
     'lineFunctionAdded': "Přidaná funkce · {name}",
     'lineFunctionRemoved': "Odebraná funkce · {name}",
     'lineFunctionChanged': "Změněná značka nebo přiřazení svorek · {name}",
-    'lineConnectorAdded': "Přidaná spojnice · {ends}",
-    'lineConnectorRemoved': "Odebraná spojnice · {ends}",
-    'lineConnectorChanged': "Změněná spojnice · {previous} → {next}",
-    'linePathChanged': "Změněná trasa spojnice · {ends}",
+    'lineDeletedSymbol': "Odstraněná značka ({id})",
+    'lineConnectorAdded': "Přidaná spojnice · {first} – {second}",
+    'lineConnectorRemoved': "Odebraná spojnice · {first} – {second}",
+    'lineConnectorChanged':
+        "Změněná spojnice · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Změněná trasa spojnice · {first} – {second}",
     'lineNeedsSymbol':
-        "Přidaná spojnice · {ends} · Nejprve vložte nebo opravte značku.",
+        "Přidaná spojnice · {first} – {second} · Nejprve vložte nebo opravte značku.",
     'lineRefreshAlone': "Obnovu spojnic zadejte jako samostatnou akci.",
     'lineStale': "Projekt se změnil. Otevřete náhled znovu.",
     'lineNotAnalysed': "Vyberte list schématu zahrnutý do elektrické analýzy.",
@@ -2312,12 +2325,14 @@ const _messages = {
     'lineFunctionAdded': "Added function · {name}",
     'lineFunctionRemoved': "Removed function · {name}",
     'lineFunctionChanged': "Changed symbol or terminal mapping · {name}",
-    'lineConnectorAdded': "Added line · {ends}",
-    'lineConnectorRemoved': "Removed line · {ends}",
-    'lineConnectorChanged': "Changed line · {previous} → {next}",
-    'linePathChanged': "Changed route · {ends}",
+    'lineDeletedSymbol': "Deleted symbol ({id})",
+    'lineConnectorAdded': "Added line · {first} – {second}",
+    'lineConnectorRemoved': "Removed line · {first} – {second}",
+    'lineConnectorChanged':
+        "Changed line · {first} – {second} → {newFirst} – {newSecond}",
+    'linePathChanged': "Changed route · {first} – {second}",
     'lineNeedsSymbol':
-        "Added line · {ends} · Place or correct the symbol first.",
+        "Added line · {first} – {second} · Place or correct the symbol first.",
     'lineRefreshAlone': "Preview the line refresh as a separate action.",
     'lineStale': "The project has changed. Open the preview again.",
     'lineNotAnalysed':

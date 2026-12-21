@@ -2,6 +2,7 @@
 import 'autoconnect.dart';
 import 'catalog.dart';
 import 'commands.dart';
+import 'graphics.dart';
 import 'model.dart';
 import 'routing.dart';
 
@@ -139,7 +140,26 @@ Sheet replaceSymbols(
       explicitWires[wire.id] = wires[i];
     }
   }
-  var result = sheet.copyWith(devices: devices, wires: wires);
+  DrawingElement remapLine(DrawingElement line) {
+    final ends = line.lineEnds;
+    if (ends == null) return line;
+    final from = remapPort(ends.from, changes) as TerminalRef;
+    final to = remapPort(ends.to, changes) as TerminalRef;
+    if (from == ends.from && to == ends.to) return line;
+    if (!sheet.canEditLayer(line.layerId)) {
+      throw const EcadException(Msg.lockedDrawingLayer, code: 'locked_layer');
+    }
+    return line.copyWith(lineEnds: LineEnds(from, to));
+  }
+
+  var result = sheet.copyWith(
+    devices: devices,
+    wires: wires,
+    graphics:
+        sheet.lineSourceId == null
+            ? null
+            : sheet.graphics.map(remapLine).toList(),
+  );
   final expected = AutoConnect.automaticWires(sheet).map(reconnect).toList();
   final derived =
       AutoConnect.automaticWires(result).map((w) => w.orderedEnds).toSet();

@@ -948,12 +948,33 @@ class _Draft {
         }
 
         final ids = <String>{};
-        for (final id in command.removed.followedBy(
+        if (command.before.length !=
+            command.removed.length + command.updated.length) {
+          throw const EcadException(
+            Msg.invalidLineEnds,
+            code: 'invalid_command',
+          );
+        }
+        final affected = command.removed.followedBy(
           command.updated.map((g) => g.id),
-        )) {
-          if (!ids.add(id) || draft.graphics.last(id)?.lineEnds == null) {
+        );
+        for (final (i, id) in affected.indexed) {
+          final line = draft.graphics.last(id);
+          if (line != null && !page.canEditLayer(line.layerId)) {
+            throw const EcadException(
+              Msg.lockedDrawingLayer,
+              code: 'locked_layer',
+            );
+          }
+          if (!ids.add(id) ||
+              line == null ||
+              line.lineEnds == null ||
+              !command.matchesLine(i, line)) {
             throw const EcadException(Msg.lineStale, code: 'stale_projection');
           }
+        }
+        if (!command.matchesSource(_project)) {
+          throw const EcadException(Msg.lineStale, code: 'stale_projection');
         }
         if (command.count == 0 ||
             command.added.any((g) => !ids.add(g.id)) ||

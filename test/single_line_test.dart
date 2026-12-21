@@ -172,6 +172,25 @@ void main() {
     },
   );
 
+  testWidgets('a removed line opens the endpoint still on the sheet', (
+    tester,
+  ) async {
+    final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+    final view = p.pages.last.copyWith(
+      devices: p.pages.last.devices.skip(1).toList(),
+    );
+    final project = p.copyWith(pages: [view, p.pages.first]);
+    final app = await _open(tester, project);
+    final removed = SingleLineIndex(project)
+        .compare(view.id)
+        .differences
+        .singleWhere((d) => d.code == 'connector_removed');
+    await _tap(tester, find.text(removed.text.render()));
+    expect(app.sheet.id, view.id);
+    expect(app.selectedIds, {view.devices.first.id});
+    expect(app.undoHistory, isEmpty);
+  });
+
   testWidgets('a stale linked preview cannot replace drawing lines', (
     tester,
   ) async {

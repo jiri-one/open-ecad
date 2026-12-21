@@ -86,28 +86,41 @@ final class LineComparison {
   }
 }
 
-bool _mapped(Device device, BuiltinSymbolSpec symbol, bool single) {
-  if (!single) {
-    final actual = device.symbol;
-    return actual is BuiltinSymbolSpec &&
-        _supported(actual.kind) &&
-        actual.bindings.length == symbol.bindings.length &&
-        symbol.bindings.entries.every((e) => actual.bindings[e.key] == e.value);
+Map<TerminalRef, TerminalRef>? _mapEnds(
+  ProjectResolver resolver,
+  Device source,
+  Device view,
+  BuiltinSymbolSpec symbol,
+  bool single,
+) {
+  if (single ? view.symbol is! PortBlockSpec : !_supported(view.kind)) {
+    return null;
   }
-  if (device.symbol case PortBlockSpec(:final ports)) {
-    final expected = _overview(symbol).ports;
-    if (expected.length != ports.length) return false;
-    final groups = <(PortSide, double), String>{};
-    for (final (i, p) in ports.indexed) {
-      if (p.id != expected[i].id ||
-          p.terminalId != expected[i].terminalId ||
-          device.pinLabelId(p.id) !=
-              groups.putIfAbsent(expected[i].location, () => p.id))
-        return false;
+  final origins = {
+    for (final p in resolver.ports(source)) p.node.terminalId!: p.ref,
+  };
+  // Only pole order within a group matters. Symbol replacements can rename ports.
+  final expected = <String>{};
+  if (single) {
+    final groups = <(PortSide, double), List<String>>{};
+    for (final port in _overview(symbol).ports) {
+      (groups[port.location] ??= []).add(port.terminalId);
     }
-    return true;
+    expected.addAll(groups.values.map((g) => g.join('/')));
+  } else {
+    expected.addAll(origins.keys);
   }
-  return false;
+  final points = <String, List<String>>{};
+  for (final p in resolver.ports(view)) {
+    (points[view.pinLabelId(p.ref.portId)] ??= []).add(p.node.terminalId!);
+  }
+  final result = <TerminalRef, TerminalRef>{};
+  for (final MapEntry(key: port, value: terminals) in points.entries) {
+    if (!expected.remove(terminals.join('/'))) return null;
+    result[TerminalRef(deviceId: view.id, portId: port)] =
+        origins[terminals.first]!;
+  }
+  return expected.isEmpty ? result : null;
 }
 
 Iterable<LineComparison?> _compareSheet(
@@ -161,18 +174,26 @@ Iterable<LineComparison?> _compareSheet(
   }
 
   final placed = <String>{};
+  final uncertain = <String>{};
   final missing = <Device>[];
-  final origins = <String, String>{};
+  final origins = <TerminalRef, TerminalRef>{};
+  final sources = <String, String>{};
   for (final entry in original.entries) {
     yield null;
     final d = entry.value.first;
     final views = local.remove(entry.key);
     final symbol = _powerSymbol(resolver, d);
-    final ambiguous =
-        symbol == null || entry.value.length != 1 || (views?.length ?? 0) > 1;
-    final mapped =
-        !ambiguous && views != null && _mapped(views.single, symbol, single);
-    final kind = mapped ? _kind(resolver, views.single) : null;
+    final view = views?.singleOrNull;
+    final kind = view == null ? null : _kind(resolver, view);
+    final candidate =
+        view ??
+        (views == null && symbol != null
+            ? d.copyWith(symbol: single ? _overview(symbol) : symbol)
+            : null);
+    final mapping =
+        candidate == null || symbol == null || entry.value.length != 1
+            ? null
+            : _mapEnds(resolver, d, candidate, symbol, single);
     if (views == null) {
       function(
         'function_added',
@@ -180,7 +201,7 @@ Iterable<LineComparison?> _compareSheet(
         source,
         d,
       );
-    } else if (!mapped || (kind != null && kind != symbol.kind)) {
+    } else if (mapping == null || (kind != null && kind != symbol?.kind)) {
       function(
         'function_changed',
         Msg.lineFunctionChanged(functionName(d)),
@@ -188,7 +209,8 @@ Iterable<LineComparison?> _compareSheet(
         d,
       );
     }
-    if (ambiguous) {
+    if (mapping == null || candidate == null) {
+      if (views != null) uncertain.addAll(views.map((v) => v.id));
       issues.add(
         LineViewIssue._(
           'ambiguous_mapping',
@@ -199,16 +221,14 @@ Iterable<LineComparison?> _compareSheet(
       );
       continue;
     }
-    if (mapped) {
-      final view = views.single;
+    origins.addAll(mapping);
+    sources[candidate.id] = d.id;
+    if (view != null) {
       placed.add(view.id);
-      origins[view.id] = d.id;
     } else {
       // Unplaced ends participate in the comparison but never in routing.
-      final virtual = d.copyWith(symbol: single ? _overview(symbol) : symbol);
-      missing.add(virtual);
-      devices[d.id] = virtual;
-      origins[d.id] = d.id;
+      missing.add(candidate);
+      devices[d.id] = candidate;
     }
   }
   for (final group in local.values) {
@@ -224,9 +244,9 @@ Iterable<LineComparison?> _compareSheet(
     }
   }
 
-  String pin(TerminalRef end) {
+  Object pin(TerminalRef end) {
     final d = devices[end.deviceId];
-    if (d == null) return end.toString();
+    if (d == null) return Msg.lineDeletedSymbol(end.deviceId);
     final labels = [
       for (final p in resolver.ports(d))
         if (d.pinLabelId(p.ref.portId) == end.portId) p.label,
@@ -234,7 +254,6 @@ Iterable<LineComparison?> _compareSheet(
     return '${name(d)}:${labels.isEmpty ? end.portId : labels.join('/')}';
   }
 
-  String description(LineEnds ends) => '${pin(ends.from)} – ${pin(ends.to)}';
   void connector(
     String code,
     CoreText text,
@@ -242,13 +261,17 @@ Iterable<LineComparison?> _compareSheet(
     LineEnds? next,
   ) {
     final before = old?.lineEnds;
-    final after = next?.remap(origins);
+    final after =
+        next == null ? null : LineEnds(origins[next.from]!, origins[next.to]!);
+    final target =
+        after?.from ??
+        (devices.containsKey(before!.from.deviceId) ? before.from : before.to);
     changes.add(
       LineViewIssue._(
         code,
         text,
         after == null ? sheet.id : source.id,
-        after?.from.deviceId ?? before!.from.deviceId,
+        target.deviceId,
         graphicId: old?.id,
         before: before,
         after: after,
@@ -258,7 +281,7 @@ Iterable<LineComparison?> _compareSheet(
 
   void warn(String device, CoreText text) {
     issues.add(
-      LineViewIssue._('incomplete_bundle', text, source.id, origins[device]!),
+      LineViewIssue._('incomplete_bundle', text, source.id, sources[device]!),
     );
   }
 
@@ -274,7 +297,7 @@ Iterable<LineComparison?> _compareSheet(
         !placed.contains(ends.to.deviceId)) {
       connector(
         'connector_added',
-        Msg.lineNeedsSymbol(description(ends)),
+        Msg.lineNeedsSymbol(pin(ends.from), pin(ends.to)),
         null,
         ends,
       );
@@ -285,7 +308,9 @@ Iterable<LineComparison?> _compareSheet(
   final remaining = <String, DrawingElement>{};
   final exact = <(TerminalRef, TerminalRef), DrawingElement>{};
   for (final g in sheet.graphics) {
-    if (g.lineEnds case final e?) {
+    if (g.lineEnds case final e?
+        when !uncertain.contains(e.from.deviceId) &&
+            !uncertain.contains(e.to.deviceId)) {
       remaining[g.id] = g;
       exact.putIfAbsent((e.from, e.to), () => g);
     }
@@ -313,6 +338,7 @@ Iterable<LineComparison?> _compareSheet(
     yield null;
   }
   final additions = <DrawingElement>[], updates = <DrawingElement>[];
+  final previous = <DrawingElement>[];
   EcadException? problem;
   final routes = <LineEnds, DrawingElement>{};
   try {
@@ -331,22 +357,24 @@ Iterable<LineComparison?> _compareSheet(
       if (next == null || _sameRoute(old, next)) continue;
       connector(
         'connector_changed',
-        Msg.linePathChanged(description(ends)),
+        Msg.linePathChanged(pin(ends.from), pin(ends.to)),
         old,
         ends,
       );
     } else {
-      // Only a unique shared end identifies a rerouted branch.
-      final candidates = {
-        for (final end in [ends.from, ends.to])
-          if (unmatched[end] == 1 && byEnd[end]?.length == 1)
-            byEnd[end]!.single,
-      };
-      old = candidates.singleOrNull;
-      if (old == null || remaining.remove(old.id) == null) {
+      // Check both directions against the original sets so traversal order cannot assign a style.
+      final left = byEnd[ends.from], right = byEnd[ends.to];
+      if ((left?.length ?? 0) + (right?.length ?? 0) == 1) {
+        final candidate = (left ?? right!).single;
+        final prior = candidate.lineEnds!;
+        if ((unmatched[prior.from] ?? 0) + (unmatched[prior.to] ?? 0) == 1) {
+          old = remaining.remove(candidate.id);
+        }
+      }
+      if (old == null) {
         connector(
           'connector_added',
-          Msg.lineConnectorAdded(description(ends)),
+          Msg.lineConnectorAdded(pin(ends.from), pin(ends.to)),
           null,
           ends,
         );
@@ -355,12 +383,18 @@ Iterable<LineComparison?> _compareSheet(
       }
       connector(
         'connector_changed',
-        Msg.lineConnectorChanged(description(old.lineEnds!), description(ends)),
+        Msg.lineConnectorChanged(
+          pin(old.lineEnds!.from),
+          pin(old.lineEnds!.to),
+          pin(ends.from),
+          pin(ends.to),
+        ),
         old,
         ends,
       );
     }
     if (next != null) {
+      previous.add(old);
       updates.add(
         old.copyWith(
           position: next.position,
@@ -379,19 +413,20 @@ Iterable<LineComparison?> _compareSheet(
     }
   }
   for (final g in remaining.values) {
+    final ends = g.lineEnds!;
     connector(
       'connector_removed',
-      Msg.lineConnectorRemoved(description(g.lineEnds!)),
+      Msg.lineConnectorRemoved(pin(ends.from), pin(ends.to)),
       g,
       null,
     );
     yield null;
   }
   final command = RefreshLineView(
-    projectId: project.id,
-    baseRevision: project.revision,
+    project: project,
     sheetId: sheet.id,
     sourceId: source.id,
+    before: remaining.values.followedBy(previous),
     added: additions,
     updated: updates,
     removed: remaining.keys,

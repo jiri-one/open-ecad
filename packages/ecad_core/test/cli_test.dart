@@ -159,6 +159,61 @@ void main() {
   );
 
   test(
+    'apply rejects a refresh from a divergent copy at the same revision',
+    () async {
+      final p = SingleLineIndex(feederViews(single: false)).preview('m').result;
+      final source = p.pages.first, view = p.pages.last;
+      final cut = source.copyWith(wires: source.wires.skip(1).toList());
+      final left = p.copyWith(revision: p.revision + 1, pages: [cut, view]);
+      final right = p.copyWith(
+        revision: left.revision,
+        description: 'Same revision',
+      );
+      await projectFile.writeAsString(jsonEncode(left));
+      final preview = await run([
+        'single-line',
+        projectFile.path,
+        '--refresh',
+        view.id,
+      ]);
+      expect(preview.exitCode, 0, reason: preview.stderr.toString());
+      final tx = jsonDecode(preview.stdout as String)['transaction'];
+      final command = tx['commands'].single;
+      expect(command['sourceFingerprint'], matches(RegExp(r'^[0-9a-f]{64}$')));
+      expect(
+        command['before'].single,
+        jsonDecode(jsonEncode(view.graphics.first)),
+      );
+      final commands = File('${directory.path}/commands.json');
+      await commands.writeAsString(jsonEncode(tx));
+      final output = File('${directory.path}/result.oecad');
+      await projectFile.writeAsString(jsonEncode(right));
+      final rejected = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(rejected.exitCode, 2);
+      expect(rejected.stderr, contains('stale_projection'));
+      expect(await output.exists(), isFalse);
+      expect(await projectFile.readAsString(), jsonEncode(right));
+      await projectFile.writeAsString(jsonEncode(left));
+      final applied = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+      ]);
+      expect(applied.exitCode, 0, reason: applied.stderr.toString());
+      final result = EcadProject.fromJson(
+        jsonDecode(await output.readAsString()),
+      );
+      expect(result.pages.last.graphics.single.id, view.graphics.last.id);
+    },
+  );
+
+  test(
     'sample and validate produce machine-readable portable projects',
     () async {
       final sample = await run(['sample']);

@@ -160,6 +160,13 @@ void main() {
           diff.differences.map((d) => d.code),
           everyElement('connector_removed'),
         );
+        final commands = decodeCommands(
+          jsonDecode(jsonEncode(diff.preview().commands)),
+        );
+        final intact = ProjectEngine(view.result);
+        expect(() => intact.execute(commands), failsWith('stale_projection'));
+        expect(intact.project, same(view.result));
+        expect(intact.undoHistory, isEmpty);
       },
     );
   }

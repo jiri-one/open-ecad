@@ -71,7 +71,11 @@ Use `single-line project.oecad --diff <overview-id>` or MCP
 `before` refers to the overview and `after` to the source sheet. The
 `--refresh <overview-id>` preview returns a standalone `refreshLineView`
 transaction for `apply`. The command checks the project ID, revision,
-source link and locks. MCP simulates it with the standalone
+source link and locks. The serialized command includes a fingerprint of
+the input project and the previous states of all lines it changes or removes.
+Edits in another copy can invalidate a preview even at the same revision.
+Lines with ambiguous terminal or occurrence mappings stay untouched.
+MCP simulates the refresh with the standalone
 `refresh_line_view` action in `preview_actions`.
 
 A sheet `type` is `multiLine`, `singleLine`, `cabinetLayout`, `form`, or

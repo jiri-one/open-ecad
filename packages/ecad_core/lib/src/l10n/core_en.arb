@@ -200,46 +200,72 @@
       }
     }
   },
-  "lineConnectorAdded": "Added line · {ends}",
+  "lineDeletedSymbol": "Deleted symbol ({id})",
+  "@lineDeletedSymbol": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "lineConnectorAdded": "Added line · {first} – {second}",
   "@lineConnectorAdded": {
     "placeholders": {
-      "ends": {
-        "type": "String"
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
       }
     }
   },
-  "lineConnectorRemoved": "Removed line · {ends}",
+  "lineConnectorRemoved": "Removed line · {first} – {second}",
   "@lineConnectorRemoved": {
     "placeholders": {
-      "ends": {
-        "type": "String"
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
       }
     }
   },
-  "lineConnectorChanged": "Changed line · {previous} → {next}",
+  "lineConnectorChanged": "Changed line · {first} – {second} → {newFirst} – {newSecond}",
   "@lineConnectorChanged": {
     "placeholders": {
-      "previous": {
-        "type": "String"
+      "first": {
+        "type": "Object"
       },
-      "next": {
-        "type": "String"
+      "second": {
+        "type": "Object"
+      },
+      "newFirst": {
+        "type": "Object"
+      },
+      "newSecond": {
+        "type": "Object"
       }
     }
   },
-  "linePathChanged": "Changed route · {ends}",
+  "linePathChanged": "Changed route · {first} – {second}",
   "@linePathChanged": {
     "placeholders": {
-      "ends": {
-        "type": "String"
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
       }
     }
   },
-  "lineNeedsSymbol": "Added line · {ends} · Place or correct the symbol first.",
+  "lineNeedsSymbol": "Added line · {first} – {second} · Place or correct the symbol first.",
   "@lineNeedsSymbol": {
     "placeholders": {
-      "ends": {
-        "type": "String"
+      "first": {
+        "type": "Object"
+      },
+      "second": {
+        "type": "Object"
       }
     }
   },

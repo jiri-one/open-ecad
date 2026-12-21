@@ -315,14 +315,16 @@ Iterable<DrawingElement?> _drawConnections(
     );
   }
   final drawing = page.copyWith(devices: routingDevices, wires: wires);
-  for (final _ in AutoConnect.prepare(drawing)) {
-    yield null;
-  }
-  // The first route also builds the obstacle index.
-  yield null;
   final routing = SheetRouting(drawing);
   for (final (i, wire) in wires.indexed) {
-    final route = routing.route(wire);
+    late WireRoute route;
+    for (final result in routing.routeSteps(wire)) {
+      if (result == null) {
+        yield null;
+      } else {
+        route = result;
+      }
+    }
     if (route.problem case final problem?) throw problem;
     if (route.points.length < 2 || route.selfOverlap != null) {
       throw const EcadException(Msg.lineRoute, code: 'no_route');

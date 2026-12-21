@@ -242,6 +242,229 @@ void main() {
     expect(after.components[1].electrical!.functions, hasLength(1));
   });
 
+  test('a duplicate reference protects its lines during unrelated edits', () {
+    final p = _linked();
+    final view = p.pages.last;
+    final q = view.devices.first;
+    final first = view.graphics.first.copyWith(stroke: '#336699');
+    final duplicate = view.copyWith(
+      devices: [
+        ...view.devices,
+        q.copyWith(id: 'another_q', position: const Vec2(540, 100)),
+      ],
+      graphics: [first, view.graphics.last],
+    );
+    final project = p.copyWith(pages: [p.pages.first, duplicate]);
+    requireValidProject(project);
+    final diff = _compare(project);
+    expect(diff.issues.single.code, 'ambiguous_mapping');
+    expect(diff.differences.map((d) => d.code), ['function_changed']);
+    expect(diff.canRefresh, isFalse);
+    final cut = p.pages.first.copyWith(
+      wires: p.pages.first.wires.take(3).toList(),
+    );
+    final change = _compare(p.copyWith(pages: [cut, duplicate]));
+    expect(change.count, 1);
+    final refreshed = change.preview();
+    expect(refreshed.sheet.graphics.single, same(first));
+    expect(_compare(refreshed.result).canRefresh, isFalse);
+  });
+
+  test('a catalogue replacement maps both ends by physical terminals', () {
+    final parts = [
+      for (final (id, kind, y) in [
+        ('T1', DeviceKind.transformer, 100.0),
+        ('F1', DeviceKind.fuse2, 300.0),
+      ])
+        createBuiltinComponent(
+          componentId: id,
+          deviceId: 'd_$id',
+          kind: kind,
+          designation: '-$id',
+          position: Vec2(200, y),
+        ),
+    ];
+    final source = Sheet(
+      id: 'm',
+      number: '1',
+      name: 'Source',
+      devices: [
+        for (final item in parts)
+          item.device.copyWith(
+            manualPorts: ManualPorts(
+              geometryFor(item.device).ports.map((p) => p.id),
+            ),
+          ),
+      ],
+      wires: [
+        for (var i = 0; i < 2; i++)
+          Wire(
+            id: 'w$i',
+            from: TerminalRef(
+              deviceId: 'd_T1',
+              portId: definitionFor(DeviceKind.transformer).ports[i + 2].id,
+            ),
+            to: TerminalRef(
+              deviceId: 'd_F1',
+              portId: definitionFor(DeviceKind.fuse2).ports[i].id,
+            ),
+          ),
+      ],
+    );
+    final p = EcadProject(
+      id: 'p',
+      name: 'Project',
+      pages: [source],
+      components: [for (final item in parts) item.component],
+    );
+    final linked = SingleLineIndex(p).preview('m').result;
+    final changed = replay(linked, [
+      ReplaceSymbols('m', ['d_T1'], DeviceKind.fuse2),
+    ]);
+    final view = changed.pages.last;
+    final line = view.graphics.single.copyWith(stroke: '#336699');
+    final otherPort = (changed.pages.first.wires.first.from as TerminalRef);
+    expect(line.lineEnds!.from.portId, isNot(otherPort.portId));
+    expect(_compare(changed).differences.single.code, 'function_changed');
+    final moved = view.copyWith(
+      graphics: [line],
+      devices: [
+        view.devices.first,
+        view.devices.last.copyWith(position: const Vec2(340, 420)),
+      ],
+    );
+    final diff = _compare(
+      changed.copyWith(pages: [changed.pages.first, moved]),
+    );
+    expect(diff.differences.last.code, 'connector_changed');
+    expect(diff.differences.last.after!.from, otherPort);
+    expect(diff.differences.last.before!.from, line.lineEnds!.from);
+    final result = diff.preview().sheet.graphics.single;
+    expect(result.id, line.id);
+    expect(result.stroke, line.stroke);
+    expect(result.lineEnds!.from, line.lineEnds!.from);
+
+    final compact = view.copyWith(
+      lineSourceId: null,
+      graphics: [],
+      devices: [
+        for (final d in view.devices)
+          d.copyWith(
+            mode: OccurrenceMode.wiring,
+            manualPorts: ManualPorts(geometryFor(d).ports.map((p) => p.id)),
+          ),
+      ],
+      wires: [
+        Wire(id: 'bundle', from: line.lineEnds!.from, to: line.lineEnds!.to),
+      ],
+    );
+    final reverse =
+        SingleLineIndex(
+          p.copyWith(pages: [compact]),
+        ).preview(compact.id).result;
+    final multi = reverse.pages.last;
+    final replaced = replay(reverse, [
+      ReplaceSymbols(multi.id, [multi.devices.first.id], DeviceKind.fuse2),
+      ReplaceSymbols(multi.id, [multi.devices.last.id], DeviceKind.transformer),
+    ]);
+    final mapped = replaced.pages.last;
+    expect(mapped.graphics.map((g) => g.id), multi.graphics.map((g) => g.id));
+    for (final g in mapped.graphics) {
+      for (final end in [g.lineEnds!.from, g.lineEnds!.to]) {
+        expect(
+          terminalIdFor(mapped.deviceById(end.deviceId)!, end.portId),
+          isNotNull,
+        );
+      }
+    }
+    expect(
+      _compare(replaced).differences.map((d) => d.code),
+      isNot(contains(anyOf('connector_added', 'connector_removed'))),
+    );
+  });
+
+  test(
+    'reordering whole terminal groups retains the mapping and pole order',
+    () {
+      final p = _linked();
+      final view = p.pages.last, q = view.devices.first;
+      final block = q.symbol as PortBlockSpec;
+      LineComparison reorder(List<BlockPort> ports) => _compare(
+        p.copyWith(
+          pages: [
+            p.pages.first,
+            view.copyWith(
+              devices: [
+                q.copyWith(symbol: block.copyWith(ports: ports)),
+                ...view.devices.skip(1),
+              ],
+            ),
+          ],
+        ),
+      );
+      final top = block.ports.take(3), bottom = block.ports.skip(3);
+      expect(reorder([...bottom, ...top]).differences, isEmpty);
+      final swapped = reorder([...top, ...bottom.toList().reversed]);
+      expect(swapped.differences.single.code, 'function_changed');
+      expect(swapped.issues.single.code, 'ambiguous_mapping');
+      expect(swapped.canRefresh, isFalse);
+    },
+  );
+
+  test('a split with two possible successors never transfers the style', () {
+    final p = _linked(branch: true);
+    final source = p.pages.first, view = p.pages.last;
+    final old = view.graphics
+        .singleWhere((g) => g.lineEnds!.from.deviceId == view.devices[1].id)
+        .copyWith(stroke: '#336699');
+    final w = source.wires;
+    final rewired = source.copyWith(
+      wires: [
+        for (var i = 0; i < 3; i++) w[i].copyWith(to: w[i + 3].to),
+        for (var i = 0; i < 3; i++) w[i + 3].copyWith(to: w[i + 6].to),
+      ],
+    );
+    for (final order in [view.devices, view.devices.reversed.toList()]) {
+      final project = p.copyWith(
+        pages: [
+          rewired,
+          view.copyWith(devices: order, graphics: [old]),
+        ],
+      );
+      requireValidProject(project);
+      final diff = _compare(project);
+      expect(
+        diff.differences.map((d) => d.code),
+        unorderedEquals([
+          'connector_removed',
+          'connector_added',
+          'connector_added',
+        ]),
+      );
+      final after = diff.preview().sheet;
+      expect(after.graphics, hasLength(2));
+      for (final g in after.graphics) {
+        expect(g.id, isNot(old.id));
+        expect(g.stroke, isNot(old.stroke));
+      }
+    }
+  });
+
+  test('a removed connector points to its surviving local occurrence', () {
+    final p = _linked();
+    final view = p.pages.last;
+    final cut = view.copyWith(devices: view.devices.skip(1).toList());
+    final diff = _compare(p.copyWith(pages: [p.pages.first, cut]));
+    final removed = diff.differences.singleWhere(
+      (d) => d.code == 'connector_removed',
+    );
+    expect(removed.sheetId, view.id);
+    expect(removed.deviceId, cut.devices.first.id);
+    expect(removed.text.render('cs'), contains('Odstraněná značka'));
+    expect(removed.text.render('en'), contains('Deleted symbol'));
+    expect(removed.text.render('cs'), contains(view.devices.first.id));
+  });
+
   test('incomplete custom points never infer a pole from an article', () {
     final p = _linked(single: true);
     final source = p.pages.first, view = p.pages.last;
@@ -276,11 +499,8 @@ void main() {
     final comparison = _compare(project);
     expect(comparison.issues.single.code, 'ambiguous_mapping');
     expect(comparison.differences.first.code, 'function_changed');
-    final refreshed = comparison.preview().result;
-    expect(refreshed.pages.first, same(broken));
-    expect(refreshed.pages.last.devices, view.devices);
-    expect(refreshed.pages.last.graphics, hasLength(3));
-    expect(refreshed.components, project.components);
+    expect(comparison.canRefresh, isFalse);
+    expect(comparison.sheet.graphics, view.graphics);
     final initial = SingleLineIndex(
       project.copyWith(pages: [broken]),
     ).preview(broken.id);
@@ -397,6 +617,58 @@ void main() {
     expect(engine.project.pages.last, same(manual));
   });
 
+  test(
+    'a serialized refresh will not overwrite edited ends, style or route',
+    () {
+      final p = _linked();
+      final view = p.pages.last, line = view.graphics.first;
+      final cut = p.pages.first.copyWith(
+        wires: p.pages.first.wires.skip(3).toList(),
+      );
+      final moved = view.copyWith(
+        devices: [
+          view.devices.first.copyWith(position: const Vec2(360, 140)),
+          ...view.devices.skip(1),
+        ],
+      );
+      for (final (source, local) in [(cut, view), (p.pages.first, moved)]) {
+        final before = p.copyWith(pages: [source, local]);
+        final tx = _compare(before).preview().commands;
+        final commands = decodeCommands(jsonDecode(jsonEncode(tx)));
+        final wrongExpectation = jsonDecode(jsonEncode(tx)) as List;
+        wrongExpectation.single['before'][0]['stroke'] = '#336699';
+        final untouched = ProjectEngine(before);
+        expect(
+          () => untouched.execute(decodeCommands(wrongExpectation)),
+          failsWith('stale_projection'),
+        );
+        expect(untouched.undoHistory, isEmpty);
+        expect(untouched.project, same(before));
+        for (final change in [
+          line.copyWith(stroke: '#336699'),
+          line.copyWith(position: line.position + const Vec2(10, 0)),
+          line.copyWith(
+            lineEnds: LineEnds(
+              line.lineEnds!.from,
+              view.graphics.last.lineEnds!.to,
+            ),
+          ),
+        ]) {
+          final edited = before.copyWith(
+            pages: [
+              source,
+              local.copyWith(graphics: [change, view.graphics.last]),
+            ],
+          );
+          final engine = ProjectEngine(edited);
+          expect(() => engine.execute(commands), failsWith('stale_projection'));
+          expect(engine.project, same(edited));
+          expect(engine.undoHistory, isEmpty);
+        }
+      }
+    },
+  );
+
   test('a decoded refresh must refer to local reference ports', () {
     final p = _linked();
     final view = p.pages.last.copyWith(graphics: []);
@@ -446,6 +718,71 @@ void main() {
     );
     expect(project.pages.last.graphics, isEmpty);
   });
+
+  for (final detour in [false, true]) {
+    test('a dense overview yields during the first route, detour $detour', () {
+      final p = _linked();
+      final lamp = createBuiltinComponent(
+        componentId: 'H1',
+        deviceId: 'lamp',
+        kind: DeviceKind.lamp,
+        designation: '-H1',
+        position: Vec2.zero,
+      );
+      final view = p.pages.last.copyWith(
+        width: 9000,
+        height: 9000,
+        devices: [
+          ...p.pages.last.devices,
+          for (var y = 0; y < 100; y++)
+            for (var x = 0; x < 80; x++)
+              lamp.device.copyWith(
+                id: 'lamp_${x}_$y',
+                mode: OccurrenceMode.reference,
+                position:
+                    detour && x == 0 && y == 0
+                        ? const Vec2(200, 200)
+                        : Vec2(1200 + x * 90.0, 40 + y * 80.0),
+              ),
+        ],
+      );
+      final project = p.copyWith(
+        components: [...p.components, lamp.component],
+        pages: [
+          p.pages.first,
+          for (var i = 0; i < 499; i++)
+            Sheet(id: 'page_$i', number: '${i + 10}', name: 'Other'),
+          view,
+        ],
+      );
+      requireValidProject(project);
+      const web = bool.fromEnvironment('dart.library.js_interop');
+      final maxima = <int>[];
+      for (var i = 0; i < (web ? 5 : 1); i++) {
+        final steps = LineComparison.prepare(project, view.id).iterator;
+        final timer = Stopwatch()..start();
+        var longest = 0;
+        late LineComparison result;
+        while (steps.moveNext()) {
+          final micros = timer.elapsedMicroseconds;
+          if (micros > longest) longest = micros;
+          if (steps.current case final ready?) result = ready;
+          timer.reset();
+        }
+        maxima.add(longest);
+        expect(
+          result.differences.map((d) => d.code),
+          detour ? ['connector_changed'] : isEmpty,
+        );
+        expect(result.problem, isNull);
+      }
+      if (web) {
+        printOnFailure('Longest comparison steps in microseconds: $maxima');
+        // Allow one unrelated browser pause in five runs.
+        expect(maxima.where((us) => us >= 16667).length, lessThanOrEqualTo(1));
+      }
+    });
+  }
 
   test(
     'copies remap local ends without duplicating physical devices or losing the source',
