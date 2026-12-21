@@ -114,17 +114,17 @@ délek a nejdelší souvislý úsek. Rozkliknutím lišty získáte začátky a 
 rezervy, přerušované obrysy vyznačují volné okraje a odstupy. Obdélníky
 s přerušovanými úhlopříčkami označují nepřístupné zóny.
 
-Šipka u přístroje nebo v jeho obrysu ukazuje směr vstupu kabelů.
-Kosočtverec označuje nepotvrzený směr. Objeví se i u svorky s evidovaným
+Šipka míří od hrany vstupu kabelů dovnitř obrysu přístroje.
+Kosočtverec uvnitř obrysu označuje nepotvrzený směr. Objeví se i u svorky s evidovaným
 kabelem k vnějšímu cíli, pokud směr chybí. Směr platí pro celé osazení,
 takže více kabelů na stejné svorce má společnou značku.
 
 Je-li ve výřezu místo, odkazová čára spojuje popisek s obrysem přístroje.
-V těsném výřezu zůstane samostatná značka. Když se nevejde ani ta nebo
-požadovaný rozměr, hledejte údaj v legendě podle označení přístroje.
-Pokud není místo ani na listu, export pokračuje. Šikmá čárka v rohu
-přístroje nebo samotný kosočtverec upozorní na vynechaný údaj. Kontrola
-projektu uvede číslo listu, výřez, označení přístroje a druh údaje. Hodnotu
+Když se značka vstupu nevejde, vyhledejte v legendě číslo z obrysu
+přístroje. Podle označení přístroje tam najdete také rozměry, které
+se nevešly do výřezu. Pokud chybí místo i pro číslo nebo legendu,
+export pokračuje. Na chybějící údaje i značky upozorní kontrola
+projektu. Uvede číslo listu, výřez, označení přístroje a druh údaje. Hodnotu
 najdete ve vlastnostech osazení a ve výpisu `list_mounting`. Místo pro
 popisek můžete uvolnit zvětšením výřezu nebo změnou měřítka.
 

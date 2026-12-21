@@ -14,6 +14,7 @@ class ExportOptions {
     this.minimumWidthMm = 0,
   });
 
+  static const minimumWidthsMm = [.18, .25, .35, .50];
   final Set<String>? sheetIds;
   final PrintMode mode;
   final double minimumWidthMm;

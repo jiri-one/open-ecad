@@ -511,10 +511,10 @@ Zvolte **Umístit komponentu** nebo u osazeného kusu otevřete **Lišta, vstup
 a odstupy**. Zadejte odstupy výrobce před otočením přístroje a případný
 požadovaný typ lišty. Pro kontrolu výšky vyplňte výšku dolní hrany plochy
 a přípustné meze výšky středu přístroje nad podlahou. U vnějších svorek
-vyberte hranu vstupu kabelu. Šipka označuje směr vstupu, kosočtverec
-žádá jeho potvrzení. V úzkém výřezu hledejte údaje, které se k přístroji
-nevešly, v legendě podle jeho označení. Pokud se nevejde ani legenda,
-kontrola projektu upozorní na vynechaný údaj a export všech listů pokračuje.
+vyberte hranu vstupu kabelu. Šipka míří od hrany dovnitř obrysu přístroje,
+kosočtverec uvnitř obrysu označuje nepotvrzený směr. Pokud se značka nevejde,
+vyhledejte v legendě číslo z obrysu přístroje. Kontrola projektu upozorní na
+chybějící značky i údaje, které se nevešly do legendy. Export všech listů pokračuje.
 Započtěte jen výkon, který se mění v teplo uvnitř skříně. Neznámé ztráty
 nechte prázdné.
 

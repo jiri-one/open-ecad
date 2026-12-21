@@ -2,18 +2,15 @@
 part of 'cabinet_guides.dart';
 
 class _Caption {
-  _Caption(this.text, {required bool designation}) {
-    final painter = reportTextPainter(
-      text,
-      designation ? mountingLabelSize : CabinetGuides.labelSize,
-      bold: designation,
-    );
+  _Caption(this.text, this.fontSize, {required bool designation}) {
+    final painter = reportTextPainter(text, fontSize, bold: designation);
     size = painter.size;
     baseline = painter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
     painter.dispose();
   }
 
   final String text;
+  final double fontSize;
   late final Size size;
   late final double baseline;
 
@@ -29,6 +26,7 @@ class _Caption {
     origin,
     baseline,
     bounds: origin & size,
+    fontSize: fontSize,
     outside: outside,
   );
 }
@@ -125,9 +123,9 @@ class _CabinetCallouts {
   final CabinetGuides drawing;
   final _CalloutSpace underlay;
   late final space = _CalloutSpace(clip, base: underlay);
-  final bodies = <String, Rect>{};
+  Map<String, Rect> get bodies => drawing._bodies;
   final fallback = <String, Map<_Omission, String>>{};
-  final compact = <String>{};
+  final entryNumbers = <String, String?>{};
   ProjectResolver get resolver => drawing._resolver;
   String get language => resolver.project.documentLanguage;
   Rect get clip => drawing._clip;
@@ -135,17 +133,22 @@ class _CabinetCallouts {
   String _name(MountingPlacement p) =>
       resolver.fullDesignation(resolver.components[p.componentId]!);
 
-  _Caption _measure(String text, {bool designation = false}) =>
-      drawing._metrics[(text, designation)] ??= _Caption(
-        text,
-        designation: designation,
-      );
+  _Caption _measure(
+    String text, {
+    bool designation = false,
+    double fontSize = CabinetGuides.labelSize,
+  }) {
+    final size = designation ? mountingLabelSize : fontSize;
+    return drawing._metrics[(text, designation, size)] ??= _Caption(
+      text,
+      size,
+      designation: designation,
+    );
+  }
 
   void layout(CabinetGuides? original, List<RectUnits> changed) {
     for (final p in drawing.visible) {
-      final body = drawing._box(resolver.mountingBounds(p)!).intersect(clip);
-      bodies[p.id] = body;
-      space.reserve(body, owner: p.id);
+      space.reserve(bodies[p.id]!, owner: p.id);
     }
     for (final line in drawing.lines) {
       if (line.kind == 'clearance') {
@@ -154,12 +157,49 @@ class _CabinetCallouts {
     }
     final fresh =
         original == null ? drawing.visible : _reuse(original, changed);
+    final pending = <MountingPlacement>[];
+    for (final p in fresh) {
+      final entry = resolver.mountingEntry(p);
+      if (entry == null) continue;
+      if (_entryMark(p, entry)) {
+        if (entry == CableEntry.unknown) pending.add(p);
+        continue;
+      }
+      final index = _marker(p, preview: original != null);
+      entryNumbers[p.id] = index;
+      if (original == null) {
+        drawing._omit(
+          'mounting_entry_mark_omitted',
+          Msg.mountMissingEntryMark,
+          componentId: p.componentId,
+          index: index,
+        );
+      }
+      final t = translations(language);
+      _fallback(
+        p.id,
+        _Omission.entry,
+        entry == CableEntry.unknown
+            ? Msg.mountEntryPending.render(language)
+            : '${t.cabinetEntry} · ${entry == CableEntry.top ? t.cabinetEntryTop : t.cabinetEntryBottom}',
+      );
+    }
     final external = <MountingPlacement>[];
     for (final p in fresh) {
       if (!_designation(p, inside: true)) external.add(p);
     }
-    for (final label in drawing._railLabels.values.nonNulls) {
-      if (!space.free(label.bounds)) continue;
+    for (final e in drawing._railLabels.entries) {
+      final label = e.value;
+      if (label == null || !space.free(label.bounds)) {
+        if (original == null) {
+          drawing._omit(
+            'mounting_rail_label_omitted',
+            Msg.mountMissingRailLabel(e.key.name),
+            railId: e.key.id,
+          );
+        }
+        continue;
+      }
       drawing.labels.add(label);
       space.reserve(label.bounds);
     }
@@ -184,36 +224,15 @@ class _CabinetCallouts {
         );
         final dimensions = '${_mm(size.width!)} × ${_mm(size.height!)}';
         final text = '$dimensions mm';
-        if (!_callout(p.id, _measure(text), diamond: false)) {
+        if (!_callout(p.id, _measure(text), entry: false)) {
           _fallback(p.id, _Omission.dimensions, text);
         }
       }
     }
-    final pending = <String>[];
-    for (final p in fresh) {
-      final entry = resolver.mountingEntry(p);
-      if (entry == null) continue;
-      if (entry == CableEntry.unknown) {
-        pending.add(p.id);
-      } else {
-        final top = entry == CableEntry.top;
-        if (!_arrow(p, top)) {
-          final t = translations(language);
-          _fallback(
-            p.id,
-            _Omission.entry,
-            '${t.cabinetEntry} · ${top ? t.cabinetEntryTop : t.cabinetEntryBottom}',
-          );
-        }
-      }
-    }
-    if (pending.isNotEmpty) {
+    for (final p in pending) {
       final caption = _measure(Msg.mountEntryPending.render(language));
-      for (final id in pending) {
-        if (!_callout(id, caption, diamond: true)) {
-          if (_compact(id)) compact.add(id);
-          _fallback(id, _Omission.entry, caption.text);
-        }
+      if (!_callout(p.id, caption, entry: true)) {
+        _fallback(p.id, _Omission.entry, caption.text);
       }
     }
     if (fallback.isNotEmpty) _legend(fresh, preview: original != null);
@@ -356,20 +375,21 @@ class _CabinetCallouts {
     return true;
   }
 
-  bool _callout(String id, _Caption caption, {required bool diamond}) {
-    final body = bodies[id]!;
-    final width = caption.size.width + (diamond ? 14 : 0);
-    final height = caption.size.height;
-    final kind = diamond ? 'entry' : 'component';
-    for (final slot in space.candidates(body, width, height, below: !diamond)) {
+  bool _callout(String id, _Caption caption, {required bool entry}) {
+    final kind = entry ? 'entry' : 'component';
+    for (final slot in space.candidates(
+      bodies[id]!,
+      caption.size.width,
+      caption.size.height,
+      below: !entry,
+    )) {
       if (!_connect(id, slot, '$kind-leader')) continue;
       space.reserve(slot);
-      if (diamond) _diamond(id, Offset(slot.left + 5, slot.center.dy));
       drawing.labels.add(
         caption.label(
-          diamond ? 'entry-label' : 'component-dimensions',
+          entry ? 'entry-label' : 'component-dimensions',
           id,
-          slot.topLeft + Offset(diamond ? 14 : 0, 0),
+          slot.topLeft,
         ),
       );
       return true;
@@ -377,146 +397,116 @@ class _CabinetCallouts {
     return false;
   }
 
-  void _diamond(String id, Offset centre) {
-    final corners = [
-      centre + const Offset(-4, 0),
-      centre + const Offset(0, 4),
-      centre + const Offset(4, 0),
-      centre + const Offset(0, -4),
-    ];
-    for (var i = 0; i < 4; i++) {
-      _line('entry-unknown', id, corners[i], corners[(i + 1) % 4]);
-    }
-  }
-
-  Iterable<Rect> _inside(
-    Rect body,
-    double width,
-    double height,
-    bool top,
-  ) sync* {
-    final room = body.deflate(2);
-    if (room.width < width || room.height < height) return;
-    final first = room.top, last = room.bottom - height;
+  Iterable<Rect> _insets(
+    String id,
+    Size size, {
+    bool? top,
+    double inset = 2,
+  }) sync* {
+    final body = bodies[id]!;
+    final room = body.deflate(math.max(inset, drawing.minimumStroke / 2 + .55));
+    if (room.width < size.width || room.height < size.height) return;
     for (final y in [
-      top ? first : last,
-      top ? last : first,
-      (first + last) / 2,
+      if (top != false) room.top,
+      if (top != true) room.bottom - size.height,
+      if (top == null) room.center.dy - size.height / 2,
     ]) {
       for (final x in [
-        room.center.dx - width / 2,
+        room.center.dx - size.width / 2,
         room.left,
-        room.right - width,
+        room.right - size.width,
       ]) {
-        yield Rect.fromLTWH(x, y, width, height);
+        final slot = Offset(x, y) & size;
+        // The opaque component covers rails and printed graphics beneath it.
+        if (space._blocker(slot, id, foregroundOnly: true) == null) yield slot;
       }
     }
   }
 
-  bool _compact(String id) {
-    final body = bodies[id]!;
-    for (final slot in _inside(body, 9, 9, true)) {
-      if (!space.free(slot, owner: id)) continue;
-      space.reserve(slot);
-      _diamond(id, slot.center);
-      return true;
-    }
-    for (final slot in space.candidates(body, 9, 9)) {
-      if (!_connect(id, slot, 'entry-leader')) continue;
-      space.reserve(slot);
-      _diamond(id, slot.center);
-      return true;
-    }
-    return false;
-  }
-
-  bool _arrow(MountingPlacement p, bool top) {
+  bool _entryMark(MountingPlacement p, CableEntry entry) {
     final id = p.id;
     final body = bodies[id]!;
-    final scale = drawing._view.unitsPerMm;
-    final edge = drawing._at(Vec2(0, top ? 0 : drawing.layout.heightMm)).dy;
-    final envelope = drawing._box(
-      p.clearanceMm.expand(resolver.mountingBounds(p)!),
-    );
-    final gap =
-        top
-            ? body.top - math.max(edge, clip.top)
-            : math.min(edge, clip.bottom) - body.bottom;
-    final kind = top ? 'entry-top' : 'entry-bottom';
-    void draw(Rect slot) {
-      final start = top ? slot.topCenter : slot.bottomCenter;
-      final end = top ? slot.bottomCenter : slot.topCenter;
+    final kind = 'entry-${entry.name}';
+    final stroke = math.max(.9, drawing.minimumStroke);
+    if (entry == CableEntry.unknown) {
+      for (final side in [8.0, 6.0]) {
+        final slot = _insets(id, Size.square(side + stroke)).firstOrNull;
+        if (slot == null) continue;
+        final mark = slot.deflate(stroke / 2);
+        final corners = [
+          mark.centerLeft,
+          mark.bottomCenter,
+          mark.centerRight,
+          mark.topCenter,
+        ];
+        for (var i = 0; i < 4; i++) {
+          _line(kind, id, corners[i], corners[(i + 1) % 4]);
+        }
+        space.reserve(slot);
+        return true;
+      }
+      return false;
+    }
+    final top = entry == CableEntry.top;
+    final full = drawing._box(resolver.mountingBounds(p)!);
+    if (top ? full.top < body.top - 1e-6 : full.bottom > body.bottom + 1e-6) {
+      return false;
+    }
+    for (final length in [10.0, 7.0]) {
+      final slot =
+          _insets(
+            id,
+            Size(length * .6 + stroke, length + stroke),
+            top: top,
+          ).firstOrNull;
+      if (slot == null) continue;
+      final mark = slot.deflate(stroke / 2);
+      final start = top ? mark.topCenter : mark.bottomCenter;
+      final end = top ? mark.bottomCenter : mark.topCenter;
       _line(kind, id, start, end);
       for (final side in [-1, 1]) {
         _line(
           kind,
           id,
           end,
-          end + Offset(side * slot.width / 2, (start.dy - end.dy) / 3),
+          end + Offset(side * mark.width / 2, (start.dy - end.dy) / 3),
         );
       }
       space.reserve(slot);
-    }
-
-    for (final length in {math.max(9.0, 14 * scale), 9.0}) {
-      final width = math.min(8.0, length / 2);
-      if (gap >= length + 3 && body.width >= width) {
-        final slot = Rect.fromLTWH(
-          body.center.dx - width / 2,
-          top ? body.top - length - 3 : body.bottom + 3,
-          width,
-          length,
-        );
-        if (space.free(slot)) {
-          draw(slot);
-          return true;
-        }
-      }
-      if (length <= body.height) {
-        for (final x in [envelope.right + 3, envelope.left - 3 - width]) {
-          final slot = Rect.fromLTWH(
-            x,
-            top ? body.top : body.bottom - length,
-            width,
-            length,
-          );
-          if (!_connect(id, slot, 'entry-leader')) continue;
-          draw(slot);
-          return true;
-        }
-      }
-      for (final slot in _inside(body, width, length, top)) {
-        if (!space.free(slot, owner: id)) continue;
-        draw(slot);
-        return true;
-      }
+      return true;
     }
     return false;
   }
 
-  void _marker(String id) {
-    final body = bodies[id]!;
-    for (final relaxed in [false, true]) {
-      final side = math.min(6.0, body.shortestSide * (relaxed ? .3 : .4));
-      for (final corner in [
-        body.bottomRight,
-        body.bottomLeft,
-        body.topRight,
-        body.topLeft,
-      ]) {
-        final dx = (body.center.dx - corner.dx).sign * side;
-        final dy = (body.center.dy - corner.dy).sign * side;
-        final a = corner + Offset(dx, dy * .2);
-        final b = corner + Offset(dx * .2, dy);
-        final ink = drawing._stroke(a, b).intersect(clip);
-        if (space._blocker(ink, id, foregroundOnly: relaxed) != null) {
-          continue;
-        }
-        _line('component-marker', id, a, b);
-        space.reserve(ink);
-        return;
+  String? _marker(MountingPlacement p, {required bool preview}) {
+    final id = p.id;
+    final text = drawing._indices[id]!;
+    for (final size in [CabinetGuides.labelSize, 6.0]) {
+      final caption = _measure(text, fontSize: size);
+      final slot = _insets(id, caption.size, inset: 1.15).firstOrNull;
+      if (slot == null) continue;
+      drawing.labels.add(caption.label('component-index', id, slot.topLeft));
+      space.reserve(slot);
+      return text;
+    }
+    if (!preview) {
+      drawing._omit(
+        'mounting_marker_omitted',
+        Msg.mountMissingIndex,
+        componentId: p.componentId,
+      );
+    }
+    final side = math.min(6.0, bodies[id]!.shortestSide - 2.4);
+    final stroke = math.max(.9, drawing.minimumStroke);
+    if (side > stroke + 1) {
+      final slot = _insets(id, Size.square(side), inset: 1.15).firstOrNull;
+      if (slot != null) {
+        final mark = slot.deflate(stroke / 2);
+        _line('component-marker', id, mark.bottomLeft, mark.topRight);
+        space.reserve(slot);
       }
     }
+    return null;
   }
 
   void _legend(List<MountingPlacement> fresh, {required bool preview}) {
@@ -526,8 +516,11 @@ class _CabinetCallouts {
     for (final p in fresh) {
       final parts = fallback[p.id];
       if (parts == null) continue;
+      var index = entryNumbers[p.id];
       bool place(Iterable<String> values) {
-        final caption = _measure([_name(p), ...values].join(' · '));
+        final caption = _measure(
+          [if (index != null) '[$index]', _name(p), ...values].join(' · '),
+        );
         final external = outside.legendSlot(caption.size);
         final slot = external ?? space.legendSlot(caption.size, limit: inner);
         if (slot == null) return false;
@@ -544,31 +537,19 @@ class _CabinetCallouts {
       }
 
       if (!preview && place(parts.values)) continue;
-      var marked = false;
-      for (final part in parts.entries) {
-        if (!preview && parts.length > 1 && place([part.value])) continue;
-        if (!marked &&
-            (part.key != _Omission.entry || !compact.contains(p.id))) {
-          _marker(p.id);
-          marked = true;
-        }
-        if (preview) continue;
-        final view = drawing._view.view;
-        drawing.warnings.add(
-          Diagnostic(
-            severity: DiagnosticSeverity.warning,
-            code: part.key.code,
-            sheetId: drawing._view.sheet.id,
-            componentId: p.componentId,
-            layoutId: drawing.layout.id,
-            text: Msg.mountViewOmission(
-              part.key.message,
-              drawing.layout.name,
-              view.originMm.x,
-              view.originMm.y,
-              view.scaleDenominator,
-            ),
-          ),
+      final omitted = [
+        for (final part in parts.entries)
+          if (preview || parts.length == 1 || !place([part.value])) part.key,
+      ];
+      if (omitted.isEmpty) continue;
+      if (!entryNumbers.containsKey(p.id)) index = _marker(p, preview: preview);
+      if (preview) continue;
+      for (final field in omitted) {
+        drawing._omit(
+          field.code,
+          field.message,
+          componentId: p.componentId,
+          index: index,
         );
       }
     }

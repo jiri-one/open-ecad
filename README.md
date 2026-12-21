@@ -517,11 +517,11 @@ existing placement. Enter the manufacturer's clearances before rotation.
 Enter the required rail type if known. To check mounting heights, enter
 the elevation of the surface's bottom edge and the allowed height range
 of the component centre above the floor. For external terminals, select
-the cable entry edge. An arrow shows the direction and a diamond marks
-a direction awaiting confirmation. In a narrow view, look up details that
-do not fit next to the device by its designation in the legend. If the
-legend runs out of space, the project check lists the omitted details
-and all sheets still export. Use only the power dissipated inside the
+the cable entry edge. An arrow inside the device points inwards from
+that edge. A diamond inside the device marks a direction awaiting
+confirmation. If the mark does not fit, look up the number inside the
+device in the legend. The project check identifies missing marks and
+details that could not fit in the legend. All sheets still export. Use only the power dissipated inside the
 enclosure and leave unknown losses blank.
 
 **Suggest a rail position** checks the selected rail or searches all rails

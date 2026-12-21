@@ -1358,6 +1358,12 @@ abstract final class Msg {
     'y': y,
     'scale': scale,
   });
+  static const mountMissingEntryMark = CoreText._('mountMissingEntryMark');
+  static const mountMissingIndex = CoreText._('mountMissingIndex');
+  static CoreText mountMissingRailLabel(String name) =>
+      CoreText._('mountMissingRailLabel', {'name': name});
+  static CoreText mountNumberedOmission(String index, CoreText what) =>
+      CoreText._('mountNumberedOmission', {'index': index, 'what': what});
 }
 
 const _messages = {
@@ -2336,6 +2342,11 @@ const _messages = {
     'mountMissingEntry': "Popisek vstupu kabelu se nevešel do výkresu.",
     'mountViewOmission':
         "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}.",
+    'mountMissingEntryMark':
+        "Značka vstupu kabelu se nevešla dovnitř přístroje.",
+    'mountMissingIndex': "Číslovaná značka se nevešla dovnitř přístroje.",
+    'mountMissingRailLabel': "Název lišty {name} se nevešel do výkresu.",
+    'mountNumberedOmission': "Značka {index} – {what}",
   },
   'en': {
     'linkSupplyConflict':
@@ -3317,6 +3328,11 @@ const _messages = {
     'mountMissingEntry': "The cable entry label did not fit in the drawing.",
     'mountViewOmission':
         "{what} View of {layout} from X {x}, Y {y} mm at 1∶{scale}.",
+    'mountMissingEntryMark':
+        "The cable entry mark did not fit inside the component.",
+    'mountMissingIndex': "The numbered mark did not fit inside the component.",
+    'mountMissingRailLabel': "The rail name {name} did not fit in the drawing.",
+    'mountNumberedOmission': "Mark {index} – {what}",
   },
 };
 const _symbols = {

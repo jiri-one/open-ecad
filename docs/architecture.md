@@ -223,7 +223,11 @@ jedním příkazem a ověří zámky všech jejích pohledů. Kontrola překryvu
 udržuje při průchodu podél osy X aktivní intervaly v ose Y. Pro výpočet
 volné délky se obrysy a zóny řadí podle osy kolmé k liště.
 
-`CabinetGuides` sdílí výřez a měřítko listu mezi editorem, SVG a PDF.
+`CabinetGuides` sdílí výřez, měřítko i rozvržení popisků mezi editorem,
+kontrolou projektu, SVG a PDF. Rezerva pro nejširší nabízený tah zachová
+stejné popisky při změně tiskových voleb. Značky vstupu a náhradní čísla
+se ořezávají na viditelnou část obrysu příslušného přístroje. Na chybějící
+značky a texty upozorní kontrola projektu pro každý výřez zvlášť.
 Při tažení se přepočítají popisky přesouvaných lišt a lišt, do kterých
 zasahovaly nebo nově zasahují přístroje s odstupy.
 

@@ -1873,5 +1873,26 @@
         "type": "double"
       }
     }
+  },
+  "mountMissingEntryMark": "The cable entry mark did not fit inside the component.",
+  "mountMissingIndex": "The numbered mark did not fit inside the component.",
+  "mountMissingRailLabel": "The rail name {name} did not fit in the drawing.",
+  "@mountMissingRailLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "mountNumberedOmission": "Mark {index} – {what}",
+  "@mountNumberedOmission": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      },
+      "what": {
+        "type": "CoreText"
+      }
+    }
   }
 }

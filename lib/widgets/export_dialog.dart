@@ -178,7 +178,7 @@ class _ExportDialogState extends State<ExportDialog> {
               }, (value) => mode = value),
               _choice(l10n.exportMinWidth, width, {
                 0.0: l10n.exportOriginalWidth,
-                for (final mm in [.18, .25, .35, .50])
+                for (final mm in ExportOptions.minimumWidthsMm)
                   mm: l10n.exportWidthMm(localDecimal(mm.toStringAsFixed(2))),
               }, (value) => width = value),
             ],

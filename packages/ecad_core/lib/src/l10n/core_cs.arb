@@ -693,5 +693,9 @@
   "mountMissingLabel": "Označení přístroje se nevešlo do výkresu.",
   "mountMissingDimensions": "Rozměry přístroje se nevešly do výkresu.",
   "mountMissingEntry": "Popisek vstupu kabelu se nevešel do výkresu.",
-  "mountViewOmission": "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}."
+  "mountViewOmission": "{what} Výřez {layout} od X {x}, Y {y} mm, měřítko 1∶{scale}.",
+  "mountMissingEntryMark": "Značka vstupu kabelu se nevešla dovnitř přístroje.",
+  "mountMissingIndex": "Číslovaná značka se nevešla dovnitř přístroje.",
+  "mountMissingRailLabel": "Název lišty {name} se nevešel do výkresu.",
+  "mountNumberedOmission": "Značka {index} – {what}"
 }

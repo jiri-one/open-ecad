@@ -7,6 +7,7 @@ import 'package:flutter/painting.dart';
 import '../editor/drawing_graphics.dart';
 import '../l10n/language.dart';
 import 'export_fonts.dart';
+import 'export_options.dart';
 import 'mounting_annotations.dart';
 import 'report_layout.dart';
 
@@ -24,13 +25,14 @@ class GuideLabel {
     this.text,
     this.origin,
     this.baseline, {
+    this.fontSize = CabinetGuides.labelSize,
     this.vertical = false,
     required this.bounds,
     this.outside = false,
   });
   final String kind, id, text;
   final Offset origin;
-  final double baseline;
+  final double baseline, fontSize;
   final bool vertical, outside;
   final Rect bounds;
 }
@@ -41,7 +43,14 @@ class CabinetGuides {
     MountingLayout layout,
     MountingTransform view, {
     double minimumStroke = 0,
-  }) : this._(resolver, layout, view, null, minimumStroke);
+  }) : this._(resolver, layout, view, null, _strokeLimit(view, minimumStroke));
+
+  // Switching print presets must not change which details fit on the sheet.
+  static double _strokeLimit(MountingTransform view, double requested) =>
+      math.max(
+        requested,
+        ExportOptions.minimumWidthsMm.last / view.paper.mmPerUnit,
+      );
 
   static final _cache = Expando<Map<Sheet, CabinetGuides>>();
 
@@ -50,21 +59,26 @@ class CabinetGuides {
     Sheet sheet, {
     double minimumStroke = 0,
   }) {
+    final view = sheet.mountingView!;
+    final transform = MountingTransform(sheet, view);
+    final limit = _strokeLimit(transform, minimumStroke);
     final cache = _cache[resolver.project] ??= {};
     final old = cache[sheet];
     if (old != null &&
-        old.minimumStroke == minimumStroke &&
+        old.minimumStroke == limit &&
         identical(old._fonts, ExportFonts.loaded)) {
       return old;
     }
-    final view = sheet.mountingView!;
     final result = CabinetGuides(
       resolver,
       resolver.layouts[view.layoutId]!,
-      MountingTransform(sheet, view),
+      transform,
       minimumStroke: minimumStroke,
     );
-    if (minimumStroke == 0) cache[sheet] = result;
+    if (minimumStroke <=
+        ExportOptions.minimumWidthsMm.last / transform.paper.mmPerUnit) {
+      cache[sheet] = result;
+    }
     return result;
   }
 
@@ -108,6 +122,8 @@ class CabinetGuides {
       }
       if (mountingOverlap(box, _window)) {
         visible.add(p);
+        _indices[p.id] = (i + 1).toString();
+        _bodies[p.id] = _box(box).intersect(_clip);
       }
       if (!p.clearanceMm.isEmpty) {
         final envelope = p.clearanceMm.expand(box);
@@ -141,7 +157,6 @@ class CabinetGuides {
         if (range.$1 >= range.$2) continue;
         _cross('rail-reserve', r.id, r.segment(range.$1, range.$2));
       }
-      if (r.widthMm * _view.unitsPerMm * 0.72 < labelSize) continue;
       final reuse =
           original != null &&
           original._railLabels.containsKey(r) &&
@@ -166,11 +181,49 @@ class CabinetGuides {
   final _fonts = ExportFonts.loaded;
   final double minimumStroke;
   late final _DrawingObstacles _background;
-  late final Map<(String, bool), _Caption> _metrics;
+  late final Map<(String, bool, double), _Caption> _metrics;
   final annotations = <MountingAnnotation>[];
   final lines = <GuideLine>[];
   final labels = <GuideLabel>[];
   final warnings = <Diagnostic>[];
+  final _bodies = <String, Rect>{};
+  final _indices = <String, String>{};
+
+  Rect? markClip(String kind, String id) => switch (kind) {
+    'entry-top' ||
+    'entry-bottom' ||
+    'entry-unknown' ||
+    'component-index' ||
+    'component-marker' => _bodies[id],
+    _ => null,
+  };
+
+  void _omit(
+    String code,
+    CoreText what, {
+    String? componentId,
+    String? railId,
+    String? index,
+  }) {
+    final view = _view.view;
+    warnings.add(
+      Diagnostic(
+        severity: DiagnosticSeverity.warning,
+        code: code,
+        sheetId: _view.sheet.id,
+        componentId: componentId,
+        layoutId: layout.id,
+        railId: railId,
+        text: Msg.mountViewOmission(
+          index == null ? what : Msg.mountNumberedOmission(index, what),
+          layout.name,
+          view.originMm.x,
+          view.originMm.y,
+          view.scaleDenominator,
+        ),
+      ),
+    );
+  }
 
   CabinetGuides forDrag(MountingLayout moved) {
     if (identical(layout, moved)) return this;
@@ -279,6 +332,12 @@ class CabinetGuides {
       final entry = foregroundGuide(line.kind);
       if (entries != null && entries != entry) continue;
       pen.color = entry ? ink : muted;
+      final crop = markClip(line.kind, line.id);
+      if (crop != null) {
+        canvas
+          ..save()
+          ..clipRect(crop);
+      }
       if (!line.dashed) {
         canvas.drawLine(line.a, line.b, pen);
       } else {
@@ -286,6 +345,7 @@ class CabinetGuides {
           canvas.drawLine(a, b, pen);
         }
       }
+      if (crop != null) canvas.restore();
     }
     paintLabels(canvas, ink, muted, entries: entries);
   }
@@ -302,9 +362,12 @@ class CabinetGuides {
       final entry = foregroundGuide(label.kind);
       if (entries != null && entries != entry) continue;
       canvas.save();
+      if (markClip(label.kind, label.id) case final crop?) {
+        canvas.clipRect(crop);
+      }
       canvas.translate(label.origin.dx, label.origin.dy);
       if (label.vertical) canvas.rotate(-math.pi / 2);
-      final painter = reportTextPainter(label.text, labelSize);
+      final painter = reportTextPainter(label.text, label.fontSize);
       painter.text = TextSpan(
         text: label.text,
         style: painter.text!.style!.copyWith(color: entry ? ink : muted),

@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/export_fonts.dart';
+import 'package:open_ecad/services/export_options.dart';
 import 'package:open_ecad/services/live_findings.dart';
 import 'package:open_ecad/services/mounting_annotations.dart';
 import 'package:open_ecad/services/project_export.dart';
@@ -26,11 +27,19 @@ EcadProject _scene(
   double scale = 2,
   bool dimensions = false,
   bool rail = false,
+  bool a4 = false,
   String language = 'cs',
 }) {
   final base = cabinetProject(rails: [if (rail) benchRail()], placements: []);
   final parts = base.components.skip(3).toList();
-  final page = base.pages.first;
+  final page =
+      a4
+          ? base.pages.first.copyWith(
+            width: 1100,
+            height: 780,
+            paperSizeMm: SizeMm.a4Landscape,
+          )
+          : base.pages.first;
   final u = 1 / (SheetTransform(page).mmPerUnit * scale);
   final view = page.mountingView!.copyWith(
     scaleDenominator: scale,
@@ -120,6 +129,22 @@ List<double> _values(String text) =>
       r'-?\d+(?:\.\d+)?',
     ).allMatches(text).map((m) => double.parse(m[0]!)).toList();
 
+bool _isMark(String kind) => const {
+  'entry-top',
+  'entry-bottom',
+  'entry-unknown',
+  'component-marker',
+}.contains(kind);
+
+void _insideOwner(Rect ink, Rect body, String reason) {
+  expect(
+    body.inflate(.01).contains(ink.topLeft) &&
+        body.inflate(.01).contains(ink.bottomRight),
+    isTrue,
+    reason: '$reason $ink / $body',
+  );
+}
+
 class _Drawing {
   _Drawing(String svg, Sheet sheet) {
     final start = svg.indexOf('<svg data-sheet="${sheet.id}"');
@@ -136,6 +161,26 @@ class _Drawing {
       _number(vp, 'width'),
       _number(vp, 'height'),
     );
+    final clips = <String, Rect>{};
+    for (final c in page.findAllElements('clipPath')) {
+      final r = c.getElement('rect');
+      if (r != null) {
+        clips['url(#${c.getAttribute('id')})'] = Rect.fromLTWH(
+          _number(r, 'x'),
+          _number(r, 'y'),
+          _number(r, 'width'),
+          _number(r, 'height'),
+        );
+      }
+    }
+    void checkClip(String id, XmlElement node) {
+      final r = clips[node.getAttribute('clip-path')];
+      expect(r, isNotNull, reason: id);
+      final body = bodies[id]!;
+      expect((r!.topLeft - body.topLeft).distance, lessThan(.01));
+      expect((r.bottomRight - body.bottomRight).distance, lessThan(.01));
+    }
+
     for (final g in page.findAllElements('g')) {
       for (final key in g.attributes.where(
         (a) => a.name.local.startsWith('data-'),
@@ -146,6 +191,7 @@ class _Drawing {
           'mounting-label',
           'entry-label',
           'component-dimensions',
+          'component-index',
           'component-legend',
           'rail-label',
         }.contains(kind)) {
@@ -164,6 +210,7 @@ class _Drawing {
           ).intersect(clip);
           continue;
         }
+        if (kind == 'component-index') checkClip(key.value, g.parentElement!);
         final t = g.getElement('text')!;
         final painter = reportTextPainter(
           t.innerText,
@@ -212,6 +259,7 @@ class _Drawing {
             }.contains(kind)) {
           continue;
         }
+        if (_isMark(kind)) checkClip(key.value, p);
         final d = _values(p.getAttribute('d')!);
         expect(d, hasLength(4));
         lines.add((
@@ -240,7 +288,13 @@ class _Drawing {
         );
       }
       for (final body in bodies.entries) {
-        if (t.kind == 'mounting-label' && body.key == t.id) continue;
+        if (body.key == t.id) {
+          if (t.kind == 'mounting-label') continue;
+          if (t.kind == 'component-index') {
+            _insideOwner(t.bounds, body.value, reason);
+            continue;
+          }
+        }
         expect(
           t.bounds.overlaps(body.value),
           isFalse,
@@ -260,6 +314,13 @@ class _Drawing {
         expect(ink.overlaps(t.bounds), isFalse, reason: '$reason $line / $t');
       }
       if (border) continue;
+      if (_isMark(line.kind)) {
+        _insideOwner(
+          Rect.fromPoints(line.a, line.b).inflate(line.width / 2),
+          bodies[line.id]!,
+          reason,
+        );
+      }
       expect(
         clip.inflate(.01).contains(line.a) &&
             clip.inflate(.01).contains(line.b),
@@ -295,6 +356,7 @@ _Drawing _checkDrawing(
   final sheet = page ?? project.pages.single;
   final view = sheet.mountingView!;
   final resolver = ProjectResolver(project);
+  final guides = CabinetGuides.forSheet(resolver, sheet);
   final drawing = _Drawing(svg ?? ProjectExportService().svg(project), sheet)
     ..check(reason);
   for (final p in project.mountingLayouts.single.placements) {
@@ -307,62 +369,74 @@ _Drawing _checkDrawing(
             .map((t) => t.text)
             .join();
     final name = resolver.fullDesignation(resolver.components[p.componentId]!);
-    expect(
-      labels.any((t) => t.kind == 'mounting-label' && t.text == name) ||
-          legend.contains(name),
-      isTrue,
-      reason: '$reason $name',
-    );
-    if (view.showComponentDimensions) {
-      expect(
-        labels.any((t) => t.kind == 'component-dimensions') ||
-            legend.contains('×'),
-        isTrue,
-        reason: '$reason dimensions $name',
-      );
+    final warnings = guides.warnings
+        .where((w) => w.componentId == p.componentId && w.sheetId == sheet.id)
+        .map((w) => w.code);
+    void present(bool shown, String code) {
+      expect(warnings.contains(code), !shown, reason: '$reason $name $code');
     }
+
+    final designation =
+        labels.any((t) => t.kind == 'mounting-label' && t.text == name) ||
+        legend.contains(name);
+    present(designation, 'mounting_designation_omitted');
+    final dimensions =
+        !view.showComponentDimensions ||
+        labels.any((t) => t.kind == 'component-dimensions') ||
+        legend.contains('×');
+    present(dimensions, 'mounting_dimensions_omitted');
     final entry = resolver.mountingEntry(p);
-    if (entry == null) continue;
-    final lines = drawing.lines.where(
-      (l) => l.id == p.id && l.kind == 'entry-${entry.name}',
-    );
-    if (lines.isEmpty) {
+    var marked = true;
+    var described = true;
+    if (entry != null) {
+      final lines = drawing.lines.where(
+        (l) => l.id == p.id && l.kind == 'entry-${entry.name}',
+      );
+      marked = lines.isNotEmpty;
+      if (marked) {
+        expect(
+          lines,
+          hasLength(entry == CableEntry.unknown ? 4 : 3),
+          reason: reason,
+        );
+        if (entry != CableEntry.unknown) {
+          final shaft = lines.first;
+          expect(shaft.a.dy < shaft.b.dy, entry == CableEntry.top);
+          final body = drawing.bodies[p.id]!;
+          final edge = entry == CableEntry.top ? body.top : body.bottom;
+          expect((shaft.a.dy - edge).abs(), lessThanOrEqualTo(3 + shaft.width));
+        }
+      }
       final lang = project.documentLanguage;
       final t = translations(lang);
-      expect(
-        legend,
-        contains(switch (entry) {
-          CableEntry.top => t.cabinetEntryTop,
-          CableEntry.bottom => t.cabinetEntryBottom,
-          CableEntry.unknown => Msg.mountEntryPending.render(lang),
-        }),
-        reason: '$reason $name',
-      );
-    } else {
-      expect(
-        lines,
-        hasLength(entry == CableEntry.unknown ? 4 : 3),
-        reason: reason,
-      );
-      if (entry != CableEntry.unknown) {
-        final shaft = lines.first;
-        expect(shaft.a.dy < shaft.b.dy, entry == CableEntry.top);
-        expect(
-          drawing.bodies[p.id]!.inflate(4).contains(shaft.b) ||
-              drawing.lines.any(
-                (l) => l.id == p.id && l.kind == 'entry-leader',
-              ),
-          isTrue,
-          reason: '$reason $name',
-        );
+      described = switch (entry) {
+        CableEntry.top => marked || legend.contains(t.cabinetEntryTop),
+        CableEntry.bottom => marked || legend.contains(t.cabinetEntryBottom),
+        CableEntry.unknown =>
+          labels.any((l) => l.kind == 'entry-label') ||
+              legend.contains(Msg.mountEntryPending.render(lang)),
+      };
+      present(marked, 'mounting_entry_mark_omitted');
+      present(described, 'mounting_entry_label_omitted');
+    }
+    if (!designation || !dimensions || !marked || !described) {
+      final index =
+          labels.where((t) => t.kind == 'component-index').firstOrNull;
+      present(index != null, 'mounting_marker_omitted');
+      if (!marked && described && index != null) {
+        expect(legend, contains('[${index.text}]'));
       }
     }
   }
   return drawing;
 }
 
-Future<void> _checkPdf(EcadProject project, _Drawing drawing) async {
-  final pdf = await ProjectExportService().pdf(project);
+Future<void> _checkPdf(
+  EcadProject project,
+  _Drawing drawing, {
+  ExportOptions options = const ExportOptions(),
+}) async {
+  final pdf = await ProjectExportService().pdf(project, options: options);
   expect(pdf, isNotEmpty);
   final python = Platform.environment['ECAD_PDF_PYTHON'];
   if (python == null) return;
@@ -374,9 +448,10 @@ import json, sys, pymupdf
 doc = pymupdf.open(stream=sys.stdin.buffer.read(), filetype="pdf")
 page = doc[0]
 print(json.dumps({
-    "lines":[[*s[1],*s[2]] for path in page.get_drawings()
+    "rects":[list(p["rect"]) for p in page.get_drawings() if p["color"]],
+    "lines":[[*s[1],*s[2],path["width"] or 0] for path in page.get_drawings()
              for s in path["items"] if s[0]=="l"],
-    "texts":[[s["text"], *s["bbox"]] for b in page.get_text("dict")["blocks"]
+    "texts":[[s["text"], *s["bbox"]] for b in page.get_text("dict", flags=pymupdf.TEXTFLAGS_DICT | pymupdf.TEXT_PRESERVE_SPANS | pymupdf.TEXT_INHIBIT_SPACES)["blocks"]
              for line in b.get("lines", []) for s in line["spans"]],
 }))
 ''',
@@ -396,33 +471,78 @@ print(json.dumps({
   Rect box(Rect r) => Rect.fromPoints(point(r.topLeft), point(r.bottomRight));
   final paths = (data['lines'] as List).cast<List<dynamic>>();
   final spans = (data['texts'] as List).cast<List<dynamic>>();
+  String flat(String text) => text.trim().replaceAll(RegExp(r'\s+'), ' ');
+  final inks = <Rect>[];
+  final boxes =
+      (data['rects'] as List)
+          .cast<List<dynamic>>()
+          .map(
+            (r) => Rect.fromLTRB(
+              r[0],
+              r[1],
+              r[2],
+              r[3],
+            ).intersect(box(drawing.clip)),
+          )
+          .toList();
+  void checkMark(String id, Rect ink) {
+    for (final b in drawing.bodies.entries) {
+      final expected = box(b.value);
+      final printed =
+          boxes
+              .where(
+                (r) =>
+                    (expected.topLeft - r.topLeft).distance < .04 &&
+                    (expected.bottomRight - r.bottomRight).distance < .04,
+              )
+              .firstOrNull;
+      expect(printed, isNotNull, reason: 'Missing PDF body $b');
+      if (b.key == id) {
+        _insideOwner(ink, printed!, 'PDF $id');
+      } else {
+        expect(
+          printed!.overlaps(ink),
+          isFalse,
+          reason: 'PDF $id $ink / $b $printed',
+        );
+      }
+    }
+  }
+
   for (final l in drawing.lines) {
     final a = point(l.a), b = point(l.b);
-    expect(
-      paths.any(
-        (s) =>
-            (Offset(s[0], s[1]) - a).distance < .04 &&
-            (Offset(s[2], s[3]) - b).distance < .04,
-      ),
-      isTrue,
-      reason: '$l $a $b',
-    );
+    final path =
+        paths
+            .where(
+              (s) =>
+                  (Offset(s[0], s[1]) - a).distance < .04 &&
+                  (Offset(s[2], s[3]) - b).distance < .04,
+            )
+            .firstOrNull;
+    expect(path, isNotNull, reason: '$l $a $b');
+    final ink = Rect.fromPoints(
+      Offset(path![0], path[1]),
+      Offset(path[2], path[3]),
+    ).inflate(path[4] / 2);
+    inks.add(ink);
+    if (_isMark(l.kind)) checkMark(l.id, ink);
   }
   for (final t in drawing.texts) {
     final expected = box(t.bounds);
     final matches = spans
-        .where((s) => s[0] == t.text)
+        .where((s) => flat(s[0]) == flat(t.text))
         .map((s) => Rect.fromLTRB(s[1], s[2], s[3], s[4]));
     expect(
       matches.any((b) => (b.center - expected.center).distance < 2),
       isTrue,
       reason: '$t $expected $matches',
     );
-    for (final l in drawing.lines) {
-      final ink = Rect.fromPoints(point(l.a), point(l.b)).inflate(.35);
-      for (final actual in matches) {
-        expect(ink.overlaps(actual), isFalse, reason: '$l $t $actual');
-      }
+    final actual = matches.firstWhere(
+      (b) => (b.center - expected.center).distance < 2,
+    );
+    if (t.kind == 'component-index') checkMark(t.id, actual);
+    for (final ink in inks) {
+      expect(ink.overlaps(actual), isFalse, reason: '$ink $t $actual');
     }
   }
 }
@@ -515,6 +635,166 @@ DrawingElement _block(String id, double x, double width) => DrawingElement(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+
+  test(
+    'each adjoining component clips its own mark at every print preset',
+    () async {
+      final p = _scene(
+        [
+          (60, 50, 20, 36, CableEntry.top),
+          (80, 50, 20, 36, CableEntry.bottom),
+          (100, 50, 20, 36, CableEntry.unknown),
+        ],
+        const Rect.fromLTWH(50, 32, 60, 36),
+        dimensions: true,
+      );
+      for (final width in [0.0, ...ExportOptions.minimumWidthsMm]) {
+        final options = ExportOptions(minimumWidthMm: width);
+        final drawing = _checkDrawing(
+          p,
+          'adjacent $width',
+          svg: ProjectExportService().svg(p, options: options),
+        );
+        expect(drawing.lines.where((l) => _isMark(l.kind)), hasLength(10));
+        await _checkPdf(p, drawing, options: options);
+      }
+    },
+  );
+
+  test('an entry stays at its own edge when a neighbour is below it', () async {
+    final p = _scene(
+      [(75, 24, 30, 36, CableEntry.top), (104, 40.5, 24, 36, null)],
+      const Rect.fromLTWH(50, 6, 90, 80),
+      scale: 3,
+      a4: true,
+    );
+    for (final width in [0.0, .50]) {
+      final options = ExportOptions(
+        minimumWidthMm: width,
+        mode: PrintMode.monochrome,
+      );
+      final drawing = _checkDrawing(
+        p,
+        'edge $width',
+        svg: ProjectExportService().svg(p, options: options),
+      );
+      expect(drawing.lines.where((l) => l.kind == 'entry-top'), hasLength(3));
+      expect(drawing.lines.any((l) => l.kind == 'entry-leader'), isFalse);
+      await _checkPdf(p, drawing, options: options);
+    }
+  });
+
+  test(
+    'numbers link three narrow adjacent bodies to the legend or project checks',
+    () async {
+      for (final background in [false, true]) {
+        for (final direction in <CableEntry?>[
+          null,
+          CableEntry.top,
+          CableEntry.unknown,
+          CableEntry.bottom,
+        ]) {
+          final base = _scene(
+            [
+              for (final x in [68.0, 80.0, 92.0]) (x, 50, 12, 40, direction),
+            ],
+            const Rect.fromLTWH(60, 28, 40, 44),
+            dimensions: true,
+            scale: 5,
+          );
+          final sheet = base.pages.single.copyWith(
+            drawingLayers: const [DrawingLayer(id: 'backdrop', name: 'Guides')],
+            graphics: [if (background) _block('back', 0, 1000)],
+          );
+          final p = base.copyWith(pages: [sheet]);
+          const options = ExportOptions(minimumWidthMm: .50);
+          final drawing = _checkDrawing(
+            p,
+            'tight $background $direction',
+            svg: ProjectExportService().svg(p, options: options),
+          );
+          if (background || direction != null) {
+            expect(
+              drawing.texts
+                  .where((t) => t.kind == 'component-index')
+                  .map((t) => t.text),
+              unorderedEquals(['1', '2', '3']),
+            );
+          }
+          if (background) {
+            final live = LiveFindings(p);
+            addTearDown(live.dispose);
+            await live.refresh();
+            for (final code in [
+              'mounting_designation_omitted',
+              'mounting_dimensions_omitted',
+              if (direction != null) ...[
+                'mounting_entry_mark_omitted',
+                'mounting_entry_label_omitted',
+              ],
+            ]) {
+              expect(
+                live.current!.items
+                    .where((w) => w.key.code == code)
+                    .map((w) => w.componentId),
+                unorderedEquals(['one', 'two', 'three']),
+              );
+            }
+          }
+          await _checkPdf(p, drawing, options: options);
+        }
+      }
+    },
+  );
+
+  test(
+    'the heaviest stroke and an unprintable number cannot hide missing details',
+    () async {
+      final base = _scene(
+        [(80, 50, 20, 36, CableEntry.top)],
+        const Rect.fromLTWH(78, 48, 4, 4),
+        a4: true,
+      );
+      final sheet = base.pages.single.copyWith(
+        drawingLayers: const [DrawingLayer(id: 'backdrop', name: 'Guides')],
+        graphics: [
+          _block('left', 0, 400).copyWith(stroke: '#222222', strokeWidth: .2),
+          _block(
+            'right',
+            485.2,
+            614.8,
+          ).copyWith(stroke: '#222222', strokeWidth: .2),
+        ],
+      );
+      final p = base.copyWith(pages: [sheet]);
+      final live = LiveFindings(p);
+      addTearDown(live.dispose);
+      await live.refresh();
+      for (final width in [0.0, ...ExportOptions.minimumWidthsMm]) {
+        final options = ExportOptions(minimumWidthMm: width);
+        final drawing = _checkDrawing(
+          p,
+          'minimum $width',
+          svg: ProjectExportService().svg(p, options: options),
+        );
+        final codes = live.current!.items
+            .where((w) => w.componentId == 'one' && w.sheetId == sheet.id)
+            .map((w) => w.key.code);
+        expect(
+          codes,
+          containsAll([
+            'mounting_designation_omitted',
+            'mounting_marker_omitted',
+            'mounting_entry_mark_omitted',
+          ]),
+        );
+        expect(drawing.texts, isEmpty);
+        if (width == 0 || width == .5) {
+          await _checkPdf(p, drawing, options: options);
+        }
+      }
+    },
+  );
 
   for (final sample in examples().entries) {
     test(
@@ -785,21 +1065,22 @@ void main() {
       final sample = p.copyWith(pages: [sheet]);
       final drawing = _Drawing(ProjectExportService().svg(sample), sheet)
         ..check('marker');
-      final mark = drawing.lines.singleWhere(
-        (l) => l.kind == 'component-marker',
+      final mark = drawing.texts.singleWhere(
+        (t) => t.kind == 'component-index',
       );
       expect(mark.id, 'part0');
-      expect(drawing.bodies[mark.id]!.contains(mark.a), isTrue);
-      expect(drawing.texts, isEmpty);
+      expect(mark.text, '1');
+      expect(drawing.lines.where((l) => l.kind == 'entry-top'), hasLength(3));
       final guides = CabinetGuides.forSheet(ProjectResolver(sample), sheet);
       expect(
         guides.warnings.map((w) => w.code),
         unorderedEquals([
           'mounting_dimensions_omitted',
           'mounting_designation_omitted',
-          'mounting_entry_label_omitted',
+          'mounting_rail_label_omitted',
         ]),
       );
+      await _checkPdf(sample, drawing);
       final row = ProjectQueries(sample).mounting('one').items.single;
       expect(row.designation, '-K0');
       expect(row.entry, CableEntry.top);
@@ -810,7 +1091,7 @@ void main() {
   );
 
   test(
-    'a dense view keeps a mark and points to each missing value in the project check',
+    'a tiny body reports each missing value and the missing number in the project check',
     () async {
       final p = examples()['legend']!;
       final sheet = p.pages.single;
@@ -830,19 +1111,19 @@ void main() {
       final export = ProjectExportService();
       final svg = export.svg(project);
       _checkDrawing(project, 'unaffected view', svg: svg, page: sheet);
-      final drawing = _Drawing(svg, tiny)..check('tiny');
-
-      expect(
-        drawing.lines.any(
-          (l) => l.kind == 'component-marker' && l.id == 'part0',
-        ),
-        isTrue,
-      );
+      final drawing = _checkDrawing(project, 'tiny', svg: svg, page: tiny);
+      expect(drawing.texts.where((t) => t.kind == 'component-index'), isEmpty);
       expect(drawing.texts.any((t) => t.text.contains('×')), isFalse);
       expect(await export.pdf(project), isNotEmpty);
       final live = LiveFindings(project);
       addTearDown(live.dispose);
       await live.refresh();
+      expect(
+        live.current!.items
+            .where((i) => i.key.code == 'mounting_marker_omitted')
+            .map((i) => i.key.sheetId),
+        containsAll(['tiny', 'again']),
+      );
       final warnings = live.current!.items.where(
         (i) => i.key.code == 'mounting_dimensions_omitted',
       );

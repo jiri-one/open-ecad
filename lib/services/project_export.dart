@@ -569,13 +569,27 @@ class _PageRenderer {
       sheet,
       minimumStroke: _minimum,
     );
+    final clips = <String, String>{};
+    String markClip(String kind, String id) {
+      final r = guides.markClip(kind, id);
+      if (r == null) return '';
+      final clipRef = clips.putIfAbsent(id, () {
+        final key = '${clipId}_mark_${clips.length}';
+        buffer.writeln(
+          '<defs><clipPath id="$key"><rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}"/></clipPath></defs>',
+        );
+        return key;
+      });
+      return ' clip-path="url(#$clipRef)"';
+    }
+
     void drawGuides({required bool entries, bool outside = false}) {
       for (final line in guides.lines) {
         if (outside || foregroundGuide(line.kind) != entries) continue;
         final dash = line.dashed ? ' stroke-dasharray="4 3"' : '';
         final ink = entries ? _symbol : _muted;
         buffer.writeln(
-          '<path data-${line.kind}="${_xml(line.id)}" d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
+          '<path data-${line.kind}="${_xml(line.id)}"${markClip(line.kind, line.id)} d="M ${_n(line.a.dx)} ${_n(line.a.dy)} L ${_n(line.b.dx)} ${_n(line.b.dy)}" fill="none" stroke="$ink" stroke-width="${_width(.9)}"$dash/>',
         );
       }
       for (final label in guides.labels) {
@@ -586,12 +600,12 @@ class _PageRenderer {
         final ink = entries ? _symbol : _muted;
         final width = label.vertical ? label.bounds.height : label.bounds.width;
         final measured =
-            measureText?.call(label.text, false, CabinetGuides.labelSize).width;
+            measureText?.call(label.text, false, label.fontSize).width;
         final correction =
             measured == null || measured == 0 ? 1.0 : width / measured;
         buffer.writeln(
-          '<g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0}) scale(${_n(correction)} 1)">'
-          '<text x="0" y="${_n(label.baseline)}" font-family="Noto Sans" textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" font-size="${_n(CabinetGuides.labelSize)}" fill="$ink">${_xml(label.text)}</text></g>',
+          '<g${markClip(label.kind, label.id)}><g data-${label.kind}="${_xml(label.id)}" transform="translate(${_n(label.origin.dx)} ${_n(label.origin.dy)}) rotate(${label.vertical ? -90 : 0}) scale(${_n(correction)} 1)">'
+          '<text x="0" y="${_n(label.baseline)}" font-family="Noto Sans" textLength="${_n(width)}" lengthAdjust="spacingAndGlyphs" font-size="${_n(label.fontSize)}" fill="$ink">${_xml(label.text)}</text></g></g>',
         );
       }
     }

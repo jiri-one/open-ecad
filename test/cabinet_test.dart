@@ -668,11 +668,9 @@ void main() {
         final line = lines.first;
         final edge = transform.toSheet(Vec2(x, y));
         expect(line.id, id);
-        expect(line.a.dy, edge.y);
-        expect(
-          (line.a.dx - edge.x).abs(),
-          greaterThan(10 * transform.unitsPerMm),
-        );
+        expect((line.a.dy - edge.y).abs(), inInclusiveRange(1, 4));
+        expect(line.a.dx, closeTo(edge.x, .01));
+        expect(line.b.dy > line.a.dy, kind == 'entry-top');
         expect((line.b - line.a).distance, greaterThanOrEqualTo(9));
       }
       expect(
