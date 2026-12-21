@@ -123,6 +123,9 @@ List<ReadabilityIssue> checkReadability(
       text(entry.key, 'caption', rect, size);
     }
   }
+  for (final entry in layout.contactImages.entries) {
+    text(entry.key, 'contactImage', entry.value.bounds, 8.5);
+  }
   for (final d in sheet.devices) {
     for (final l in layout.ports[d.id]!) {
       for (final line in l.lines) {

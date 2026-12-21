@@ -554,6 +554,16 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
       component.designation;
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
+  late ContactImageSettings? image = widget.device.labels.contactImage;
+  late final imageX = TextEditingController(text: decimal(image?.anchor?.x));
+  late final imageY = TextEditingController(text: decimal(image?.anchor?.y));
+  bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
+
+  void resetImagePosition() {
+    imageX.clear();
+    imageY.clear();
+  }
+
   late bool hideStripLabel = switch (widget.device.symbol) {
     TerminalSymbolSpec s => s.hideStripLabel,
     _ => false,
@@ -563,7 +573,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   LocalizedText? error;
   @override
   void dispose() {
-    for (final c in [designation, description, x, y]) {
+    for (final c in [designation, description, x, y, imageX, imageY]) {
       c.dispose();
     }
     super.dispose();
@@ -572,6 +582,14 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   void save() {
     try {
       final next = widget.device.copyWith(
+        labels: widget.device.labels.copyWith(
+          contactImage: image?.copyWith(
+            anchor:
+                manualImage
+                    ? Vec2(parseDecimal(imageX.text), parseDecimal(imageY.text))
+                    : null,
+          ),
+        ),
         symbol: switch (widget.device.symbol) {
           TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
           _ => null,
@@ -610,6 +628,7 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
+    final contacts = app.resolver.contactRows(device);
     return ListView(
       padding: const EdgeInsets.all(18),
       children: [
@@ -701,6 +720,77 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
         formField(l10n.xPosition, x),
         const SizedBox(height: 12),
         formField(l10n.yPosition, y),
+        if (contacts.isNotEmpty || device.labels.contactImage != null)
+          CheckboxListTile(
+            key: const ValueKey('contact-image'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(l10n.contactImage),
+            value: image != null,
+            onChanged:
+                (enabled) => setState(() {
+                  image =
+                      enabled!
+                          ? device.labels.contactImage ??
+                              const ContactImageSettings()
+                          : null;
+                }),
+          ),
+        if (image case final settings?) ...[
+          DropdownButtonFormField<ContactImageForm>(
+            key: const ValueKey('contact-image-form'),
+            initialValue: settings.form,
+            isExpanded: true,
+            decoration: InputDecoration(labelText: l10n.contactImageForm),
+            items: [
+              DropdownMenuItem(
+                value: ContactImageForm.mirror,
+                child: Text(l10n.contactImageMirror),
+              ),
+              DropdownMenuItem(
+                value: ContactImageForm.cross,
+                enabled: contacts.any((row) => row.target != null),
+                child: Text(l10n.contactImageCross),
+              ),
+            ],
+            onChanged:
+                (form) => setState(() => image = settings.copyWith(form: form)),
+          ),
+          CheckboxListTile(
+            key: const ValueKey('contact-image-bottom'),
+            contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: Text(l10n.contactImageBottom),
+            value: settings.place == ContactImagePlace.bottom,
+            onChanged:
+                (bottom) => setState(() {
+                  image = settings.copyWith(
+                    place:
+                        bottom!
+                            ? ContactImagePlace.bottom
+                            : ContactImagePlace.symbol,
+                  );
+                  resetImagePosition();
+                }),
+          ),
+          for (final (label, controller) in [
+            (l10n.contactImageOffsetX, imageX),
+            (l10n.contactImageOffsetY, imageY),
+          ]) ...[
+            const SizedBox(height: 12),
+            formField(
+              label,
+              controller,
+              hint: l10n.contactImageAutomatic,
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
+          if (manualImage)
+            TextButton(
+              onPressed: () => setState(resetImagePosition),
+              child: Text(l10n.contactImageReset),
+            ),
+        ],
         if (error != null) Text(error!()),
         const SizedBox(height: 16),
         FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
@@ -710,7 +800,13 @@ class _DeviceInspectorState extends State<_DeviceInspector> {
             controller: app,
             devices: [device],
             beforeOpen: () {
+              final saved = device.labels.contactImage;
               if (designation.text == initialDesignation &&
+                  image?.form == saved?.form &&
+                  image?.place == saved?.place &&
+                  (image == null ||
+                      imageX.text == decimal(saved?.anchor?.x) &&
+                          imageY.text == decimal(saved?.anchor?.y)) &&
                   description.text == component.description &&
                   x.text == decimal(device.position.x) &&
                   y.text == decimal(device.position.y)) {
