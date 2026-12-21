@@ -131,6 +131,40 @@ void main() {
   );
 
   test(
+    'a reserved counter also excludes fixed variants of its formatted label',
+    () {
+      final p = DemoProject.create();
+      final numbers = WireNumbering(p);
+      for (final separator in ['', '-']) {
+        final label = 'w${p.pages.first.number}${separator}009';
+        expect(
+          () => numbers.preview(
+            prefix: 'W',
+            fields: [WireNumberField.sheet, WireNumberField.counter],
+            separator: separator,
+            digits: 3,
+            ranges: [const WireNumberRange(9, 11)],
+            fixed: [(wireId: 'wire_coil', number: label)],
+          ),
+          _fails('wire_number_in_use'),
+        );
+      }
+      expect(
+        () => numbers.preview(
+          ranges: [const WireNumberRange(1, 9)],
+          fixed: [(wireId: 'wire_coil', number: '0001')],
+        ),
+        _fails('wire_number_in_use'),
+      );
+      final plan = numbers.preview(
+        ranges: [const WireNumberRange(1, 9)],
+        fixed: [(wireId: 'wire_coil', number: 'X1')],
+      );
+      expect(plan.rowsFor(p).map((r) => r.number), ['X1', '10']);
+    },
+  );
+
+  test(
     'unissued and issued locked wires are frozen when applying a series',
     () {
       final p = DemoProject.create();
@@ -168,6 +202,180 @@ void main() {
       );
     },
   );
+
+  test('one counter per sheet, structure or potential type', () {
+    final p = EcadProject(
+      id: 'p',
+      name: 'Feeders',
+      continuationLinks: [
+        for (final i in [1, 2, 3]) ...[
+          ContinuationLink(id: 'in$i', label: i == 2 ? 'PE' : 'L$i'),
+          ContinuationLink(id: 'out$i', label: 'Out$i'),
+        ],
+      ],
+      pages: [
+        for (final i in [1, 2, 3])
+          Sheet(
+            id: 's$i',
+            name: 'Supply $i',
+            number: '$i',
+            structure: StructureContext(locationPath: [i == 1 ? 'A' : 'B']),
+            continuations: [
+              ContinuationMarker(
+                id: 'supply$i',
+                linkId: 'in$i',
+                position: const Vec2(200, 220),
+                direction: PortSide.right,
+                glyph:
+                    i == 2
+                        ? ContinuationGlyph.earth
+                        : ContinuationGlyph.potential,
+              ),
+              ContinuationMarker(
+                id: 'exit$i',
+                linkId: 'out$i',
+                position: const Vec2(420, 220),
+              ),
+            ],
+            wires: [
+              Wire(
+                id: 'w$i',
+                from: ContinuationRef(markerId: 'supply$i'),
+                to: ContinuationRef(markerId: 'exit$i'),
+              ),
+            ],
+          ),
+      ],
+    );
+    final n = WireNumbering(p);
+    for (final (scope, expected) in [
+      (WireNumberScope.project, ['1', '2', '3']),
+      (WireNumberScope.sheet, ['1', '1', '1']),
+      (WireNumberScope.structure, ['1', '1', '2']),
+      (WireNumberScope.potentialKind, ['1', '1', '2']),
+    ]) {
+      final engine = ProjectEngine(p)
+        ..execute([n.preview(scope: scope).command]);
+      expect(
+        engine.project.wireNumbers!.bindings.map((v) => v.number),
+        expected,
+        reason: scope.name,
+      );
+    }
+    final plan = n.preview(
+      scope: WireNumberScope.potentialKind,
+      fixed: [(wireId: 'w1', number: 'W01'), (wireId: 'w2', number: 'w1')],
+    );
+    expect(plan.rowsFor(p).map((r) => r.number), ['W01', 'w1', '1']);
+    expect(
+      () => n.preview(
+        scope: WireNumberScope.structure,
+        fixed: [(wireId: 'w2', number: 'W01'), (wireId: 'w3', number: 'w1')],
+      ),
+      _fails('wire_number_in_use'),
+    );
+  });
+
+  for (final language in ['cs', 'en']) {
+    test(
+      'tables and marking rows use the saved values even when hidden, $language',
+      () {
+        final original = DemoProject.create().copyWith(
+          documentLanguage: language,
+        );
+        final engine =
+            ProjectEngine(original)
+              ..execute([
+                WireNumbering(original)
+                    .preview(
+                      prefix: 'K',
+                      fixed: [(wireId: 'wire_coil', number: 'TW09')],
+                    )
+                    .command,
+              ])
+              ..execute([const SetWireNumberVisibility(false)]);
+        final p = engine.project;
+        final wiring = buildWiringTable(p, BomReportKind.wiring);
+        expect(wiring.columns.skip(8), [
+          Msg.reportWireNumber.render(language),
+          Msg.reportWireNumberKind.render(language),
+        ]);
+        expect(wiring.rows.map((r) => r.cells.skip(8).toList()), [
+          ['TW09', Msg.reportNumberFixed.render(language)],
+          ['K1', Msg.reportNumberAssigned.render(language)],
+        ]);
+        final labels = buildWiringTable(p, BomReportKind.labels);
+        for (final n in ['TW09', 'K1']) {
+          expect(labels.rows.where((r) => r.cells.contains(n)), hasLength(2));
+          expect(
+            buildWiringTable(
+              p,
+              BomReportKind.connectionPoints,
+            ).rows.expand((r) => r.cells).join(' '),
+            contains('($n)'),
+          );
+        }
+        expect(
+          buildWiringTable(original, BomReportKind.wiring).columns,
+          hasLength(8),
+        );
+      },
+    );
+  }
+
+  test('read tools distinguish saved labels from a filtered proposal', () {
+    final original = DemoProject.create();
+    final engine = ProjectEngine(original)..execute([
+      WireNumbering(original)
+          .preview(prefix: 'K', fixed: [(wireId: 'wire_coil', number: 'TW09')])
+          .command,
+    ]);
+    final p = engine.project;
+    final tools = ProjectReadTools(p);
+    const name = 'preview_wire_numbering';
+    final rows = tools.call(name)['items'] as List;
+    expect(rows.map((r) => r['number']), ['TW09', 'K1']);
+    final draft = tools.call(name, {
+      'scope': 'sheet',
+      'fields': ['sheet', 'counter'],
+      'separator': '.',
+      'ranges': [
+        {'first': 1, 'last': 4},
+      ],
+      'fixed': <Object>[],
+      'sheetId': 'sheet_control',
+    });
+    final updated = (draft['items'] as List).single;
+    expect(updated['number'], 'K${p.pages.first.number}.5');
+    final physical =
+        (tools.call('list_physical_connections', {
+                  'wireId': 'wire_coil',
+                })['items']
+                as List)
+            .single;
+    final wires = tools.call('list_net_wires', {'netId': physical['netId']});
+    final wire = (wires['items'] as List).firstWhere(
+      (w) => w['wireId'] == 'wire_coil',
+    );
+    for (final r in [rows.first, updated, physical, wire]) {
+      expect(r['storedFixed'], isTrue);
+      expect(r['storedNumber'], 'TW09');
+      expect(r['conductorId'], p.wireNumbers!.bindings.first.id);
+    }
+    expect(
+      () => tools.call(name, {
+        'ranges': [
+          {'first': 3, 'last': 2},
+        ],
+      }),
+      _fails('invalid_wire_range'),
+    );
+    expect(
+      () => tools.call(name, {'scope': 'other'}),
+      throwsA(isA<EcadException>()),
+    );
+    expect(engine.project, same(p));
+  });
 
   test(
     'a dangling anchor, duplicate identity or mismatched end invalidates the file',

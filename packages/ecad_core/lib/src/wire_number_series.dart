@@ -101,7 +101,7 @@ final class _NumberPool {
 
   void claim(WireNumberTarget t, String number, bool fixed) {
     final key = _checkedKey(number);
-    if (reserved.contains(key)) _inUse(number);
+    if (reserved.contains(key) || _inReservedRange(t, key)) _inUse(number);
     final slot = (_group(t), key);
     final previous = used[slot];
     if (previous != null &&
@@ -113,7 +113,7 @@ final class _NumberPool {
     used[slot] = (number: number, target: t, fixed: fixed);
   }
 
-  int _availableCounter(int n) {
+  int _rangeIndex(int n) {
     final ranges = series.ranges;
     var low = 0, high = ranges.length;
     while (low < high) {
@@ -124,7 +124,16 @@ final class _NumberPool {
         high = mid;
       }
     }
-    for (var i = low; i < ranges.length && ranges[i].first <= n; i++) {
+    return low;
+  }
+
+  int _availableCounter(int n) {
+    final ranges = series.ranges;
+    for (
+      var i = _rangeIndex(n);
+      i < ranges.length && ranges[i].first <= n;
+      i++
+    ) {
       if (n <= ranges[i].last)
         n += ((ranges[i].last - n) ~/ series.step + 1) * series.step;
     }
@@ -132,28 +141,51 @@ final class _NumberPool {
     return n;
   }
 
-  String _format(WireNumberTarget t, int n) {
-    final fields = series.fields.map(
-      (f) => switch (f) {
-        WireNumberField.counter => n.toString().padLeft(series.digits, '0'),
-        WireNumberField.sheet => t.sheet.number,
-        WireNumberField.column =>
-          t.address?.column.toString() ??
-              (throw const EcadException(
-                Msg.wireNumberColumnMissing,
-                code: 'missing_wire_column',
-              )),
-      },
+  (String, String) _affixes(WireNumberTarget t) {
+    final fields = series.fields;
+    final k = fields.indexOf(WireNumberField.counter);
+    String part(WireNumberField f) => switch (f) {
+      WireNumberField.sheet => t.sheet.number,
+      WireNumberField.column =>
+        t.address?.column.toString() ??
+            (throw const EcadException(
+              Msg.wireNumberColumnMissing,
+              code: 'missing_wire_column',
+            )),
+      WireNumberField.counter => '',
+    };
+    return (
+      series.prefix + fields.take(k + 1).map(part).join(series.separator),
+      fields.skip(k).map(part).join(series.separator),
     );
-    return series.prefix + fields.join(series.separator);
+  }
+
+  String _format((String, String) affixes, int n) =>
+      affixes.$1 + n.toString().padLeft(series.digits, '0') + affixes.$2;
+
+  bool _inReservedRange(WireNumberTarget t, String key) {
+    if (series.ranges.isEmpty ||
+        t.address == null && series.fields.contains(WireNumberField.column))
+      return false;
+    final affixes = _affixes(t);
+    // A numeric neighbour can share the counter's run when the separator is empty.
+    final start = wireNumberKey('${affixes.$1}1').length - 1;
+    final end = key.length - wireNumberKey('1${affixes.$2}').length + 1;
+    if (end <= start || end - start > WireNumbering.maxDigits) return false;
+    final n = int.tryParse(key.substring(start, end), radix: 10);
+    if (n == null || n <= 0 || wireNumberKey(_format(affixes, n)) != key)
+      return false;
+    final index = _rangeIndex(n);
+    return index < series.ranges.length && series.ranges[index].first <= n;
   }
 
   String allocate(WireNumberTarget t) {
     final group = _group(t);
+    final affixes = _affixes(t);
     while (true) {
       final n = _availableCounter(counters[group] ?? series.start);
       counters[group] = n + series.step;
-      final number = _format(t, n);
+      final number = _format(affixes, n);
       final key = _checkedKey(number);
       if (reserved.contains(key) || used.containsKey((group, key))) continue;
       used[(group, key)] = (number: number, target: t, fixed: false);

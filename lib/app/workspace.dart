@@ -20,6 +20,7 @@ import '../widgets/interface_settings_dialog.dart';
 import '../widgets/keyboard_shortcuts_dialog.dart';
 import '../widgets/sheet_context_menu.dart';
 import '../widgets/sheet_settings.dart';
+import '../widgets/wire_numbering.dart';
 import '../widgets/templates.dart';
 import '../editor/mounting_canvas.dart';
 import '../widgets/report_view.dart';
@@ -988,6 +989,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         canvasOwner.isDocumentCurrent(canvasGeneration) &&
         canvasOwner.project.revision == canvasRevision &&
         canvasOwner.activeSheetId == canvasSheetId;
+
+    canvasOwner.reviewNumbers = (review) async {
+      if (!canvasContextCurrent()) return null;
+      final approval = await reviewWireNumbers(context, review);
+      return canvasContextCurrent() ? approval : null;
+    };
 
     void followDevice(String sourceId, DeviceOccurrence target) {
       if (!canvasContextCurrent()) return;
@@ -2131,6 +2138,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             showDrawingCursorDialog(context, preferences: drawingCursor);
           case 'grid':
             app.toggleGrid();
+          case 'wireSeries':
+            showWireNumbering(context, app, null);
+          case 'wireNumbers':
+            if (app.project.wireNumbers case final book?) {
+              app.executeEdit([
+                SetWireNumberVisibility(!book.visible),
+              ], () => l10n.wireShowNumbers);
+            }
           default:
             app.setAppearance(EcadAppearance.values.byName(value));
         }
@@ -2151,6 +2166,26 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               checked: app.showGrid,
               child: Text(l10n.showGrid),
             ),
+            if (!app.readOnly)
+              PopupMenuItem(
+                value: 'wireSeries',
+                child: Text(l10n.wireNumberPreview),
+              ),
+            if (app.project.wireNumbers case final book?)
+              CheckedPopupMenuItem(
+                value: 'wireNumbers',
+                checked: book.visible,
+                enabled:
+                    !app.readOnly &&
+                    !book.bindings.any(
+                      (b) =>
+                          WireNumbering(
+                            app.project,
+                          ).targetFor(b.wireId)?.locked ==
+                          true,
+                    ),
+                child: Text(l10n.wireShowNumbers),
+              ),
             const PopupMenuDivider(),
             for (final appearance in EcadAppearance.values)
               CheckedPopupMenuItem(

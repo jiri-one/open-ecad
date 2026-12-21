@@ -7,6 +7,7 @@ import 'schematic_selection.dart';
 import 'graphics.dart';
 import 'frame_graphics.dart';
 import 'model.dart';
+import 'wire_numbering.dart';
 
 abstract final class SheetTemplates {
   static FrameChoice copyFrame(
@@ -58,6 +59,11 @@ abstract final class SheetTemplates {
       EcadProject(
         id: newId('template'),
         name: name.trim(),
+        wireNumbers:
+            project.wireNumbers != null &&
+                    WireNumbering(project).hasNumbersOnSheet(sheet.id)
+                ? WireNumberBook.empty()
+                : null,
         documentLanguage: project.documentLanguage,
         continuationFormat: project.continuationFormat,
         sheetProfiles: [

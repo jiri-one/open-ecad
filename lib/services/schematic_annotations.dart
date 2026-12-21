@@ -34,10 +34,25 @@ class PortAnnotation {
   final bool manual;
 }
 
-enum LabelPart { caption, pin, number, name, reference, contactImage }
+enum LabelPart {
+  caption,
+  pin,
+  number,
+  name,
+  reference,
+  contactImage,
+  wireNumber,
+}
 
 class SchematicLabel {
-  const SchematicLabel(this.owner, this.part, this.bounds, {this.portId});
+  const SchematicLabel(
+    this.owner,
+    this.part,
+    this.bounds, {
+    this.portId,
+    this.wireOffset = Vec2.zero,
+  });
+  final Vec2 wireOffset;
   final String owner;
   final LabelPart part;
   final Rect bounds;
@@ -46,6 +61,7 @@ class SchematicLabel {
   bool hasAnchor(Sheet sheet) {
     final device = sheet.deviceById(owner);
     return switch (part) {
+      LabelPart.wireNumber => wireOffset != Vec2.zero,
       LabelPart.caption => device!.labels.caption != null,
       LabelPart.number => device!.labels.number != null,
       LabelPart.contactImage => device!.labels.contactImage?.anchor != null,
@@ -59,6 +75,18 @@ class SchematicLabel {
   EcadCommand move(Sheet sheet, Offset? center) {
     Vec2? local(SymbolTransform transform) =>
         center == null ? null : transform.toLocal(Vec2(center.dx, center.dy));
+    if (part == LabelPart.wireNumber) {
+      return MoveWireNumber(
+        owner,
+        center == null
+            ? Vec2.zero
+            : wireOffset +
+                Vec2(
+                  center.dx - bounds.center.dx,
+                  center.dy - bounds.center.dy,
+                ),
+      );
+    }
     if (part == LabelPart.name || part == LabelPart.reference) {
       final m = sheet.continuations.firstWhere((m) => m.id == owner);
       final anchor = local(m.labelTransform);
@@ -194,6 +222,7 @@ class SchematicLayout {
   final captions = <String, Rect>{};
   final captionAreas = <String, Rect>{};
   final captionLines = <String, List<SchematicTextLine>>{};
+  final wireNumbers = <String, SchematicTextLine>{};
   final references = <String, List<DeviceCrossReference>>{};
   final contactImages = <String, ContactImageLayout>{};
   final markerLabels = <String, ContinuationCrossReference>{};
@@ -550,7 +579,11 @@ class SchematicLayout {
       }
     }
     terminals.addAll(_layoutTerminals(resolver, sheet, occupied));
-    if (automaticImages.isNotEmpty) {
+    final numbers =
+        !symbolsOnly &&
+        resolver.project.wireNumbers?.visible == true &&
+        identical(resolver.sheets[sheet.id], sheet);
+    if (automaticImages.isNotEmpty || numbers) {
       for (final drawing in sheet.visibleGraphics()) {
         final visual = DrawingVisual(drawing);
         for (final area in visual.inkAreas) {
@@ -561,6 +594,49 @@ class SchematicLayout {
       for (final d in automaticImages) {
         placeImage(d);
         yield null;
+      }
+    }
+    if (numbers) {
+      for (final item in WireNumbering(
+        resolver.project,
+      ).labelsForSheet(sheet.id)) {
+        final part = item.part;
+        final anchor = wireLabelAnchor(part);
+        final id = part.path.steps.first.wire.id;
+        final line = measure.line(item.binding.number, 0, 0);
+        final center = Offset(anchor.point.x, anchor.point.y);
+        final gap =
+            anchor.horizontal
+                ? Offset(0, line.bounds.height / 2 + 4)
+                : Offset(line.bounds.width / 2 + 4, 0);
+        final preferred = Rect.fromCenter(
+          center: center - gap,
+          width: line.bounds.width,
+          height: line.bounds.height,
+        );
+        final placement = _placeText(
+          occupied,
+          paper,
+          preferred,
+          preferred.shift(gap * 2),
+          keepInside: true,
+        );
+        final automatic = preferred.shift(placement);
+        final offset = item.binding.offsets[id] ?? Vec2.zero;
+        final bounds = automatic.shift(Offset(offset.x, offset.y));
+        if (offset != Vec2.zero) {
+          occupied.remove(automatic);
+          occupied.insert(bounds, bounds);
+        }
+        wireNumbers[id] = measure.line(
+          line.text,
+          bounds.left,
+          bounds.top - line.bounds.top,
+        );
+        labels.insert(
+          SchematicLabel(id, LabelPart.wireNumber, bounds, wireOffset: offset),
+          bounds,
+        );
       }
     }
     for (final entry in contactImages.entries) {

@@ -1691,6 +1691,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
               l.bounds.contains(point) &&
               (l.part != LabelPart.caption &&
                       l.part != LabelPart.number &&
+                      l.part != LabelPart.wireNumber &&
                       l.part != LabelPart.contactImage ||
                   _zoom >= .45 ||
                   widget.selectedIds.contains(l.owner)),
@@ -2015,6 +2016,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     }
     final additive = HardwareKeyboard.instance.isShiftPressed;
     if (!additive &&
+        label?.part != LabelPart.wireNumber &&
         !widget.readOnly &&
         widget.project != null &&
         widget.onEditWire != null) {
@@ -3949,6 +3951,25 @@ class _SchematicPainter extends CustomPainter {
       }
       if (move case final preview?) {
         _drawMoveWires(canvas, preview, visibleRect.inflate(12 / zoom), jumps);
+      }
+    }
+    if (scene.layout case final layout?) {
+      for (final entry in layout.wireNumbers.entries) {
+        final selected = selectedIds.contains(entry.key);
+        if (zoom < .45 && !selected) continue;
+        final line = entry.value;
+        final bounds = line.bounds.shift(
+          _labelShift(entry.key, LabelPart.wireNumber),
+        );
+        if (!visibleRect.overlaps(bounds)) continue;
+        _label(
+          canvas,
+          line.text,
+          bounds.topLeft,
+          color: selected ? palette.selection : palette.ink,
+          size: line.size,
+          weight: FontWeight.w400,
+        );
       }
     }
     // Selection affordances stay above the document without recoloring the

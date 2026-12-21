@@ -108,6 +108,45 @@ void main() {
     }
   }
 
+  for (final identical in [true, false]) {
+    test(
+      'deleting a feed-through joins the two derived paths, equal numbers=$identical',
+      () {
+        final p = terminalProject(const {
+          'a': Vec2(200, 100),
+          'b': Vec2(200, 250),
+          'c': Vec2(200, 400),
+        });
+        final paths = WireNumbering(p).targets;
+        final engine = _number(
+          p,
+          fixed: [
+            (wireId: paths.first.firstWireId, number: 'A'),
+            (wireId: paths.last.firstWireId, number: identical ? 'A' : 'B'),
+          ],
+        );
+        final before = engine.project;
+        final commands = [
+          DeleteDevices('sheet', {'b'}),
+        ];
+        if (identical) {
+          engine.execute(commands);
+        } else {
+          final pending = _review(engine, commands);
+          expect(pending.changes.map((c) => c.kind), [
+            WireNumberChangeKind.merged,
+          ]);
+          engine.execute(commands, wireApproval: pending.approve([1]));
+        }
+        final kept = engine.project.wireNumbers!.bindings.single;
+        expect((kept.number, kept.fixed), (identical ? 'A' : 'B', true));
+        expect(engine.project.pages.single.wires, isEmpty);
+        engine.undo();
+        expect(engine.project.sameContent(before), isTrue);
+      },
+    );
+  }
+
   test(
     'reconnecting a terminal needs a fresh review even for a retained wire ID',
     () {

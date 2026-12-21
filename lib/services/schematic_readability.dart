@@ -113,6 +113,10 @@ List<ReadabilityIssue> checkReadability(
       }
     }
   }
+  for (final entry in layout.wireNumbers.entries) {
+    final line = entry.value;
+    text(entry.key, 'number', line.bounds, line.size);
+  }
   for (final entry in layout.captionLines.entries) {
     for (final line in entry.value) {
       text(entry.key, 'caption', line.bounds, line.size);

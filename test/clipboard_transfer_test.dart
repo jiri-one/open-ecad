@@ -57,6 +57,130 @@ void main() {
   Sheet page(String id, String number) =>
       Sheet(id: id, name: id, number: number, showFrame: false);
 
+  EcadProject issued() {
+    final p = junction.scene(crossing: false);
+    final engine = ProjectEngine(p)..execute([
+      WireNumbering(
+        p,
+      ).preview(fixed: [(wireId: 'rail', number: 'TW09')]).command,
+    ]);
+    return engine.project;
+  }
+
+  const rail = {'west', 'east', 'rail'};
+
+  test(
+    'moving a numbered path through the clipboard keeps its identity only once',
+    () async {
+      final original = issued();
+      final app = open(original)..select(rail);
+      final issuedNumber = original.wireNumbers!.bindings.single;
+      await app.copySelectionToClipboard(cut: true);
+      expect(app.project.wireNumbers!.bindings, isEmpty, reason: app.status);
+      expect(app.project.wireNumbers!.series.reserved, ['TW09']);
+      expect(text, isNot(contains('TW09')));
+      await app.beginClipboardPaste(inPlace: true);
+      expect(
+        app.project.wireNumbers!.bindings,
+        hasLength(1),
+        reason: app.status,
+      );
+      final pasted = app.project.wireNumbers!.bindings.single;
+      expect(
+        (pasted.id, pasted.number, pasted.fixed),
+        (issuedNumber.id, 'TW09', true),
+      );
+      expect(app.project.wireNumbers!.series.reserved, isEmpty);
+      app.select(rail);
+      app.duplicateSelection(multiple: (count: 2, step: const Vec2(0, 120)));
+      final copied = app.project.wireNumbers!.bindings;
+      expect(copied.map((b) => b.id).toSet(), hasLength(3), reason: app.status);
+      expect(copied.map((b) => b.number), unorderedEquals(['TW09', '1', '2']));
+      expect(copied.where((b) => b.fixed).single.id, pasted.id);
+      app.undo();
+      expect(app.project.wireNumbers!.bindings.single.id, pasted.id);
+      app.undo();
+      expect(app.project.wireNumbers!.bindings, isEmpty);
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+    },
+  );
+
+  test(
+    'a sheet copy, duplicate or saved template only carries the numbering flag',
+    () {
+      final source = issued();
+      final app = open(source);
+      expect(app.duplicateSheet(), isTrue, reason: app.status);
+      expect(app.project.wireNumbers!.bindings.map((v) => v.number), [
+        'TW09',
+        '1',
+      ]);
+      final template = SheetTemplates.capture(
+        source,
+        source.pages.single,
+        'Rail',
+      );
+      expect(jsonEncode(template), isNot(contains('TW09')));
+      final original = syntheticProject(
+        id: 'other',
+        name: 'Other',
+        pages: [page('new', '1')],
+      );
+      final target = open(original);
+      expect(
+        target.copySheetFrom(source, source.pages.single.id),
+        isTrue,
+        reason: target.status,
+      );
+      expect(target.project.wireNumbers!.bindings.single.number, '1');
+      expect(
+        target.insertSheetTemplate(
+          SheetTemplate.fromJson(jsonDecode(jsonEncode(template))),
+        ),
+        isTrue,
+        reason: target.status,
+      );
+      expect(target.project.wireNumbers!.bindings.map((b) => b.number), [
+        '1',
+        '2',
+      ]);
+      target.undo();
+      target.undo();
+      expect(target.project.sameContent(original), isTrue);
+    },
+  );
+
+  for (final block in [true, false]) {
+    test(
+      'a numbered selection pasted in an unnumbered project uses a fresh series, block=$block',
+      () async {
+        final source = open(issued())..select(rail);
+        await source.copySelectionToClipboard();
+        final p = syntheticProject(
+          id: 'other',
+          name: 'Other',
+          pages: [page('new', '1')],
+        );
+        final target = open(p);
+        await target.beginClipboardPaste(asBlock: block, inPlace: !block);
+        if (block) {
+          expect(target.pastePreview, isNotNull, reason: target.status);
+          expect(
+            target.placeClipboard(const Vec2(500, 400)),
+            isTrue,
+            reason: target.status,
+          );
+        }
+        expect(target.project.wireNumbers, isNotNull, reason: target.status);
+        final issuedNumber = target.project.wireNumbers!.bindings.single;
+        expect((issuedNumber.number, issuedNumber.fixed), ('1', false));
+        target.undo();
+        expect(target.project.sameContent(p), isTrue);
+      },
+    );
+  }
+
   test('all copy paths reject a new wire to an unrelated free port', () async {
     const bad = Vec2(200, 400);
     const good = Vec2(200, 550);

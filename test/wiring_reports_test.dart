@@ -641,6 +641,38 @@ void main() {
 
   for (final language in ['cs', 'en']) {
     test(
+      'numbered wiring and label sheets print and export saved values in $language',
+      () async {
+        final original = _project(language);
+        final engine = ProjectEngine(original)..execute([
+          WireNumbering(original)
+              .preview(
+                prefix: 'K',
+                fixed: [(wireId: 'wire_coil', number: 'TW09')],
+              )
+              .command,
+        ]);
+        final p = engine.project;
+        final exporter = ProjectExportService();
+        layoutDocument(p).requireExportable();
+        for (final kind in [BomReportKind.wiring, BomReportKind.labels]) {
+          final page = p.pages.singleWhere((s) => s.report?.kind == kind);
+          final svg = exporter.svg(p, sheetId: page.id);
+          final csv = exporter.csv(p, sheetId: page.id);
+          expect(svg, contains('>TW09</text>'));
+          expect(csv, contains('"TW09"'));
+          if (kind == BomReportKind.wiring) {
+            expect(csv, contains(Msg.reportNumberFixed.render(language)));
+            expect(csv, contains(Msg.reportNumberAssigned.render(language)));
+          }
+          if (!kIsWeb) {
+            expect(await exporter.pdf(p, sheetId: page.id), isNotEmpty);
+          }
+        }
+      },
+    );
+
+    test(
       'wiring sheets share layout, PDF, SVG and CSV data in $language',
       () async {
         final p = _project(language);

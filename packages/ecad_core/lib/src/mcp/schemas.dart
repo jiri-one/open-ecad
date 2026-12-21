@@ -84,6 +84,23 @@ final _wireNumber = InputField.text(
   forbidden: WireNumbering.forbidden,
   pattern: RegExp(r'.'),
 );
+final _rangeNumber = InputField.integer(1, WireNumberRange.maximum);
+final _counterRange = InputObject(
+  required: {'first': _rangeNumber, 'last': _rangeNumber},
+);
+const _storedNumber = {
+  'conductorId': _integer,
+  'storedNumber': _string,
+  'storedFixed': _bool,
+};
+InputField _choice<T extends Enum>(List<T> values) =>
+    InputField(_enum(values), (key, value) {
+      for (final option in values) {
+        if (option.name == value) return option;
+      }
+      throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+    });
+
 final _fixedWireNumber = InputObject(
   required: {'wireId': _wireId, 'number': _wireNumber},
 );
@@ -908,7 +925,7 @@ final tools = {
           'toNode': _node,
           'automatic': _bool,
         },
-        {..._wireProperties, 'potential': _potential},
+        {..._wireProperties, ..._storedNumber, 'potential': _potential},
       ),
     ),
     Tool(
@@ -936,6 +953,7 @@ final tools = {
         },
         {
           ..._wireProperties,
+          ..._storedNumber,
           'potential': _potential,
           'from': _endpoint,
           'to': _endpoint,
@@ -978,12 +996,24 @@ final tools = {
     ),
     Tool(
       'preview_wire_numbering',
-      'Simulate one project-wide series on analysed sheets. Only explicitly paired, unbranched markers on different sheets join local paths. Identify a fixed number by any wireId on its path. Reserve exact labels before numbering. A sheetId filters the result only. No numbers are saved.',
+      'Preview physical wire numbers without saving. Omitted options retain the project settings and fixed numbers. A fixed list replaces all fixed assignments. Fields must include one counter. Ranges reserve inclusive counter values. Case and leading zeroes do not distinguish numbers. A sheetId filters results only. Only explicit pairs without branches join sheets. firstWireId belongs to sheetId. A locked wire without a number returns an empty number.',
       optional: {
         'sheetId': _lookupId,
-        'start': _numberingValue,
-        'step': _numberingValue,
-        'digits': InputField.integer(1, WireNumbering.maxDigits, fallback: 1),
+        'start': InputField.integer(1, 1000000),
+        'step': InputField.integer(1, 1000000),
+        'digits': InputField.integer(1, WireNumbering.maxDigits),
+        'scope': _choice(WireNumberScope.values),
+        'separator': InputField.text(8, forbidden: WireNumbering.forbidden),
+        'fields': _numberInputs<WireNumberField>(
+          _enum(WireNumberField.values),
+          (value) =>
+              _choice(WireNumberField.values).decode('fields', value)
+                  as WireNumberField,
+        ),
+        'ranges': _numberInputs<WireNumberRange>(_counterRange.schema, (value) {
+          final range = _counterRange.decode(value, Msg.schemaWireRange);
+          return WireNumberRange(range['first'] as int, range['last'] as int);
+        }),
         'prefix': InputField.text(
           WireNumbering.maxPrefix,
           forbidden: WireNumbering.forbidden,
@@ -1008,11 +1038,13 @@ final tools = {
           'firstWireId': _wireId.schema,
           'stepCount': _integer,
           'closed': _bool,
-          'number': _wireNumber.schema,
+          'number': _string,
           'fixed': _bool,
+          'locked': _bool,
           'position': _point,
         },
         {
+          ..._storedNumber,
           'address': _string,
           'from': _endpoint,
           'to': _endpoint,

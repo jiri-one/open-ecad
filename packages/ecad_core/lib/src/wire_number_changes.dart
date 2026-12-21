@@ -11,6 +11,15 @@ WireLabelAnchor wireLabelAnchor(WireRunPart part, {String? wireId}) {
   for (final step in part.path.steps) {
     if (wireId != null && step.wire.id != wireId) continue;
     final path = routing.route(step.wire).points;
+    if (path.length < 2) {
+      // An unverified route can have no polyline.
+      best ??= (
+        wireId: step.wire.id,
+        point: routing.ports[step.from]!.point,
+        horizontal: true,
+        length: 0.0,
+      );
+    }
     for (var i = 1; i < path.length; i++) {
       final a = path[i - 1], b = path[i];
       final length = a.distanceTo(b);
@@ -216,6 +225,14 @@ final class _WireChanges {
   void _follow(_Origin origin, {bool moving = false}) {
     final old = origin.target, b = origin.binding;
     final successors = _successors(old).toSet();
+    if (successors.isEmpty && !old.path.closed && !moving) {
+      // Removing a feed-through replaces both automatic segment IDs.
+      for (final end in [old.path.from, old.path.to]) {
+        final t = byEnd[end]?.singleOrNull;
+        if (t != null && before.targetFor(t.firstWireId) == null)
+          successors.add(t);
+      }
+    }
     final anchored = after.targetFor(b.wireId);
     final matches = successors.where((t) => _sameEnds(old, t));
     WireNumberTarget? choice =

@@ -654,13 +654,28 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
-  zůstat u jiných konců. Návrh trvá jen po dobu dialogu nebo čtecího dotazu.
+  zůstat u jiných konců. Potvrzený příkaz `RenumberWires` zopakuje výpočet
+  nad stejnou revizí. V `wireNumbers` ukládá společnou řadu, rezervace,
+  viditelnost a vazby vodičů se stálým číselným ID. Každá vazba rozlišuje
+  pevné číslo od přiděleného a zná oba konce, úsek kotvy a místní posuny
+  popisků. Automatické spoje se nadále odvozují z polohy vývodů.
+- Při úpravě projektu `followWireNumbers` sleduje úseky a elektrické konce.
+  Při řezu rozhoduje poloha kotvy na původní trase. Nejasný řez, změnu
+  vývodu, různé pevné hodnoty při spojení a rezervaci po smazání potvrzuje
+  uživatel nad návrhem `WireNumberReview`. Nové vodiče dostávají volná
+  čísla. Při místním vyjmutí nese vazby jen čekající přesun v editoru.
+  Ve schránce je pouze příznak číslované předlohy.
+- Čtecí dotazy na úseky a náhled uvádějí u číslovaného vodiče `conductorId`,
+  `storedNumber` a `storedFixed`. Položky `fields` skládají číslo z čítače
+  a volitelně listu a sloupce. `ranges` rezervuje uzavřené intervaly čítače.
+  `scope` oddělí řady podle struktury, listu nebo druhu potenciálu.
   `preview_wire_numbering` filtruje podle kteréhokoli listu z `sheetIds`
   a stránkuje až hotovou řadu. Poloha, rámová adresa a `firstWireId` se
   vztahují k témuž listu `sheetId`. Konce mají vlastní `fromSheetId` a `toSheetId`.
   Začátek i krok jsou v rozmezí 1 až 1 000 000, minimální počet číslic 1 až 12.
   Předpona má nejvýše 32 znaků, pevné a rezervované hodnoty 1 až 64 znaků
-  bez mezer, čárek a řídicích znaků. Každý seznam má nejvýše 1 000 položek.
+  bez mezer, čárek a řídicích znaků. Lze zadat nejvýše 1 000 pevných čísel
+  a 1 000 rezervací včetně rozsahů.
 - `buildWiringTable` vytváří řádky pro šest druhů výkazů. Stejné řádky
   používá `buildReport` u listu, příkaz `report` a stránkovaný dotaz
   `list_report_rows`. Obě čtecí rozhraní fungují i bez listu. Ukládá se

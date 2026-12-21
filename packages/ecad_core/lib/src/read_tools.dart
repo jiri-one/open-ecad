@@ -238,12 +238,16 @@ class ProjectReadTools {
     }
     if (numberWires) {
       for (final plan in _wireNumbering.previewSteps(
-        start: args['start'] as int,
-        step: args['step'] as int,
-        digits: args['digits'] as int,
-        prefix: args['prefix'] as String? ?? '',
-        fixed: args['fixed'] as List<FixedWireNumber>? ?? const [],
-        reserved: args['reserved'] as List<String>? ?? const [],
+        start: args['start'] as int?,
+        step: args['step'] as int?,
+        digits: args['digits'] as int?,
+        prefix: args['prefix'] as String?,
+        fixed: args['fixed'] as List<FixedWireNumber>?,
+        reserved: args['reserved'] as List<String>?,
+        scope: args['scope'] as WireNumberScope?,
+        fields: args['fields'] as List<WireNumberField>?,
+        separator: args['separator'] as String?,
+        ranges: args['ranges'] as List<WireNumberRange>?,
       )) {
         yield plan == null
             ? null
@@ -252,6 +256,17 @@ class ProjectReadTools {
       return;
     }
     yield _result(tool, args, sheet);
+  }
+
+  Json _storedNumber(String wireId) {
+    if (project.wireNumbers == null) return const {};
+    final record = _wireNumbering.bindingFor(wireId);
+    if (record == null) return const {};
+    return {
+      'conductorId': record.id,
+      'storedNumber': record.number,
+      'storedFixed': record.fixed,
+    };
   }
 
   Never _invalidPart() =>
@@ -708,6 +723,7 @@ class ProjectReadTools {
             'netId': r.netId,
             'sheetId': r.sheetId,
             'wireId': r.wireId,
+            ..._storedNumber(r.wireId),
             if (r.potential case final p?)
               'potential': p.toJson(_resolver.addresses),
             ...r.properties.toJson(),
@@ -732,6 +748,7 @@ class ProjectReadTools {
             'sheetId': r.sheetId,
             'firstWireId': r.firstWireId,
             'wireId': r.step.wire.id,
+            ..._storedNumber(r.step.wire.id),
             ...r.properties.toJson(),
             if (r.potential case final p?)
               'potential': p.toJson(_resolver.addresses),
@@ -805,6 +822,8 @@ class ProjectReadTools {
               },
             },
             'firstWireId': row.target.firstWireId,
+            'locked': row.target.locked,
+            ..._storedNumber(row.target.firstWireId),
             'stepCount': row.target.path.steps.length,
             'closed': row.target.path.closed,
             'number': row.number,

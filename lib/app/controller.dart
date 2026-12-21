@@ -665,10 +665,42 @@ class EditorController extends ChangeNotifier {
     int? expectedRevision,
   }) => executeEdit(commands, () => label, expectedRevision: expectedRevision);
 
+  Future<WireNumberApproval?> Function(WireNumberReview)? reviewNumbers;
+  bool _reviewingNumbers = false;
+
+  Future<void> _reviewNumbers(
+    WireNumberReview review,
+    void Function(WireNumberApproval) apply,
+  ) async {
+    final request = reviewNumbers;
+    if (request == null || _reviewingNumbers) {
+      reportLocalized(() => review.message);
+      return;
+    }
+    final generation = documentGeneration;
+    final sheetId = activeSheetId;
+    _reviewingNumbers = true;
+    try {
+      final approval = await request(review);
+      if (approval == null || !isDocumentCurrent(generation)) return;
+      if (!identical(review.before, project) || activeSheetId != sheetId) {
+        reportLocalized(() => l10n.numberingOutdated);
+        return;
+      }
+      apply(approval);
+    } finally {
+      _reviewingNumbers = false;
+    }
+  }
+
   bool executeEdit(
     List<EcadCommand> commands,
     LocalizedText label, {
     int? expectedRevision,
+    WireNumberApproval? wireApproval,
+    WireNumberTransfer? cutNumbers,
+    WireNumberTransfer? pasteNumbers,
+    VoidCallback? afterReviewed,
   }) {
     if (_disposed) return false;
     if (showingProposal && !_applyingProposal) {
@@ -682,6 +714,9 @@ class EditorController extends ChangeNotifier {
         commands,
         renderLabel: label,
         expectedRevision: expectedRevision,
+        wireApproval: wireApproval,
+        cutNumbers: cutNumbers,
+        pasteNumbers: pasteNumbers,
         validateCandidate:
             (candidate) => checkSchematicPlacement(before, candidate, commands),
       );
@@ -689,6 +724,22 @@ class EditorController extends ChangeNotifier {
       _setStatus(label);
       _changed();
       return true;
+    } on WireNumberReview catch (review) {
+      unawaited(
+        _reviewNumbers(review, (approval) {
+          if (executeEdit(
+            commands,
+            label,
+            expectedRevision: review.before.revision,
+            wireApproval: approval,
+            cutNumbers: cutNumbers,
+            pasteNumbers: pasteNumbers,
+          )) {
+            afterReviewed?.call();
+          }
+        }),
+      );
+      return false;
     } catch (error) {
       _setStatus(() => errorText(error));
       notifyListeners();
@@ -977,18 +1028,34 @@ class EditorController extends ChangeNotifier {
     _commitPreview(preview, () => l10n.moveIntoWire);
   }
 
-  bool _commitPreview(SchematicPreview preview, LocalizedText label) {
-    if (_disposed || showingProposal) return false;
+  void _commitPreview(
+    SchematicPreview preview,
+    LocalizedText label, {
+    WireNumberApproval? wireApproval,
+    VoidCallback? onCommitted,
+  }) {
+    if (_disposed || showingProposal) return;
     try {
       final before = project;
-      preview.commit(_engine, renderLabel: label);
-      if (identical(before, project)) return true;
-      _setStatus(label);
-      _changed();
-      return true;
+      preview.commit(_engine, renderLabel: label, wireApproval: wireApproval);
+      if (!identical(before, project)) {
+        _setStatus(label);
+        _changed();
+      }
+      onCommitted?.call();
+    } on WireNumberReview catch (review) {
+      unawaited(
+        _reviewNumbers(review, (approval) {
+          _commitPreview(
+            preview,
+            label,
+            wireApproval: approval,
+            onCommitted: onCommitted,
+          );
+        }),
+      );
     } on EcadException catch (error) {
       reportLocalized(() => error.message);
-      return false;
     }
   }
 
@@ -1163,13 +1230,13 @@ class EditorController extends ChangeNotifier {
     try {
       final placement = _prepareDevice(kind, position);
       if (placement.target == null) return null;
-      final commands = placement.commands;
-      ProjectEngine(project).execute(
-        commands,
-        validateCandidate:
-            (candidate) =>
-                checkSchematicPlacement(project, candidate, commands),
+      final preview = SchematicPreview(
+        project,
+        sheet.id,
+        placement.commands,
+        checkPlacement: checkSchematicPlacement,
       );
+      if (preview.problem != null) return null;
       return placement.target;
     } on EcadException {
       return null;
@@ -1189,12 +1256,16 @@ class EditorController extends ChangeNotifier {
         placement.commands,
         checkPlacement: checkSchematicPlacement,
       );
-      if (_commitPreview(preview, placement.label)) {
-        if (placement.strip case final strip?) _terminalStripId = strip.id;
-        selectedIds = {placement.device.id};
-        sidePanel = SidePanel.properties;
-        notifyListeners();
-      }
+      _commitPreview(
+        preview,
+        placement.label,
+        onCommitted: () {
+          if (placement.strip case final strip?) _terminalStripId = strip.id;
+          selectedIds = {placement.device.id};
+          sidePanel = SidePanel.properties;
+          notifyListeners();
+        },
+      );
     } on EcadException catch (error) {
       reportLocalized(() => error.message);
     }
@@ -1239,11 +1310,15 @@ class EditorController extends ChangeNotifier {
       reportLocalized(() => Msg.schematicPreviewChanged.render());
       return;
     }
-    if (_commitPreview(preview, () => l10n.junctionInserted)) {
-      selectedIds = {command.corner.id};
-      _junctionId = newId('corner');
-      notifyListeners();
-    }
+    _commitPreview(
+      preview,
+      () => l10n.junctionInserted,
+      onCommitted: () {
+        selectedIds = {command.corner.id};
+        _junctionId = newId('corner');
+        notifyListeners();
+      },
+    );
   }
 
   TerminalStrip? get _defaultStrip =>
@@ -1331,12 +1406,11 @@ class EditorController extends ChangeNotifier {
       return;
     }
     final command = Connect.fromAutomatic(project, sheet, wire);
-    if (_commitPreview(
+    _commitPreview(
       SchematicPreview(project, sheet.id, [command]),
       () => l10n.wireMadeManual,
-    )) {
-      select({command.wire.id});
-    }
+      onCommitted: () => select({command.wire.id}),
+    );
   }
 
   void deleteWire(String id) {
@@ -1664,6 +1738,7 @@ class EditorController extends ChangeNotifier {
   final String _clipboardInstanceId = newId('clipboard-owner');
   int _clipboardRequest = 0;
   String? _pendingCut;
+  WireNumberTransfer? _pendingNumbers;
   String? _lastFragment;
   final _pastedIds = <String, Set<String>>{};
   bool _movingCut = false;
@@ -1736,15 +1811,28 @@ class EditorController extends ChangeNotifier {
       await Clipboard.setData(ClipboardData(text: text));
       if (!current()) return;
       _pendingCut = null;
+      _pendingNumbers = null;
       if (!cut) {
         reportLocalized(() => l10n.selectionCopiedToClipboard);
-      } else if (executeEdit(
-        _selectionDeletion(),
-        () => l10n.selectionCut,
-        expectedRevision: revision,
-      )) {
-        // Only a successful cut in this live document can authorize ID reuse.
-        _pendingCut = text;
+      } else {
+        final transfer = WireNumberTransfer.capture(
+          project,
+          fragment.objectIds,
+        );
+        void keepCut() {
+          _pendingCut = text;
+          _pendingNumbers = transfer;
+        }
+
+        if (executeEdit(
+          _selectionDeletion(),
+          () => l10n.selectionCut,
+          expectedRevision: revision,
+          cutNumbers: transfer,
+          afterReviewed: keepCut,
+        )) {
+          keepCut();
+        }
       }
     } catch (error) {
       if (current()) {
@@ -1875,6 +1963,17 @@ class EditorController extends ChangeNotifier {
     final revision = project.revision;
     try {
       final commands = placement.commandsAt(position);
+      void finishPaste() {
+        if (moving) {
+          _pendingCut = null;
+          _pendingNumbers = null;
+        }
+        if (!placement.isBlock) {
+          (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
+        }
+        select(placement.selectedIds);
+      }
+
       if (executeEdit(
         commands,
         () =>
@@ -1882,12 +1981,10 @@ class EditorController extends ChangeNotifier {
                 ? l10n.pasteIndependentBlock
                 : l10n.pasteFromClipboard,
         expectedRevision: revision,
+        pasteNumbers: moving ? _pendingNumbers : null,
+        afterReviewed: finishPaste,
       )) {
-        if (moving) _pendingCut = null;
-        if (!placement.isBlock) {
-          (_pastedIds[activeSheetId] ??= {}).addAll(placement.selectedIds);
-        }
-        select(placement.selectedIds);
+        finishPaste();
         return true;
       }
     } catch (error) {
@@ -2715,6 +2812,7 @@ class EditorController extends ChangeNotifier {
     _clearSaveIssues();
     cancelClipboardPreview();
     _pendingCut = null;
+    _pendingNumbers = null;
     _lastFragment = null;
     _pastedIds.clear();
     _autosaving = null;

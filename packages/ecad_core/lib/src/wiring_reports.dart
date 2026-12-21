@@ -89,6 +89,7 @@ final class WiringConnection {
     this.potential,
     this.from,
     this.to,
+    this.binding,
     WirePropertyIndex properties,
   ) : sections = List.unmodifiable([
         for (final part in target.parts)
@@ -102,6 +103,7 @@ final class WiringConnection {
 
   final WireNumberTarget target;
   final int order;
+  final WireNumberBinding? binding;
   final String netId;
   final NetPotential? potential;
   final WiringAddress? from, to;
@@ -314,6 +316,7 @@ final class WiringReports {
       _potentials.forNet(netId),
       _address(path.from),
       _address(path.to),
+      _numbering.bindingFor(target.firstWireId),
       _properties,
     );
   }
@@ -399,7 +402,9 @@ final class WiringReports {
         end.opposite.text,
         source: _bom.componentsById[end.point.node.componentId],
         end: end,
-        number: numbers[end.connection.target.firstWireId],
+        number:
+            numbers[end.connection.target.firstWireId] ??
+            end.connection.binding?.number,
       );
     }
     for (final row in _bom.installation.cables) {

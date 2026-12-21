@@ -239,6 +239,26 @@ final class WireNumbering {
       if (targetFor(record.wireId) case final target?) target: record,
   };
   WireNumberBinding? bindingFor(String wireId) => _assigned[targetFor(wireId)];
+  late final _labels = () {
+    final bySheet =
+        <String, List<({WireRunPart part, WireNumberBinding binding})>>{};
+    for (final entry in _assigned.entries) {
+      for (final part in entry.key.parts) {
+        (bySheet[part.sheet.id] ??= []).add((part: part, binding: entry.value));
+      }
+    }
+    return bySheet;
+  }();
+
+  bool hasNumbersOnSheet(String sheetId) => _labels.containsKey(sheetId);
+
+  Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
+    String sheetId,
+  ) sync* {
+    if (project.wireNumbers?.visible != true) return;
+    yield* _labels[sheetId] ?? const [];
+  }
+
   late final _graph = ConnectivityIndex.build(project);
   String _net(WireNumberTarget t) =>
       _graph.netId(_graph.portNodes[t.path.steps.first.from])!;
