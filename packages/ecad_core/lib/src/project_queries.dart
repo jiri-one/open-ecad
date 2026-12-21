@@ -63,6 +63,7 @@ typedef ComponentUse =
       ComponentUsage usage,
       Quantity quantity,
       Procurement procurement,
+      CableSpec? cable,
       int occurrences,
       int mountingViews,
       String? placementId,
@@ -270,6 +271,7 @@ class ProjectQueries {
     String? terminalNumber,
     String? articleId,
     String? rowKey,
+    bool? cable,
     bool? represented,
     QueryWindow window = const QueryWindow(),
   }) {
@@ -283,6 +285,7 @@ class ProjectQueries {
     final rows = _components.values.where((row) {
       final c = row.component;
       return (componentId == null || c.id == componentId) &&
+          (cable == null || (c.cable != null) == cable) &&
           (key == null || referenceKey(_resolver.fullDesignation(c)) == key) &&
           (stripId == null || c.terminal?.stripId == stripId) &&
           (terminalNumber == null || c.terminal?.number == terminalNumber) &&
@@ -307,6 +310,7 @@ class ProjectQueries {
           usage: c.usage,
           quantity: c.quantity,
           procurement: c.procurement,
+          cable: c.cable,
           occurrences: row.occurrences.length,
           mountingViews: row.mountingSheetIds.length,
           placementId: row.placementId,

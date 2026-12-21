@@ -2293,7 +2293,7 @@
   },
   "noOccurrencesLabel": "no occurrences",
   "incompleteArticle": "\n⚠ Incomplete article",
-  "componentStillUsedInADrawingMounting": "Component still used in a drawing, mounting layout or another component’s supply. Remove these links first.",
+  "componentStillUsedInADrawingMounting": "This item is used in a drawing, mounting layout, cable or another component’s supply. Remove these links first.",
   "componentRemoved": "Component removed",
   "anotherElectricalOccurrence": "Another electrical occurrence…",
   "placeInMountingLayout": "Place in mounting layout…",
@@ -3392,5 +3392,27 @@
   "articlePriceHint": "Leave both fields empty if the price is unknown.",
   "partsBreakdownHint": "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
   "purchaseIncomplete": "Incomplete quantity",
-  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article."
+  "purchasePackHint": "Only purchases are shown. Whole packs are calculated from the total for each article.",
+  "newCable": "New cable",
+  "editCable": "Edit cable",
+  "copyCable": "New cable of this type",
+  "cableDesignation": "Cable designation",
+  "cableName": "Cable {name}",
+  "@cableName": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "cableType": "Cable type",
+  "cableCoreCount": "Core count",
+  "cableLength": "Cable length (m)",
+  "cableStart": "Cable start",
+  "cableFinish": "Cable end",
+  "cableExternalTarget": "External destination",
+  "cableGland": "Cable gland",
+  "cableGlandHint": "Select a gland from installed material listed as one piece in the inventory.",
+  "cableDraftExpired": "The project has changed. Reopen the cable.",
+  "cableNoMatch": "No matching inventory items."
 }

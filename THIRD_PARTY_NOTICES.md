@@ -65,9 +65,9 @@ notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
 references, main occurrence selection, structure, device numbering,
-properties, terminal numbering, bridges, connectors, port blocks, function queries, article
-catalogue, assignments, materials, purchasing, potential, wire numbering, drawing
-and export test scenarios are
+properties, terminal numbering, bridges, connectors, port blocks, function
+queries, article catalogue, assignments, materials, purchasing, cables,
+potential, wire numbering, drawing and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic data. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -89,6 +89,8 @@ the repository root.
 | `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/plugs.rs` · `rows_show_both_sides_order_and_spare_pins`, `a_pin_moves_before_another_or_to_the_end_and_a_new_one_takes_its_place_by_designation`, `a_new_pin_of_a_kind_not_listed_goes_last`, `a_coupled_plug_is_saved_in_format_11_and_read_back` | Preserve pin identities during insertion, reordering and serialization |
 | `test/electrical_links_test.dart`, `test/mcp_test.dart`, `test/cli_test.dart` | `crates/openecraft-api/src/builtin/plugs/tests.rs` · `plugs_are_listed_with_their_pins`, `moving_and_sorting_pins_are_typed_steps_that_undo`, `coupling_and_uncoupling_are_typed_steps_that_undo` | Read pin identities, move pins and undo pairing |
 | Widget `test/electrical_links_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/plugs.rs` · `placement_numbers_pins_per_plug`, `crates/openecraft-api/src/builtin/plugs/tests.rs` · `plugs_are_coupled_and_uncoupled_by_commands` | Per-component numbering and reversible pairing in the editor |
+| `test/cable_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (34, 99, 112, 143, 215, 231, 256, 265, 293, 997), `crates/openecraft-analysis/tests/it/model_crate/model_device_ref.rs` (428, 455, 517, 643) | Independent cable and device identities, material changes, atomic renames, dependency copies, snapshot and undo |
+| Widget `test/cable_test.dart` | `openecraft/src/app/cable_rename/tests.rs` (187, 211, 326, 344), `openecraft/src/app/cables_ui/tests.rs` (45, 69, 105) | Cancelled and stale edits, separate identities, material and end selection in one history step |
 | `lib/src/terminal_strips.dart` | `crates/openecraft-model/src/model.rs` · `manual_rank`, `crates/openecraft-model/src/model/terminal_order.rs` · `sort`, `keys_after_move` | Insert new labels into a manual order and assign sparse positions to whole bodies |
 | `lib/src/terminal_strips.dart`, `lib/src/structure.dart` | `crates/openecraft-design/src/strips.rs` · `terminals_where`, `add_spare`, `renumber`, `crates/openecraft-model/src/model.rs` · `terminal_key`, `MAX_TERMINAL_LEVEL` | Analysed occurrences, installed reserves, level labels and numbering |
 | `test/terminal_strips_test.dart` | `crates/openecraft-model/src/model/terminal_order/tests.rs` · `keyed_items_go_by_key_and_the_others_by_designation_among_them`, `a_move_changes_the_moved_keys_alone`, `a_move_keys_the_items_without_a_key_where_they_are_and_rekeys_a_broken_list` | Natural insertion, moves and dense positions |
