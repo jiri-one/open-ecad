@@ -182,6 +182,9 @@ class _CabinetCallouts {
     }
     for (final line in drawing._lines) {
       yield null;
+      if (line.kind == 'cabinet-wire' || line.kind == 'duct-full') {
+        space.reserve(drawing._stroke(line.a, line.b));
+      }
       if (line.kind == 'clearance') {
         underlay.reserve(drawing._stroke(line.a, line.b), owner: line.id);
       }

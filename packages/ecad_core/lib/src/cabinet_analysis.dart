@@ -147,10 +147,26 @@ class CabinetAnalysis {
         (placement: p, box: box, envelope: p.clearanceMm.expand(box)),
   ];
 
+  late final ducts = <InstalledDuct>[
+    for (final d in layout.ducts)
+      if (resolver.components[d.materialComponentId] case final c?
+          when c.canBeRailStock)
+        if (resolver.articles[c.articleId] case final a?
+            when a.ductAreaMm2 != null &&
+                a.dimensionsMm?.width != null &&
+                a.dimensionsMm?.depth != null)
+          InstalledDuct(d, a),
+  ];
+  static Map<String, double> ductLengths(EcadProject project) => _sumCuts(
+    project.mountingLayouts.expand(
+      (l) => l.ducts.map((d) => (d.materialComponentId, d.lengthMm)),
+    ),
+  );
   late final geometry = MountingGeometry(layout);
   Iterable<RectUnits> get _obstacles sync* {
     yield* layout.keepoutsMm;
     for (final body in _bodies) yield body.envelope;
+    for (final d in ducts) yield d.bounds;
     for (final bar in layout.busbars) yield bar.envelope;
     for (final h in geometry.holes) yield h.envelope;
   }
@@ -276,6 +292,7 @@ class CabinetAnalysis {
     late final obstacles = [
       for (final r in layout.rails) (r.bounds, r.bounds),
       for (final z in layout.keepoutsMm) (z, z),
+      for (final d in ducts) (d.bounds, d.bounds),
       for (final b in layout.busbars) (b.bounds, b.envelope),
       for (final b in _bodies)
         if (b.placement.id != item.id) (b.box, b.envelope),
@@ -387,6 +404,9 @@ class CabinetAnalysis {
       final footprint = rail.zoneFootprint(envelope, 0);
       for (final zone in layout.keepoutsMm) {
         exclude(zone, footprint);
+      }
+      for (final d in ducts) {
+        exclude(d.bounds, envelope);
       }
       for (final bar in layout.busbars) {
         exclude(bar.envelope, size);

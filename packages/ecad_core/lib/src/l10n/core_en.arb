@@ -2647,5 +2647,92 @@
   "cableLengthM": "Length (m)",
   "cableGlandFrom": "Start gland / hole",
   "cableGlandTo": "End gland / hole",
-  "cableMarkLabelOmitted": "Cable or core label omitted because it overlaps another object or leaves the printable area."
+  "cableMarkLabelOmitted": "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+  "cabinetWiring": "Cabinet wiring",
+  "cableDuct": "Wiring duct",
+  "ductEditAlone": "Submit the cabinet wiring change on its own.",
+  "ductMaterial": "Select installed stock in metres with a duct article. Keep it separate from rails and busbars.",
+  "ductArticleInvalid": "Enter duct width and depth in mm. Usable area must be positive and fit within their product. Use a separate article for cable.",
+  "cableDiameterInvalid": "Enter a positive outside cable diameter in mm for an article sold by the metre.",
+  "ductInvalid": "Enter the duct name, start, positive length and a fill limit above 0 and up to 100 %.",
+  "ductBoundary": "Duct {duct} exceeds the usable area or depth.",
+  "@ductBoundary": {
+    "placeholders": {
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductCollision": "Duct {duct} overlaps another object or its clearance.",
+  "@ductCollision": {
+    "placeholders": {
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductStockMismatch": "Check the installed duct stock against the total cut length of {cut} mm.",
+  "@ductStockMismatch": {
+    "placeholders": {
+      "cut": {
+        "type": "double"
+      }
+    }
+  },
+  "wiringInvalid": "Enter a non-negative reserve and a positive hinge loop length in mm.",
+  "routeMissingEnd": "Check the mounting of both ends.",
+  "routeMissingHinge": "Check the shared enclosure and the hinge on the door surface.",
+  "routeBlocked": "Check the space at the terminal and the path around obstacles.",
+  "cabinetRouteFailed": "No mounting route at {point}. {reason}",
+  "@cabinetRouteFailed": {
+    "placeholders": {
+      "point": {
+        "type": "String"
+      },
+      "reason": {
+        "type": "CoreText"
+      }
+    }
+  },
+  "ductFull": "Duct is full · sheet {sheet} · {duct}",
+  "@ductFull": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "ductUnknown": "Incomplete fill · sheet {sheet} · {duct}. Check conductor cross-sections and cable diameters.",
+  "@ductUnknown": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "duct": {
+        "type": "String"
+      }
+    }
+  },
+  "mountDuctDetail": "The fill label for duct {index} did not fit. Check the duct list.",
+  "@mountDuctDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountDuctMissing": "The duct key did not fit. Check the duct list.",
+  "reportWireLength": "Length (mm)",
+  "reportEstimate": "{value} (estimate)",
+  "@reportEstimate": {
+    "placeholders": {
+      "value": {
+        "type": "String"
+      }
+    }
+  },
+  "ductViewRequired": "Select a mounting view to edit ducts."
 }

@@ -1006,6 +1006,12 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       e.key: TextEditingController(text: e.value),
   };
   late QuantityUnit unit = widget.article?.unit ?? QuantityUnit.piece;
+  late final ductArea = TextEditingController(
+    text: decimal(widget.article?.ductAreaMm2),
+  );
+  late final outsideDiameter = TextEditingController(
+    text: decimal(widget.article?.cableDiameterMm),
+  );
   late final mass = TextEditingController(
     text: decimal(widget.article?.massKg),
   );
@@ -1031,6 +1037,8 @@ class _ArticleDialogState extends State<_ArticleDialog> {
   String value(_Field key) => fields[key]!.text.trim();
   @override
   void dispose() {
+    ductArea.dispose();
+    outsideDiameter.dispose();
     mass.dispose();
     packSize.dispose();
     price.dispose();
@@ -1093,6 +1101,12 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         partNumber: optionalText(value(_Field.partNumber)),
         specification: value(_Field.specification),
         massKg: massKg,
+        ductAreaMm2:
+            unit == QuantityUnit.metre ? dimension(ductArea.text.trim()) : null,
+        cableDiameterMm:
+            unit == QuantityUnit.metre
+                ? dimension(outsideDiameter.text.trim())
+                : null,
         dimensionsMm: DimensionsMm(
           width: dimension(value(_Field.widthMm)),
           height: dimension(value(_Field.heightMm)),
@@ -1156,6 +1170,11 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         onChanged: (_) => setState(() {}),
       ),
       Text(l10n.massPerUnitHint),
+      if (unit == QuantityUnit.metre) ...[
+        formField(l10n.ductArea, ductArea),
+        Text(l10n.ductAreaHint),
+        formField(l10n.cableDiameter, outsideDiameter),
+      ],
       formField(
         l10n.articlePackSize(unitLabel(unit)),
         packSize,

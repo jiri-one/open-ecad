@@ -11,6 +11,7 @@ import 'autoconnect.dart';
 import 'bom.dart';
 import 'catalog.dart';
 import 'cable_assignments.dart';
+import 'cabinet_routing.dart';
 import 'graphics.dart';
 import 'device_numbering.dart';
 import 'engine.dart';
@@ -55,6 +56,7 @@ class ProjectReadTools {
   late final _linkReport = LinkReport(_resolver.project);
   late final _strips = TerminalStripIndex(_resolver.project);
   late final _assignments = CableAssignments(_resolver.project);
+  late final _routing = CabinetRouting(project);
   late final _wireNumbering = _assignments.wires;
   SingleLineIndex? _lineViews;
   LineComparison? _comparison;
@@ -242,6 +244,13 @@ class ProjectReadTools {
       }
     }
     _checkIds(args);
+    if (name == 'list_ducts' ||
+        name == 'list_cabinet_routes' ||
+        name == 'list_cabinet_issues') {
+      for (final _ in _routing.prepare()) {
+        yield null;
+      }
+    }
     if (name == 'list_report_rows') {
       for (final _ in prepareWiringTable(
         project,
@@ -670,6 +679,15 @@ class ProjectReadTools {
             'duplicate': r.duplicate,
             'attachments': r.attachments,
             if (r.massKg != null) 'massKg': r.massKg,
+            if (_resolver.articles[r.articleId]?.ductAreaMm2
+                case final area?) ...{
+              'ductAreaMm2': area,
+              'widthMm': _resolver.articles[r.articleId]!.dimensionsMm!.width,
+              'depthMm': _resolver.articles[r.articleId]!.dimensionsMm!.depth,
+            },
+            if (_resolver.articles[r.articleId]?.cableDiameterMm
+                case final diameter?)
+              'cableDiameterMm': diameter,
             if (r.packBaseUnits != null) 'packBaseUnits': r.packBaseUnits,
             if (r.packsToPurchase != null) 'packsToPurchase': r.packsToPurchase,
           },
@@ -763,6 +781,8 @@ class ProjectReadTools {
             'placements': l.placements.length,
             'zones': l.keepoutsMm.length,
             'busbars': l.busbars.length,
+            'ducts': l.ducts.length,
+            'wiring': l.wiring.toJson(),
             'measures': l.measures.length,
             'openings': l.openings.length,
             'cabinetTotals': _queries.cabinetTotals(l.id).toJson(),
@@ -788,6 +808,32 @@ class ProjectReadTools {
             if (h.opening.clearanceMm != null)
               'clearanceMm': h.opening.clearanceMm,
           },
+        );
+      case 'list_ducts':
+        final id = args['layoutId'] as String;
+        return page(
+          QueryPage.fromRows(
+            project,
+            window,
+            _resolver.layouts[id]!.ducts.map((d) => _routing.fills[d.id]!),
+          ),
+          (fill) => fill.toJson(),
+        );
+      case 'list_cabinet_routes':
+        final id = args['layoutId'] as String;
+        return page(
+          QueryPage.fromRows(project, window, _routing.forLayout(id)),
+          (route) => route.toJson(),
+        );
+      case 'list_cabinet_issues':
+        final id = args['layoutId'] as String;
+        return page(
+          QueryPage.fromRows(
+            project,
+            window,
+            _routing.diagnostics.where((d) => d.layoutId == id),
+          ),
+          (d) => d.toJson(),
         );
       case 'list_busbars':
         return page(

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'article_relations.dart';
 import 'batched_sort.dart';
+import 'cabinet_analysis.dart';
+import 'cabinet_routing.dart';
+import 'sheet_routing.dart';
 import 'model.dart';
 import 'potentials.dart';
 import 'printed_text.dart';
@@ -502,6 +505,9 @@ Iterable<void> _prepareBom(EcadProject project) sync* {
         RectUnits(x: 0, y: 0, width: layout.widthMm, height: layout.heightMm),
         support: true,
       );
+    }
+    for (final d in CabinetAnalysis(resolver, layout).ducts) {
+      include(d.duct.materialComponentId, d.bounds);
     }
     for (final b in layout.busbars) {
       if (b.materialComponentId case final id?) include(id, b.bounds);

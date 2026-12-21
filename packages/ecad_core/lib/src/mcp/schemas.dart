@@ -938,6 +938,10 @@ final tools = {
         {
           'rowKey': _string,
           'massKg': _number,
+          'ductAreaMm2': _number,
+          'widthMm': _number,
+          'depthMm': _number,
+          'cableDiameterMm': _number,
           'packBaseUnits': _integer,
           'packsToPurchase': _integer,
         },
@@ -1029,6 +1033,12 @@ final tools = {
           'zones': _integer,
           'openings': _integer,
           'busbars': _integer,
+          'ducts': _integer,
+          'wiring': _object({
+            'hinge': _enum(DoorHinge.values),
+            'reserveMm': _number,
+            'loopMm': _number,
+          }),
           'measures': _integer,
           'cabinetTotals': _object(
             {
@@ -1074,6 +1084,62 @@ final tools = {
         },
         {'ownerId': _id, 'clearanceMm': _number},
       ),
+    ),
+    Tool(
+      'list_ducts',
+      'List duct cuts and fill on a mounting surface. Dimensions are in mm from the front upper left. Fill counts each cable with a known outside diameter once, otherwise individual conductor areas. Unknown areas are excluded and counted in unknown.',
+      required: {'layoutId': _lookupId},
+      item: _object({
+        'layoutId': _id,
+        'id': _id,
+        'name': _string,
+        'articleId': _id,
+        'materialComponentId': _id,
+        'startMm': _point,
+        'lengthMm': _number,
+        'axis': _enum(RailAxis.values),
+        'widthMm': _number,
+        'depthMm': _number,
+        'areaMm2': _number,
+        'usedMm2': _number,
+        'count': _integer,
+        'unknown': _integer,
+        'percent': _number,
+        'limitPercent': _number,
+        'full': _bool,
+      }),
+    ),
+    Tool(
+      'list_cabinet_routes',
+      'List physical wire and core routes touching this mounting surface. Each leg uses local mm from the top left. Total length includes the reserve and any door loop once.',
+      required: {'layoutId': _lookupId},
+      item: _object(
+        {
+          'wireId': _string,
+          'sheetId': _id,
+          'from': _string,
+          'to': _string,
+          'lengthMm': _number,
+          'reserveMm': _number,
+          'loopMm': _number,
+          'legs': {
+            'type': 'array',
+            'items': _object({
+              'layoutId': _id,
+              'lengthMm': _number,
+              'pointsMm': _points,
+              'ductIds': {'type': 'array', 'items': _id},
+            }),
+          },
+        },
+        {'cableId': _id, 'coreId': _id},
+      ),
+    ),
+    Tool(
+      'list_cabinet_issues',
+      'List wiring and duct fill warnings for a mounting surface. Routing failures identify the connection point on the source schematic.',
+      required: {'layoutId': _lookupId},
+      item: _diagnostic,
     ),
     Tool(
       'list_busbars',
@@ -1485,7 +1551,7 @@ final tools = {
     ),
     Tool(
       'describe_actions',
-      'Read the editor assistant’s action schemas. Supply standalone actions alone. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.',
+      'Read the editor assistant’s action schemas. Supply standalone actions alone. On a mounting sheet use set_duct with stock in metres and the axis start in mm. Omit ductId to insert, pass it to replace. Use delete_duct to remove a cut and set_cabinet_wiring to set a door hinge, loop and reserve. In set_cable_cores, positions start at 1. An empty wireId releases the core. Omitted values stay unchanged. Use preview_actions to simulate a batch without saving.',
       result: {'maxActions': _integer, 'maxCommands': _integer},
       item: _object({
         'op': _string,

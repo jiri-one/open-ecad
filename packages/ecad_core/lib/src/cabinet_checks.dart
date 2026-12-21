@@ -16,6 +16,8 @@ extension _CabinetChecks on _Validation {
       ],
     };
     final railCuts = CabinetAnalysis.cutLengths(project);
+    final bars = CabinetAnalysis.barLengths(project);
+    final otherStock = {...railCuts.keys, ...bars.keys};
     for (final l in project.mountingLayouts) {
       yield null;
       id(l.id);
@@ -315,10 +317,25 @@ extension _CabinetChecks on _Validation {
           warn('distant_cable_entry', Msg.mountEntryDistance);
         }
       }
-      yield* checkMechanics(l, boxes, railCuts);
+      if (!_distance(l.wiring.reserveMm) || !positive(l.wiring.loopMm)) {
+        add('invalid_cabinet_wiring', Msg.wiringInvalid, layoutId: l.id);
+      }
+      yield* checkMechanics(l, boxes, railCuts, otherStock);
       yield* _checkNeighbours(l, boxes, blocked);
     }
-    for (final cut in CabinetAnalysis.barLengths(project).entries) {
+    for (final cut in CabinetAnalysis.ductLengths(project).entries) {
+      final installed = resolver.components[cut.key]?.quantity.baseUnits;
+      if (RailStockStatus.compare(cut.value, installed) !=
+          RailStockStatus.exact) {
+        add(
+          'duct_stock_mismatch',
+          Msg.ductStockMismatch(cut.value),
+          componentId: cut.key,
+          warning: true,
+        );
+      }
+    }
+    for (final cut in bars.entries) {
       final stock = resolver.components[cut.key];
       if (stock == null || !stock.canBeRailStock) continue;
       final installed = stock.quantity.baseUnits;

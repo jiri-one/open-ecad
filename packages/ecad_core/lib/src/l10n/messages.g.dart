@@ -1786,6 +1786,36 @@ abstract final class Msg {
   static const cableGlandFrom = CoreText._('cableGlandFrom');
   static const cableGlandTo = CoreText._('cableGlandTo');
   static const cableMarkLabelOmitted = CoreText._('cableMarkLabelOmitted');
+  static const cabinetWiring = CoreText._('cabinetWiring');
+  static const cableDuct = CoreText._('cableDuct');
+  static const ductEditAlone = CoreText._('ductEditAlone');
+  static const ductMaterial = CoreText._('ductMaterial');
+  static const ductArticleInvalid = CoreText._('ductArticleInvalid');
+  static const cableDiameterInvalid = CoreText._('cableDiameterInvalid');
+  static const ductInvalid = CoreText._('ductInvalid');
+  static CoreText ductBoundary(String duct) =>
+      CoreText._('ductBoundary', {'duct': duct});
+  static CoreText ductCollision(String duct) =>
+      CoreText._('ductCollision', {'duct': duct});
+  static CoreText ductStockMismatch(double cut) =>
+      CoreText._('ductStockMismatch', {'cut': cut});
+  static const wiringInvalid = CoreText._('wiringInvalid');
+  static const routeMissingEnd = CoreText._('routeMissingEnd');
+  static const routeMissingHinge = CoreText._('routeMissingHinge');
+  static const routeBlocked = CoreText._('routeBlocked');
+  static CoreText cabinetRouteFailed(String point, CoreText reason) =>
+      CoreText._('cabinetRouteFailed', {'point': point, 'reason': reason});
+  static CoreText ductFull(String sheet, String duct) =>
+      CoreText._('ductFull', {'sheet': sheet, 'duct': duct});
+  static CoreText ductUnknown(String sheet, String duct) =>
+      CoreText._('ductUnknown', {'sheet': sheet, 'duct': duct});
+  static CoreText mountDuctDetail(String index) =>
+      CoreText._('mountDuctDetail', {'index': index});
+  static const mountDuctMissing = CoreText._('mountDuctMissing');
+  static const reportWireLength = CoreText._('reportWireLength');
+  static CoreText reportEstimate(String value) =>
+      CoreText._('reportEstimate', {'value': value});
+  static const ductViewRequired = CoreText._('ductViewRequired');
 }
 
 const _messages = {
@@ -3130,6 +3160,38 @@ const _messages = {
     'cableGlandTo': "Průchodka a otvor na konci",
     'cableMarkLabelOmitted':
         "Označení kabelu nebo žíly se vynechalo kvůli kolizi nebo přesahu mimo tisknutelnou plochu.",
+    'cabinetWiring': "Vedení v rozváděči",
+    'cableDuct': "Kabelový kanál",
+    'ductEditAlone': "Změnu vedení v rozváděči zadejte samostatně.",
+    'ductMaterial':
+        "Vyberte instalovanou metráž s artiklem kanálu. Pro lišty a přípojnice použijte jinou metráž.",
+    'ductArticleInvalid':
+        "Zadejte šířku a hloubku kanálu v mm. Kladný užitný průřez nesmí překročit jejich součin. Pro kabel použijte samostatný artikl.",
+    'cableDiameterInvalid':
+        "U metráže zadejte kladný vnější průměr kabelu v mm.",
+    'ductInvalid':
+        "Zadejte název kanálu, počátek, kladnou délku a limit zaplnění nad 0 až do 100 %.",
+    'ductBoundary': "Kanál {duct} přesahuje volnou plochu nebo hloubku.",
+    'ductCollision': "Kanál {duct} zasahuje do jiného prvku nebo jeho odstupu.",
+    'ductStockMismatch':
+        "Ověřte instalovanou metráž kanálu podle součtu řezů {cut} mm.",
+    'wiringInvalid':
+        "Zadejte nezápornou rezervu a kladnou délku smyčky u pantu v mm.",
+    'routeMissingEnd': "Ověřte osazení obou konců.",
+    'routeMissingHinge': "Ověřte společnou skříň a pant na ploše dveří.",
+    'routeBlocked': "Ověřte místo u svorky a cestu kolem překážek.",
+    'cabinetRouteFailed':
+        "U připojovacího bodu {point} se nepodařilo najít montážní trasu. {reason}",
+    'ductFull': "Kanál je plný · list {sheet} · {duct}",
+    'ductUnknown':
+        "Neúplné zaplnění · list {sheet} · {duct}. Ověřte průřezy vodičů a průměry kabelů.",
+    'mountDuctDetail':
+        "Popisek zaplnění kanálu {index} se nevešel. Údaj najdete v přehledu kanálů.",
+    'mountDuctMissing':
+        "Odkaz na kanál se nevešel. Údaj ověřte v přehledu kanálů.",
+    'reportWireLength': "Délka (mm)",
+    'reportEstimate': "{value} (odhad)",
+    'ductViewRequired': "Pro úpravu kanálů vyberte montážní pohled.",
   },
   'en': {
     'invalidWireLookup':
@@ -4482,6 +4544,38 @@ const _messages = {
     'cableGlandTo': "End gland / hole",
     'cableMarkLabelOmitted':
         "Cable or core label omitted because it overlaps another object or leaves the printable area.",
+    'cabinetWiring': "Cabinet wiring",
+    'cableDuct': "Wiring duct",
+    'ductEditAlone': "Submit the cabinet wiring change on its own.",
+    'ductMaterial':
+        "Select installed stock in metres with a duct article. Keep it separate from rails and busbars.",
+    'ductArticleInvalid':
+        "Enter duct width and depth in mm. Usable area must be positive and fit within their product. Use a separate article for cable.",
+    'cableDiameterInvalid':
+        "Enter a positive outside cable diameter in mm for an article sold by the metre.",
+    'ductInvalid':
+        "Enter the duct name, start, positive length and a fill limit above 0 and up to 100 %.",
+    'ductBoundary': "Duct {duct} exceeds the usable area or depth.",
+    'ductCollision': "Duct {duct} overlaps another object or its clearance.",
+    'ductStockMismatch':
+        "Check the installed duct stock against the total cut length of {cut} mm.",
+    'wiringInvalid':
+        "Enter a non-negative reserve and a positive hinge loop length in mm.",
+    'routeMissingEnd': "Check the mounting of both ends.",
+    'routeMissingHinge':
+        "Check the shared enclosure and the hinge on the door surface.",
+    'routeBlocked':
+        "Check the space at the terminal and the path around obstacles.",
+    'cabinetRouteFailed': "No mounting route at {point}. {reason}",
+    'ductFull': "Duct is full · sheet {sheet} · {duct}",
+    'ductUnknown':
+        "Incomplete fill · sheet {sheet} · {duct}. Check conductor cross-sections and cable diameters.",
+    'mountDuctDetail':
+        "The fill label for duct {index} did not fit. Check the duct list.",
+    'mountDuctMissing': "The duct key did not fit. Check the duct list.",
+    'reportWireLength': "Length (mm)",
+    'reportEstimate': "{value} (estimate)",
+    'ductViewRequired': "Select a mounting view to edit ducts.",
   },
 };
 const _symbols = {

@@ -7,6 +7,7 @@ import 'article_assignment.dart';
 import 'article_relations.dart';
 import 'autoconnect.dart';
 import 'cabinet_analysis.dart';
+import 'cabinet_routing.dart';
 import 'cable_assignments.dart';
 import 'catalog.dart';
 import 'continuations.dart';
@@ -158,6 +159,9 @@ Iterable<void> prepareProjectValidation(EcadProject project) sync* {
   if (!check.diagnostics.any((d) => d.severity == DiagnosticSeverity.error)) {
     _validated[project] ??= List.unmodifiable(check.diagnostics);
     yield* check.connectivityWarnings();
+    final routing = CabinetRouting(project);
+    yield* routing.prepare();
+    check.diagnostics.addAll(routing.diagnostics);
     for (final sheet in project.pages) {
       for (final warning in pdfGlyphWarnings(check.resolver, sheet)) {
         if (warning != null) check.diagnostics.add(warning);
@@ -724,6 +728,24 @@ class _Validation {
       );
     if (a.massKg != null && !_distance(a.massKg!))
       add('invalid_mass', Msg.invalidMass, articleId: a.id);
+    if (a.ductAreaMm2 case final area?) {
+      final size = a.dimensionsMm;
+      if (a.unit != QuantityUnit.metre ||
+          !positive(area) ||
+          area > (size?.width ?? 0) * (size?.depth ?? 0) ||
+          a.cableDiameterMm != null) {
+        add('invalid_duct_article', Msg.ductArticleInvalid, articleId: a.id);
+      }
+    }
+    if (a.cableDiameterMm case final diameter?) {
+      if (a.unit != QuantityUnit.metre || !positive(diameter)) {
+        add(
+          'invalid_cable_diameter',
+          Msg.cableDiameterInvalid,
+          articleId: a.id,
+        );
+      }
+    }
     if (!dimensions(a.dimensionsMm))
       add(
         'invalid_dimensions',

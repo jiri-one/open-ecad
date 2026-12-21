@@ -49,6 +49,57 @@ class ActionPlan {
   }) sync* {
     final sheet = project.sheetById(sheetId) ?? (throw missingSheet(sheetId));
     if (actions.singleOrNull case final action?
+        when AssistantActions.ductEdits.contains(action['op'])) {
+      final op = action['op'] as String;
+      final layout = project.mountingLayoutById(
+        sheet.mountingView?.layoutId ?? '',
+      );
+      if (layout == null)
+        throw const EcadException(Msg.ductViewRequired, code: 'missing_layout');
+      final id = action['ductId'] as String?;
+      final old = layout.ducts.where((d) => d.id == id).firstOrNull;
+      if (id != null && old == null)
+        throw EcadException(Msg.missingId(id), code: 'missing_duct');
+      final MountingLayout next;
+      if (op == 'set_cabinet_wiring') {
+        next = layout.copyWith(
+          wiring: CabinetWiring(
+            hinge: DoorHinge.values.byName(action['hinge'] as String),
+            reserveMm: action['reserveMm'] as double,
+            loopMm: action['loopMm'] as double,
+          ),
+        );
+      } else {
+        final duct =
+            op == 'delete_duct'
+                ? null
+                : CableDuct(
+                  id: id ?? newId('duct'),
+                  name: action['name'] as String,
+                  materialComponentId: action['materialComponentId'] as String,
+                  startMm: Vec2(
+                    action['xMm'] as double,
+                    action['yMm'] as double,
+                  ),
+                  axis: RailAxis.values.byName(action['axis'] as String),
+                  lengthMm: action['lengthMm'] as double,
+                  limitPercent:
+                      action['limitPercent'] as double? ??
+                      old?.limitPercent ??
+                      50,
+                );
+        next = layout.copyWith(
+          ducts: [
+            for (final d in layout.ducts)
+              if (d != old) d else if (duct != null) duct,
+            if (old == null && duct != null) duct,
+          ],
+        );
+      }
+      yield ActionPlan._([op], [UpdateMountingLayout(next)], const []);
+      return;
+    }
+    if (actions.singleOrNull case final action?
         when AssistantActions.cableEdits.contains(action['op'])) {
       final op = action['op'] as String;
       final id = action['cableId'] as String;

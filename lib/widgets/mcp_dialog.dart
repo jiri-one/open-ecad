@@ -354,6 +354,8 @@ class _ReviewState extends State<_Review> {
     };
     final type = switch (item.type) {
       'component' => l10n.component,
+      'duct' => Msg.cableDuct.render(),
+      'cabinetWiring' => Msg.cabinetWiring.render(),
       'device' => l10n.mcpDevice,
       'terminal' => l10n.terminal,
       'function' => l10n.mcpFunction,
@@ -414,6 +416,34 @@ class _Labels {
   };
 
   String describe(AffectedObject item) {
+    if (sheet.mountingView case final view?) {
+      final layout = resolver.layouts[view.layoutId]!;
+      String number(double value) =>
+          Languages.decimal(value.toString(), Languages.current);
+      if (item.type == 'cabinetWiring') {
+        final settings = layout.wiring;
+        return [
+          switch (settings.hinge) {
+            DoorHinge.none => l10n.fixedPanel,
+            DoorHinge.left => l10n.leftDoor,
+            DoorHinge.right => l10n.rightDoor,
+          },
+          '${l10n.wireReserve} ${number(settings.reserveMm)}',
+          '${l10n.wireLoop} ${number(settings.loopMm)}',
+        ].join(' · ');
+      }
+      if (item.type == 'duct') {
+        final d = layout.ducts.firstWhere((d) => d.id == item.id);
+        return [
+          d.name,
+          resolver.fullDesignation(resolver.components[d.materialComponentId]!),
+          'X ${number(d.startMm.x)} Y ${number(d.startMm.y)}',
+          d.vertical ? l10n.cabinetRailVertical : l10n.cabinetRailHorizontal,
+          '${number(d.lengthMm)} mm',
+          '${l10n.ductLimit} ${number(d.limitPercent)}',
+        ].join(' · ');
+      }
+    }
     if (item.type == 'terminal' || item.type == 'function') {
       if (parts[item.id] case (final component, final part)) {
         return [resolver.fullDesignation(component), part].join(' · ');

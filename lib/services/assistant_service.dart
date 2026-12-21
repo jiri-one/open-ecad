@@ -553,6 +553,9 @@ class AssistantService {
             () => switch (op) {
               'set_cable_cores' => l10n.cableSchedule,
               'mark_cable' => l10n.cableMark,
+              'set_duct' => l10n.ductEdit,
+              'delete_duct' => l10n.ductDelete,
+              'set_cabinet_wiring' => Msg.cabinetWiring.render(),
               'connect' => l10n.connectTerminals,
               'insert_device' || 'insert_project_symbol' => l10n.insertDevice,
               'replace_selected_symbol' => l10n.symbolReplaced,

@@ -46,6 +46,21 @@ Iterable<WiringTable?> prepareWiringTable(
       yield null;
     }
   }
+  if (kind == BomReportKind.wiring) {
+    for (final _ in builder.routing.prepare()) {
+      yield null;
+    }
+    final prepared = <Sheet>{};
+    for (final wire in builder.reports.connections) {
+      if (builder.routing.routes.containsKey(wire.id)) continue;
+      for (final sheet in wire.target.sheets) {
+        if (!prepared.add(sheet)) continue;
+        for (final _ in SheetRouting(sheet).prepareRoutes()) {
+          yield null;
+        }
+      }
+    }
+  }
   if (kind == BomReportKind.connectionPoints ||
       kind == BomReportKind.terminals) {
     for (final _ in builder.reports.prepareContacts()) {
@@ -94,6 +109,7 @@ final class _WiringTableBuilder {
   final EcadProject project;
   late final resolver = ProjectResolver(project);
   late final reports = WiringReports(project);
+  late final routing = CabinetRouting(project);
   String get language => project.documentLanguage;
 
   String _text(CoreText value) => value.render(language);
@@ -145,6 +161,7 @@ final class _WiringTableBuilder {
             Msg.reportWireNumber,
             Msg.reportWireNumberKind,
           ],
+          Msg.reportWireLength,
         ],
         _wiring(),
       ),
@@ -364,6 +381,19 @@ final class _WiringTableBuilder {
     }
   }
 
+  String _length(WiringConnection wire) {
+    String mm(double length) =>
+        Languages.decimal(length.toStringAsFixed(1), language);
+    if (routing.routes[wire.id] case final route?) return mm(route.lengthMm);
+    var estimate = 0.0;
+    for (final s in wire.sections) {
+      estimate +=
+          polylineMm(resolver.wirePath(s.sheet, s.step.wire)) *
+          SheetTransform(s.sheet).mmPerUnit;
+    }
+    return _text(Msg.reportEstimate(mm(estimate)));
+  }
+
   Iterable<ReportRow> _wiring() sync* {
     for (final row in reports.connections) {
       final origin =
@@ -391,6 +421,7 @@ final class _WiringTableBuilder {
             else
               '',
           ],
+          _length(row),
         ],
       );
     }

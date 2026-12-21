@@ -42,12 +42,14 @@ enum _Detail {
   round,
   cutout,
   bar,
+  duct,
   measure;
 
   String get label => switch (this) {
     round => l10n.mechanicalHole,
     cutout => l10n.mechanicalSlot,
     bar => l10n.mechanicalBar,
+    duct => Msg.cableDuct.render(),
     measure => l10n.mechanicalMeasure,
   };
 }
@@ -79,6 +81,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
     return draft.copyWith(
       openings: update(draft.openings),
       busbars: update(draft.busbars),
+      ducts: update(draft.ducts),
       measures: update(draft.measures),
     );
   }
@@ -176,6 +179,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
       for (final l in project.mountingLayouts) ...{
         for (final r in l.rails) r.id: r.name,
         for (final b in l.busbars) b.id: b.conductor,
+        for (final d in l.ducts) d.id: d.name,
         for (final item in l.placements)
           item.id: source.label(source.resolver.components[item.componentId]!),
       },
@@ -313,6 +317,25 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
               ),
           ],
         ),
+        if (draft.ducts.isNotEmpty ||
+            draft.placements.isNotEmpty &&
+                project.pages.any((s) => s.type == SheetType.multiLine))
+          _WiringSummary(
+            key: ObjectKey(draft),
+            source: source,
+            draft: draft,
+            row:
+                (fill, index) => row(
+                  _Detail.duct,
+                  fill.item.duct,
+                  'D${index + 1}',
+                  fill.label(Languages.current),
+                  [
+                    '${_coordinate(fill.item.duct.startMm)} · ${_mm(fill.item.duct.lengthMm)} × ${_mm(fill.item.widthMm)} × ${_quantity(fill.item.depthMm, "mm")}',
+                    '${_mm(fill.usedMm2)} / ${_quantity(fill.item.areaMm2, "mm²")} · ${l10n.ductLimit} ${_mm(fill.item.duct.limitPercent)}',
+                  ].join('\n'),
+                ),
+          ),
         if (draft.openings.isNotEmpty) Text(l10n.machiningOrigin),
         if (draft.measures.isNotEmpty || draft.busbars.isNotEmpty)
           Text(l10n.cutsOrigin),
@@ -362,9 +385,13 @@ class _DetailEditorState extends _Form<_DetailEditor> {
       widget.original is MountingMeasure
           ? widget.original as MountingMeasure
           : null;
-  late final id = opening?.id ?? bar?.id ?? measure?.id ?? newId(kind.name);
-  late String? owner = opening?.ownerId, material = bar?.materialComponentId;
-  late RailAxis axis = bar?.axis ?? RailAxis.horizontal;
+  CableDuct? get duct =>
+      widget.original is CableDuct ? widget.original as CableDuct : null;
+  late final id =
+      opening?.id ?? bar?.id ?? duct?.id ?? measure?.id ?? newId(kind.name);
+  late String? owner = opening?.ownerId,
+      material = bar?.materialComponentId ?? duct?.materialComponentId;
+  late RailAxis axis = bar?.axis ?? duct?.axis ?? RailAxis.horizontal;
   late MeasureAxis direction = measure?.axis ?? MeasureAxis.aligned;
 
   MountingOpening draftOpening() => MountingOpening(
@@ -380,6 +407,16 @@ class _DetailEditorState extends _Form<_DetailEditor> {
     final point = Vec2(number('x'), number('y'));
     final item = switch (kind) {
       _Detail.round || _Detail.cutout => draftOpening(),
+      _Detail.duct => CableDuct(
+        id: id,
+        name: itemName,
+        startMm: point,
+        axis: axis,
+        lengthMm: number('length'),
+        limitPercent: number('limit'),
+        materialComponentId:
+            material ?? (throw const EcadException(Msg.ductMaterial)),
+      ),
       _Detail.bar => Busbar(
         id: id,
         conductor: itemName,
@@ -547,6 +584,41 @@ class _DetailEditorState extends _Form<_DetailEditor> {
     field('loss', l10n.cabinetLoss, bar?.lossWatts),
     Text(l10n.cabinetLossHint),
   ];
+  List<Widget> ductFields() => [
+    nameField(l10n.ductName, duct?.name),
+    choosePart(
+      l10n.ductStock,
+      material,
+      (c) =>
+          c.canBeRailStock &&
+          source.resolver.articles[c.articleId]?.ductAreaMm2 != null,
+      (v) => material = v,
+      required: true,
+    ),
+    Text(l10n.ductStockHint),
+    Text(l10n.mountingOrigin),
+    directionField(l10n.ductAxis, axis, {
+      RailAxis.horizontal: l10n.cabinetRailHorizontal,
+      RailAxis.vertical: l10n.cabinetRailVertical,
+    }, (v) => axis = v),
+    pair(
+      'x',
+      l10n.cabinetRailStartX,
+      duct?.startMm.x,
+      'y',
+      l10n.cabinetRailStartY,
+      duct?.startMm.y,
+    ),
+    pair(
+      'length',
+      l10n.cabinetLength,
+      duct?.lengthMm,
+      'limit',
+      l10n.ductLimit,
+      duct?.limitPercent ?? 50,
+    ),
+    Text(l10n.ductRoutingHint),
+  ];
   List<Widget> dimensionFields() => [
     Text(l10n.mountingOrigin),
     directionField(l10n.spanAxis, direction, {
@@ -583,7 +655,111 @@ class _DetailEditorState extends _Form<_DetailEditor> {
     children: switch (kind) {
       _Detail.round || _Detail.cutout => machining(),
       _Detail.bar => busbar(),
+      _Detail.duct => ductFields(),
       _Detail.measure => dimensionFields(),
+    },
+  );
+}
+
+class _WiringSummary extends StatefulWidget {
+  const _WiringSummary({
+    super.key,
+    required this.source,
+    required this.draft,
+    required this.row,
+  });
+  final _Snapshot source;
+  final MountingLayout draft;
+  final Widget Function(DuctFill, int) row;
+
+  @override
+  State<_WiringSummary> createState() => _WiringSummaryState();
+}
+
+class _WiringSummaryState extends State<_WiringSummary> {
+  late final result = calculate();
+  Future<CabinetRouting?> calculate() async {
+    final s = widget.source;
+    final project =
+        identical(widget.draft, s.layout)
+            ? s.guard.project
+            : s.withLayout(widget.draft);
+    final routing = CabinetRouting(project);
+    final timer = Stopwatch()..start();
+    for (final _ in routing.prepare()) {
+      if (timer.elapsedMilliseconds < 6) continue;
+      await Future<void>.delayed(Duration.zero);
+      if (!mounted || !s.guard.current) return null;
+      timer.reset();
+    }
+    return routing;
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<CabinetRouting?>(
+    future: result,
+    builder: (context, snapshot) {
+      if (snapshot.hasError) return Text(errorText(snapshot.error!));
+      final routing = snapshot.data;
+      if (routing == null)
+        return snapshot.connectionState == ConnectionState.done
+            ? Text(l10n.originalMountingViewIsNoLongerOpen)
+            : const LinearProgressIndicator();
+      final layout = widget.draft;
+      final routes = routing.forLayout(layout.id);
+      final warnings =
+          routing.diagnostics.where((d) => d.layoutId == layout.id).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (layout.ducts.isNotEmpty)
+            SizedBox(
+              height: layout.ducts.length == 1 ? 124 : 240,
+              child: ListView.builder(
+                itemCount: layout.ducts.length,
+                itemBuilder:
+                    (context, i) =>
+                        widget.row(routing.fills[layout.ducts[i].id]!, i),
+              ),
+            ),
+          if (warnings.isNotEmpty || routes.isNotEmpty)
+            ExpansionTile(
+              title: Text(Msg.cabinetWiring.render()),
+              subtitle: warnings.isEmpty ? null : Text(warnings.first.message),
+              tilePadding: EdgeInsets.zero,
+              children: [
+                Text(l10n.ductRoutingHint),
+                SizedBox(
+                  height: 204,
+                  child: ListView.builder(
+                    itemCount: routes.length + warnings.length,
+                    itemBuilder: (context, i) {
+                      if (i < warnings.length)
+                        return ListTile(title: Text(warnings[i].message));
+                      final r = routes[i - warnings.length];
+                      final row = r.connection;
+                      return ListTile(
+                        title: Text('${row.from!.text} – ${row.to!.text}'),
+                        subtitle: Text(
+                          [
+                            if (r.owner case final owner?)
+                              '${widget.source.label(owner.cable)} · ${owner.core.name}',
+                            for (final leg in r.legs)
+                              for (final id in leg.ductIds)
+                                routing.fills[id]!.item.duct.name,
+                            if (r.loopMm > 0)
+                              '${l10n.wireLoop} ${_mm(r.loopMm)}',
+                          ].join(' · '),
+                        ),
+                        trailing: Text(_quantity(r.lengthMm, 'mm')),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+        ],
+      );
     },
   );
 }

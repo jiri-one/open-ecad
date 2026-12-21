@@ -262,6 +262,7 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
   MountingLayout get original => source.layout;
   late String? plate = original.surfaceComponentId,
       box = original.enclosureComponentId;
+  late DoorHinge hinge = original.wiring.hinge;
   late final rails = original.rails.toList();
   late List<MountingOpening> openings = original.openings;
   late final zones = original.keepoutsMm.toList();
@@ -293,6 +294,11 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
       marginsMm: margins,
       usableDepthMm: optional('depth'),
       floorOffsetMm: optional('floor'),
+      wiring: CabinetWiring(
+        hinge: hinge,
+        reserveMm: number('reserve'),
+        loopMm: number('loop'),
+      ),
       surfaceComponentId: plate,
       enclosureComponentId: box,
       rails: profiles ?? rails,
@@ -425,6 +431,31 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
         choosePart(l10n.cabinetPlate, plate, support, (id) => plate = id),
         field('depth', l10n.cabinetDepth, original.usableDepthMm),
         field('floor', l10n.cabinetFloor, original.floorOffsetMm),
+        ExpansionTile(
+          tilePadding: EdgeInsets.zero,
+          title: Text(Msg.cabinetWiring.render()),
+          children: [
+            field('reserve', l10n.wireReserve, original.wiring.reserveMm),
+            DropdownButtonFormField<DoorHinge>(
+              initialValue: hinge,
+              isExpanded: true,
+              items: [
+                for (final side in DoorHinge.values)
+                  DropdownMenuItem(
+                    value: side,
+                    child: Text(switch (side) {
+                      DoorHinge.none => l10n.fixedPanel,
+                      DoorHinge.left => l10n.leftDoor,
+                      DoorHinge.right => l10n.rightDoor,
+                    }),
+                  ),
+              ],
+              onChanged: (v) => setState(() => hinge = v!),
+            ),
+            field('loop', l10n.wireLoop, original.wiring.loopMm),
+            Text(l10n.hingeHint),
+          ],
+        ),
         Text(l10n.cabinetMargins),
         edges(original.marginsMm),
         const Divider(),

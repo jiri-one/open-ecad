@@ -7,7 +7,13 @@ abstract final class AssistantActions {
   static const maxCommands = 100;
   static const editorOnly = {'undo', 'redo', 'validate'};
   static const cableEdits = {'set_cable_cores', 'mark_cable'};
-  static const standalone = {...editorOnly, 'refresh_line_view', ...cableEdits};
+  static const ductEdits = {'set_duct', 'delete_duct', 'set_cabinet_wiring'};
+  static const standalone = {
+    ...editorOnly,
+    'refresh_line_view',
+    ...cableEdits,
+    ...ductEdits,
+  };
 
   static InputField _withMessage(
     InputField field,
@@ -145,7 +151,38 @@ abstract final class AssistantActions {
     'none',
     for (final side in ShieldTermination.values) side.name,
   ];
+  static InputField _choice(List<Enum> options) => InputField(
+    {
+      'enum': [for (final value in options) value.name],
+    },
+    (key, value) {
+      if (value is String && options.any((item) => item.name == value))
+        return value;
+      throw EcadException(Msg.invalidValueFor(key), code: 'invalid_schema');
+    },
+  );
   static final _operations = Map.fromEntries([
+    _operation(
+      'set_duct',
+      required: {
+        'name': _text(200),
+        'materialComponentId': _text(128),
+        'xMm': _coordinate,
+        'yMm': _coordinate,
+        'lengthMm': _coordinate,
+        'axis': _choice(RailAxis.values),
+      },
+      optional: {'ductId': _text(128), 'limitPercent': _coordinate},
+    ),
+    _operation('delete_duct', required: {'ductId': _text(128)}),
+    _operation(
+      'set_cabinet_wiring',
+      required: {
+        'reserveMm': _coordinate,
+        'hinge': _choice(DoorHinge.values),
+        'loopMm': _coordinate,
+      },
+    ),
     _operation(
       'set_cable_cores',
       required: {'cableId': _text(128), 'cores': _coreEdits},
@@ -254,6 +291,9 @@ abstract final class AssistantActions {
       );
     }
     final actions = raw.map(decode).toList();
+    if (actions.length > 1 && actions.any((a) => ductEdits.contains(a['op']))) {
+      throw const EcadException(Msg.ductEditAlone, code: 'invalid_schema');
+    }
     if (actions.length > 1 &&
         actions.any((fields) => cableEdits.contains(fields['op']))) {
       throw const EcadException(Msg.cableEditAlone, code: 'invalid_schema');
