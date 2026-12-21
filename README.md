@@ -550,20 +550,27 @@ and rotate it with the part. Drilling coordinates are measured from the
 bottom left of the front face, including on rear views. A dimension measures
 the two specified points on the surface. Match compact references for
 openings (H), dimensions (M) and busbars (B) to the legend or the rows in
-**Mechanics and totals**. The project check identifies missing labels.
+**Mechanics and totals**. On a dense drilling sheet, match the circled
+numbers in the enlarged detail to the legend. Use the listed coordinates
+for drilling. The detail is not to scale. The project check identifies
+missing labels and items cut off by the paper edge.
 
 To copy the mechanical contents, clear the selection and press Ctrl+C.
 Open the destination mounting surface and press Ctrl+V. The copy keeps
 the original coordinates, including the links to the copied owners.
+A part supplied with the enclosure or plate uses the existing supplier
+on the destination surface. When changing suppliers, check the assembly
+contents and available quantities before pasting.
 
 Record each bar and its conductor separately. Use the manufacturer's dimensions
 and clearances. A conductor label creates no electrical connection. Enter
 the mass of one complete piece or one metre on the article. The totals cover
 all surfaces sharing the enclosure, counting each piece once and using the
-actual cut lengths. An assembly member supplied by that specific assembly
-shares its recorded mass. Enter only internal power loss on each placement
-and bar.
-Check **Contributors** for missing values before using a subtotal.
+actual cut lengths. For nested assemblies, record the supplying component
+and its included members at each level. The total then uses the complete
+assembly mass even when a member has no separate mass. Enter only internal
+power loss on each placement and bar. Check **Contributors** for missing
+values before using a subtotal.
 
 ## Purchase lists
 

@@ -542,18 +542,25 @@ Otvor vázaný na střed přístroje nebo na začátek lišty či pásu se pohyb
 a otáčí s dílem. Vrtací souřadnice se uvádějí od levého dolního rohu
 zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy. Čísla
 otvorů (H), kót (M) a přípojnic (B) najdete v legendě a v dialogu
-**Mechanika a bilance**. Na chybějící popisky upozorní kontrola projektu.
+**Mechanika a bilance**. U hustého vrtacího výkresu vyhledejte čísla
+v kružnicích ve zvětšeném detailu a v legendě. Detail je bez měřítka.
+K vrtání použijte uvedené souřadnice. Kontrola projektu upozorní na
+chybějící popisky a prvky oříznuté okrajem papíru.
 
 Chcete-li zkopírovat mechanické prvky plochy, zrušte výběr a stiskněte
 Ctrl+C. Otevřete list cílové montážní plochy a stiskněte Ctrl+V.
 Kopie zachová fyzické souřadnice i vazby na zkopírované díly.
+U součástí dodaných se skříní nebo deskou se vazba přenese na skříň
+nebo desku v cíli. Při změně dodávající sestavy zkontrolujte před
+vložením její složení a počty volných kusů.
 
 Každý pás i jeho vodič zadejte zvlášť. Rozměry a odstupy určete podle údajů
 výrobce. Označení vodiče nevytváří elektrický spoj. U artiklu vyplňte
 hmotnost celého kusu nebo jednoho metru. Součet zahrne všechny plochy
-stejné skříně, každý kus jednou a skutečné délky řezů. Člen sestavy dodaný
-s touto konkrétní sestavou sdílí její zadanou hmotnost. U osazení a pásů
-zadejte pouze vnitřní ztráty. Před použitím neúplného součtu zkontrolujte
+stejné skříně, každý kus jednou a skutečné délky řezů. U vnořených sestav
+vyplňte na každé úrovni složení i dodávající komponentu. Součet pak použije
+hmotnost celé sestavy, i když díl nemá vlastní hmotnost uvedenou. U osazení
+a pásů zadejte pouze vnitřní ztráty. Před použitím neúplného součtu zkontrolujte
 chybějící údaje v části **Položky bilance**.
 
 ## Nákupní seznam

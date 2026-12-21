@@ -219,7 +219,9 @@ Changing `startMm` translates the rail's placements in the same transaction.
 Leave their centres unchanged in the command or include the resolved centres.
 To remove an occupied rail, confirm the operation and set `detachRemovedRails`
 to `true` on `updateMountingLayout`. Keep the placements in the layout. Their
-centres stay fixed and the command clears their rail references.
+centres stay fixed and the command clears their rail references. If the rail
+was moved before removal, pass the final centres with the placements already
+detached and resolve any retained openings at the same position.
 
 A sheet's `mountingView.projection` can be `front`, `rear`, `drilling` or
 `rearDrilling`. Set `showMeasures` to false to hide manual dimensions.
@@ -243,6 +245,10 @@ or projection leaves the shared `layout` unchanged.
   and counts of missing values. A complete `massKg` or `lossWatts` is
   returned only when all corresponding entries are known.
   Pass `layoutId` to `list_cabinet_items` for the individual contributions.
+  A supplier covers the declared number of `assemblyMember` pieces linked to
+  it by `includedInComponentId`. A known assembly mass also covers nested
+  members through intermediate suppliers with no separate mass. Power losses
+  remain separate contributions.
 
 Continuation links have an optional `scope` and a reference `mode` of `all`,
 `star`, `pairs` or `chain`. Markers retain their link ID and use `flow`

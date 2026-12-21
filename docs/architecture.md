@@ -214,11 +214,14 @@ osazení. Vazba na lištu míří na konkrétní řez. `CabinetAnalysis` odečí
 od profilu sjednocení obsazených úseků a koncové rezervy. Při návrhu
 hledá přípustné polohy středu podle rozměrů a otočení kusu, zadaného typu
 lišty, nepřístupných zón a výškových mezí. Výška nad podlahou se počítá od
-dolní hrany plochy. Návrh nemění projekt.
+dolní hrany plochy. Zakázaný úsek pro dvojici otvorů vzniká průnikem
+osy posunu s obrysem rozšířeným o druhý tvar a předepsaný odstup.
+Výslednou polohu ověří stejná kontrola jako ruční přesun. Návrh nemění projekt.
 
 `UpdateMountingLayout.resolve` posune původní osazení o změnu počátku lišty.
 Smazání obsazené lišty vyžaduje `detachRemovedRails` a zachová souřadnice
-přístrojů. Náhled i příkaz používají stejný výpočet. Potvrzení nahradí plochu
+přístrojů z posledního náhledu. Dialog odvozuje pevné polohy otvorů
+i odpojených přístrojů ze stejné upravené lišty. Potvrzení nahradí plochu
 jedním příkazem a ověří zámky všech jejích pohledů. Kontrola překryvu lišt
 udržuje při průchodu podél osy X aktivní intervaly v ose Y. Pro výpočet
 volné délky se obrysy a zóny řadí podle osy kolmé k liště.
@@ -242,14 +245,28 @@ pohledem. Skryté přístroje nelze vybrat a v kusovníku na ně z vrtacího
 pohledu nevedou odkazy. Rozvržení zohledňuje otvory a tahy kót před
 volbou místa pro popisky. Při tažení zachová index nepohyblivých překážek
 a kresbu vzdálených textů. Nové polohy počítá pro otvory přesunutých
-vlastníků a dotčené popisky.
+vlastníků a dotčené popisky. Po potvrzení si list může ponechat pevné
+tahy a možné polohy popisků. Rozvržení znovu ověří jejich obsazení
+ve stejném pořadí jako při první kresbě. Změna geometrie, pohledu, písma,
+jazyka nebo šířky tahu vynutí nový výpočet.
+
+Souběžné kótovací čáry se rozdělují podle směru a vzdálenosti od počátku.
+Hodnota musí být nejblíže vlastní čáře. Střed otvoru se promítá z fyzických
+souřadnic i při ořezu. Zvětšený detail bez měřítka zachovává vzájemné
+polohy čísel otvorů. Diagnostika porovnává výřez s jeho tisknutelnou částí
+i tehdy, když z prvku nezbyl na papíru žádný tah.
 
 `CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
 hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících
-údajích vrátí známou část a konkrétní položky k doplnění. Kóty a mechanické
+údajích vrátí známou část a konkrétní položky k doplnění. Kusovník i bilance
+používají `ArticleRelations.includedPieces`. Počty zahrnutých kusů omezuje
+složení artiklu dodávající komponenty. Průchod k nadřazené sestavě se známou
+hmotností pokračuje i přes členy bez vlastní hmotnosti. Kóty a mechanické
 vazby otvorů se přenášejí v příkazu plochy. Šablona a schránka používají
 stejné přemapování ID vlastníků, osazení, řezů a otvorů. Schránka přidává
 zkopírované prvky na cílovou plochu se zachováním jejího ID a pohledů.
+Vazbu na dodávající skříň nebo desku převede na existující komponentu cíle.
+Nedoloženou změnu dodávající sestavy odmítne kódem `mounting_supply_conflict`.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo
