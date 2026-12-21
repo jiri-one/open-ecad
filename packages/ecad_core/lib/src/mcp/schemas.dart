@@ -503,11 +503,33 @@ final tools = {
     ),
     Tool(
       'list_articles',
-      'List catalogue articles and component counts. Set assigned to false to find unused articles.',
-      optional: {'assigned': _flag},
+      'List catalogue articles by part number. Combine query words or whole-field masks (* and ?) with exact case-insensitive manufacturer and partNumber filters. Set assigned to false for unused articles. packBaseUnits counts pieces or millimetres. attachments is a count.',
+      optional: {
+        'assigned': _flag,
+        'query': InputField.text(256, forbidden: RegExp(r'\u0000')),
+        'manufacturer': InputField.text(200, forbidden: RegExp(r'\u0000')),
+        'partNumber': InputField.text(200, forbidden: RegExp(r'\u0000')),
+        'unit': InputField(
+          _enum(QuantityUnit.values),
+          (key, value) => jsonEnum({key: value}, key, QuantityUnit.values),
+        ),
+        'incomplete': _flag,
+        'duplicate': _flag,
+      },
       item: _object(
-        {'articleId': _id, 'components': _integer},
-        {'rowKey': _string},
+        {
+          'articleId': _id,
+          'components': _integer,
+          'unit': _enum(QuantityUnit.values),
+          'incomplete': _bool,
+          'duplicate': _bool,
+          'attachments': _integer,
+        },
+        {
+          'rowKey': _string,
+          'packBaseUnits': _integer,
+          'packsToPurchase': _integer,
+        },
       ),
     ),
     Tool(

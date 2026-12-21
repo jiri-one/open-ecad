@@ -19,30 +19,6 @@ String sheetTypeHint(SheetType type) => switch (type) {
   SheetType.billOfMaterials => l10n.liveBillOfMaterialsOrComponentList,
 };
 
-/// Lowercase text without Czech diacritics, so searches work with any keyboard.
-String foldForSearch(String value) {
-  const accents = {
-    'á': 'a',
-    'č': 'c',
-    'ď': 'd',
-    'é': 'e',
-    'ě': 'e',
-    'í': 'i',
-    'ň': 'n',
-    'ó': 'o',
-    'ř': 'r',
-    'š': 's',
-    'ť': 't',
-    'ú': 'u',
-    'ů': 'u',
-    'ý': 'y',
-    'ž': 'z',
-  };
-  var result = value.toLowerCase();
-  accents.forEach((key, value) => result = result.replaceAll(key, value));
-  return result;
-}
-
 class SheetTypeSelector extends StatelessWidget {
   const SheetTypeSelector({
     super.key,

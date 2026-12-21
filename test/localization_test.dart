@@ -504,6 +504,7 @@ void main() {
         'Insert motor operator of a circuit breaker',
         'Please insert a motor drive for the circuit-breaker.',
         'Vlož motorový pohon jističe',
+        'Vloz\u030C motorovy\u0301 pohon jistic\u030Ce',
       ]) {
         final result = AssistantService().propose(
           prompt,

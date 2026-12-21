@@ -59,6 +59,10 @@ class _FileSize {
               (items) => page._json(items, expand: _exact),
             ),
             SheetTemplate template => project(template.content),
+            Article article when article.attachments.files.isNotEmpty =>
+              _measure((items) => article.toJson(records: items)),
+            SheetDocument doc =>
+              doc.encodedLength + _size(encode(item)..['data'] = ''),
             DrawingElement graphic when graphic.imageData.isNotEmpty =>
               graphic.imageData.length +
                   _size(encode(item)..['imageData'] = ''),

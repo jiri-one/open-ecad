@@ -29,6 +29,25 @@ z JSON. Neurčené množství má prázdnou buňku, částečný součet přípo
 v CSV úvodní apostrof, aby jej tabulkový program nevyhodnotil jako vzorec.
 Uložené údaje ani ostatní exporty se tím nemění.
 
+`foldForSearch` sjednocuje hledání v katalogu, značkách, pokračováních,
+paletě příkazů a navigaci listů. Ignoruje velikost písmen a diakritiku
+češtiny, slovenštiny, polštiny i němčiny včetně rakouských názvů.
+Znak `ß` odpovídá `ss`, znak `ł` odpovídá `l`. Uložený text se nemění.
+
+`ArticleCatalog` vyhledává v neměnném seznamu artiklů projektu. Masky `*`
+a `?` se porovnávají s celým polem. Přesná shoda výrobce a objednacího kódu
+ignoruje pouze velikost písmen a krajní mezery. Prázdný kód se do kontroly
+shod nezapočítá. Upozornění odkazuje na nejmenší ID ve skupině, filtr
+nabídne všechny její členy.
+Změna kódu zachová ID a všechna přiřazení.
+
+Volitelná velikost balení `packSize` používá jednotku artiklu a vyžaduje
+kladné množství. `BomArticleRow.packsToPurchase` zaokrouhlí až celkový
+známý nákup nahoru. Na součty v kusovníku to nemá vliv. Artiklu patří až
+16 dokumentů s různými názvy bez ohledu na velikost písmen. Platí omezení
+`SheetDocument` na 16 MiB na soubor, společný limit obrázků a dokumentů
+v projektu a limit 128 MiB na celý soubor projektu.
+
 `StructureContext` ukládá explicitní cesty funkčního (`=`), místního (`+`)
 a nadřazeného produktového (`-`) aspektu. Místní označení komponenty je zvlášť
 v `ComponentReference`; číslo listu a volitelný kód dokumentu jsou také samostatné.
@@ -449,6 +468,10 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   `list_functions` zachovává pořadí funkcí v definici a zvlášť počítá zapojovací
   a odkazová zobrazení na všech listech včetně konceptů. Filtr `represented: false`
   vybere funkce s oběma počty nulovými ještě před stránkováním.
+- `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
+  `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
+  počet příloh bez názvů a obsahu, případnou velikost balení v kusech nebo mm
+  (`packBaseUnits`) a odhad počtu balení k nákupu (`packsToPurchase`).
 - `describe_actions` popisuje akce asistenta včetně `connect` a
   `insert_into_wire`.
 - `preview_actions` vyžaduje `baseRevision` a `actions`. Volitelné `sheetId`

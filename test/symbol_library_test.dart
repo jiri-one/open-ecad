@@ -239,6 +239,12 @@ void main() {
   ) async {
     final (app, search) = await _openLibrary(tester);
     expect(find.text('Cívky a relé'), findsWidgets);
+    await tester.enterText(search, 'CI\u0301VKA RELE');
+    await tester.pumpAndSettle();
+    expect(find.text('Cívka relé'), findsOneWidget);
+    expect(find.text('Jistič'), findsNothing);
+    await tester.enterText(search, '');
+    await tester.pumpAndSettle();
     for (final (filter, breaker, disconnector, poles) in [
       ('1P', DeviceKind.breaker, DeviceKind.disconnector, '1P'),
       ('2P', DeviceKind.cb2, DeviceKind.isol2, '2P'),

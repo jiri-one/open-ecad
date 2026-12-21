@@ -29,6 +29,7 @@ class _Records<T extends Object> {
         cache.current[item] = cached;
         out.write(cached);
       } else if (item is Sheet ||
+          item is Article ||
           item is MountingLayout ||
           item is SheetTemplate) {
         final body = StringBuffer();
@@ -36,11 +37,11 @@ class _Records<T extends Object> {
         final source = body.toString();
         cache.current[item] = source;
         out.write(source);
-      } else if (item is DrawingElement) {
+      } else if (item is DrawingElement || item is SheetDocument) {
         yield* _writeFields(out, encode(item));
       } else {
         final source = jsonEncode(_canonicalJson(encode(item)));
-        if (item is Component || item is Article) {
+        if (item is Component) {
           cache.current[item] = source;
         }
         out.write(source);

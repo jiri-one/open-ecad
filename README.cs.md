@@ -372,6 +372,20 @@ vede více vodičů, editor odmítne i přesun skupiny. Po přerušení zůstano
 návaznosti ve směrech obou ramen rohu. Změnu polohy rohu i přepojení vrátíte
 společně jedním krokem zpět.
 
+## Katalog projektu
+
+Na kartě **Artikly** zadejte slova z názvu, objednacího kódu, výrobce, ID nebo
+specifikace. Každé slovo se musí v artiklu najít. Maska jako `XY-?` platí pro
+celé pole. Znak `?` zastoupí jeden znak, `*` libovolný počet znaků. Ve filtru
+vyberte výrobce, jednotku, chybějící údaje nebo shodné kódy. Na stejný kód
+u téhož výrobce editor upozorní jednou. Každému artiklu zůstanou jeho vazby
+na komponenty.
+
+V detailu artiklu můžete připojit místní dokumenty a zadat velikost balení
+v kusech nebo metrech. Pokud je množství k nákupu známé, katalog zobrazí
+počet celých balení. Například pro 13 kusů po šesti potřebujete tři balení.
+V kusovníku zůstane 13 kusů. Připojené soubory se ukládají do projektu.
+
 ## Odkazy u přístrojů
 
 Najetím na přístroj ve schématu nebo výstavbě zobrazíte jeho označení, popis
@@ -496,7 +510,7 @@ jediným krokem zpět.
   otevření projektu nebo při vložení do jiného projektu vytvoří editor novou
   síť s jedinečným názvem. Každý vložený odkaz má vlastní ID.
 - Grafika zůstane grafikou. Schránka kresby nepřenáší montážní zobrazení,
-  sestavy kusovníku, cesty k projektům ani poznámky.
+  sestavy kusovníku, cesty k projektům, poznámky ani přílohy artiklů.
 - Schránka pojme nejvýše 500 objektů včetně vnitřních vodičů, 2 MiB dat
   a 10 000 segmentů cest. Obrázky mohou mít dohromady až 16 777 216 pixelů.
 

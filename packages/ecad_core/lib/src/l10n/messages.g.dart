@@ -494,6 +494,12 @@ abstract final class Msg {
   static const projectExceedsPathOrImageLimits = CoreText._(
     'projectExceedsPathOrImageLimits',
   );
+  static CoreText duplicateArticleCode(String number) =>
+      CoreText._('duplicateArticleCode', {'number': number});
+  static const invalidArticlePackSize = CoreText._('invalidArticlePackSize');
+  static const invalidArticleAttachments = CoreText._(
+    'invalidArticleAttachments',
+  );
   static CoreText sheetNumberIsReservedForReportContinuation(String sheet) =>
       CoreText._('sheetNumberIsReservedForReportContinuation', {
         'sheet': sheet,
@@ -507,8 +513,12 @@ abstract final class Msg {
   static const articleSourceMustBeAnHttpS = CoreText._(
     'articleSourceMustBeAnHttpS',
   );
-  static CoreText articleLacksManufacturerOrPartNumber(String name) =>
-      CoreText._('articleLacksManufacturerOrPartNumber', {'name': name});
+  static CoreText articleLacksManufacturer(String name) =>
+      CoreText._('articleLacksManufacturer', {'name': name});
+  static CoreText articleLacksPartNumber(String name) =>
+      CoreText._('articleLacksPartNumber', {'name': name});
+  static CoreText articleLacksManufacturerAndPartNumber(String name) =>
+      CoreText._('articleLacksManufacturerAndPartNumber', {'name': name});
   static const componentQuantityMustBePositiveOrUnspecified = CoreText._(
     'componentQuantityMustBePositiveOrUnspecified',
   );
@@ -1442,7 +1452,13 @@ const _messages = {
     'continuationLabelIsRepeated': "Název pokračování „{label}“ se opakuje.",
     'sheetNumberIsRepeated': "Číslo listu „{sheet}“ se opakuje.",
     'projectExceedsPathOrImageLimits':
-        "Projekt překračuje limity cest nebo obrázků.",
+        "Projekt překračuje limity cest, obrázků nebo příloh.",
+    'duplicateArticleCode':
+        "Více artiklů má číslo „{number}“ a stejný údaj o výrobci.",
+    'invalidArticlePackSize':
+        "Zadejte kladnou velikost balení v jednotce artiklu, nebo pole ponechte prázdné.",
+    'invalidArticleAttachments':
+        "K artiklu lze připojit nejvýše 16 dokumentů s různými názvy souborů.",
     'sheetNumberIsReservedForReportContinuation':
         "Číslo listu „{sheet}“ je vyhrazeno pro další strany výkazu.",
     'articleTextExceedsFormatLimits': "Text artiklu překračuje limity formátu.",
@@ -1450,8 +1466,10 @@ const _messages = {
         "Rozměry artiklu musí být kladná konečná čísla v mm.",
     'articleSourceMustBeAnHttpS':
         "Zdroj artiklu musí být adresa HTTP(S) bez přihlašovacích údajů.",
-    'articleLacksManufacturerOrPartNumber':
-        "Artiklu „{name}“ chybí výrobce nebo objednací označení.",
+    'articleLacksManufacturer': "Artiklu „{name}“ chybí výrobce.",
+    'articleLacksPartNumber': "Artiklu „{name}“ chybí objednací kód.",
+    'articleLacksManufacturerAndPartNumber':
+        "Artiklu „{name}“ chybí výrobce a objednací kód.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Množství komponenty musí být kladné nebo neurčené.",
     'aPhysicalComponentIsExactlyOnePiece':
@@ -2218,7 +2236,14 @@ const _messages = {
     'continuationLabelIsRepeated':
         "Continuation label \"{label}\" is repeated.",
     'sheetNumberIsRepeated': "Sheet number \"{sheet}\" is repeated.",
-    'projectExceedsPathOrImageLimits': "Project exceeds path or image limits.",
+    'projectExceedsPathOrImageLimits':
+        "Project exceeds path, image or attachment limits.",
+    'duplicateArticleCode':
+        "Several articles share part number “{number}” and the same manufacturer entry.",
+    'invalidArticlePackSize':
+        "Enter a positive pack size in the article unit or leave it blank.",
+    'invalidArticleAttachments':
+        "An article can have up to 16 documents with distinct file names.",
     'sheetNumberIsReservedForReportContinuation':
         "Sheet number \"{sheet}\" is reserved for report continuation pages.",
     'articleTextExceedsFormatLimits': "Article text exceeds format limits.",
@@ -2226,8 +2251,10 @@ const _messages = {
         "Article dimensions must be positive finite mm.",
     'articleSourceMustBeAnHttpS':
         "Article source must be an HTTP(S) URL without credentials.",
-    'articleLacksManufacturerOrPartNumber':
-        "Article \"{name}\" lacks manufacturer or part number.",
+    'articleLacksManufacturer': "Article \"{name}\" lacks a manufacturer.",
+    'articleLacksPartNumber': "Article \"{name}\" lacks a part number.",
+    'articleLacksManufacturerAndPartNumber':
+        "Article \"{name}\" lacks both a manufacturer and a part number.",
     'componentQuantityMustBePositiveOrUnspecified':
         "Component quantity must be positive or unspecified.",
     'aPhysicalComponentIsExactlyOnePiece':

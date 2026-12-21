@@ -9,6 +9,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/project_import.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:open_ecad/services/pdf_frame_import.dart';
@@ -182,6 +183,20 @@ void main() {
       );
       await replacement(tester);
       final border = find.byKey(const ValueKey('pdf-object-page1-border1'));
+      final search = find.byWidgetPredicate(
+        (w) =>
+            w is TextField &&
+            w.decoration?.labelText == l10n.searchTextOrObjectId,
+      );
+      await tester.enterText(search, 'ZKOUSKA');
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('pdf-object-page1-text1')),
+        findsOneWidget,
+      );
+      expect(border, findsNothing);
+      await tester.enterText(search, '');
+      await tester.pumpAndSettle();
       await tester.tap(border);
       await tester.pumpAndSettle();
       expect(find.text('K odstranění: 1 z 3'), findsOneWidget);

@@ -697,7 +697,17 @@
       }
     }
   },
-  "projectExceedsPathOrImageLimits": "Project exceeds path or image limits.",
+  "projectExceedsPathOrImageLimits": "Project exceeds path, image or attachment limits.",
+  "duplicateArticleCode": "Several articles share part number “{number}” and the same manufacturer entry.",
+  "@duplicateArticleCode": {
+    "placeholders": {
+      "number": {
+        "type": "String"
+      }
+    }
+  },
+  "invalidArticlePackSize": "Enter a positive pack size in the article unit or leave it blank.",
+  "invalidArticleAttachments": "An article can have up to 16 documents with distinct file names.",
   "sheetNumberIsReservedForReportContinuation": "Sheet number \"{sheet}\" is reserved for report continuation pages.",
   "@sheetNumberIsReservedForReportContinuation": {
     "placeholders": {
@@ -709,8 +719,24 @@
   "articleTextExceedsFormatLimits": "Article text exceeds format limits.",
   "articleDimensionsMustBePositiveFiniteMm": "Article dimensions must be positive finite mm.",
   "articleSourceMustBeAnHttpS": "Article source must be an HTTP(S) URL without credentials.",
-  "articleLacksManufacturerOrPartNumber": "Article \"{name}\" lacks manufacturer or part number.",
-  "@articleLacksManufacturerOrPartNumber": {
+  "articleLacksManufacturer": "Article \"{name}\" lacks a manufacturer.",
+  "@articleLacksManufacturer": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksPartNumber": "Article \"{name}\" lacks a part number.",
+  "@articleLacksPartNumber": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "articleLacksManufacturerAndPartNumber": "Article \"{name}\" lacks both a manufacturer and a part number.",
+  "@articleLacksManufacturerAndPartNumber": {
     "placeholders": {
       "name": {
         "type": "String"

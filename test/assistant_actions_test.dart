@@ -20,6 +20,21 @@ void main() {
     return properties[key]! as Map<String, Object?>;
   }
 
+  test('folds symbol names without inventing an ASCII designation', () {
+    String designation(String suffix) {
+      final result = assistant.propose(
+        'Vlož ci\u0301vku rele\u0301 $suffix',
+        project: project,
+        sheetId: project.pages.first.id,
+      );
+      expect(result.canApply, isTrue, reason: result.message);
+      return result.preview(project).components.last.designation!;
+    }
+
+    expect(designation('l97'), '-L97');
+    expect(designation('Ł97'), isNot('-L97'));
+  });
+
   test('blank names and ratings fail both the schema and the assistant', () {
     for (final (op, key) in [
       ('rename_selected', 'designation'),
