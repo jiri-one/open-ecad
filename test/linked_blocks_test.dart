@@ -29,6 +29,10 @@ EcadProject _placed({bool label = false}) {
         ? library.copyWith(
           blockDefinitions: [
             d.revise(
+              templates: {
+                ...d.templates,
+                'label': BlockTextTemplate(['Voltage ', ' V'], ['V']),
+              },
               source: SchematicSelection(
                 d.source.data.copyWith(
                   pages: [
@@ -642,6 +646,106 @@ void main() {
       );
       app.undo();
       expect(app.project.sameContent(before), isTrue);
+    },
+  );
+
+  test(
+    'recapture and additional pasted text preserve the distinction between literals and bindings',
+    () {
+      final library = blockLibrary();
+      final src = library.blockDefinitions.single;
+      final raw = {
+        'coil': BlockTextTemplate(['', ''], ['RAW']),
+      };
+      final d = src.revise(
+        source: BlockDefinition.withText(src.source, raw),
+        parameters: const [
+          BlockParameter('RAW', BlockValue.text, initial: r'${V}'),
+        ],
+        templates: raw,
+      );
+      final e = ProjectEngine(
+        emptyBlockProject().copyWith(blockDefinitions: [d]),
+      );
+      e.execute([
+        InsertBlock(
+          's',
+          d.revisionId,
+          const SymbolTransform(origin: Vec2(200, 200)),
+        ),
+      ]);
+      final placed = e.project.pages.single.blocks.single;
+      e.execute([SaveBlock('s', placed.id)]);
+      final captured = BlockDefinition.capture(
+        e.project,
+        e.project.pages.single,
+        {placed.ids['pin']!},
+        name: 'Second',
+        variant: 'B',
+      );
+      expect(captured.parameters.single.key, 'RAW');
+      expect(captured.templates[placed.ids['coil']]!.parameters, ['RAW']);
+      expect(
+        captured
+            .render(captured.resolve({}), 'en')
+            .data
+            .components
+            .single
+            .description,
+        r'${V}',
+      );
+      final target = ProjectEngine(_placed(label: true));
+      final page = target.project.pages.single;
+      final b = page.blocks.single;
+      final label = page.graphics.single;
+      target.execute([UpdateGraphic('s', label.copyWith(text: r'${V}'))]);
+      final fragment = SchematicFragment.decode(
+        SchematicFragment.capture(
+          project: target.project,
+          sheet: target.project.pages.single,
+          selectedIds: {label.id},
+          sessionId: 'session',
+          instanceId: 'app',
+          generation: 0,
+        ).encode(),
+      );
+      final paste = fragment.prepare(
+        project: target.project,
+        target: target.project.pages.single,
+        sessionId: 'new',
+        instanceId: 'app',
+        generation: 0,
+      );
+      target.execute(paste.commandsAt(const Vec2(500, 400)));
+      final copy = target.project.pages.single.graphics.last;
+      expect(copy.id, isNot(label.id));
+      expect(copy.text, r'${V}');
+      final save = SaveBlock('s', b.id, members: {copy.id});
+      try {
+        expandBlock(target.project, save);
+        fail('Edited label needs confirmation');
+      } on BlockTextConflict catch (error) {
+        expect(error.id, label.id);
+        target.execute([save.confirm(error.keep())]);
+      }
+      final saved = BlockDefinition.decode(
+        target.project.blockDefinitions.last.encode(),
+      );
+      expect(saved.templates.containsKey(copy.id), isFalse);
+      final sheet = saved.render({'V': '48'}, 'en').sheet;
+      expect(sheet.graphicById(copy.id)!.text, r'${V}');
+      expect(sheet.graphicById(label.id)!.text, 'Voltage 48 V');
+      final beforeUndo = jsonEncode(target.project.toJson());
+      target.undo();
+      target.redo();
+      expect(
+        jsonEncode(
+          target.project
+              .copyWith(revision: target.project.revision - 2)
+              .toJson(),
+        ),
+        beforeUndo,
+      );
     },
   );
 
@@ -1500,7 +1604,16 @@ void main() {
       await tap(find.byTooltip(l10n.linkedBlocks));
       await tap(find.text(l10n.blockCapture));
       await tester.enterText(find.byType(TextFormField).first, 'Pump');
+      expect(find.byType(Chip), findsNothing);
+      await tap(find.text(l10n.blockAddParameter));
+      await tester.enterText(find.byType(TextFormField).at(2), 'V');
       await tester.enterText(find.byType(TextFormField).at(3), '24');
+      final literal = find.byKey(const ValueKey(('blockText', 'unit', 0)));
+      expect(tester.widget<TextFormField>(literal).initialValue, r'${V}');
+      await tester.enterText(literal, '');
+      await tap(find.byKey(const ValueKey(('blockInsert', 'unit', 0))));
+      await tap(find.text('V').last);
+      expect(find.widgetWithText(Chip, r'${V}'), findsOneWidget);
       await tap(find.text(l10n.libraryChanges));
       expect(app.project.blockDefinitions, isEmpty);
       await tap(find.text(l10n.apply));

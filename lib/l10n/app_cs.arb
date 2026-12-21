@@ -1777,7 +1777,7 @@
   "blockValues": "Hodnoty parametrů",
   "blockFalse": "Ne",
   "blockTrue": "Ano",
-  "blockInputs": "Použijte klíč, například VOLTAGE ve tvaru {token}.",
+  "blockInputs": "Přidejte klíč, například VOLTAGE. V šabloně ho vložte tlačítkem za textem jako {token}. Napsané výrazy zůstanou doslovné.",
   "@blockInputs": {
     "placeholders": {
       "token": {
@@ -1822,5 +1822,6 @@
     }
   },
   "blockUseTemplate": "Zachovat parametry a použít upravenou šablonu",
-  "blockReviewText": "Posoudit text bloku"
+  "blockReviewText": "Posoudit text bloku",
+  "blockInsertParameter": "Vložit parametr za text"
 }

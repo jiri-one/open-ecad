@@ -3567,7 +3567,7 @@
   "blockValues": "Parameter values",
   "blockFalse": "No",
   "blockTrue": "Yes",
-  "blockInputs": "Use a key such as VOLTAGE in the form {token}.",
+  "blockInputs": "Add a key such as VOLTAGE. In the template use the button after the text to insert {token}. Typed expressions stay literal.",
   "@blockInputs": {
     "placeholders": {
       "token": {
@@ -3612,5 +3612,6 @@
     }
   },
   "blockUseTemplate": "Keep parameters and use edited template",
-  "blockReviewText": "Review block text"
+  "blockReviewText": "Review block text",
+  "blockInsertParameter": "Insert parameter after text"
 }

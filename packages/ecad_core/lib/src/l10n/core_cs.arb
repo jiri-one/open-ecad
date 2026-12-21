@@ -764,5 +764,13 @@
       }
     }
   },
-  "blockTemplateTokens": "Upravte text kolem stávajících parametrů. Pevný text nesmí obsahovat zástupné zápisy parametrů."
+  "blockTemplateTokens": "Zkontrolujte části textu a parametry šablony bloku.",
+  "blockDecimalInvalid": "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
+  "@blockDecimalInvalid": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  }
 }

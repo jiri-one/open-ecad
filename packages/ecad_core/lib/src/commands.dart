@@ -87,36 +87,10 @@ sealed class EcadCommand {
           ),
         );
       case 'saveBlock':
-        fields({
-          'sheetId',
-          'instanceId',
-          'members',
-          'literalText',
-          'preserveText',
-          'templates',
-        });
+        fields({'sheetId', 'instanceId', 'members'});
         return SaveBlock(
           sheetId(),
           jsonString(map, 'instanceId', max: 128),
-          templates: jsonStringMap(
-            map['templates'] ?? const {},
-            ProjectLimits.maxDevices,
-            maxLength: ProjectLimits.maxDrawingText,
-          ),
-          preserveText:
-              jsonList(
-                map,
-                'preserveText',
-                max: ProjectLimits.maxDevices,
-                optional: true,
-              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
-          literalText:
-              jsonList(
-                map,
-                'literalText',
-                max: ProjectLimits.maxDevices,
-                optional: true,
-              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
           members:
               jsonList(
                 map,
@@ -2083,29 +2057,38 @@ final class UpdateBlock extends BlockOperation {
 }
 
 final class SaveBlock extends BlockOperation {
-  SaveBlock(
-    this.sheetId,
-    this.instanceId, {
-    Set<String> members = const {},
-    Set<String> literalText = const {},
-    Set<String> preserveText = const {},
-    Map<String, String> templates = const {},
-  }) : templates = Map.unmodifiable(templates),
-       members = Set.unmodifiable(members),
-       preserveText = Set.unmodifiable(preserveText),
-       literalText = Set.unmodifiable(literalText);
-  final Set<String> literalText, preserveText;
-  final Map<String, String> templates;
+  SaveBlock(this.sheetId, this.instanceId, {Set<String> members = const {}})
+    : members = Set.unmodifiable(members),
+      decisions = const {};
+  SaveBlock._(this.sheetId, this.instanceId, this.members, this.decisions);
+
   final String sheetId, instanceId;
   final Set<String> members;
+  final Map<String, BlockTextDecision> decisions;
+  final String revisionId = newId('revision');
+
+  SaveBlock confirm(BlockTextDecision decision) {
+    final conflict = decision.conflict;
+    if (conflict.sheetId != sheetId ||
+        conflict.instanceId != instanceId ||
+        decisions.containsKey(conflict.id))
+      throw staleBlock;
+    return SaveBlock._(
+      sheetId,
+      instanceId,
+      members,
+      Map.unmodifiable({...decisions, conflict.id: decision}),
+    );
+  }
+
   @override
-  Map<String, Object?> toJson() => {
-    'type': 'saveBlock',
-    'sheetId': sheetId,
-    'instanceId': instanceId,
-    'members': members.toList(),
-    if (templates.isNotEmpty) 'templates': templates,
-    if (preserveText.isNotEmpty) 'preserveText': preserveText.toList(),
-    if (literalText.isNotEmpty) 'literalText': literalText.toList(),
-  };
+  Map<String, Object?> toJson() {
+    if (decisions.isNotEmpty) throw invalidBlock;
+    return {
+      'type': 'saveBlock',
+      'sheetId': sheetId,
+      'instanceId': instanceId,
+      'members': members.toList(),
+    };
+  }
 }

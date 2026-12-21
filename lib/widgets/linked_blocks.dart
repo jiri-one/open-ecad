@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
@@ -79,29 +80,60 @@ Object? _parse(BlockValue type, Object? value) {
 }
 
 class _TemplateDraft {
-  _TemplateDraft(this.template) : literals = template.literals.toList();
+  _TemplateDraft(this.template)
+    : literals = template.literals.toList(),
+      parameters = template.parameters.toList();
   final BlockTextTemplate template;
-  final List<String> literals;
-  String get text => template.compose(literals);
-  bool get changed => text != template.original;
+  final List<String> literals, parameters;
+  BlockTextTemplate build() => BlockTextTemplate(literals, parameters);
+  bool get changed =>
+      !listEquals(literals, template.literals) ||
+      !listEquals(parameters, template.parameters);
+
+  void insert(int index, String key) {
+    parameters.insert(index, key);
+    literals.insert(index + 1, '');
+  }
+
+  void remove(int index) {
+    parameters.removeAt(index);
+    literals[index] += literals.removeAt(index + 1);
+  }
 }
 
 class _TemplateEditor extends StatelessWidget {
-  const _TemplateEditor({required this.id, required this.draft, this.changed});
+  const _TemplateEditor({
+    required this.id,
+    required this.draft,
+    required this.changed,
+    this.options,
+  });
   final String id;
   final _TemplateDraft draft;
-  final VoidCallback? changed;
+  final VoidCallback changed;
+  final List<_Parameter>? options;
 
   @override
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 10),
     child: Wrap(
+      key: ValueKey((id, draft.parameters.length)),
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       runSpacing: 12,
       children: [
         for (final (i, literal) in draft.literals.indexed) ...[
-          if (i > 0) Chip(label: Text(draft.template.tokens[i - 1])),
+          if (i > 0)
+            Chip(
+              label: Text('\${${draft.parameters[i - 1]}}'),
+              onDeleted:
+                  options == null
+                      ? null
+                      : () {
+                        draft.remove(i - 1);
+                        changed();
+                      },
+            ),
           SizedBox(
             width: 210,
             child: TextFormField(
@@ -114,10 +146,31 @@ class _TemplateEditor extends StatelessWidget {
               ),
               onChanged: (text) {
                 draft.literals[i] = text;
-                changed?.call();
+                if (options == null) changed();
               },
             ),
           ),
+          if (options case final choices? when choices.isNotEmpty)
+            PopupMenuButton<String>(
+              key: ValueKey(('blockInsert', id, i)),
+              tooltip: l10n.blockInsertParameter,
+              icon: const Icon(Icons.add_circle_outline),
+              itemBuilder:
+                  (_) => [
+                    for (final p in choices)
+                      if (p.key.trim().isNotEmpty &&
+                          p.type != BlockValue.article &&
+                          p.type != BlockValue.terminalSignal)
+                        PopupMenuItem(
+                          value: p.key.trim(),
+                          child: Text(p.key.trim()),
+                        ),
+                  ],
+              onSelected: (key) {
+                draft.insert(i, key);
+                changed();
+              },
+            ),
         ],
       ],
     ),
@@ -260,7 +313,7 @@ class _BlocksState extends State<_Blocks> {
     final changes = BlockReview(project, engine.project);
     setState(() {
       preview = changes;
-      pending = batch;
+      pending = op is SaveBlock ? commands : batch;
       label = action;
       details = info;
     });
@@ -303,7 +356,7 @@ class _BlocksState extends State<_Blocks> {
     LocalizedText action,
     List<String> info,
   ) async {
-    final draft = _TemplateDraft(BlockTextTemplate(conflict.template));
+    final draft = _TemplateDraft(conflict.binding);
     final accepted = await showDialog<bool>(
       context: context,
       builder:
@@ -364,26 +417,15 @@ class _BlocksState extends State<_Blocks> {
     attempt(
       () => check(
         [
-          SaveBlock(
-            op.sheetId,
-            op.instanceId,
-            members: op.members,
-            literalText: {...op.literalText, if (!accepted) conflict.id},
-            preserveText: {
-              ...op.preserveText,
-              if (accepted && !draft.changed) conflict.id,
-            },
-            templates: {
-              ...op.templates,
-              if (accepted && draft.changed) conflict.id: draft.text,
-            },
+          op.confirm(
+            accepted ? conflict.keep(draft.literals) : conflict.fixed(),
           ),
         ],
         action,
         info: [
           ...info,
           accepted
-              ? '${conflict.edited} → ${draft.text}'
+              ? '${conflict.edited} → ${draft.build().original}'
               : '${conflict.template} → ${conflict.edited}',
         ],
       ),
@@ -424,31 +466,23 @@ class _BlocksState extends State<_Blocks> {
         newVariant = variantCopy;
         name = d?.name ?? '';
         variant = variantCopy ? '' : d?.variant ?? 'A';
+        final inherited =
+            d == null
+                ? BlockDefinition.inheritedText(project, page, selection)
+                : null;
+        final fields = d?.templates ?? inherited!.templates;
         templates.clear();
-        void addText(String id, String text) {
-          final template = BlockTextTemplate(text);
-          if (template.tokens.isNotEmpty) {
-            templates[id] = _TemplateDraft(template);
-          }
+        for (final e in BlockDefinition.textFields(selection.data).entries) {
+          templates[e.key] = _TemplateDraft(
+            fields[d?.key(e.key) ?? e.key] ?? BlockTextTemplate([e.value], []),
+          );
         }
-
-        for (final c in selection.data.components) {
-          addText(c.id, c.description);
-        }
-        for (final g in selection.sheet.graphics) {
-          if (g.kind == DrawingKind.text) addText(g.id, g.text);
-        }
-        final known = {
-          if (d != null)
-            for (final p in d.parameters) p.key: p,
-        };
         parameters
           ..clear()
           ..addAll(
-            {
-              ...known.keys,
-              ...BlockDefinition.placeholders(selection.data),
-            }.map((key) => _Parameter(key, known[key])),
+            (d?.parameters ?? inherited!.parameters).map(
+              (p) => _Parameter(p.key, p),
+            ),
           );
         final existing = {
           if (d != null)
@@ -462,37 +496,6 @@ class _BlocksState extends State<_Blocks> {
     });
   }
 
-  SchematicSelection editedSource(SchematicSelection original) {
-    final edits = <String, String>{};
-    for (final e in templates.entries) {
-      if (!e.value.changed) continue;
-      e.value.template.check(e.value.text);
-      edits[e.key] = e.value.text;
-    }
-    if (edits.isEmpty) return original;
-    return SchematicSelection(
-      original.data.copyWith(
-        components: [
-          for (final c in original.data.components)
-            if (edits[c.id] case final text?)
-              c.copyWith(description: text)
-            else
-              c,
-        ],
-        pages: [
-          original.sheet.copyWith(
-            graphics: [
-              for (final g in original.sheet.graphics)
-                if (edits[g.id] case final text?) g.copyWith(text: text) else g,
-            ],
-          ),
-        ],
-      ),
-      original.anchor,
-      pairs: original.pairs,
-    );
-  }
-
   void define() => attempt(() {
     final d = editing;
     final exposed = <String, TerminalRef>{};
@@ -503,14 +506,27 @@ class _BlocksState extends State<_Blocks> {
       exposed[key] = e.key;
     }
     final params = parameters.map((p) => p.build()).toList();
+    final fields = {
+      for (final e in templates.entries)
+        d?.key(e.key) ?? e.key: e.value.build(),
+    };
+    final keys = d?.keys ?? const <String, String>{};
     final definition = BlockDefinition(
       familyId: d?.familyId ?? newId('family'),
       variantId: d == null || newVariant ? newId('variant') : d.variantId,
       revisionId: newId('revision'),
-      source: editedSource(source!).forBlock(project, params),
+      source: BlockDefinition.withText(
+        source!,
+        fields,
+        keys: keys,
+      ).forBlock(project, params),
+      templates: {
+        for (final e in fields.entries)
+          if (e.value.parameters.isNotEmpty) e.key: e.value,
+      },
       name: name.trim(),
       variant: variant.trim(),
-      keys: d?.keys ?? const {},
+      keys: keys,
       pins: exposed,
       parameters: params,
     );
@@ -521,7 +537,7 @@ class _BlocksState extends State<_Blocks> {
         ...summary(definition),
         for (final e in templates.entries)
           if (e.value.changed)
-            '${tag(source!.data, e.key)} · ${e.value.template.original} → ${e.value.text}',
+            '${tag(source!.data, e.key)} · ${e.value.template.original} → ${e.value.build().original}',
       ],
     );
   });
@@ -810,7 +826,12 @@ class _BlocksState extends State<_Blocks> {
         Text(l10n.blockTemplateHint),
         for (final e in templates.entries) ...[
           heading(tag(data, e.key)),
-          _TemplateEditor(id: e.key, draft: e.value),
+          _TemplateEditor(
+            id: e.key,
+            draft: e.value,
+            options: parameters,
+            changed: () => setState(() {}),
+          ),
         ],
       ],
     ];

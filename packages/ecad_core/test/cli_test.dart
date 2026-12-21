@@ -32,6 +32,87 @@ void main() {
   Future<ProcessResult> run(List<String> args, {String language = 'en'}) =>
       cli.run(['--lang', language, ...args]);
 
+  test('apply can report a local block edit but cannot approve it', () async {
+    final seed = createBuiltinComponent(
+      componentId: 'coil',
+      deviceId: 'pin',
+      kind: DeviceKind.coil,
+      designation: '-K1',
+      position: const Vec2(200, 200),
+    );
+    final source = EcadProject(
+      id: 'p',
+      name: 'P',
+      components: [seed.component],
+      pages: [
+        Sheet(id: 's', number: '1', name: 'S', devices: [seed.device]),
+      ],
+    );
+    final d = BlockDefinition.capture(
+      source,
+      source.pages.single,
+      {'pin'},
+      name: 'Pump',
+      variant: 'A',
+      parameters: const [BlockParameter('V', BlockValue.number, initial: 12)],
+      templates: {
+        'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
+      },
+    );
+    final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
+    engine.execute([
+      InsertBlock(
+        's',
+        d.revisionId,
+        const SymbolTransform(origin: Vec2(500, 200)),
+      ),
+    ]);
+    final b = engine.project.pages.single.blocks.single;
+    final id = b.ids['coil']!;
+    engine.execute([
+      UpdateComponent(
+        engine.project.componentById(id)!.copyWith(description: 'Pump 12e-3 V'),
+      ),
+    ]);
+    final original = jsonEncode(engine.project);
+    await projectFile.writeAsString(original);
+    final commands = File('${directory.path}/commands.json');
+    final output = File('${directory.path}/output.json');
+    final save = SaveBlock('s', b.id);
+    for (final choice in [
+      null,
+      'preserveText',
+      'literalText',
+      'templates',
+      'decisions',
+    ]) {
+      await commands.writeAsString(
+        jsonEncode([
+          {
+            ...save.toJson(),
+            if (choice != null)
+              choice: choice == 'templates' ? {id: 'Pump 12e-3 V'} : [id],
+          },
+        ]),
+      );
+      final result = await run([
+        'apply',
+        projectFile.path,
+        commands.path,
+        output.path,
+        '--expected-revision',
+        '${engine.project.revision}',
+      ]);
+      expect(result.exitCode, 2);
+      expect(
+        result.stderr,
+        contains(choice == null ? 'block_text_conflict' : 'invalid_schema'),
+      );
+      expect(output.existsSync(), isFalse);
+      expect(await projectFile.readAsString(), original);
+    }
+  });
+
   test(
     'library commands require a revision and a custom replacement uses its snapshot',
     () async {

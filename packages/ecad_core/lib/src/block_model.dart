@@ -90,66 +90,129 @@ final class BlockParameter {
 }
 
 final class BlockTextConflict extends EcadException {
-  BlockTextConflict(
+  BlockTextConflict._(
+    this._project,
+    this.sheetId,
     this.instanceId,
     this.id,
-    this.template,
+    this.binding,
     this.rendered,
     this.edited,
   ) : super(Msg.blockTextConflict(id), code: 'block_text_conflict');
-  final String instanceId, id, template, rendered, edited;
+
+  final EcadProject _project;
+  final BlockTextTemplate binding;
+  final String sheetId, instanceId, id, rendered, edited;
+  String get template => binding.original;
+
+  BlockTextDecision keep([List<String>? literals]) => BlockTextDecision._(
+    this,
+    literals == null
+        ? binding
+        : BlockTextTemplate(literals, binding.parameters),
+  );
+  BlockTextDecision fixed() => BlockTextDecision._(this, null);
 }
 
-String _format(Object? value, String language) => switch (value) {
-  num n => Languages.decimal(n.toString(), language),
-  bool b => b ? '1' : '0',
-  _ => value as String? ?? '',
-};
-
-final _token = RegExp(r'\$\{([^{}]*)\}');
-final _parameterName = RegExp(r'^[A-Z][A-Z0-9_]{0,63}$');
-
-String _renderText(
-  String template,
-  Map<String, Object> values,
-  String language,
-) => template.replaceAllMapped(_token, (m) => _format(values[m[1]], language));
+final class BlockTextDecision {
+  BlockTextDecision._(this.conflict, this._binding);
+  final BlockTextConflict conflict;
+  final BlockTextTemplate? _binding;
+}
 
 const _badTemplate = EcadException(
   Msg.blockTemplateTokens,
   code: 'block_template_tokens',
 );
-
-String _fixedText(String value) {
-  if (_token.hasMatch(value)) throw _badTemplate;
-  return value;
-}
+final _parameterName = RegExp(r'^[A-Z][A-Z0-9_]{0,63}$');
 
 final class BlockTextTemplate {
-  BlockTextTemplate(this.original)
-    : tokens = List.unmodifiable(_token.allMatches(original).map((m) => m[0]!)),
-      literals = List.unmodifiable(original.split(_token));
+  BlockTextTemplate(List<String> literals, List<String> parameters)
+    : literals = List.unmodifiable(literals),
+      parameters = List.unmodifiable(parameters) {
+    if (literals.length != parameters.length + 1 ||
+        parameters.any((k) => !_parameterName.hasMatch(k)) ||
+        literals.any((v) => v.contains('\x00')) ||
+        original.length > ProjectLimits.maxDrawingText)
+      throw _badTemplate;
+  }
 
-  final String original;
-  final List<String> tokens, literals;
-
-  String compose(List<String> edited) {
-    if (edited.length != literals.length) throw _badTemplate;
-    final result = StringBuffer(edited.first);
-    for (final (i, token) in tokens.indexed) {
+  final List<String> literals, parameters;
+  String get original => _compose((key) => '\${$key}');
+  String _compose(String Function(String) fill) {
+    final result = StringBuffer(literals.first);
+    for (final (i, key) in parameters.indexed) {
       result
-        ..write(token)
-        ..write(edited[i + 1]);
+        ..write(fill(key))
+        ..write(literals[i + 1]);
     }
     return result.toString();
   }
 
-  void check(String value) {
-    var i = 0;
-    for (final match in _token.allMatches(value)) {
-      if (i == tokens.length || tokens[i++] != match[0]) throw _badTemplate;
+  String render(
+    Map<String, Object> values,
+    String language,
+    Set<String> numbers,
+  ) => _compose(
+    (key) => switch (values[key]) {
+      bool b => b ? '1' : '0',
+      null => '',
+      final v =>
+        numbers.contains(key) ? Languages.decimal('$v', language) : '$v',
+    },
+  );
+
+  BlockTextTemplate? review(
+    EcadProject project,
+    String sheet,
+    BlockInstance instance,
+    String id,
+    String rendered,
+    String edited,
+    BlockTextDecision? decision,
+  ) {
+    if (rendered == edited) {
+      if (decision != null) throw staleBlock;
+      return this;
     }
-    if (i != tokens.length) throw _badTemplate;
+    if (decision == null) {
+      throw BlockTextConflict._(
+        project,
+        sheet,
+        instance.id,
+        id,
+        this,
+        rendered,
+        edited,
+      );
+    }
+    final conflict = decision.conflict;
+    if (!identical(project, conflict._project) ||
+        sheet != conflict.sheetId ||
+        conflict.instanceId != instance.id ||
+        conflict.id != id ||
+        !identical(this, conflict.binding) ||
+        rendered != conflict.rendered ||
+        edited != conflict.edited)
+      throw staleBlock;
+    return decision._binding;
+  }
+
+  Map<String, Object> toJson() => {
+    'literals': literals,
+    'parameters': parameters,
+  };
+  factory BlockTextTemplate.fromJson(Object? value) {
+    final m = jsonObject(
+      value,
+      Msg.invalidLinkedBlock,
+      allowed: const {'literals', 'parameters'},
+    );
+    List<String> list(String key) => [
+      for (final item in jsonList(m, key, max: ProjectLimits.maxDrawingText))
+        jsonString({'v': item}, 'v', max: ProjectLimits.maxDrawingText),
+    ];
+    return BlockTextTemplate(list('literals'), list('parameters'));
   }
 }
 
@@ -177,10 +240,12 @@ final class BlockDefinition {
     required this.name,
     required this.variant,
     required this.source,
+    Map<String, BlockTextTemplate> templates = const {},
     List<BlockParameter> parameters = const [],
     Map<String, TerminalRef>? pins,
     Map<String, String> keys = const {},
   }) : sourceRevisionId = sourceRevisionId ?? revisionId,
+       templates = Map.unmodifiable(templates),
        parameters = List.unmodifiable(parameters),
        pins = Map.unmodifiable(pins ?? freeBlockPins(source.sheet)),
        keys = Map.unmodifiable(keys) {
@@ -243,9 +308,15 @@ final class BlockDefinition {
       for (final p in parameters)
         if (!p.binding) p.key,
     };
-    for (final text in texts(data)) {
-      for (final match in _token.allMatches(text)) {
-        if (!visible.contains(match[1])) throw _badValue(match[1]!);
+    final fields = {
+      for (final e in textFields(data).entries) key(e.key): e.value,
+    };
+    for (final entry in templates.entries) {
+      final template = entry.value;
+      if (fields[entry.key] != template.original || template.parameters.isEmpty)
+        throw _badTemplate;
+      for (final k in template.parameters) {
+        if (!visible.contains(k)) throw _badValue(k);
       }
     }
   }
@@ -258,27 +329,77 @@ final class BlockDefinition {
     required String variant,
     String? familyId,
     String? variantId,
-    List<BlockParameter> parameters = const [],
+    List<BlockParameter>? parameters,
+    Map<String, BlockTextTemplate>? templates,
     Map<String, TerminalRef>? pins,
   }) {
     if (page.locked)
       throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+    final selection = SchematicSelection.capture(
+      project,
+      page,
+      ids,
+      includeSuppliers: true,
+      preserveBlocks: false,
+    );
+    final inherited = inheritedText(project, page, selection);
+    final fields = templates ?? inherited.templates;
+    final params = parameters ?? inherited.parameters;
     return BlockDefinition(
       familyId: familyId ?? newId('family'),
       variantId: variantId ?? newId('variant'),
       revisionId: newId('revision'),
       name: name,
       variant: variant,
-      source: SchematicSelection.capture(
-        project,
-        page,
-        ids,
-        includeSuppliers: true,
-        preserveBlocks: false,
-      ).forBlock(project, parameters),
-      parameters: parameters,
+      source: withText(selection, fields).forBlock(project, params),
+      parameters: params,
+      templates: fields,
       pins: pins,
     );
+  }
+
+  static ({
+    Map<String, BlockTextTemplate> templates,
+    List<BlockParameter> parameters,
+  })
+  inheritedText(EcadProject project, Sheet page, SchematicSelection selection) {
+    final fields = textFields(selection.data);
+    final templates = <String, BlockTextTemplate>{};
+    final params = <String, BlockParameter>{};
+    for (final instance in page.blocks) {
+      final definition = project.blockRevision(instance.revisionId);
+      for (final e in definition.templates.entries) {
+        final id = instance.ids[e.key];
+        if (id == null || !fields.containsKey(id)) continue;
+        final t = e.value;
+        final renamed = <String, String>{};
+        for (final key in t.parameters.toSet()) {
+          final p = definition.parameters.firstWhere((p) => p.key == key);
+          final initial = instance.values[key] ?? p.initial;
+          var name = key;
+          var suffix = 2;
+          while (params.containsKey(name) &&
+              (params[name]!.initial != initial ||
+                  params[name]!.type != p.type ||
+                  params[name]!.required != p.required)) {
+            final tail = '_${suffix++}';
+            name =
+                '${key.substring(0, key.length.clamp(0, 64 - tail.length))}$tail';
+          }
+          renamed[key] = name;
+          params[name] = BlockParameter(
+            name,
+            p.type,
+            initial: initial,
+            required: p.required,
+          );
+        }
+        templates[id] = BlockTextTemplate(t.literals, [
+          for (final k in t.parameters) renamed[k]!,
+        ]);
+      }
+    }
+    return (templates: templates, parameters: params.values.toList());
   }
 
   final String familyId, variantId, revisionId, sourceRevisionId, name, variant;
@@ -289,6 +410,7 @@ final class BlockDefinition {
   );
   (String, String) get nameKey => (name.toLowerCase(), variant.toLowerCase());
   final SchematicSelection source;
+  final Map<String, BlockTextTemplate> templates;
   final Map<String, TerminalRef> pins;
   final List<BlockParameter> parameters;
   // A save from an instance has project IDs distinct from the original member keys.
@@ -299,19 +421,54 @@ final class BlockDefinition {
   static Iterable<String> memberIds(SchematicSelection selection) =>
       _members(selection.data).keys;
 
-  static Iterable<String> texts(EcadProject data) sync* {
-    for (final c in data.components) {
-      yield c.description;
+  static Map<String, String> textFields(EcadProject data) => {
+    for (final c in data.components) c.id: c.description,
+    for (final g in data.pages.single.graphics)
+      if (g.kind == DrawingKind.text) g.id: g.text,
+  };
+
+  static SchematicSelection withText(
+    SchematicSelection source,
+    Map<String, BlockTextTemplate> fields, {
+    Map<String, String> keys = const {},
+    String Function(BlockTextTemplate)? render,
+  }) {
+    if (fields.isEmpty) return source;
+    String text(String id, String fallback) {
+      final binding = fields[keys[id] ?? id];
+      return binding == null
+          ? fallback
+          : render?.call(binding) ?? binding.original;
     }
-    for (final g in data.pages.single.graphics) {
-      if (g.kind == DrawingKind.text) yield g.text;
-    }
+
+    return SchematicSelection(
+      source.data.copyWith(
+        components: [
+          for (final c in source.data.components)
+            c.copyWith(description: text(c.id, c.description)),
+        ],
+        pages: [
+          source.sheet.copyWith(
+            graphics: [
+              for (final g in source.sheet.graphics)
+                if (g.kind == DrawingKind.text)
+                  g.copyWith(text: text(g.id, g.text))
+                else
+                  g,
+            ],
+          ),
+        ],
+      ),
+      source.anchor,
+      pairs: source.pairs,
+    );
   }
 
-  static Set<String> placeholders(EcadProject data) => {
-    for (final text in texts(data))
-      for (final m in _token.allMatches(text)) m[1]!,
-  };
+  late final numberKeys = Set<String>.unmodifiable({
+    for (final p in parameters)
+      if (p.type == BlockValue.number) p.key,
+  });
+
   Map<String, Object> resolve(Map<String, Object> values) {
     final rest = values.keys.toSet();
     final result = <String, Object>{};
@@ -329,30 +486,16 @@ final class BlockDefinition {
     return result;
   }
 
-  SchematicSelection render(Map<String, Object> resolved, String language) {
-    String fill(String value) => _renderText(value, resolved, language);
-    final page = source.sheet;
-    final data = source.data.copyWith(
-      components: [
-        for (final c in source.data.components)
-          c.copyWith(description: fill(c.description)),
-      ],
-      pages: [
-        page.copyWith(
-          graphics: [
-            for (final g in page.graphics)
-              if (g.kind == DrawingKind.text)
-                g.copyWith(text: fill(g.text))
-              else
-                g,
-          ],
-        ),
-      ],
-    );
-    return SchematicSelection(data, source.anchor, pairs: source.pairs);
-  }
+  SchematicSelection render(Map<String, Object> values, String language) =>
+      withText(
+        source,
+        templates,
+        keys: keys,
+        render: (t) => t.render(values, language, numberKeys),
+      );
 
   BlockDefinition revise({
+    Map<String, BlockTextTemplate>? templates,
     SchematicSelection? source,
     Map<String, String>? keys,
     Map<String, TerminalRef>? pins,
@@ -376,6 +519,7 @@ final class BlockDefinition {
     pins: pins ?? this.pins,
     keys: keys ?? this.keys,
     parameters: parameters ?? this.parameters,
+    templates: templates ?? this.templates,
   );
 
   Map<String, Object?> toJson() => {
@@ -389,6 +533,7 @@ final class BlockDefinition {
     'anchor': source.anchor.toJson(),
     'pairs': source.pairs,
     'keys': keys,
+    'templates': templates.map((k, t) => MapEntry(k, t.toJson())),
     'parameters': parameters.map((v) => v.toJson()).toList(),
     'pins': pins.map((k, v) => MapEntry(k, v.toJson())),
   };
@@ -407,6 +552,7 @@ final class BlockDefinition {
         'anchor',
         'pairs',
         'keys',
+        'templates',
         'parameters',
         'pins',
       },
@@ -432,6 +578,10 @@ final class BlockDefinition {
         pairs: jsonStringMap(m['pairs'], _limit),
       ),
       keys: jsonStringMap(m['keys'], _limit),
+      templates: jsonObject(
+        m['templates'],
+        Msg.invalidLinkedBlock,
+      ).map((k, v) => MapEntry(k, BlockTextTemplate.fromJson(v))),
       parameters:
           jsonList(
             m,
@@ -565,34 +715,6 @@ final class BlockInstance {
       mirrored: delta.mirrored != transform.mirrored,
     ),
   );
-
-  String restoreText(
-    String id,
-    String template,
-    String edited,
-    Set<String> literalText, {
-    Set<String> preserveText = const {},
-    Map<String, String> templates = const {},
-  }) {
-    final replacement = templates[id];
-    final preserve = preserveText.contains(id);
-    final literal = literalText.contains(id);
-    if (preserve && literal || replacement != null && (preserve || literal))
-      throw invalidBlock;
-    if (!_token.hasMatch(template)) {
-      if (preserve || literal || replacement != null) throw invalidBlock;
-      return _fixedText(edited);
-    }
-    if (preserve) return template;
-    if (literal) return _fixedText(edited);
-    if (replacement != null) {
-      BlockTextTemplate(template).check(replacement);
-      return replacement;
-    }
-    final rendered = _renderText(template, values, language);
-    if (edited == rendered) return template;
-    throw BlockTextConflict(this.id, id, template, rendered, edited);
-  }
 
   Map<String, TerminalRef> interface(BlockDefinition definition) =>
       definition.pins.map(

@@ -44,6 +44,9 @@ EcadProject blockLibrary() {
     {'pin'},
     name: 'Pump',
     variant: 'A',
+    templates: {
+      'coil': BlockTextTemplate(['Pump ', ' V'], ['V']),
+    },
     parameters: const [
       BlockParameter('V', BlockValue.number, initial: 24),
       BlockParameter(
@@ -86,6 +89,9 @@ EcadProject manyBlockSheets(int count) {
   }
   final data = d.source.data;
   final next = d.revise(
+    templates: {
+      'coil': BlockTextTemplate(['Main pump ', ' V'], ['V']),
+    },
     source: SchematicSelection(
       data.copyWith(
         components: [

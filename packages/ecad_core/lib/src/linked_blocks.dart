@@ -209,9 +209,8 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         page,
         instance,
         additional: command.members,
-        literalText: command.literalText,
-        preserveText: command.preserveText,
-        templates: command.templates,
+        decisions: command.decisions,
+        revisionId: command.revisionId,
       );
       final updated = BlockInstance(
         id: instance.id,
@@ -274,9 +273,8 @@ BlockDefinition saveBlockRevision(
   Sheet page,
   BlockInstance instance, {
   Set<String> additional = const {},
-  Set<String> literalText = const {},
-  Set<String> preserveText = const {},
-  Map<String, String> templates = const {},
+  Map<String, BlockTextDecision> decisions = const {},
+  String? revisionId,
 }) {
   final old = project.blockRevision(instance.revisionId);
   if (project.latestBlocks[old.variantId] != old) throw staleBlock;
@@ -323,21 +321,38 @@ BlockDefinition saveBlockRevision(
       for (final t in c.electrical?.terminals ?? <ComponentTerminal>[])
         if (bindings.contains(old.key(t.id))) old.key(t.id): t.signal,
   };
-  final choices = {...literalText, ...preserveText, ...templates.keys};
+  final choices = decisions.keys.toSet();
+  final templates = <String, BlockTextTemplate>{};
+  String reviewText(String id, String edited) {
+    final key = back[id];
+    final template = old.templates[key];
+    if (key == null || template == null) return edited;
+    choices.remove(id);
+    final rendered = template.render(
+      instance.values,
+      instance.language,
+      old.numberKeys,
+    );
+    final result = template.review(
+      project,
+      page.id,
+      instance,
+      id,
+      rendered,
+      edited,
+      decisions[id],
+    );
+    if (result == null) return edited;
+    templates[key] = result;
+    return result.original;
+  }
+
   Component restore(Component c) {
     final id = original[back[c.id]];
     if (id == null) return c;
     final before = old.source.data.componentById(id)!;
-    choices.remove(c.id);
     return c.copyWith(
-      description: instance.restoreText(
-        c.id,
-        before.description,
-        c.description,
-        literalText,
-        preserveText: preserveText,
-        templates: templates,
-      ),
+      description: reviewText(c.id, c.description),
       articleId: bindings.contains(back[c.id]) ? before.articleId : c.articleId,
       electrical: c.electrical?.copyWith(
         terminals: [
@@ -354,17 +369,7 @@ BlockDefinition saveBlockRevision(
   DrawingElement restoreText(DrawingElement g) {
     final id = original[back[g.id]];
     if (id == null || g.kind != DrawingKind.text) return g;
-    choices.remove(g.id);
-    return g.copyWith(
-      text: instance.restoreText(
-        g.id,
-        old.source.sheet.graphicById(id)!.text,
-        g.text,
-        literalText,
-        preserveText: preserveText,
-        templates: templates,
-      ),
-    );
+    return g.copyWith(text: reviewText(g.id, g.text));
   }
 
   final fragment = unplaced.sheet.copyWith(
@@ -394,7 +399,9 @@ BlockDefinition saveBlockRevision(
     pins['P${n++}'] = ref;
   }
   return old.revise(
+    revisionId: revisionId,
     source: source,
+    templates: templates,
     keys: {
       for (final id in BlockDefinition.memberIds(source))
         if (back.containsKey(id)) id: back[id]!,

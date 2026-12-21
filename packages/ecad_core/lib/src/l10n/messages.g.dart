@@ -1336,6 +1336,8 @@ abstract final class Msg {
     'key': key,
   });
   static const blockTemplateTokens = CoreText._('blockTemplateTokens');
+  static CoreText blockDecimalInvalid(String limit) =>
+      CoreText._('blockDecimalInvalid', {'limit': limit});
 }
 
 const _messages = {
@@ -2280,7 +2282,9 @@ const _messages = {
     'blockMissingArticle':
         "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
     'blockTemplateTokens':
-        "Upravte text kolem stávajících parametrů. Pevný text nesmí obsahovat zástupné zápisy parametrů.",
+        "Zkontrolujte části textu a parametry šablony bloku.",
+    'blockDecimalInvalid':
+        "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3223,7 +3227,9 @@ const _messages = {
     'blockMissingArticle':
         "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
     'blockTemplateTokens':
-        "Edit the text around the existing parameters. Fixed text cannot contain parameter placeholders.",
+        "Check the text segments and parameters of the block template.",
+    'blockDecimalInvalid':
+        "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
   },
 };
 const _symbols = {

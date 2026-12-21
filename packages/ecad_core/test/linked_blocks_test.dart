@@ -40,24 +40,32 @@ BlockDefinition _definition() => BlockDefinition.capture(
   base.pages.first,
   {'d1', 'd2'},
   name: 'Motor',
+  templates: {
+    for (final id in ['c1', 'c2']) id: BlockTextTemplate(['Drive ', ''], ['V']),
+  },
   variant: 'A',
   parameters: [
     const BlockParameter('V', BlockValue.number, initial: 24, required: true),
   ],
 );
-BlockDefinition _change(BlockDefinition d, String description) {
-  final data = d.source.data;
+BlockDefinition _change(BlockDefinition d, BlockTextTemplate description) {
+  final fields = {...d.templates, 'c1': description};
   return d.revise(
-    source: SchematicSelection(
-      data.copyWith(
-        components: [
-          data.components.first.copyWith(description: description),
-          ...data.components.skip(1),
-        ],
-      ),
-      d.source.anchor,
-    ),
+    source: BlockDefinition.withText(d.source, fields),
+    templates: {
+      for (final e in fields.entries)
+        if (e.value.parameters.isNotEmpty) e.key: e.value,
+    },
   );
+}
+
+BlockTextConflict _conflict(EcadProject project, SaveBlock operation) {
+  try {
+    expandBlock(project, operation);
+  } on BlockTextConflict catch (error) {
+    return error;
+  }
+  fail('Expected a separate review of the edited text');
 }
 
 ProjectEngine _setup(BlockDefinition d) {
@@ -88,7 +96,7 @@ ProjectEngine _setup(BlockDefinition d) {
 void main() {
   test('the editor and MCP both stop on an exponent or a new prefix', () {
     const template = r'Pump ${V} V';
-    final d = _change(_definition(), template);
+    final d = _change(_definition(), BlockTextTemplate(['Pump ', ' V'], ['V']));
     for (final edited in [
       'Pump 12e-3 V',
       'Main cooling Pump 12 V',
@@ -138,7 +146,15 @@ void main() {
         expect(limited.containsKey('confirmation'), isFalse);
         final compact = ProjectReadTools(before, maxPageBytes: 1024).failure(
           'preview_actions',
-          BlockTextConflict(a.id, id, template, 'Pump 12 V', 'X' * 8192),
+          _conflict(
+            before.copyWith(
+              components: [
+                for (final c in before.components)
+                  if (c.id == id) c.copyWith(description: 'X' * 8192) else c,
+              ],
+            ),
+            SaveBlock('s', a.id),
+          ),
         );
         expect(compact['confirmation'], {
           'kind': 'block_text',
@@ -149,7 +165,10 @@ void main() {
       }
       expect(e.project, same(before));
       e.execute([
-        SaveBlock('s', a.id, preserveText: {id}),
+        SaveBlock(
+          's',
+          a.id,
+        ).confirm(_conflict(e.project, SaveBlock('s', a.id)).keep()),
       ]);
       expect(
         e.project.latestBlocks[d.variantId]!.source.data
@@ -167,49 +186,61 @@ void main() {
   test(
     'template editing keeps whole tokens in order, even for equal and empty values',
     () {
-      final t = BlockTextTemplate(r'${V} / ${EMPTY} · ${V}');
-      expect(t.tokens, [r'${V}', r'${EMPTY}', r'${V}']);
-      expect(t.literals, ['', ' / ', ' · ', '']);
-      final edited = t.compose(['Main cooling Pump ', ' ', ' · ', ' V']);
-      expect(edited, r'Main cooling Pump ${V} ${EMPTY} · ${V} V');
-      t.check(edited);
-      for (final invalid in [
-        r'${V} ${V}',
-        r'${EMPTY} ${V} ${V}',
-        'fixed',
-        r'${V} ${EMPTY} ${V} ${V}',
-      ]) {
-        expect(() => t.check(invalid), fails('block_template_tokens'));
-      }
+      final t = BlockTextTemplate(['', ' / ', ' · ', ''], ['V', 'EMPTY', 'V']);
+      expect(t.original, r'${V} / ${EMPTY} · ${V}');
+      expect(
+        t.render({'V': r'${EMPTY}', 'EMPTY': ''}, 'en', {}),
+        r'${EMPTY} /  · ${EMPTY}',
+      );
       final d = _definition(), e = _setup(d);
       final a = e.project.pages.first.blocks.single;
       final id = a.ids['c1']!;
-      final before = e.project;
-      for (final bad in [
-        SaveBlock('s', a.id, templates: {id: 'Drive 12'}),
-        SaveBlock('s', a.id, templates: {id: r'${V} ${V}'}),
-        SaveBlock('s', a.id, templates: {id: r'${NEW}'}),
-      ]) {
-        expect(() => e.execute([bad]), fails('block_template_tokens'));
-      }
-      for (final bad in [
-        SaveBlock('s', a.id, templates: {'unknown': r'Drive ${V}'}),
-        SaveBlock('s', a.id, preserveText: {id}, literalText: {id}),
-        SaveBlock('s', a.id, literalText: {id}, templates: {id: r'${V}'}),
-      ]) {
-        expect(() => e.execute([bad]), fails('invalid_block'));
-      }
-      expect(e.project, same(before));
       e.execute([
         UpdateComponent(
-          before.componentById(id)!.copyWith(description: r'${V}'),
+          e.project.componentById(id)!.copyWith(description: r'${V}'),
         ),
       ]);
+      final save = SaveBlock('s', a.id);
+      final conflict = _conflict(e.project, save);
+      expect(() => conflict.keep(['all gone']), fails('block_template_tokens'));
+      final reviewed = save.confirm(conflict.fixed());
+      expect(reviewed.toJson, fails('invalid_block'));
+      for (final key in [
+        'literalText',
+        'templates',
+        'preserveText',
+        'decisions',
+      ]) {
+        expect(
+          () => EcadCommand.fromJson({
+            ...save.toJson(),
+            key: [id],
+          }),
+          fails('invalid_schema'),
+        );
+      }
       expect(
-        () => e.execute([
-          SaveBlock('s', a.id, literalText: {id}),
-        ]),
-        fails('block_template_tokens'),
+        () => SaveBlock('t', a.id).confirm(conflict.fixed()),
+        fails('stale_block'),
+      );
+      expect(
+        () => SaveBlock('s', 'other').confirm(conflict.fixed()),
+        fails('stale_block'),
+      );
+      expect(
+        () => expandBlock(e.project.copyWith(), reviewed),
+        fails('stale_block'),
+      );
+      expect(
+        () => expandBlock(e.project.copyWith(revision: 100), reviewed),
+        fails('stale_block'),
+      );
+      e.execute([reviewed]);
+      final revision = e.project.latestBlocks[d.variantId]!;
+      expect(revision.templates.containsKey('c1'), isFalse);
+      expect(
+        revision.render({'V': 48}, 'en').data.componentById(id)!.description,
+        r'${V}',
       );
     },
   );
@@ -217,7 +248,7 @@ void main() {
   test('a number moved into a note requires explicit binding confirmation', () {
     const template = r'Pump ${V} V';
     const note = 'Pump 36 V, previously 12 V.';
-    final d = _change(_definition(), template);
+    final d = _change(_definition(), BlockTextTemplate(['Pump ', ' V'], ['V']));
     final e = _setup(d);
     final a = e.project.pages.first.blocks.single,
         b = e.project.pages.last.blocks.single;
@@ -245,7 +276,15 @@ void main() {
       'Revised 36 V, previously 12 V',
     ]) {
       expect(
-        () => a.restoreText('label', template, text, {}),
+        () => expandBlock(
+          before.copyWith(
+            components: [
+              for (final c in before.components)
+                if (c.id == id) c.copyWith(description: text) else c,
+            ],
+          ),
+          SaveBlock('s', a.id),
+        ),
         fails('block_text_conflict'),
       );
     }
@@ -267,8 +306,11 @@ void main() {
       );
       expect(e.project, same(before));
     }
-    final keep = SaveBlock('s', a.id, preserveText: {id});
-    e.execute([EcadCommand.fromJson(keep.toJson())]);
+    final keep = SaveBlock(
+      's',
+      a.id,
+    ).confirm(_conflict(e.project, SaveBlock('s', a.id)).keep());
+    e.execute([keep]);
     expect(
       e.project.latestBlocks[d.variantId]!.source.data
           .componentById(id)!
@@ -283,7 +325,10 @@ void main() {
     e.undoSteps(2);
     expect(e.project.sameContent(before), isTrue);
     e.execute([
-      SaveBlock('s', a.id, literalText: {id}),
+      SaveBlock(
+        's',
+        a.id,
+      ).confirm(_conflict(e.project, SaveBlock('s', a.id)).fixed()),
     ]);
     expect(
       e.project.latestBlocks[d.variantId]!.source.data
@@ -401,7 +446,7 @@ void main() {
           local.copyWith(reference: null, designation: '-K98', location: 'A'),
         ),
       ]);
-      final changed = _change(d, r'Motor ${V}');
+      final changed = _change(d, BlockTextTemplate(['Motor ', ''], ['V']));
       e.execute([DefineBlock(changed, basedOn: d.revisionId)]);
       final before = e.project;
       expect(() => e.execute([SaveBlock('s', a.id)]), fails('stale_block'));
@@ -443,7 +488,10 @@ void main() {
         fails('block_text_conflict'),
       );
       e.execute([
-        SaveBlock('s', a.id, literalText: {member(a).id}),
+        SaveBlock(
+          's',
+          a.id,
+        ).confirm(_conflict(e.project, SaveBlock('s', a.id)).fixed()),
       ]);
       final revision = e.project.latestBlocks[d.variantId]!;
       expect(revision.source.data.components.first.description, r'Drive ${V}');
@@ -515,7 +563,10 @@ void main() {
   test('locked sheet rolls back cross-sheet update and deletion', () {
     final d = _definition(), e = _setup(d);
     e.execute([
-      DefineBlock(_change(d, 'revision'), basedOn: d.revisionId),
+      DefineBlock(
+        _change(d, BlockTextTemplate(['revision'], [])),
+        basedOn: d.revisionId,
+      ),
       const SetSheetLocked('t', true),
     ]);
     final before = e.project;
@@ -906,7 +957,10 @@ void main() {
         ),
         fails('invalid_block'),
       );
-      expect(() => _change(d, r'${UNDECLARED}'), fails('block_parameter'));
+      expect(
+        () => _change(d, BlockTextTemplate(['', ''], ['UNDECLARED'])),
+        fails('block_parameter'),
+      );
       expect(
         () => d.revise(
           parameters: [
@@ -1118,6 +1172,10 @@ void main() {
         text: r'Voltage ${V} V',
       );
       final d = src.revise(
+        templates: {
+          ...src.templates,
+          'label': BlockTextTemplate(['Voltage ', ' V'], ['V']),
+        },
         source: SchematicSelection(
           data.copyWith(
             pages: [
@@ -1144,18 +1202,17 @@ void main() {
         () => e.execute([SaveBlock('t', a.id)]),
         fails('block_text_conflict'),
       );
-      final label = {g.id: r'Main cooling Voltage ${V} V'};
-      expect(
-        () => e.execute([SaveBlock('t', a.id, templates: label)]),
-        fails('block_text_conflict'),
-      );
+      final op = SaveBlock('t', a.id);
+      final first = _conflict(before, op);
+      expect(first.id, g.id);
+      final partial = op.confirm(first.keep(['Main cooling Voltage ', ' V']));
+      expect(() => e.execute([partial]), fails('block_text_conflict'));
       expect(e.project, same(before));
-      final save = SaveBlock(
-        't',
-        a.id,
-        templates: {...label, a.ids['c1']!: r'Main cooling Drive ${V} V'},
-      );
-      e.execute([EcadCommand.fromJson(jsonDecode(jsonEncode(save)))]);
+      final second = _conflict(before, partial);
+      expect(second.id, a.ids['c1']);
+      e.execute([
+        partial.confirm(second.keep(['Main cooling Drive ', ' V'])),
+      ]);
       final updated = e.project.latestBlocks[d.variantId]!;
       expect(
         updated.source.sheet.graphics.single.text,
@@ -1176,25 +1233,17 @@ void main() {
         e.project.pages.first.graphicById(b.ids['label']!)!.text,
         'Main cooling Voltage 12 V',
       );
-      expect(
-        () => a.restoreText(g.id, text.text, 'Voltage 24 V or 24 V', {}),
-        fails('block_text_conflict'),
-      );
-      for (final edited in [
+      for (final text in [
         'Voltage 240 V',
         'Voltage 24.5 V',
         'Voltage -24 V',
         'Voltage 24e-3 V',
+        'Voltage 24 V or 24 V',
       ]) {
-        expect(
-          () => a.restoreText(g.id, text.text, edited, {}),
-          fails('block_text_conflict'),
-        );
+        final modified = ProjectEngine(before)
+          ..execute([UpdateGraphic('t', g.copyWith(text: text))]);
+        expect(_conflict(modified.project, op).edited, text);
       }
-      expect(
-        () => a.restoreText(g.id, r'24 / ${V} V', '24 / 12 V', {}),
-        fails('block_text_conflict'),
-      );
     },
   );
 
@@ -1217,7 +1266,10 @@ void main() {
       expect(e.project.componentById(b.ids['c1']!)!.description, 'Drive 12.5');
       e.execute([
         const SetDocumentLanguage('cs'),
-        DefineBlock(_change(d, r'Main ${V} V'), basedOn: d.revisionId),
+        DefineBlock(
+          _change(d, BlockTextTemplate(['Main ', ' V'], ['V'])),
+          basedOn: d.revisionId,
+        ),
       ]);
       final reloaded = ProjectEngine(
         EcadProject.fromJson(jsonDecode(jsonEncode(e.project))),

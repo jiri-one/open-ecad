@@ -1891,5 +1891,13 @@
       }
     }
   },
-  "blockTemplateTokens": "Edit the text around the existing parameters. Fixed text cannot contain parameter placeholders."
+  "blockTemplateTokens": "Check the text segments and parameters of the block template.",
+  "blockDecimalInvalid": "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
+  "@blockDecimalInvalid": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  }
 }

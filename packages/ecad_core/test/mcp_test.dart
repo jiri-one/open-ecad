@@ -624,6 +624,9 @@ void main() {
       {'pin'},
       name: 'Pump',
       variant: 'A',
+      templates: {
+        'original': BlockTextTemplate(['Pump ', ' V'], ['V']),
+      },
       parameters: const [BlockParameter('V', BlockValue.number, initial: 12)],
     );
     final engine = ProjectEngine(source)..execute([DefineBlock(d)]);
