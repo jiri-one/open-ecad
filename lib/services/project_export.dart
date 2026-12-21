@@ -281,7 +281,6 @@ class ProjectExportService {
       throw LocalizedFormatException(() => l10n.sheetToExportDoesNotExist);
     }
     final large = needsReportBatches(project);
-    if (large) await Future<void>.delayed(Duration.zero);
     final data = await prepareCsvData(project, sheet);
     final bytes =
         !large

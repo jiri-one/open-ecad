@@ -404,15 +404,22 @@ class EditorDocument {
   );
   Object? _failure;
 
-  void _detach() {
+  void _detach({bool closing = false}) {
     _generation++;
-    _job?.release();
+    if (_job case final job?) {
+      if (closing) {
+        // Flutter may dispose the old view first in the same frame.
+        Future<void>.microtask(job.release);
+      } else {
+        job.release();
+      }
+    }
     _job = null;
     _pending = null;
   }
 
   void dispose() {
-    _detach();
+    _detach(closing: true);
     _project = null;
     _provisional = null;
   }
@@ -460,11 +467,12 @@ class EditorDocument {
 
   Future<void> _prepare(EcadProject project, VoidCallback onReady) async {
     final generation = _generation;
+    // Claim a running job before the previous view can release the snapshot.
+    final job = _job = _TableJob.acquire(project);
     // Let the provisional frame reach the screen before loading symbols.
     await Future<void>.delayed(Duration.zero);
     if (generation != _generation) return;
     try {
-      final job = _job = _TableJob.acquire(project);
       final tables = await job.result;
       if (generation != _generation) return;
       final clock = Stopwatch()..start();

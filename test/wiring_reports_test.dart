@@ -126,18 +126,32 @@ EcadProject _book([int count = 300]) => EcadProject(
   ],
 );
 
-EcadProject _supply() {
+EcadProject _supply({bool bridge = false}) {
   final parts = [
     for (var i = 0; i < 2400; i++)
-      createBuiltinComponent(
-        componentId: 'load$i',
-        deviceId: 'view$i',
-        designation: '-XP${i + 1}',
-        kind: DeviceKind.plugM,
-        position: Vec2(495, 100 + (i % 8) * 60.0),
-      ),
+      if (bridge && i < 2)
+        createTerminalComponent(
+          componentId: 'load$i',
+          deviceId: 'view$i',
+          stripId: 'strip',
+          number: '${i + 1}',
+          kind: DeviceKind.termN,
+          position: Vec2(495, 100 + i * 60.0),
+        )
+      else
+        createBuiltinComponent(
+          componentId: 'load$i',
+          deviceId: 'view$i',
+          designation: '-XP${i + 1}',
+          kind: DeviceKind.plugM,
+          position: Vec2(495, 100 + (i % 8) * 60.0),
+        ),
   ];
-  final port = definitionFor(DeviceKind.plugM).ports.single.id;
+  BridgeEnd terminal(int index) {
+    final c = parts[index].component;
+    return BridgeEnd(c.id, c.electrical!.terminals.single.id);
+  }
+
   final sheets = <Sheet>[];
   for (var start = 0; start < parts.length; start += 8) {
     final devices = parts.getRange(start, start + 8).map((part) => part.device);
@@ -165,7 +179,10 @@ EcadProject _supply() {
             Wire(
               id: 'w${device.id}',
               from: ContinuationRef(markerId: 'm${device.id}'),
-              to: TerminalRef(deviceId: device.id, portId: port),
+              to: TerminalRef(
+                deviceId: device.id,
+                portId: geometryFor(device).ports.first.id,
+              ),
             ),
         ],
       ),
@@ -174,6 +191,16 @@ EcadProject _supply() {
   return EcadProject(
     id: 'supplyBook',
     name: 'Supply',
+    terminalStrips: [
+      if (bridge)
+        TerminalStrip(
+          id: 'strip',
+          reference: ComponentReference(localDesignation: 'X1'),
+        ),
+    ],
+    electricalLinks: ElectricalLinks(
+      bridges: [if (bridge) TerminalBridge(terminal(0), terminal(1))],
+    ),
     components: [for (final part in parts) part.component],
     continuationLinks: const [ContinuationLink(id: 'supply', label: '24 V')],
     pages: [
@@ -316,27 +343,29 @@ void main() {
     },
   );
 
-  test(
-    'a 300-sheet potential with 2400 pins yields within its only row',
-    () async {
-      final project = _supply();
-      final editor = EditorDocument();
-      addTearDown(editor.dispose);
-      await _responsive('supply', () async {
-        final ready = Completer<void>();
-        expect(editor.read(project, ready.complete), isNull);
-        await ready.future;
-      });
-      final report =
-          editor.read(project, () => fail('cached'))!.reports['report']!;
-      final row = report.data.rows.single;
-      expect(row.cells.first, '24 V');
-      expect(row.componentIds, hasLength(2400));
-      expect(row.cells[3].split(', '), hasLength(2401));
-      expect(report.pages.length, greaterThan(1));
-    },
-    timeout: const Timeout(Duration(seconds: 120)),
-  );
+  for (final bridge in [false, true]) {
+    test(
+      'a 300-sheet potential with 2400 pins yields within its only row, bridge=$bridge',
+      () async {
+        final project = _supply(bridge: bridge);
+        final editor = EditorDocument();
+        addTearDown(editor.dispose);
+        await _responsive('supply bridge=$bridge', () async {
+          final ready = Completer<void>();
+          expect(editor.read(project, ready.complete), isNull);
+          await ready.future;
+        });
+        final report =
+            editor.read(project, () => fail('cached'))!.reports['report']!;
+        final row = report.data.rows.single;
+        expect(row.cells.first, '24 V');
+        expect(row.componentIds, hasLength(2400));
+        expect(row.cells[3].split(', '), hasLength(2401));
+        expect(report.pages.length, greaterThan(1));
+      },
+      timeout: const Timeout(Duration(seconds: 120)),
+    );
+  }
 
   test('changing a 300-sheet report cancels a running table job', () async {
     final old = _book();
@@ -372,6 +401,44 @@ void main() {
         editor.read(updated, () => fail('cached'))!.reports['wiring']!.data;
     expect(data.sourceRevision, 1);
     expect(data.rows.single.cells.first, 'Field part');
+  });
+
+  for (final closeFirst in [false, true]) {
+    test(
+      'a second view takes over the same report in one frame, close first=$closeFirst',
+      () async {
+        final project = _book();
+        final drawing = EditorDocument(), report = EditorDocument();
+        addTearDown(report.dispose);
+        drawing.page(project, project.pages.first, () => fail('closed view'));
+        await Future<void>.delayed(Duration.zero);
+        final previous = drawing.tablePreparation!;
+        final ready = Completer<void>();
+        if (closeFirst) drawing.dispose();
+        expect(report.read(project, ready.complete), isNull);
+        if (!closeFirst) drawing.dispose();
+        expect(await previous, isTrue);
+        await ready.future;
+        final data =
+            report.read(project, () => fail('cached'))!.reports['wiring']!.data;
+        expect(data.rows, hasLength(2400));
+      },
+    );
+  }
+
+  test('saveCsv claims an open report before closing its view', () async {
+    final p = _book();
+    final editor = EditorDocument();
+    expect(editor.read(p, () => fail('closed view')), isNull);
+    await Future<void>.delayed(Duration.zero);
+    final previous = editor.tablePreparation!;
+    final file = _ReportFile();
+    final exporter = ProjectExportService(persistence: file);
+    final save = exporter.saveCsv(p, sheetId: p.pages.last.id);
+    editor.dispose();
+    expect(await previous, isTrue);
+    expect(await save, isNotNull);
+    expect(file.saved.single, exporter.csv(p, sheetId: p.pages.last.id));
   });
 
   test('disposing the editor preserves a pending CSV reader', () async {

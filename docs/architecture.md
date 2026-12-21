@@ -625,11 +625,15 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Nadlimitní řádek MCP pokračuje se stejným `offset` a hodnotou
   `nextPartOffset` předanou jako `partOffset`. ID se připojí za sebe,
   každá buňka se složí ze svých textových částí.
-- Výkazy sdílejí identitu fyzických kontaktů. Známé strany svorky určuje
-  její funkce i bez značky. U dvojice konektorů se číslo vývodu doplní
-  o stranu podle pořadí kontaktů v katalogu. Blok určuje pouze pin.
-  Pokud je zapojený přes blok, výkaz uvede cíl u pinu a u stran
-  bez přímého zapojení zobrazí „Neurčeno“. Můstky a protikusy propojují
+- Výkazy spojují připojovací místa podle ID vývodu a strany. Nejdřív se
+  seberou strany doložené katalogem a značkami na všech listech, pak se
+  k nim přiřadí vodiče. Blok může určit pouze pin konektoru nebo patro
+  svorky. Takové připojení má v adrese „strana neurčena“ a patří k celému
+  vývodu. Každá jeho strana bez přímého zapojení má stav „Neurčeno“.
+  U dvojice konektorů doplňuje adresu strany její pořadí v katalogu.
+  Pokud se s touto adresou shoduje označení dalšího pinu, ve výkazu
+  Svorky se k jeho označení připojí „Pin konektoru“.
+  Můstky a protikusy propojují
   potenciály, přímá zapojení zůstávají u příslušných kontaktů. Klíč
   potenciálu vychází z nejmenšího ID propojených sítí.
   Průřez, barva a třída se přebírají jen mezi úseky téhož vodiče.
@@ -641,8 +645,8 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   pracovní izolát. Na webu probíhá kontrola projektu i sestavení řádků
   po dávkách i uvnitř jedné rozsáhlé sítě. Při změně snímku se výpočet
   bez dalších odběratelů zruší. Nový výkaz může začít hned.
-  Export CSV výkazů zapojení sdílí
-  data se stránkováním pro tentýž snímek a list. Kódování CSV běží na
+  Při přepnutí pohledu nebo exportu CSV se rozpracovaná tabulka pro
+  stejný snímek a list dopočítá pouze jednou. Kódování CSV běží na
   desktopu v izolátu a na webu po dávkách.
 - `list_articles` aplikuje filtry `query`, `manufacturer`, `partNumber`, `unit`,
   `incomplete`, `duplicate` a `assigned` před stránkováním. Výstup obsahuje
