@@ -12,6 +12,7 @@ export 'src/junctions.dart' show JunctionPlacement;
 export 'src/continuations.dart';
 export 'src/continuation_text.dart';
 export 'src/demo.dart';
+export 'src/device_numbering.dart';
 export 'src/drawing_frames.dart';
 export 'src/edit_history.dart';
 export 'src/engine.dart';

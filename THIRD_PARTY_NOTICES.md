@@ -63,7 +63,8 @@ requires the Unicode-3.0 notice. Distribute the [crate names, copyright
 notices and license texts](native/import/LICENSE.txt) with the converter.
 
 Pin snapping, keyboard cursor movement, IEC library operations, continuation
-references, main occurrence selection, structure, drawing and export test scenarios are
+references, main occurrence selection, structure, device numbering, drawing
+and export test scenarios are
 adapted from OpenECraft commit `7161e099a33c281091e9a100e5ff5dd0612219a3`
 under the MIT license. The Dart tests use synthetic geometry. Core file
 paths are relative to `packages/ecad_core/`. Widget tests are relative to
@@ -80,6 +81,10 @@ the repository root.
 | `test/function_references_test.dart` | `crates/openecraft-api/src/builtin/drawing/tests.rs` · `cross_references_name_the_placements_of_a_function_but_no_panel_item` | Keep mounting placements separate from schematic targets in read tools |
 | `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `edits_keep_the_result_equal_to_a_full_build`, `removed_pages_take_their_inputs_and_results_along`, `a_page_that_comes_back_under_its_key_is_indexed_from_its_new_content`, `a_project_replaced_by_a_smaller_one_keeps_nothing_of_the_old_pages` | Compare snapshot queries with reloaded projects across removal, reuse and replacement |
 | `lib/src/resolver.dart`, `test/function_references_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/index_query.rs` · `an_unchanged_project_recomputes_nothing_and_an_unrelated_edit_too`, `an_edit_recomputes_its_page_and_early_cut_off_spares_the_merge` | Reuse occurrence order for unchanged sheets and choose the main occurrence per snapshot |
+| `test/device_numbering_test.dart` | `crates/openecraft-core/src/numbering/tests.rs` (35, 43, 63, 139, 154, 178) | Letter prefixes, sheet and column order, structure and sheet scope, increments, upper bounds, unplaced devices and draft sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-analysis/tests/it/design_crate/letter_codes.rs` (246, 262, 276, 285) | Swap designations without losing functions, respect occupied numbers and protect locked sheets |
+| `test/device_numbering_test.dart` | `crates/openecraft-model/src/allocation/tests.rs` (34, 44, 56, 223) | Read-only preview, filling gaps, reservations within a step and undo |
+| Widget `test/device_numbering_dialog_test.dart` | `openecraft/src/app/numbering_ui/tests.rs` (39, 78) | Project and sheet scope, single-step undo and unchanged history after refusal |
 | `test/structure_branch_test.dart` | `cli/src/tools/files/tests.rs` (94, 293, 303, 316, 329) | Exact full designations, literal names with spaces and rejecting blank lookups |
 | `test/structure_branch_test.dart` | `crates/openecraft-analysis/tests/it/model_crate/engine_object.rs` (308, 355, 422), `structure.rs` (38, 258, 524), `structure_segments.rs` (139, 154), `structure_tag_fields.rs` (228, 239) in the same directory | Nested paths across all three aspects, sheet codes, similar prefixes, stable IDs and exact undo |
 | `test/structure_branch_test.dart` | `crates/openecraft-api/src/builtin/structure/tests.rs` (60, 144, 226, 354), `crates/openecraft-analysis/tests/it/design_crate/ops.rs` (714, 847), `crates/openecraft-design/src/structure_boxes/tests.rs` (117) | Queries, wiring and mounting after rename and reload, locked sheets and atomic rejection of conflicting designations |

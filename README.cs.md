@@ -215,6 +215,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Co vyžaduje pozornost? | V `list_findings` lze kombinovat volitelné filtry `sheetId`, `code` a `severity`. Každá položka obsahuje stabilní klíč `key`, kód, závažnost, zprávu a dostupné údaje o poloze a ID objektů. Při porovnávání klíčů mezi revizemi zachovejte i opakované klíče. |
 | Kde se kus používá? | Podle úplného označení `designation` zjistěte v `list_components` jeho `componentId` a předejte ho nástrojům `list_occurrences` a `list_mounting`. Ostatní výskyty ke značce najde `list_cross_references` podle jejího `deviceId`. |
 | Co je připojené k vývodu? | Podle `componentId` vrátí `list_terminals` fyzické vývody a `list_wiring_ports` jejich připojovací body ve výkresu. Hodnotu `netId` zapojeného vývodu předejte nástrojům `list_net_terminals` a `list_net_wires`. Parametr `exceptTerminalId` vynechá výchozí vývod a `terminalId` omezí výpis vodičů na přímo připojené. |
+| Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Které kusy tvoří řádek kusovníku? | Nástroji `list_components` předejte `rowKey` z `list_bom_items` nebo `articleId` z `list_articles`. |
@@ -378,6 +379,14 @@ Podržením **Ctrl** odkaz podtrhnete. **Ctrl + kliknutí** otevře cílový lis
 vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. Přejít
 na něj můžete i z panelu vlastností. Shodné označení různých kusů ani grafika
 importovaná z PDF odkazy nevytvoří.
+
+Na kartě **Přístroje** zvolte **Přečíslovat přístroje**. Náhled řadí kusy
+podle listu, sloupce rámečku a polohy hlavní funkce. První číslo a krok platí
+pro každou řadu písmen v každé struktuře zvlášť. Zrušením výběru u přístroje
+mu ponecháte jeho označení. Náhled lze omezit na aktuální list. Nabízí jen
+strukturované kódy jako `K7` s hlavním výskytem v zapojení. Doslovná označení,
+čísla s úvodními nulami, svorky a přístroje se zamčeným výskytem zůstanou
+beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
 
 ## Pokračovací odkazy
 

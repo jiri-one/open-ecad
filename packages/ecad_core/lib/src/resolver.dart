@@ -312,11 +312,18 @@ class ProjectResolver {
     final occurrences = _occurrences[id];
     if (occurrences == null) return null;
     if (occurrences.length == 1) return occurrences.single;
-    return _mainOccurrences[id] ??= _selectMain(id, occurrences);
+    return _mainOccurrences[id] ??= chooseMainOccurrence(
+      components[id],
+      occurrences,
+    );
   }
 
-  DeviceOccurrence _selectMain(String id, List<DeviceOccurrence> occurrences) {
-    final functions = components[id]?.electrical?.functions ?? const [];
+  static DeviceOccurrence chooseMainOccurrence(
+    Component? component,
+    List<DeviceOccurrence> occurrences,
+  ) {
+    if (occurrences.length == 1) return occurrences.single;
+    final functions = component?.electrical?.functions ?? const [];
     final order = {for (final (i, f) in functions.indexed) f.id: i};
     int rank(Device device) {
       if (device.isMainFunction) return 0;

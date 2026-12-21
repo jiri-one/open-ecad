@@ -4,6 +4,7 @@ import 'corner_wiring.dart';
 import 'junctions.dart';
 import 'autoconnect.dart';
 import 'catalog.dart';
+import 'device_numbering.dart';
 import 'edit_history.dart';
 import 'graphics.dart';
 import 'model.dart';
@@ -105,7 +106,8 @@ class ProjectEngine {
     for (final command in commands) {
       draft.apply(command, _index);
     }
-    final candidate = draft.build(_project.revision + 1, local: local);
+    final candidate =
+        draft.renumbered ?? draft.build(_project.revision + 1, local: local);
     if (_project.sameContent(candidate)) {
       validateCandidate?.call(_project);
       return;
@@ -258,6 +260,7 @@ class _Draft {
   final explicitWires = <String, Wire>{};
   final renamedPorts = <String, Map<String, String>>{};
   JunctionResult? junction;
+  EcadProject? renumbered;
 
   // A repeated sheet ID addresses its first sheet until validation rejects it.
   final _pageIndex = <String, int>{};
@@ -361,6 +364,16 @@ class _Draft {
         _remove(_articles, command.articleId);
       case AddComponent():
         _add(_components, command.component, command.component.id);
+      case RenumberDevices():
+        // Other edits could take a number reserved in the preview.
+        if (batch || command.projectId != _project.id) {
+          throw const EcadException(
+            Msg.invalidNumberingTarget,
+            code: 'invalid_command',
+          );
+        }
+        requireRevision(_project, command.baseRevision);
+        renumbered = DeviceNumberingPreview.resolve(_project, command);
       case UpdateComponent():
         _replace(_components, command.component, command.component.id);
       case DeleteComponent():

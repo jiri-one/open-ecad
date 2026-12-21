@@ -2,6 +2,7 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import 'device_numbering.dart';
 import 'sheet_types.dart';
 import 'occurrence_dialog.dart';
 import 'structure_fields.dart';
@@ -54,6 +55,15 @@ class _InventoryPanelState extends State<InventoryPanel> {
           child: ListView(
             children: [
               _addButton(app),
+              if (!widget.articles)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: OutlinedButton.icon(
+                    onPressed: () => showDeviceNumbering(context, app),
+                    icon: const Icon(Icons.format_list_numbered, size: 16),
+                    label: Text(l10n.renumberDevices),
+                  ),
+                ),
               ...(widget.articles
                   ? [
                     for (final article in app.project.articles.where(
