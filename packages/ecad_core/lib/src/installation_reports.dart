@@ -35,9 +35,7 @@ final class InstallationReports {
   final BomProjection _bom;
   EcadProject get _project => _bom._project;
   late final _resolver = ProjectResolver(_project);
-  late final _components = {
-    for (final row in _bom.components) row.component.id: row,
-  };
+  late final _components = _bom.componentsById;
 
   late final List<BomArticleRow> materials = List.unmodifiable(
     _groupArticles(

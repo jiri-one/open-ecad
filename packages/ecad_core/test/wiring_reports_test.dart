@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:test/test.dart';
 
+import 'cable_fixture.dart';
 import 'junction_scene.dart' as junction;
 import 'potential_scene.dart';
 import 'support.dart';
@@ -47,6 +48,78 @@ EcadProject _parallel() => syntheticProject(
 );
 
 void main() {
+  test(
+    'marking sources keep destinations separate from an optional numbering preview',
+    () {
+      final p = _parallel();
+      final reports = WiringReports(p);
+      final plan = WireNumbering(
+        p,
+      ).preview(digits: 3, fixed: [(wireId: 'b_out', number: '007')]);
+      final ends = reports
+          .markings(numbering: plan)
+          .where((r) => r.kind == MarkingKind.wireEnd);
+      expect(ends.map((r) => r.key).toSet(), hasLength(4));
+      expect(
+        ends.map((r) => r.number),
+        unorderedEquals(['001', '001', '007', '007']),
+      );
+      for (final row in ends) {
+        final end = row.end!;
+        expect(
+          row.text,
+          end.point.ref == junction.left ? '-east:port' : '-west:port',
+        );
+        expect(row.source!.component.id, end.point.node.componentId);
+        expect(row.number, row.sourceId.startsWith('b_') ? '007' : '001');
+      }
+      expect(reports.markings().every((r) => r.number == null), isTrue);
+      final changed = WiringReports(p.copyWith(name: 'Changed'));
+      expect(
+        () => changed.markings(numbering: plan).toList(),
+        throwsA(
+          isA<EcadException>().having((e) => e.code, 'code', 'stale_preview'),
+        ),
+      );
+    },
+  );
+
+  test(
+    'devices, cables and strips keep their source identities and physical order',
+    () {
+      final rows = WiringReports(cableProject()).markings();
+      final sameText = rows.where((r) => r.text == '-W1');
+      expect(sameText.map((r) => r.kind), [
+        MarkingKind.device,
+        MarkingKind.cable,
+      ]);
+      expect(sameText.map((r) => r.sourceId), ['component_W1', 'run']);
+      final p = terminalProject(const {
+        'a': Vec2(200, 200),
+        'b': Vec2(450, 200),
+      });
+      final engine = ProjectEngine(p);
+      engine.execute(
+        TerminalStripIndex(
+          p,
+        ).moveBefore('component_b', 'component_a').commandsFor(p),
+      );
+      final moved = engine.project;
+      engine.execute(
+        TerminalStripIndex(moved).addLevel('component_b', 2).commandsFor(moved),
+      );
+      final markings = WiringReports(engine.project).markings();
+      expect(markings.map((r) => r.text), ['-X1', '2', '2@2', '1']);
+      expect(markings.map((r) => r.key).toSet(), hasLength(4));
+      final demo = WiringReports(DemoProject.create()).markings();
+      expect(
+        demo.singleWhere((r) => r.kind == MarkingKind.device).source!.layoutId,
+        'layout_demo',
+      );
+      expect(demo.where((r) => r.text == 'SIGNAL-A'), hasLength(2));
+    },
+  );
+
   test('physical points are unique across repeated wiring views', () {
     final p = terminalProject(const {'a': Vec2(200, 200)});
     final sheet = p.pages.single;

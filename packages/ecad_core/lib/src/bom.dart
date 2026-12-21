@@ -129,6 +129,9 @@ class BomProjection {
   final List<ComponentRow> components;
   final List<Diagnostic> diagnostics;
   late final PurchaseSummary purchase = PurchaseSummary._(articles);
+  late final Map<String, ComponentRow> componentsById = Map.unmodifiable({
+    for (final row in components) row.component.id: row,
+  });
   late final InstallationReports installation = InstallationReports._(this);
   late final List<ArticleRequirement> breakdown = _breakdown(
     _project.components,

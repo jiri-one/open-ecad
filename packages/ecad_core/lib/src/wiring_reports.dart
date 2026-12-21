@@ -20,6 +20,31 @@ typedef WiringAddress =
       ContinuationLink? link,
     });
 
+extension WiringAddressText on WiringAddress {
+  String? get text => designation == null ? link?.label : '$designation:$label';
+}
+
+enum MarkingKind { device, strip, terminal, wireEnd, cable }
+
+final class MarkingSource {
+  const MarkingSource._(
+    this.kind,
+    this.sourceId,
+    this.text, {
+    this.source,
+    this.end,
+    this.number,
+  });
+
+  final MarkingKind kind;
+  final String sourceId;
+  (MarkingKind, String, WireSide?) get key => (kind, sourceId, end?.side);
+  final String? text;
+  final ComponentRow? source;
+  final WiringEnd? end;
+  final String? number;
+}
+
 typedef WireSection = ({PhysicalStep step, WireProperties properties});
 
 final class WiringConnection {
@@ -226,6 +251,64 @@ final class WiringReports {
   late final List<WiringEnd> ends = List.unmodifiable(
     connections.expand((c) => c.ends),
   );
+
+  late final _bom = buildBom(_project);
+
+  Iterable<MarkingSource> markings({WireNumberPlan? numbering}) sync* {
+    final numbers = {
+      if (numbering != null)
+        for (final row in numbering.rowsFor(_project))
+          row.target.firstWireId: row.number,
+    };
+    for (final row in _bom.components) {
+      final c = row.component;
+      if (c.kind != ComponentKind.physical ||
+          c.terminal != null ||
+          c.usage != ComponentUsage.installed ||
+          c.auxiliaryOnly)
+        continue;
+      yield MarkingSource._(
+        MarkingKind.device,
+        c.id,
+        _resolver.fullDesignation(c),
+        source: row,
+      );
+    }
+    for (final layout in strips) {
+      final strip = layout.strip;
+      yield MarkingSource._(MarkingKind.strip, strip.id, strip.reference.full);
+      for (final body in layout.bodies) {
+        for (final tier in body.levels) {
+          yield MarkingSource._(
+            MarkingKind.terminal,
+            tier.node.id,
+            tier.key,
+            source: _bom.componentsById[body.id],
+          );
+        }
+      }
+    }
+    for (final end in ends) {
+      final id = end.connection.id;
+      yield MarkingSource._(
+        MarkingKind.wireEnd,
+        id,
+        end.opposite.text,
+        source: _bom.componentsById[end.point.node.componentId],
+        end: end,
+        number: numbers[id],
+      );
+    }
+    for (final row in _bom.installation.cables) {
+      final c = row.source.component;
+      yield MarkingSource._(
+        MarkingKind.cable,
+        c.id,
+        _resolver.fullDesignation(c),
+        source: row.source,
+      );
+    }
+  }
 
   late final List<WiringNet> nets = _buildNets();
 

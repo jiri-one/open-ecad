@@ -254,9 +254,7 @@ class ProjectQueries {
       for (final m in s.continuations) m.id: (sheet: s, marker: m),
   };
   late final _bom = buildBom(_project);
-  late final _components = {
-    for (final row in _bom.components) row.component.id: row,
-  };
+  late final _components = _bom.componentsById;
   late final _byComponent = {
     for (final row in _bom.articles)
       for (final id in row.componentIds) id: row,
