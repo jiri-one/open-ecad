@@ -46,13 +46,21 @@ abstract final class SheetTemplates {
       sheet.devices,
       includeSuppliers: true,
       requiredComponents: {
+        ...SchematicSelection.blockComponents(project, sheet.blocks),
         if (layout != null) ...[
           if (layout.surfaceComponentId case final id?) id,
           for (final item in layout.placements) item.componentId,
         ],
       },
     );
-    final articles = ArticleRelations(project).usedBy(components);
+    final definitions = SchematicSelection.selectedBlocks(
+      project,
+      sheet.blocks,
+    );
+    final articles = ArticleRelations(project).usedBy(
+      components,
+      extra: SchematicSelection.blockArticles(definitions, sheet.blocks),
+    );
     final strips = components.map((c) => c.terminal?.stripId).toSet();
     final links = sheet.continuations.map((m) => m.linkId).toSet();
     return SheetTemplate(
@@ -81,6 +89,11 @@ abstract final class SheetTemplates {
             frame: choice,
           ),
         ],
+        blockDefinitions: definitions,
+        customSymbols: SchematicSelection.selectedSymbols(
+          project,
+          sheet.devices,
+        ),
         components: components,
         articles: [
           for (final article in project.articles)
@@ -184,6 +197,7 @@ abstract final class SheetTemplates {
       );
     }
     if ((origin == null || source.mountingView == null) &&
+        source.blocks.isEmpty &&
         source.devices.isEmpty &&
         source.corners.isEmpty &&
         source.continuations.isEmpty) {
@@ -212,12 +226,15 @@ abstract final class SheetTemplates {
     final drawing = copy.preview.pages.single;
     return [
       ...copy.dependencies.whereType<SetPropertyBook>(),
+      ...copy.dependencies.whereType<InstallSymbol>(),
+      ...copy.dependencies.whereType<DefineBlock>(),
       ...copy.dependencies.whereType<AddMountingLayout>(),
       AddSheet(
         target.copyWith(
           lineSourceId: drawing.lineSourceId,
           mountingView: drawing.mountingView,
           drawingLayers: drawing.drawingLayers,
+          blocks: drawing.blocks,
           devices: drawing.devices,
           continuations: drawing.continuations,
           corners: drawing.corners,

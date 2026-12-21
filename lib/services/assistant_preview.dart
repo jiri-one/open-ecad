@@ -77,7 +77,6 @@ class AssistantPreview {
     try {
       final input = _input(project, sheetId, selected);
       if (!kIsWeb) {
-        // The editor already validated the paths and no simulated action inspects graphics.
         return await ProjectReadTools(
           project,
           maxPageBytes: maxBytes,

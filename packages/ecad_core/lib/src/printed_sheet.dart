@@ -1,70 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
-import 'package:characters/characters.dart';
-
 import 'bom.dart';
 import 'catalog.dart';
 import 'continuation_text.dart';
 import 'continuations.dart';
+import 'graphics.dart';
 import 'model.dart';
-import 'print_text.dart';
 import 'printed_annotations.dart';
-import 'property_table.dart';
 import 'report_pagination.dart';
 import 'resolver.dart';
-import 'terminal_symbol_geometry.dart';
-
-extension PrintedCaptions on ProjectResolver {
-  List<String> captionDetails(Device device) {
-    final component = components[device.componentId]!;
-    final language = project.documentLanguage;
-    final article = articles[component.valueArticleId];
-    return [
-      [
-        if (device.mode == OccurrenceMode.reference)
-          Msg.printReference.render(language),
-        if (deviceSubtitle(device, component, article, language)
-            case final text?)
-          text,
-      ].join(' · '),
-      component.description,
-    ];
-  }
-}
-
-List<String> wrapSchematicText(String text, int width) {
-  if (width < 1) throw RangeError.range(width, 1, null, 'width');
-  if (text.isEmpty) return const [];
-  final lines = <String>[];
-  for (final paragraph in printSource(text).split(drawingLineBreak)) {
-    var line = '';
-    var used = 0;
-    for (final word in paragraph.split(RegExp(r' +'))) {
-      if (word.isEmpty) continue;
-      final length = word.characters.length;
-      if (used > 0 && used + length + 1 > width) {
-        lines.add(line);
-        line = '';
-        used = 0;
-      }
-      if (length > width) {
-        final chars = word.characters.toList();
-        var start = 0;
-        while (length - start > width) {
-          lines.add(chars.getRange(start, start + width).join());
-          start += width;
-        }
-        line = chars.skip(start).join();
-        used = length - start;
-      } else {
-        used += length + (used == 0 ? 0 : 1);
-        line = line.isEmpty ? word : '$line $word';
-      }
-    }
-    if (line.isNotEmpty || paragraph.isEmpty) lines.add(line);
-  }
-  return lines;
-}
 
 final class PrintedDocument {
   factory PrintedDocument(EcadProject project, {EcadProject? reportSource}) {
@@ -136,7 +80,6 @@ class _Drawings {
   _Drawings(this.project, this.reportSource);
   final EcadProject project, reportSource;
   late final resolver = ProjectResolver(project);
-  late final properties = PropertyTable(resolver);
   late final formatter = ContinuationText(resolver);
   final pages = Expando<_Drawing>();
   _Drawing forSheet(Sheet page) => pages[page] ??= _Drawing(this, page);
@@ -195,6 +138,10 @@ final class PrintedSheet {
   Object get measurementKey => _document._project.components;
   Map<Wire, List<Vec2>> get routes => _drawing.routes;
   Map<String, PrintedSymbol> get symbols => _drawing.symbols;
+  SchematicPrint get fields => _drawing.fields;
+  late final annotations = PrintedAnnotations(this);
+  PrintedField? graphic(DrawingElement element) =>
+      _drawing.fields.graphic(element);
   Map<String, PrintedMarker> get markers => _drawing.markers;
   Map<String, PrintedTerminal> get terminals => _drawing.terminals;
   PrintedMounting get mounting => _drawing.mounting;
@@ -318,7 +265,7 @@ final class PrintedSheet {
         return true;
     }
     // Two different values can both be omitted beyond the paper edge.
-    final a = PrintedAnnotations(this), b = PrintedAnnotations(other);
+    final a = annotations, b = other.annotations;
     return sameJson(a.captionLines, b.captionLines) &&
         sameJson(a.positions.toList(), b.positions.toList());
   }
@@ -342,6 +289,7 @@ class _Drawing {
   final _Drawings document;
   final Sheet sheet;
   ProjectResolver get resolver => document.resolver;
+  late final fields = SchematicPrint(resolver, sheet);
   String get language => document.project.documentLanguage;
   FrameGeometry? _geometry;
   FrameGeometry get geometry => _geometry ??= document.geometry(sheet);
@@ -443,48 +391,20 @@ class _Drawing {
   ];
 
   Map<String, PrintedTerminal> _terminals() {
-    final rows = <(bool, double), List<Device>>{};
-    for (final symbol in symbols.values) {
-      final device = symbol.device;
-      if (device.symbol case TerminalSymbolSpec(:final sides)) {
-        final vertical = sides.every((side) {
-          final world = device.transform.side(side);
-          return world == PortSide.left || world == PortSide.right;
-        });
-        final line = vertical ? device.position.x : device.position.y;
-        (rows[(vertical, line)] ??= []).add(device);
-      }
-    }
-    if (rows.isEmpty) return const {};
     final result = <String, PrintedTerminal>{};
-    for (final entry in rows.entries) {
-      final vertical = entry.key.$1;
-      double along(Device d) => vertical ? d.position.y : d.position.x;
-      final row = entry.value..sort((a, b) => along(a).compareTo(along(b)));
-      String? lastStrip;
-      var lastPosition = double.negativeInfinity;
-      for (final device in row) {
-        final component = resolver.components[device.componentId];
-        if (component == null) continue;
-        final terminal = component.terminal!;
-        final spec = device.symbol as TerminalSymbolSpec;
-        // Separate runs need their own designation, even on the same sheet.
-        final first =
-            terminal.stripId != lastStrip ||
-            along(device) - lastPosition >
-                4 * TerminalSymbolGeometry.defaultPortDistance;
-        lastPosition = along(device);
-        lastStrip = terminal.stripId;
-        result[device.id] = (
-          device: device,
-          vertical: vertical,
-          designation:
-              (first || device.labels.caption != null) && !spec.hideStripLabel
-                  ? resolver.terminalStripLabel(component)
-                  : null,
-          number: resolver.terminalKey(component, device.functionId),
-        );
-      }
+    for (final MapEntry(key: device, value: row) in fields.terminals.entries) {
+      final labels = fields.layoutFields(device);
+      result[device.id] = (
+        device: device,
+        vertical: row.vertical,
+        designation:
+            labels
+                .where((l) => l.kind == PrintedFieldKind.designation)
+                .firstOrNull
+                ?.text,
+        number:
+            labels.singleWhere((l) => l.kind == PrintedFieldKind.number).text,
+      );
     }
     return result;
   }
@@ -493,7 +413,6 @@ class _Drawing {
 typedef PrintedTerminal =
     ({Device device, bool vertical, String? designation, String number});
 typedef PrintedReference = ({DeviceOccurrence target, String line});
-typedef PrintedPin = ({ResolvedPort port, String text, PinLabel options});
 
 Object? _target(DeviceOccurrence? occurrence) =>
     occurrence == null ? null : (occurrence.sheet.id, occurrence.device.id);
@@ -503,57 +422,37 @@ final class PrintedSymbol {
   final _Drawing _drawing;
   final Device device;
   ProjectResolver get _resolver => _drawing.resolver;
-  late final _component = _resolver.components[device.componentId];
+  List<PrintedField> get fields => _drawing.fields.layoutFields(device);
+  PrintedField? get address => _drawing.fields.address(device);
   late final designation =
-      _component == null
-          ? ''
-          : _resolver.fullDesignation(
-            _component,
-            functionId: device.functionId,
-          );
+      fields
+          .where((field) => field.kind == PrintedFieldKind.designation)
+          .firstOrNull
+          ?.text ??
+      '';
   late final List<String> details = List.unmodifiable(
-    _component == null
-        ? [
-          device.kind == null
-              ? Msg.genericBlock.render(_drawing.language)
-              : definitionFor(device.kind!).labelFor(_drawing.language),
-        ]
-        : _resolver
-            .captionDetails(device)
-            .expand((line) => wrapSchematicText(line, 42)),
+    fields.expand((field) => field.lines),
   );
-  late final List<CaptionRow>? customCaption =
-      _drawing.document.project.propertyBook.layoutFor(device) == null
-          ? null
-          : List.unmodifiable(
-            _drawing.document.properties.captions(
-              _drawing.sheet,
-              device,
-              printing: true,
-            ),
-          );
+  late final List<PrintedField>? customCaption =
+      _drawing.fields.hasCustomCaption(device)
+          ? List.unmodifiable(fields.where((field) => field.caption != null))
+          : null;
 
-  Iterable<CaptionRow> get overlay sync* {
-    if (customCaption == null) return;
-    final page = _drawing.sheet;
-    for (final row in _drawing.document.properties.captions(page, device)) {
-      if (page.drawingLayer(row.entry.layerId)?.printable == false) yield row;
-    }
-  }
+  Iterable<PrintedField> get overlay => _drawing.fields.overlay(device);
 
   late final List<Object?> _caption = [
     if (customCaption case final rows?)
-      for (final (:entry, :text, number: _) in rows)
+      for (final (:entry, :text, number: _) in rows.map((row) => row.caption!))
         (text, entry.bold, entry.scale, entry.wrap, entry.anchor)
     else if (device.symbol is! TerminalSymbolSpec) ...[designation, details],
   ];
 
   late final List<PrintedPin> pins = List.unmodifiable(
-    _resolver.pinLabels(device),
+    _drawing.fields.pins(device),
   );
   late final ports = _resolver.ports(device);
   late final List<SymbolPrimitive> graphics = List.unmodifiable(
-    _resolver.builtinGraphics(device),
+    _resolver.builtinGraphics(device, printed: _drawing.fields),
   );
   late final ReferenceDisplay display = _display();
   ReferenceDisplay _display() {

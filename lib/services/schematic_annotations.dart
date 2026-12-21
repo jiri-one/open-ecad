@@ -170,6 +170,8 @@ List<SchematicTextLine> _lines(List<layout.SchematicTextLine> lines) => [
   for (final line in lines)
     (
       text: line.text,
+      field: line.field,
+      captionNumber: line.captionNumber,
       bounds: line.bounds.toRect(),
       baseline: line.baseline,
       size: line.size,
@@ -184,7 +186,7 @@ class SchematicLayout {
       SchematicLayout.printed(PrintedDocument(resolver.project).sheet(sheet));
 
   factory SchematicLayout.printed(PrintedSheet printed) =>
-      _cache[printed] ??= SchematicLayout._(layout.PrintedAnnotations(printed));
+      _cache[printed] ??= SchematicLayout._(printed.annotations);
 
   static void reuseForProperties(
     EcadProject before,
@@ -320,7 +322,15 @@ SchematicLayout? _deviceLayout(ProjectResolver resolver, Device device) {
 }
 
 typedef SchematicTextLine =
-    ({String text, Rect bounds, double baseline, double size, bool bold});
+    ({
+      String text,
+      PrintedFieldKind field,
+      int? captionNumber,
+      Rect bounds,
+      double baseline,
+      double size,
+      bool bold,
+    });
 
 Map<String, List<SchematicTextLine>> layoutTerminalLabels(
   ProjectResolver resolver,

@@ -1492,6 +1492,49 @@ abstract final class Msg {
   static const documentCharacters = CoreText._('documentCharacters');
   static CoreText captionCharacters(String sheet, String device) =>
       CoreText._('captionCharacters', {'sheet': sheet, 'device': device});
+  static const referenceCaption = CoreText._('referenceCaption');
+  static const invalidCustomSymbol = CoreText._('invalidCustomSymbol');
+  static CoreText symbolNameTaken(String name) =>
+      CoreText._('symbolNameTaken', {'name': name});
+  static CoreText symbolSnapshotOnly(String key) =>
+      CoreText._('symbolSnapshotOnly', {'key': key});
+  static CoreText mapSymbolPin(String pin, String id) =>
+      CoreText._('mapSymbolPin', {'pin': pin, 'id': id});
+  static const invalidPackage = CoreText._('invalidPackage');
+  static const invalidLinkedBlock = CoreText._('invalidLinkedBlock');
+  static CoreText blockNameConflict(String name) =>
+      CoreText._('blockNameConflict', {'name': name});
+  static CoreText blockInUse(String pages) =>
+      CoreText._('blockInUse', {'pages': pages});
+  static CoreText blockLocalConflict(String key) =>
+      CoreText._('blockLocalConflict', {'key': key});
+  static CoreText blockParameter(String key) =>
+      CoreText._('blockParameter', {'key': key});
+  static CoreText blockConnection(String key) =>
+      CoreText._('blockConnection', {'key': key});
+  static const blockOutdated = CoreText._('blockOutdated');
+  static const blockNoSelection = CoreText._('blockNoSelection');
+  static CoreText blockTextConflict(String id) =>
+      CoreText._('blockTextConflict', {'id': id});
+  static const libraryRevisionRequired = CoreText._('libraryRevisionRequired');
+  static CoreText blockNeedsArticle(String key, String name, String page) =>
+      CoreText._('blockNeedsArticle', {'key': key, 'name': name, 'page': page});
+  static CoreText blockMissingArticle(
+    String name,
+    String page,
+    String article,
+    String key,
+  ) => CoreText._('blockMissingArticle', {
+    'name': name,
+    'page': page,
+    'article': article,
+    'key': key,
+  });
+  static const blockTemplateTokens = CoreText._('blockTemplateTokens');
+  static CoreText blockDecimalInvalid(String limit) =>
+      CoreText._('blockDecimalInvalid', {'limit': limit});
+  static CoreText blockEditorRequired(String id) =>
+      CoreText._('blockEditorRequired', {'id': id});
 }
 
 const _messages = {
@@ -2520,6 +2563,43 @@ const _messages = {
     'documentCharacters': "Text obsahuje znak, který nelze vytisknout.",
     'captionCharacters':
         "Popis na listu {sheet} u výskytu {device} obsahuje znak, který nelze vytisknout.",
+    'referenceCaption': "Odkaz",
+    'invalidCustomSymbol':
+        "Zkontrolujte název značky, funkci IEC, měřítko, kresbu a vývody na rastru.",
+    'symbolNameTaken':
+        "Jiná definice používá název {name}. Ponechte ji, nahraďte ji nebo zvolte nový název a klíč.",
+    'symbolSnapshotOnly':
+        "Značka {key} v knihovně projektu chybí. Výskyt dál používá uloženou kresbu.",
+    'mapSymbolPin':
+        "Nejprve přesměrujte zapojený vývod {pin} u {id} na volný slučitelný vývod.",
+    'invalidPackage': "Soubor knihovny je neplatný nebo příliš velký.",
+    'invalidLinkedBlock':
+        "Zkontrolujte identifikátory bloku, jeho obsah a vývody rozhraní.",
+    'blockNameConflict':
+        "Název {name} už používá jiný blok. Zvolte, zda ho ponechat, nebo načíst novou revizi.",
+    'blockInUse':
+        "Před smazáním definice odpojte propojené bloky na listech {pages}.",
+    'blockLocalConflict':
+        "Člen {key} se změnil ve výskytu i v definici. Vyřešte střet nebo blok odpojte.",
+    'blockParameter': "Zkontrolujte typ a hodnotu parametru {key}.",
+    'blockConnection':
+        "Vnější vodič vyžaduje vývod rozhraní. Potvrďte nové připojení pro {key}.",
+    'blockOutdated':
+        "Existuje novější revize bloku. Před uložením do definice výskyt aktualizujte.",
+    'blockNoSelection': "Vyberte na tomto listu propojený blok.",
+    'blockTextConflict':
+        "Text člena {id} se liší od šablony. V Propojených blocích zvlášť potvrďte zachování parametru nebo pevný text.",
+    'libraryRevisionRequired':
+        "Pro změny značek a bloků zadejte expectedRevision nebo --expected-revision.",
+    'blockNeedsArticle':
+        "Před smazáním artiklu vyberte jiný artikl pro parametr {key} bloku {name} na listu {page}.",
+    'blockMissingArticle':
+        "Blok {name} na listu {page} odkazuje v parametru {key} na chybějící artikl {article}.",
+    'blockTemplateTokens':
+        "Zkontrolujte části textu a parametry šablony bloku.",
+    'blockDecimalInvalid':
+        "Zadejte desetinné číslo od −{limit} do {limit}. Nejmenší nenulová velikost je 5e-324. V JSON zadejte číselné parametry jako řetězce.",
+    'blockEditorRequired': "Změnu pole {id} potvrďte v editoru bloku.",
   },
   'en': {
     'pdfMissingGlyph':
@@ -3550,6 +3630,44 @@ const _messages = {
         "The text contains a character that cannot be printed.",
     'captionCharacters':
         "The caption on sheet {sheet} at occurrence {device} contains a character that cannot be printed.",
+    'referenceCaption': "Reference",
+    'invalidCustomSymbol':
+        "Check the symbol name, IEC function, scale, drawing and pins on the grid.",
+    'symbolNameTaken':
+        "Another definition uses {name}. Keep it, replace it or choose a new name and key.",
+    'symbolSnapshotOnly':
+        "The symbol {key} is missing from the project library. The saved drawing is still in use.",
+    'mapSymbolPin':
+        "Map connected pin {pin} on {id} to a free compatible pin first.",
+    'invalidPackage': "The library file is invalid or too large.",
+    'invalidLinkedBlock':
+        "Check the block identities, contents and interface pins.",
+    'blockNameConflict':
+        "A different block already uses the name {name}. Choose whether to keep it or import the new revision.",
+    'blockInUse':
+        "Detach the linked blocks on sheets {pages} before deleting this definition.",
+    'blockLocalConflict':
+        "Both the instance and the definition changed member {key}. Resolve the change or detach the block.",
+    'blockParameter': "Check the type and value of parameter {key}.",
+    'blockConnection':
+        "The external wire needs a declared interface pin. Confirm a new connection for {key}.",
+    'blockOutdated':
+        "A newer block revision exists. Update the instance before saving back.",
+    'blockNoSelection': "Select a linked block on this sheet.",
+    'blockTextConflict':
+        "The text of member {id} differs from its template. In Linked blocks, separately confirm whether to keep the parameter or use fixed text.",
+    'libraryRevisionRequired':
+        "Specify expectedRevision or --expected-revision for symbol and block edits.",
+    'blockNeedsArticle':
+        "Select an article for parameter {key} of block {name} on sheet {page} before removing the current article.",
+    'blockMissingArticle':
+        "Block {name} on sheet {page} refers to missing article {article} in parameter {key}.",
+    'blockTemplateTokens':
+        "Check the text segments and parameters of the block template.",
+    'blockDecimalInvalid':
+        "Enter a decimal number from −{limit} to {limit}. The smallest nonzero magnitude is 5e-324. Use a string for numeric parameters in JSON.",
+    'blockEditorRequired':
+        "Confirm the change to field {id} in the block editor.",
   },
 };
 const _symbols = {

@@ -115,6 +115,15 @@ abstract final class AssistantActions {
     ),
   );
 
+  static final _blockValues = InputField({
+    'type': 'object',
+    'maxProperties': 128,
+    'additionalProperties': {
+      'type': ['string', 'boolean'],
+      'examples': ['12.5', true],
+    },
+  }, (_, v) => blockValues(v));
+
   static final _operations = Map.fromEntries([
     for (final name in ['insert_device', 'insert_into_wire'])
       _operation(
@@ -143,6 +152,23 @@ abstract final class AssistantActions {
       required: {'from': _endpoint, 'to': _endpoint},
       optional: {'via': _via},
     ),
+    _operation(
+      'insert_project_symbol',
+      required: {'key': _text(128), 'x': _coordinate, 'y': _coordinate},
+    ),
+    _operation('replace_selected_symbol', required: {'key': _text(128)}),
+    _operation(
+      'insert_block',
+      required: {'revisionId': _text(128), 'x': _coordinate, 'y': _coordinate},
+      optional: {'values': _blockValues},
+    ),
+    _operation(
+      'update_block',
+      required: {'instanceId': _text(128)},
+      optional: {'values': _blockValues},
+    ),
+    _operation('detach_block', required: {'instanceId': _text(128)}),
+    _operation('save_block', required: {'instanceId': _text(128)}),
     _operation('motor_branch', optional: {'rating': _rating}),
     for (final op in ['set_property', 'reset_property'])
       _operation(

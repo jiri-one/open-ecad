@@ -6,6 +6,7 @@ import '../l10n/language.dart';
 import '../services/schematic_annotations.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
+import 'linked_blocks.dart' show describeBlockEffect;
 
 part 'caption_editor.dart';
 
@@ -362,12 +363,17 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           identical(guard, initial) &&
           initial.current;
       if (!current()) throw const EcadException(Msg.schematicPreviewChanged);
-      if (preview) {
-        final trial = ProjectEngine(project, prepareIndex: false)
-          ..execute(changes, expectedRevision: project.revision);
-        final next = trial.project;
+      final trial =
+          preview || project.blockDefinitions.isNotEmpty
+              ? previewPropertyEdit(project, changes)
+              : null;
+      final effects = trial?.effects ?? const <BlockTextEffect>[];
+      if (preview || effects.isNotEmpty) {
+        final next = trial!.result;
         if (identical(next, project)) return;
         Iterable<String?> rows() sync* {
+          yield* effects.map(describeBlockEffect);
+          if (!preview) return;
           final after = PropertyTable(ProjectResolver(next));
           final readers = CaptionChanges(project, next, changes);
           for (final (i, page) in project.pages.indexed) {
@@ -406,7 +412,9 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           builder:
               (ctx) => AlertDialog(
                 title: Text(
-                  changes.first is WriteProperty
+                  !preview
+                      ? l10n.blockReview
+                      : changes.first is WriteProperty
                       ? l10n.propertyImport
                       : l10n.captionAffected,
                 ),
@@ -436,7 +444,11 @@ class _PropertyEditorState extends State<_PropertyEditor> {
         setState(() => error = FrameEditGuard.staleMessage);
         return;
       }
-      if (!widget.app.executeEdit(
+      final apply =
+          effects.isEmpty
+              ? widget.app.executeEdit
+              : widget.app.confirmBlockEdit;
+      if (!apply(
         changes,
         () => l10n.propertySaved,
         expectedRevision: project.revision,

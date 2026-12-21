@@ -7,6 +7,7 @@ import 'package:crypto/crypto.dart';
 
 import 'autoconnect.dart';
 import 'catalog.dart';
+import 'block_transform.dart';
 import 'corner_wiring.dart';
 import 'graphics.dart' show DrawingHandles;
 import 'model.dart';
@@ -199,7 +200,30 @@ class SheetRouting {
   late final _index = _RoutingData(_buildIndex());
   late final _obstacles = _index.value;
 
-  Iterable<void> preparePorts() => _pins.prepare();
+  Iterable<Null> prepareGeometry() sync* {
+    for (final _ in _pins.prepare()) {
+      yield null;
+    }
+    for (final _ in _boxes.prepare()) {
+      yield null;
+    }
+  }
+
+  Iterable<Null> prepareObstacles() sync* {
+    for (final _ in _index.prepare()) {
+      yield null;
+    }
+  }
+
+  Iterable<void> prepareRoutes() sync* {
+    yield* AutoConnect.prepare(_sheet);
+    if (_sheet.wires.isEmpty && _automatic.isEmpty) return;
+    yield* prepareObstacles();
+    while (_steps.moveNext()) {
+      if (_steps.current case (final wire, final route)) _routes[wire] = route;
+      yield null;
+    }
+  }
 
   Iterable<Map<WireEndpoint, WireTerminal>?> _collectPorts() sync* {
     final result = <WireEndpoint, WireTerminal>{};
@@ -271,12 +295,7 @@ class SheetRouting {
   late final _steps = _plan().iterator;
 
   Iterable<_Obstacles?> _buildIndex() sync* {
-    for (final _ in _boxes.prepare()) {
-      yield null;
-    }
-    for (final _ in _pins.prepare()) {
-      yield null;
-    }
+    yield* prepareGeometry();
     final index = _Obstacles();
     var work = 0;
     for (final entry in bodies.entries) {
@@ -297,6 +316,7 @@ class SheetRouting {
         );
         if (++work % 64 == 0) yield null;
       }
+      if (++work % 64 == 0) yield null;
     }
     yield index;
   }

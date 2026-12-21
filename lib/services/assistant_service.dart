@@ -28,6 +28,7 @@ class AssistantProposal {
     this.source = AssistantSource.localParser,
     this.supported = true,
     this.code,
+    this.reviewInstanceId,
   }) : renderLabel = _labelFor(label, List.unmodifiable(labels), supported),
        reply = AssistantReply._(
          message == null ? renderMessage : () => message,
@@ -60,6 +61,7 @@ class AssistantProposal {
   final AssistantSource source;
   final bool supported;
   final String? code;
+  final String? reviewInstanceId;
 
   bool get canApply => supported && commands.isNotEmpty;
 
@@ -550,8 +552,13 @@ class AssistantService {
           if (plan.standalone == null)
             () => switch (op) {
               'connect' => l10n.connectTerminals,
-              'insert_device' => l10n.insertDevice,
+              'insert_device' || 'insert_project_symbol' => l10n.insertDevice,
+              'replace_selected_symbol' => l10n.symbolReplaced,
               'insert_into_wire' => l10n.insertIntoWireLabel,
+              'insert_block' => l10n.blockPlace,
+              'update_block' => l10n.blockRefresh,
+              'save_block' => l10n.blockSaveBack,
+              'detach_block' => l10n.blockDetach,
               'motor_branch' => l10n.motorBranch,
               'rename_selected' => l10n.renameDevice,
               'duplicate_selected' => l10n.duplicateSelection,
@@ -581,6 +588,7 @@ class AssistantService {
         () => _errorText(error),
         source: source,
         code: error is EcadException ? error.code : null,
+        reviewInstanceId: error is BlockTextConflict ? error.instanceId : null,
       );
     }
   }
@@ -590,8 +598,10 @@ class AssistantService {
     LocalizedText message, {
     AssistantSource source = AssistantSource.localParser,
     String? code,
+    String? reviewInstanceId,
   }) => AssistantProposal(
     code: code,
+    reviewInstanceId: reviewInstanceId,
     renderMessage: message,
     commands: const [],
     baseRevision: project.revision,

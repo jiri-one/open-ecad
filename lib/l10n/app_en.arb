@@ -3784,5 +3784,152 @@
         "type": "String"
       }
     }
+  },
+  "drawingLayersNotApplied": "Layer changes were not applied. Reopen Drawing layers and try again.",
+  "selectionRemovalNotApplied": "The selected objects were not deleted. Check the selection and try again.",
+  "projectSymbols": "Project symbols",
+  "newProjectSymbol": "Copy an IEC symbol",
+  "editProjectSymbol": "Edit definition",
+  "symbolScale": "Definition scale",
+  "symbolRevision": "Revision {rev}",
+  "@symbolRevision": {
+    "placeholders": {
+      "rev": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolPinKey": "Pin key",
+  "symbolPinLabel": "Pin label",
+  "symbolPinRoute": "Connect {pin} to",
+  "@symbolPinRoute": {
+    "placeholders": {
+      "pin": {
+        "type": "String"
+      }
+    }
+  },
+  "symbolUpdateTitle": "Review symbol changes",
+  "symbolUpdateHint": "Only checked occurrences will change. Untick a sheet’s occurrences to keep their saved revision.",
+  "symbolDeletedHint": "Remove this definition? Existing occurrences will keep their saved drawing and report the missing key.",
+  "symbolUseLibrary": "Use library version",
+  "symbolKeepLocal": "Keep local version",
+  "symbolFork": "Save as new symbol",
+  "symbolPlace": "Place symbol",
+  "symbolManageHint": "Choose a definition to edit its pins or update placed copies.",
+  "symbolLibraryFile": "IEC symbol library",
+  "libraryLoad": "Import from file",
+  "librarySave": "Export to file",
+  "libraryRemove": "Remove definition",
+  "libraryEarlier": "Move up",
+  "libraryLater": "Move down",
+  "libraryChanges": "Review changes",
+  "libraryNewName": "New name",
+  "libraryFailed": "Could not read or write this library file.",
+  "libraryLocal": "In the project",
+  "libraryIncoming": "New version",
+  "copyIecUses": "Also review all occurrences of the IEC symbol",
+  "linkedBlocks": "Linked blocks",
+  "blockPlace": "Place linked block",
+  "blockCapture": "Create from selection",
+  "blockSaveBack": "Save instance as a new revision",
+  "blockRefresh": "Update block",
+  "blockRefreshAll": "Update all instances",
+  "blockDetach": "Detach block",
+  "blockDeleteUsed": "Detach instances and remove definition",
+  "blockVariant": "Variant",
+  "blockNewVariant": "New variant",
+  "blockFile": "Wiring block package",
+  "blockCaptureHelp": "Select the connected objects in the drawing first. Use placeholders in component descriptions and drawing text only.",
+  "blockAddParameter": "Add parameter",
+  "blockParameterKey": "Parameter key",
+  "blockValueText": "Text value",
+  "blockValueNumber": "Number",
+  "blockValueBoolean": "Yes or no",
+  "blockValueArticle": "Article",
+  "blockValueSignal": "Terminal signal",
+  "blockRequired": "Required",
+  "blockDefault": "Default value",
+  "blockPinHelp": "Interface pins are connected explicitly with the wire tool. Leave a key blank to keep that pin internal.",
+  "blockPinKey": "Interface key",
+  "blockAffected": "Affected sheets",
+  "blockBom": "Bill of materials changes",
+  "blockBomStable": "No change to the bill of materials",
+  "blockSaveMore": "Include additional selected objects",
+  "blockCurrent": "Current revision",
+  "blockOutdated": "New revision available",
+  "blockDefinitionSaved": "Block definition saved",
+  "blockWhich": "Select instance",
+  "blockImportNew": "Import as a new family",
+  "blockReview": "Review before applying",
+  "blockUnassigned": "No article",
+  "blockMemberChanges": "Changes to components and drawing",
+  "blockBinding": "Target member",
+  "blockNoChanges": "There are no changes.",
+  "blockInclude": "Include",
+  "blockValues": "Parameter values",
+  "blockFalse": "No",
+  "blockTrue": "Yes",
+  "blockInputs": "Add a key such as VOLTAGE. In the template use the button after the text to insert {token}. Typed expressions stay literal.",
+  "@blockInputs": {
+    "placeholders": {
+      "token": {
+        "type": "String"
+      }
+    }
+  },
+  "blockChangesCount": "{count} drawing objects affected",
+  "@blockChangesCount": {
+    "placeholders": {
+      "count": {
+        "type": "String"
+      }
+    }
+  },
+  "blockInstances": "Instances on sheets",
+  "blockRevisionList": "Saved revisions",
+  "editBlockDefinition": "Edit block definition",
+  "libraryDefault": "Project library",
+  "libraryName": "Library name",
+  "blockKeepLiteral": "Save fixed text",
+  "blockOriginalTemplate": "Original template",
+  "blockRenderedText": "Text when placed",
+  "blockEditedText": "Edited text",
+  "blockLiteralWarning": "Keeping the template preserves its bindings and leaves the edit on this instance only. Fixed text removes the bindings from the new revision.",
+  "blockUseDefault": "Use default value",
+  "blockDrawingChanged": "Drawing properties changed",
+  "blockGeometryChanged": "Symbol geometry changed",
+  "blockRoute": "Wire route",
+  "blockStyleChanged": "Style or shape changed",
+  "blockUpdating": "Checking affected instances…",
+  "blockRestoreText": "Restore inherited text",
+  "blockBindingChange": "Change parameter binding",
+  "blockLocalText": "Local text",
+  "blockDeviceSubtitle": "Device subtitle",
+  "blockDeviceAddress": "Address",
+  "blockPrintedText": "Printed text",
+  "blockPublishText": "Publish local text",
+  "blockKeepBinding": "Keep original template",
+  "blockArticleChanges": "Removing this article will also update these block parameters.",
+  "blockTemplateEditor": "Edit template",
+  "blockTemplateHint": "Edit the text around each parameter. The value comes from the instance.",
+  "blockTemplateSegment": "Text segment {index}",
+  "@blockTemplateSegment": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "blockUseTemplate": "Keep parameters and use edited template",
+  "blockReviewText": "Review block text",
+  "blockInsertParameter": "Insert parameter after text",
+  "blockCapturedOverride": "The new instance keeps this local text until you edit the template here. “{text}”",
+  "@blockCapturedOverride": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
   }
 }

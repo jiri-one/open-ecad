@@ -17,6 +17,7 @@ import 'package:open_ecad/services/schematic_clipboard.dart';
 import 'package:open_ecad/services/schematic_placement.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 
+import 'linked_block_fixture.dart' show placedTextBlock;
 import 'localization_test.dart' show pdfText;
 import 'wiring_fixtures.dart' show wiringScene;
 
@@ -973,6 +974,58 @@ void main() {
         expect(d.captionOverride, isNull);
         expect(book.layoutFor(d), same(book.schemes.values.single.layout));
       }
+      await _tap(tester, l10n.close);
+      await tester.pump(const Duration(milliseconds: 500));
+    },
+  );
+
+  testWidgets(
+    'a linked caption is only changed after reviewing its printed text',
+    (tester) async {
+      await tester.binding.setSurfaceSize(const Size(1120, 960));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final block = placedTextBlock().project;
+      final page = block.pages.single;
+      final d = page.devices.single;
+      final original = block.copyWith(
+        propertyBook:
+            _project([
+              CaptionEntry('text', prefix: 'Tag '),
+            ], value: 'ABC').propertyBook,
+        pages: [
+          page.copyWith(
+            devices: [
+              d.copyWith(
+                captionOverride: CaptionLayout([
+                  CaptionEntry('text', prefix: 'Tag '),
+                ]),
+              ),
+            ],
+          ),
+        ],
+      );
+      final app = EditorController(
+        initialProject: original,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(
+        MaterialApp(home: Scaffold(body: InventoryPanel(app: app))),
+      );
+      await _tap(tester, l10n.customProperties);
+      await _tap(tester, l10n.propertyValues);
+      for (final confirm in [false, true]) {
+        await tester.tap(find.textContaining(d.componentId).last);
+        await tester.pumpAndSettle();
+        await _input(tester, l10n.propertyValue, 'XYZ');
+        await _tap(tester, l10n.save);
+        expect(find.text(l10n.blockReview), findsOneWidget);
+        expect(find.textContaining('“Tag ABC” → “Tag XYZ”'), findsOneWidget);
+        expect(app.project.revision, original.revision);
+        await _tap(tester, confirm ? l10n.applyChanges : l10n.cancel);
+      }
+      expect(app.project.revision, original.revision + 1);
+      expect(app.project.components.single.properties.values['text'], 'XYZ');
       await _tap(tester, l10n.close);
       await tester.pump(const Duration(milliseconds: 500));
     },

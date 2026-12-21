@@ -9,6 +9,10 @@ export 'l10n/messages.dart';
 import 'graphics.dart';
 import 'drawing_frames.dart';
 import 'domain.dart';
+import 'custom_symbol.dart';
+import 'block_model.dart';
+export 'block_model.dart';
+export 'custom_symbol.dart';
 import 'structure.dart';
 import 'custom_properties.dart';
 export 'custom_properties.dart';
@@ -657,6 +661,7 @@ class Sheet {
     this.jumpStyle = JumpStyle.none,
     this.jumpWire = JumpWire.vertical,
     this.teeDot = TeeDot.normal,
+    List<BlockInstance> blocks = const [],
     List<ConnectionCorner> corners = const [],
     List<ContinuationMarker> continuations = const [],
     List<Device> devices = const [],
@@ -667,6 +672,7 @@ class Sheet {
   }) : structureAreas = List.unmodifiable(structureAreas),
        frame = _sheetFrame(frame, showFrame),
        documentFields = Map.unmodifiable(documentFields),
+       blocks = List.unmodifiable(blocks),
        corners = List.unmodifiable(corners),
        continuations = List.unmodifiable(continuations),
        devices = List.unmodifiable(devices),
@@ -716,6 +722,7 @@ class Sheet {
   final JumpStyle jumpStyle;
   final JumpWire jumpWire;
   final TeeDot teeDot;
+  final List<BlockInstance> blocks;
   final List<ConnectionCorner> corners;
   ConnectionCorner? cornerById(String id) => findById(corners, id, (v) => v.id);
   final List<ContinuationMarker> continuations;
@@ -739,21 +746,27 @@ class Sheet {
       if (!canEditLayer(g.layerId)) g.id,
   });
 
+  bool printsGraphic(DrawingElement g) {
+    final layer = drawingLayer(g.layerId);
+    return g.opacity > 0 && (layer == null || layer.visible && layer.printable);
+  }
+
   Iterable<DrawingElement> visibleGraphics({
     bool printing = false,
     bool resolveStyles = true,
   }) sync* {
+    final elements = printing ? graphics.where(printsGraphic) : graphics;
     if (drawingLayers.isEmpty) {
-      yield* graphics;
+      yield* elements;
       return;
     }
     final grouped = <String, List<DrawingElement>>{};
-    for (final g in graphics) {
+    for (final g in elements) {
       (grouped[g.layerId] ??= []).add(g);
     }
     yield* grouped[''] ?? const [];
     for (final layer in drawingLayers) {
-      if (!layer.visible || printing && !layer.printable) continue;
+      if (!layer.visible) continue;
       for (final g in grouped[layer.id] ?? const <DrawingElement>[]) {
         yield resolveStyles ? layer.resolve(g) : g;
       }
@@ -800,6 +813,7 @@ class Sheet {
     JumpStyle? jumpStyle,
     JumpWire? jumpWire,
     TeeDot? teeDot,
+    List<BlockInstance>? blocks,
     List<ConnectionCorner>? corners,
     List<ContinuationMarker>? continuations,
     List<Device>? devices,
@@ -849,6 +863,7 @@ class Sheet {
     jumpStyle: jumpStyle ?? this.jumpStyle,
     jumpWire: jumpWire ?? this.jumpWire,
     teeDot: teeDot ?? this.teeDot,
+    blocks: blocks ?? this.blocks,
     corners: corners ?? this.corners,
     continuations: continuations ?? this.continuations,
     devices: devices ?? this.devices,
@@ -871,13 +886,17 @@ class Sheet {
       sameJson(_metadata(), other._metadata()) && _sameCircuit(other);
 
   bool _sameCircuit(Sheet other) =>
+      sameSchematicBodies(other) &&
+      _sameItems(wires, other.wires, (w) => w.toJson());
+
+  bool sameSchematicBodies(Sheet other) =>
       _sameItems(devices, other.devices, (d) => d.toJson()) &&
       _sameItems(continuations, other.continuations, (m) => m.toJson()) &&
-      _sameItems(corners, other.corners, (c) => c.toJson()) &&
-      _sameItems(wires, other.wires, (w) => w.toJson());
+      _sameItems(corners, other.corners, (c) => c.toJson());
 
   bool sameDrawingAndMetadata(
     Sheet other, {
+    bool allowBlockMotion = false,
     bool includeFrameAndReport = true,
   }) =>
       graphics.length == other.graphics.length &&
@@ -892,6 +911,11 @@ class Sheet {
         (area) => area.toJson(),
       ) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
+      _sameItems(
+        blocks,
+        other.blocks,
+        (b) => b.toJson(includeTransform: !allowBlockMotion),
+      ) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
   Map<String, Object?> _metadata({
@@ -937,6 +961,7 @@ class Sheet {
     ..._metadata(expand: expand),
     if (structureAreas.isNotEmpty)
       'structureAreas': items(structureAreas, (area) => area.toJson()),
+    if (blocks.isNotEmpty) 'blocks': items(blocks, (b) => b.toJson()),
     if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
     'continuations': items(continuations, (v) => v.toJson()),
     'devices': items(devices, (d) => d.toJson()),
@@ -977,6 +1002,7 @@ class Sheet {
         'jumpStyle',
         'jumpWire',
         'teeDot',
+        'blocks',
         'corners',
         'continuations',
         'devices',
@@ -1052,6 +1078,13 @@ class Sheet {
           map.containsKey('teeDot')
               ? jsonEnum(map, 'teeDot', TeeDot.values)
               : TeeDot.normal,
+      blocks:
+          jsonList(
+            map,
+            'blocks',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(BlockInstance.fromJson).toList(),
       corners:
           jsonList(
             map,
@@ -1200,6 +1233,8 @@ class EcadProject {
     Map<String, String> documentFields = const {},
     required List<Sheet> pages,
     List<SheetProfile> sheetProfiles = const [],
+    List<CustomSymbol> customSymbols = const [],
+    List<BlockDefinition> blockDefinitions = const [],
     List<SheetTemplate> sheetTemplates = const [],
     List<SheetSection> sections = const [],
     this.pageSeparator = '.',
@@ -1231,6 +1266,8 @@ class EcadProject {
        continuationLinks = List.unmodifiable(continuationLinks),
        mountingLayouts = List.unmodifiable(mountingLayouts),
        sheetProfiles = List.unmodifiable(sheetProfiles),
+       customSymbols = List.unmodifiable(customSymbols),
+       blockDefinitions = List.unmodifiable(blockDefinitions),
        sheetTemplates = List.unmodifiable(sheetTemplates),
        sections = List.unmodifiable(sections),
        pages = List.unmodifiable(
@@ -1301,6 +1338,8 @@ class EcadProject {
        sections = source.sections,
        pageSeparator = source.pageSeparator,
        sheetProfiles = source.sheetProfiles,
+       customSymbols = source.customSymbols,
+       blockDefinitions = source.blockDefinitions,
        sheetTemplates = source.sheetTemplates,
        articles = articles == null ? source.articles : _ArticleList(articles),
        components =
@@ -1372,6 +1411,8 @@ class EcadProject {
 
   String typeLabel(Sheet page) => profileOf(page)?.name ?? page.type.label;
 
+  final List<CustomSymbol> customSymbols;
+  final List<BlockDefinition> blockDefinitions;
   final List<SheetTemplate> sheetTemplates;
   final List<SheetSection> sections;
   final String pageSeparator;
@@ -1412,6 +1453,8 @@ class EcadProject {
     Map<String, String>? documentFields,
     List<Sheet>? pages,
     List<SheetProfile>? sheetProfiles,
+    List<CustomSymbol>? customSymbols,
+    List<BlockDefinition>? blockDefinitions,
     List<SheetTemplate>? sheetTemplates,
     List<SheetSection>? sections,
     String? pageSeparator,
@@ -1437,6 +1480,8 @@ class EcadProject {
     documentFields: documentFields ?? this.documentFields,
     pages: pages ?? this.pages,
     sheetProfiles: sheetProfiles ?? this.sheetProfiles,
+    customSymbols: customSymbols ?? this.customSymbols,
+    blockDefinitions: blockDefinitions ?? this.blockDefinitions,
     sheetTemplates: sheetTemplates ?? this.sheetTemplates,
     sections: sections ?? this.sections,
     pageSeparator: pageSeparator ?? this.pageSeparator,
@@ -1465,6 +1510,12 @@ class EcadProject {
         pageSeparator == other.pageSeparator &&
         _sameItems(sections, other.sections, (s) => s.toJson()) &&
         _sameItems(sheetProfiles, other.sheetProfiles, (p) => p.toJson()) &&
+        _sameItems(customSymbols, other.customSymbols, (v) => v.toJson()) &&
+        _sameItems(
+          blockDefinitions,
+          other.blockDefinitions,
+          (v) => v.toJson(),
+        ) &&
         _sameItems(sheetTemplates, other.sheetTemplates, (t) => t.toJson()) &&
         _sameItems(frameTemplates, other.frameTemplates, (t) => t.toJson()) &&
         _sameItems(articles, other.articles, (a) => a.toJson()) &&
@@ -1526,6 +1577,10 @@ class EcadProject {
     'mountingLayouts': items(mountingLayouts, (v) => v.toJson(records: nested)),
     if (sheetProfiles.isNotEmpty)
       'sheetProfiles': items(sheetProfiles, (s) => s.toJson()),
+    if (customSymbols.isNotEmpty)
+      'customSymbols': items(customSymbols, (v) => v.toJson()),
+    if (blockDefinitions.isNotEmpty)
+      'blockDefinitions': items(blockDefinitions, (v) => v.toJson()),
     if (sheetTemplates.isNotEmpty)
       'sheetTemplates': items(
         sheetTemplates,
@@ -1555,6 +1610,8 @@ class EcadProject {
         'documentFields',
         'pages',
         'sheetProfiles',
+        'customSymbols',
+        'blockDefinitions',
         'sheetTemplates',
         'sections',
         'pageSeparator',
@@ -1798,6 +1855,20 @@ class EcadProject {
             optional: true,
             max: ProjectLimits.maxPages,
           ).map(SheetProfile.fromJson).toList(),
+      customSymbols:
+          jsonList(
+            map,
+            'customSymbols',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(CustomSymbol.fromJson).toList(),
+      blockDefinitions:
+          jsonList(
+            map,
+            'blockDefinitions',
+            max: ProjectLimits.maxDevices,
+            optional: true,
+          ).map(BlockDefinition.fromJson).toList(),
       sheetTemplates:
           jsonList(
             map,
@@ -1846,7 +1917,7 @@ class EcadProject {
             optional: true,
           ).map(TerminalStrip.fromJson).toList(),
       mountingLayouts: rawLayouts.map(MountingLayout.fromJson).toList(),
-    );
+    ).normalizeBlockNumbers();
   }
 }
 
