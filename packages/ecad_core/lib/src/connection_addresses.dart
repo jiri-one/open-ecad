@@ -18,8 +18,11 @@ final class _Address {
   final String id, natural;
   final String? qualifier;
   late final String text;
-  final refs = <(Sheet, WireEndpoint)>[];
+  final refs = <(String, WireEndpoint)>[];
 }
+
+typedef _AddressHit =
+    ({_Address owner, String text, String sheetId, WireEndpoint ref});
 
 final class PhysicalPoint {
   PhysicalPoint._(String terminalId, String? sideId, this._label)
@@ -50,7 +53,8 @@ final class ConnectionAddresses {
   final _endpoints = <WireEndpoint, _Address>{};
   final _issued = <String, _Address>{};
   final _portOwners = <String, List<_Address>>{};
-  final _shortOwners = <String, _Address?>{};
+  final _aliases = <String, List<_AddressHit>>{};
+  final _markerAliases = <String, List<_AddressHit>>{};
   final _short = <_Address, (StructureContext, String)>{};
 
   Iterable<PhysicalPoint> sides(String id) => _sides[id]!.values;
@@ -63,42 +67,47 @@ final class ConnectionAddresses {
   String stripLabel(TerminalStrip strip) => _strips[strip.id]!.text;
   String terminalNumber(String id) => _numbers[id]!.text;
 
-  String? relativePort(TerminalRef ref, StructureContext context) {
+  String? relativePort(TerminalRef ref, Sheet source) {
     final owner = _endpoints[ref];
     if (owner == null) return null;
     final short = _short[owner];
-    if (short != null &&
-        short.$1 == context &&
-        _shortOwners[_portKey(short.$2)] == owner) {
-      return short.$2;
+    if (short != null && short.$1 == source.structure) {
+      final hit = _lookup(short.$2, source.id, forNet: true).singleOrNull;
+      if (hit?.ref == ref) return short.$2;
     }
     return owner.text;
   }
 
-  void _registerShort(ContactOccurrence site, _Address address) {
-    final context = site.sheet.structure;
-    if (context.isEmpty) return;
-    final c = _resolver.components[site.device.componentId]!;
-    final owner = _resolver.contextFor(c);
-    if (owner != context) return;
-    final prefix = printedText(owner.prefix);
+  void _registerAliases(ContactOccurrence site, _Address address) {
+    final (:sheet, :device, :port) = site;
+    final c = _resolver.components[device.componentId]!;
+    final context = _resolver.contextFor(c);
+    final base = _devices[port.node.terminalId]!;
+    void add(String text, _Address owner) {
+      for (final form in {text, csvCellText(text)}) {
+        final key = _portKey(form);
+        if (_issued.containsKey(printedTextKey(form)) ||
+            _portOwners.containsKey(key))
+          continue;
+        (_aliases[key] ??= []).add((
+          owner: owner,
+          text: form,
+          sheetId: sheet.id,
+          ref: port.ref,
+        ));
+      }
+    }
+
+    final byId = '$base:${port.ref.portId}';
+    if (byId != address.text) add(byId, address);
+    if (context.isEmpty || context != sheet.structure) return;
+    final prefix = printedText(context.prefix);
     if (prefix.isEmpty || !address.text.startsWith(prefix)) return;
-    final text = address.text.substring(prefix.length);
-    final forms = {text, csvCellText(text)};
-    // Even an unplaced port reserves its full address.
-    if (forms.any(
-      (form) =>
-          _issued.containsKey(printedTextKey(form)) ||
-          _portOwners.containsKey(_portKey(form)),
-    ))
-      return;
-    _short[address] = (context, text);
-    for (final form in forms) {
-      _shortOwners.update(
-        _portKey(form),
-        (known) => known == address ? address : null,
-        ifAbsent: () => address,
-      );
+    final short = address.text.substring(prefix.length);
+    _short[address] = (context, short);
+    add(short, address);
+    if (byId != address.text && byId.startsWith(prefix)) {
+      add(byId.substring(prefix.length), address);
     }
   }
 
@@ -107,30 +116,13 @@ final class ConnectionAddresses {
   Iterable<({String text, Sheet sheet, WireEndpoint ref})> occurrences(
     String text,
   ) sync* {
-    final key = printedTextKey(text);
-    for (final MapEntry(key: address, value: name) in _owners(text).entries) {
-      final csv = csvCellText(name);
-      final label = printedTextKey(csv) == key ? csv : name;
-      for (final (sheet, ref) in address.refs) {
-        yield (text: label, sheet: sheet, ref: ref);
-      }
+    for (final hit in _lookup(text, null)) {
+      yield (
+        text: hit.text,
+        sheet: _resolver.requireSheet(hit.sheetId),
+        ref: hit.ref,
+      );
     }
-  }
-
-  Map<_Address, String> _owners(String text, {bool includeShort = true}) {
-    final owners = <_Address, String>{};
-    for (final owner in _globalOwners(text)) {
-      owners[owner] = owner.text;
-    }
-    if (includeShort) {
-      final short = _shortOwners[_portKey(text)];
-      if (short != null) owners[short] = _short[short]!.$2;
-    }
-    for (final tier
-        in _tiers[printedTextKey(text)]?.values ?? const <_Address>[]) {
-      owners[tier] = terminalNumber(tier.id);
-    }
-    return owners;
   }
 
   static final _dashes = RegExp(r'^-+');
@@ -151,86 +143,86 @@ final class ConnectionAddresses {
     return exact.isEmpty ? aliases : exact;
   }
 
+  Iterable<_AddressHit> _candidates(String text) sync* {
+    final key = printedTextKey(text);
+    final owners = <_Address, String>{
+      for (final owner in _globalOwners(text)) owner: owner.text,
+      for (final tier in _tiers[key]?.values ?? const <_Address>[])
+        tier: terminalNumber(tier.id),
+    };
+    // An unplaced or excluded owner still reserves its full printed address.
+    if (owners.isNotEmpty) {
+      for (final MapEntry(key: owner, value: name) in owners.entries) {
+        final csv = csvCellText(name);
+        final label = printedTextKey(csv) == key ? csv : name;
+        for (final (sheetId, ref) in owner.refs) {
+          yield (owner: owner, text: label, sheetId: sheetId, ref: ref);
+        }
+      }
+      return;
+    }
+    yield* _aliases[_portKey(text)] ?? const [];
+    yield* _markerAliases[_labelKey(text)] ?? const [];
+  }
+
+  List<_AddressHit> _lookup(
+    String text,
+    String? sheetId, {
+    String? stripId,
+    bool forNet = false,
+    bool localOnly = false,
+  }) {
+    final local = <WireEndpoint, _AddressHit>{};
+    final remote = <WireEndpoint, _AddressHit>{};
+    final source = sheetId == null ? null : _resolver.requireSheet(sheetId);
+    late final linked = {
+      for (final marker in source!.continuations)
+        for (final target in _resolver.continuations.drawingTargets(marker))
+          target.sheet.id,
+    };
+    for (final hit in _candidates(text)) {
+      final sheet = _resolver.requireSheet(hit.sheetId);
+      if (forNet && !_resolver.project.analyses(sheet)) continue;
+      final ref = hit.ref;
+      if (stripId != null &&
+          (ref is! TerminalRef ||
+              _resolver
+                      .components[sheet.deviceById(ref.deviceId)?.componentId]
+                      ?.terminal
+                      ?.stripId !=
+                  stripId))
+        continue;
+      if (source == null || source.id == hit.sheetId) {
+        local[ref] = hit;
+      } else if (!localOnly &&
+          (hit.text == hit.owner.text || _short[hit.owner]?.$2 == hit.text)) {
+        remote[ref] = hit;
+      }
+    }
+    if (local.isNotEmpty || remote.isEmpty) return local.values.toList();
+    // Only a continuation can introduce a remote printed address on this sheet.
+    return remote.values.any((hit) => linked.contains(hit.sheetId))
+        ? remote.values.toList()
+        : const [];
+  }
+
   Set<WireEndpoint> _matching(
     String text,
     String? sheetId,
     String? stripId,
     bool forNet,
+    bool localOnly,
   ) {
-    final project = _resolver.project;
-    final target = _portKey(text);
-    final owners = _owners(text, includeShort: sheetId == null);
-    bool onStrip(Sheet sheet, WireEndpoint ref) =>
-        stripId == null ||
-        ref is TerminalRef &&
-            _resolver
-                    .components[sheet.deviceById(ref.deviceId)?.componentId]
-                    ?.terminal
-                    ?.stripId ==
-                stripId;
-    Set<WireEndpoint> resolve(Iterable<_Address> owners) {
-      final matches = <WireEndpoint>{};
-      var candidates = 0;
-      for (final owner in owners) {
-        final before = matches.length;
-        for (final (sheet, ref) in owner.refs) {
-          if ((sheetId == null || sheet.id == sheetId) &&
-              (!forNet || project.analyses(sheet)) &&
-              onStrip(sheet, ref)) {
-            matches.add(ref);
-          }
-        }
-        if (matches.length > before || sheetId == null && stripId == null) {
-          candidates++;
-        }
-      }
-      if (candidates > 1) throw AmbiguousPort(text, matches);
-      return matches;
-    }
-
-    // An unplaced or excluded owner still reserves its full printed address.
-    if (owners.isNotEmpty) return resolve(owners.keys);
-    final markerLabel = _labelKey(text);
-    final matches = <WireEndpoint>{};
-    for (final sheet
-        in sheetId == null
-            ? project.pages
-            : [_resolver.requireSheet(sheetId)]) {
-      if (forNet && !project.analyses(sheet)) continue;
-      for (final device in sheet.devices) {
-        if (device.mode != OccurrenceMode.wiring) continue;
-        final c = _resolver.components[device.componentId]!;
-        if (stripId != null && c.terminal?.stripId != stripId) continue;
-        final names = {
-          _resolver.fullDesignation(c, functionId: device.functionId),
-          _resolver.relativeDesignation(
-            c,
-            sheet.structure,
-            functionId: device.functionId,
-          ),
-        };
-        for (final p in _resolver.ports(device)) {
-          if (names.any(
-            (name) =>
-                _portKey('$name:${p.label}') == target ||
-                _portKey('$name:${p.ref.portId}') == target,
-          )) {
-            matches.add(p.ref);
-          }
-        }
-      }
-      if (stripId != null) continue;
-      for (final marker in sheet.continuations) {
-        final address = _links[marker.linkId];
-        if (address != null &&
-            (_labelKey(_resolver.links[marker.linkId]!.label) == markerLabel ||
-                _labelKey(address.text) == markerLabel)) {
-          matches.add(ContinuationRef(markerId: marker.id));
-        }
-      }
-    }
-    final short = _shortOwners[target];
-    if (matches.isEmpty && short != null) return resolve([short]);
+    final hits = _lookup(
+      text,
+      sheetId,
+      stripId: stripId,
+      forNet: forNet,
+      localOnly: localOnly,
+    );
+    final matches = hits.map((hit) => hit.ref).toSet();
+    if (hits.any((hit) => hit.owner != hits.first.owner))
+      throw AmbiguousPort(text, matches);
     return matches;
   }
 
@@ -315,7 +307,16 @@ final class ConnectionAddresses {
         final a = _links[marker.linkId];
         if (a == null) continue;
         final ref = ContinuationRef(markerId: marker.id);
-        a.refs.add((sheet, ref));
+        a.refs.add((sheet.id, ref));
+        final label = _resolver.links[marker.linkId]!.label;
+        for (final key in {_labelKey(label), _labelKey(a.natural)}) {
+          (_markerAliases[key] ??= []).add((
+            owner: a,
+            text: label,
+            sheetId: sheet.id,
+            ref: ref,
+          ));
+        }
         _endpoints[ref] = a;
       }
       if (sheet.corners.isNotEmpty) {
@@ -334,7 +335,7 @@ final class ConnectionAddresses {
               'corner:${ref.orderKey}',
               '${kind.render(language)} (${corner.id}:$arm)',
             );
-            a.refs.add((sheet, ref));
+            a.refs.add((sheet.id, ref));
             _endpoints[ref] = a;
             other.add(a);
           }
@@ -493,9 +494,9 @@ final class ConnectionAddresses {
       final address = _ports[port.ref]!._assigned;
       _endpoints[port.ref] = address;
       if (port.connectable) {
-        final site = (occurrence.sheet, port.ref);
+        final site = (occurrence.sheet.id, port.ref);
         address.refs.add(site);
-        _registerShort(occurrence, address);
+        _registerAliases(occurrence, address);
         final terminal = _terminals[port.node.terminalId]!;
         if (!identical(terminal, address)) terminal.refs.add(site);
         final c = _resolver.components[occurrence.device.componentId]!;

@@ -336,8 +336,16 @@ class _CommandBuilder {
     }
     final resolver = ProjectResolver(_snapshot);
     final current = resolver.sheets[sheet.id]!;
-    final from = resolver.endpointByDesignation(sheet.id, target.$1),
-        to = resolver.endpointByDesignation(sheet.id, target.$2);
+    final from = resolver.endpointByDesignation(
+          sheet.id,
+          target.$1,
+          localOnly: true,
+        ),
+        to = resolver.endpointByDesignation(
+          sheet.id,
+          target.$2,
+          localOnly: true,
+        );
     final cut = placement.insertIntoWire(
       resolver,
       current,
@@ -467,8 +475,8 @@ class _CommandBuilder {
   void connect(String from, String to, List<Vec2> via) {
     final current = _snapshot;
     final resolver = ProjectResolver(current);
-    final a = resolver.endpointByDesignation(sheet.id, from);
-    final b = resolver.endpointByDesignation(sheet.id, to);
+    final a = resolver.endpointByDesignation(sheet.id, from, localOnly: true);
+    final b = resolver.endpointByDesignation(sheet.id, to, localOnly: true);
     final index = ConnectivityIndex.forEditing(current);
     final first = index.portNodes[a]!, second = index.portNodes[b]!;
     final left = _describeNet(index, resolver, first);

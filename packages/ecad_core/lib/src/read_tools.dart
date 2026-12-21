@@ -463,6 +463,7 @@ class ProjectReadTools {
                 _resolver.components[node.componentId]?.terminal?.stripId !=
                     stripId) ||
             (sheet != null &&
+                args['endpoint'] != null &&
                 !SheetRouting(sheet).ports.containsKey(endpoint))) {
           rows = const [];
         } else {

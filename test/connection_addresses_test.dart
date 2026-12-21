@@ -85,7 +85,12 @@ void _roundTrip(EcadProject p, bool collision) {
         r'<text data-continuation="marker_first"[^>]*>([^<]+)</text>',
       ).firstMatch(svg)![1]!;
   expect(short, collision ? '=A-XA:1' : '-XA:1');
-  check(short, p.sheetById('first')!.wires.single.to);
+  final landing = p.sheetById('first')!.wires.single.to;
+  check(short, landing);
+  expect(
+    tools.call('get_net', {'sheetId': 'source', 'designation': short})['items'],
+    tools.call('get_net', {'endpoint': landing.toJson()})['items'],
+  );
   final checked = <String>{};
   for (final kind in BomReportKind.wiringReports) {
     for (final row in _csvRows(p, kind)) {
@@ -157,6 +162,73 @@ void main() {
     expect(svg() == before, isTrue);
   }, skip: 'Requires protection of printed content on locked sheets.');
   for (final language in ['cs', 'en']) {
+    test(
+      'a printed reference resolves from the sheet that shows it in $language',
+      () {
+        for (final block in [true, false]) {
+          for (final pin in ['1', 'A1', 'K7']) {
+            final p = localPortShadow(language, pin: pin, block: block);
+            requireValidProject(p);
+            final source = p.pages.last;
+            final landing = p.pages.first.wires.single.to;
+            final local = source.wires.single.to;
+            final resolver = ProjectResolver(p);
+            final tools = ProjectReadTools(p);
+            final svg = ProjectExportService().svg(p, sheetId: source.id);
+            final text =
+                RegExp(
+                  r'<text data-continuation="marker_first"[^>]*>([^<]+)</text>',
+                ).firstMatch(svg)![1]!;
+            expect(text, '=A-XA:$pin');
+            for (final sheetId in [source.id, null]) {
+              expect(resolver.endpointByDesignation(sheetId, text), landing);
+              expect(
+                tools.call('get_net', {
+                  'designation': text,
+                  if (sheetId != null) 'sheetId': sheetId,
+                })['items'],
+                tools.call('get_net', {'endpoint': landing.toJson()})['items'],
+              );
+            }
+            final short = '-XA:$pin';
+            expect(resolver.endpointByDesignation(source.id, short), local);
+            expect(
+              () => tools.call('get_net', {'designation': short}),
+              throwsA(
+                isA<AmbiguousPort>().having(
+                  (e) => e.candidates,
+                  'candidates',
+                  unorderedEquals([local, landing]),
+                ),
+              ),
+            );
+            expect(
+              PropertySearch(short, caseSensitive: true)
+                  .preview(resolver, language)
+                  .matches
+                  .map((m) => m.property.endpoint)
+                  .nonNulls,
+              unorderedEquals([landing, local]),
+            );
+            expect(
+              () => resolver.endpointByDesignation(
+                source.id,
+                text,
+                localOnly: true,
+              ),
+              throwsA(
+                isA<EcadException>().having(
+                  (e) => e.code,
+                  'code',
+                  'invalid_port',
+                ),
+              ),
+            );
+          }
+        }
+      },
+    );
+
     test('SVG and CSV addresses find the same contacts in $language', () {
       for (final (i, label)
           in [

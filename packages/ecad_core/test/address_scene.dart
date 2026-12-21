@@ -218,6 +218,43 @@ EcadProject shortShadow(String language) {
   );
 }
 
+EcadProject localPortShadow(
+  String language, {
+  required String pin,
+  required bool block,
+}) {
+  final base = relativeReference(language, collision: false, block: block);
+  final first = base.components.first, second = base.components.last;
+  Component named(Component c, String name) => c.copyWith(
+    electrical: c.electrical!.copyWith(
+      terminals: [c.electrical!.terminals.single.copyWith(designation: name)],
+    ),
+  );
+  final local = base.pages[1];
+  final source = base.pages.last;
+  return base.copyWith(
+    components: [
+      named(first, pin),
+      named(second, '2').copyWith(
+        reference: ComponentReference(localDesignation: 'XA'),
+        designation: null,
+      ),
+    ],
+    pages: [
+      base.pages.first,
+      source.copyWith(
+        devices: [blockOccurrence(local.devices.single, portId: pin)],
+        continuations: [...source.continuations, ...local.continuations],
+        wires: [
+          local.wires.single.copyWith(
+            to: TerminalRef(deviceId: local.devices.single.id, portId: pin),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 EcadProject printedForms(String language) {
   final tiers = [
     for (final id in ['a', 'b'])

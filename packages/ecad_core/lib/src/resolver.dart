@@ -348,10 +348,17 @@ class ProjectResolver {
     String? sheetId,
     String text, {
     bool forNet = false,
+    bool localOnly = false,
     String? stripId,
   }) {
     if (sheetId != null) requireSheet(sheetId);
-    final matches = addresses._matching(text, sheetId, stripId, forNet);
+    final matches = addresses._matching(
+      text,
+      sheetId,
+      stripId,
+      forNet,
+      localOnly,
+    );
     if (matches.isEmpty) {
       throw EcadException(Msg.portNotOnSheet(text), code: 'invalid_port');
     }
