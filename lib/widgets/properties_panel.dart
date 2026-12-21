@@ -12,6 +12,7 @@ import 'graphic_inspector.dart';
 import 'sheet_types.dart';
 import 'inventory.dart';
 import 'occurrence_dialog.dart';
+import 'component_operations.dart';
 import 'sheet_settings.dart';
 import 'terminal_editor.dart';
 import 'symbol_replacement.dart';
@@ -716,6 +717,16 @@ class _DeviceInspectorState extends State<_DeviceInspector>
     final app = widget.controller, device = widget.device;
     final function = component.electrical!.functionById(device.functionId)!;
     final contacts = app.resolver.contactRows(device);
+    final main = app.resolver.mainOccurrence(component.id);
+    final mountingRow =
+        app.bom.components
+            .where(
+              (r) =>
+                  r.component.id == component.id &&
+                  r.placementId != null &&
+                  r.mountingSheetIds.isNotEmpty,
+            )
+            .firstOrNull;
     bool ready(LocalizedText message) {
       final saved = device.labels.contactImage;
       if (designation.text == initialDesignation &&
@@ -757,6 +768,18 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               : l10n.auxiliaryFunction,
           key: const ValueKey('device-function-role'),
         ),
+        if (main != null &&
+            main.device.id != device.id &&
+            main.device.functionId == device.functionId)
+          TextButton(
+            onPressed: () {
+              if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
+              app.navigateToDevice(main.sheet.id, main.device.id);
+            },
+            child: Text(
+              l10n.mainOccurrenceAt(occurrenceAddress(app.resolver, main)),
+            ),
+          ),
         if (!device.isMainFunction)
           OutlinedButton(
             key: const ValueKey('set-main-function'),
@@ -967,6 +990,22 @@ class _DeviceInspectorState extends State<_DeviceInspector>
           onPressed: () => showOccurrenceDialog(context, app, replace: device),
           child: Text(l10n.assignToAnotherComponentFunction),
         ),
+        if (component.terminal == null)
+          OutlinedButton(
+            onPressed:
+                () => showFunctionTransfer(
+                  context,
+                  app,
+                  component,
+                  functionId: function.id,
+                ),
+            child: Text(l10n.transferFunction),
+          ),
+        if (mountingRow != null)
+          OutlinedButton(
+            onPressed: () => navigateToMounting(context, app, mountingRow),
+            child: Text(l10n.chooseMountingView),
+          ),
         OutlinedButton(
           onPressed:
               () => showOccurrenceDialog(
@@ -1098,6 +1137,11 @@ class _MountingInspectorState extends State<_MountingInspector>
           onPressed: () => editComponent(context, app, component: c),
           child: Text(l10n.componentAndDimensions),
         ),
+        if (app.resolver.canNavigateToComponent(c.id))
+          OutlinedButton(
+            onPressed: () => navigateToComponent(context, app, c.id),
+            child: Text(l10n.chooseSchematicOccurrence),
+          ),
         OutlinedButton(
           onPressed: app.deleteSelection,
           child: Text(l10n.removePhysicalPlacement),

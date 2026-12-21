@@ -382,10 +382,17 @@ Jednoduché staré `X1` a `-X1` rezervují pro automatické číslování v prá
 struktuře totéž číslo. Staré neprůhledné označení se při otevření neparsuje ani
 nepřepisuje. Převod do struktury vyžaduje výslovnou editaci.
 
-Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního zapojovacího
-výskytu, dále podle Y, X a ID kusu. Bez adres v rámečku se sloupec vynechá.
+`DesignationProfile` ukládá verzi, návrh edice, výjimky pro třídy a volbu
+číslování nad maximem. Třída a ochrana patří kusu. Změna profilu, hlavního
+obrázku nebo jeho polohy nepřepisuje označení. Převod písmen vyžaduje samostatný
+náhled. Třídy vycházejí z druhů funkcí katalogu a čekají na schválení.
+
+Náhled `DeviceNumbering` řadí kusy podle listu a sloupce hlavního výskytu,
+dále podle Y, X a ID kusu. Hlavní odkaz se započítá jen při výslovném výběru
+kusu. Bez adres v rámečku se sloupec vynechá.
 `LocalDesignationSequence` přiřazuje čísla v každé struktuře podle písmen.
 Před výpočtem uvolní jen označení vybraných kusů, aby šlo dvě jména vyměnit.
+Při číslování nad maximem zahrne do výchozího maxima i uvolněná označení.
 Samostatný příkaz `RenumberDevices` nese ID projektu, revizi a pro každý
 vybraný kus původní úplný název a výsledný místní kód. Při načtení příkazu
 jádro zopakuje výpočet a odmítne rozdílný výsledek i u kopií téže revize.
@@ -393,6 +400,13 @@ Editor připravuje náhled, validaci i kontrolu velikosti po částech. Ověřen
 výsledek smí použít jen stejný příkaz nad totožným snímkem. Všechny změny
 se zapíšou v jediné transakci. Čítače se neukládají.
 Nástroj MCP `preview_device_numbering` stránkuje změny téhož výpočtu.
+
+`RemoveWholeComponent` a `TransferFunction` platí jednotlivě pro konkrétní
+revizi projektu. Jádro je rozloží na úpravy modelu a listů před kontrolou
+celé transakce. Přenos zachová ID funkce a výskytů a vyžaduje úplné přiřazení
+na volné svorky jiného kusu. Zdrojové svorky mohou dál patřit jiným funkcím.
+Výřez je `PortBlockSpec` s podmnožinou svorek funkce. Při místní úpravě
+se kontroluje i zapojení na ostatních listech s výskyty dotčených kusů.
 
 `ProjectResolver.properties` čte vestavěné vlastnosti z kusu, přiřazeného
 artiklu a jednotlivých výskytů. Hodnota nese typ, jednotku a zdroj. U rozměrů

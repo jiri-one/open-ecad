@@ -161,8 +161,8 @@ class _CommandBuilder {
               (s) =>
                   s.reference.context.key == sheet.structure.key &&
                   (localDesignation == null ||
-                      referenceKey(s.reference.localDesignation) ==
-                          referenceKey(localDesignation)),
+                      designationKey(s.reference.localDesignation) ==
+                          designationKey(localDesignation)),
             )
             .firstOrNull;
     if (existing != null) return existing;
@@ -386,7 +386,10 @@ class _CommandBuilder {
                   nextLocalDesignation(
                     _snapshot,
                     sheet.structure,
-                    SymbolCatalog.definitionFor(kind).prefix,
+                    _project.designationProfile.prefix(
+                      kind.function,
+                      SymbolCatalog.definitionFor(kind).prefix,
+                    ),
                   ),
               position: position,
               description: [

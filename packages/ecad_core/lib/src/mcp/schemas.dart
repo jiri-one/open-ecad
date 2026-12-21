@@ -1004,13 +1004,15 @@ final tools = {
     ),
     Tool(
       'preview_device_numbering',
-      'Preview changed designations in drawing order. Limit by the main occurrence sheet or selected component IDs. Number each structure and letter prefix separately.',
+      'Preview changed designations in drawing order by structure and letters. Select componentIds explicitly for reference-only mains. Protected and locked components are excluded. convertProfile applies saved class overrides. aboveMaximum defaults to the project preference.',
       optional: {
         'sheetId': _lookupId,
         'componentIds': _distinctIds(
           ProjectLimits.maxComponents,
           Msg.invalidNumberingSelection,
         ),
+        'convertProfile': _flag,
+        'aboveMaximum': _flag,
         'start': _numberingValue,
         'step': _numberingValue,
       },

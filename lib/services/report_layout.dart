@@ -105,19 +105,29 @@ class ReportNavigationLink {
   final DeviceOccurrence target;
 }
 
+typedef ReportComponentLink = ({Rect bounds, String componentId});
+
+Iterable<ReportComponentLink> reportComponentLinks(
+  ReportLayout layout,
+  ReportPage page,
+) sync* {
+  if (layout.data.spec.kind != BomReportKind.components) return;
+  for (final fragment in page.rowFragments) {
+    if (layout.data.rows[fragment.rowIndex].componentIds case [final id]) {
+      yield (bounds: fragment.referenceBounds, componentId: id);
+    }
+  }
+}
+
 List<ReportNavigationLink> layoutReportNavigationLinks(
   ProjectResolver resolver,
   ReportLayout layout,
   ReportPage page,
-) {
-  if (layout.data.spec.kind != BomReportKind.components) return const [];
-  return [
-    for (final fragment in page.rowFragments)
-      if (layout.data.rows[fragment.rowIndex].componentIds case [final id])
-        if (resolver.schematicOccurrence(id) case final target?)
-          ReportNavigationLink(fragment.referenceBounds, target),
-  ];
-}
+) => [
+  for (final link in reportComponentLinks(layout, page))
+    if (resolver.schematicOccurrence(link.componentId) case final target?)
+      ReportNavigationLink(link.bounds, target),
+];
 
 final _reportPages = <String, List<ReportPage>>{};
 ExportFonts? _reportFonts;

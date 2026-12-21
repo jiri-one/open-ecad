@@ -1986,6 +1986,7 @@ class EditorController extends ChangeNotifier {
     }
     final copy = source.copyWith(
       id: newId('component'),
+      designationProtected: false,
       designation: null,
       reference:
           terminal == null && source.designation != null
@@ -1994,7 +1995,10 @@ class EditorController extends ChangeNotifier {
                 localDesignation: nextLocalDesignation(
                   project,
                   sheet.structure,
-                  prefix,
+                  project.designationProfile.prefix(
+                    source.designationClass,
+                    prefix,
+                  ),
                 ),
               )
               : null,
@@ -2309,6 +2313,8 @@ class EditorController extends ChangeNotifier {
     Component component, {
     String? functionId,
     DeviceKind? kind,
+    Map<String, String>? bindings,
+    Set<String>? blockTerminals,
     Vec2? position,
     OccurrenceMode mode = OccurrenceMode.wiring,
     String? sheetId,
@@ -2337,12 +2343,14 @@ class EditorController extends ChangeNotifier {
           component.electrical!.functionById(functionId)?.symbolKind ??
           DeviceKind.terminal;
       if (project.pages.any(
-        (s) => s.devices.any(
-          (d) =>
-              d.componentId == component.id &&
-              d.functionId == functionId &&
-              d.mode == OccurrenceMode.wiring,
-        ),
+        (s) =>
+            project.analyses(s) &&
+            s.devices.any(
+              (d) =>
+                  d.componentId == component.id &&
+                  d.functionId == functionId &&
+                  d.mode == OccurrenceMode.wiring,
+            ),
       )) {
         mode = OccurrenceMode.reference;
       }
@@ -2430,16 +2438,27 @@ class EditorController extends ChangeNotifier {
           sides: terminalSides,
         );
       } else if (kind == null) {
+        final ids =
+            function.terminalIds
+                .where((id) => blockTerminals?.contains(id) ?? true)
+                .toList();
+        if (blockTerminals != null &&
+            (blockTerminals.length != ids.length ||
+                ids.isEmpty && function.terminalIds.isNotEmpty)) {
+          _setStatus(() => Msg.invalidBlockSelection.render());
+          notifyListeners();
+          return false;
+        }
         symbol = PortBlockSpec(
           width: 160,
-          height: (function.terminalIds.length * 28.0 + 28).clamp(120, 1200),
+          height: (ids.length * 28.0 + 28).clamp(120, 1200),
           ports: [
-            for (final (i, id) in function.terminalIds.indexed)
+            for (final (i, id) in ids.indexed)
               BlockPort(
                 id: newId('port'),
                 terminalId: id,
                 side: PortSide.left,
-                fraction: (i + 1) / (function.terminalIds.length + 1),
+                fraction: (i + 1) / (ids.length + 1),
               ),
           ],
         );
@@ -2452,13 +2471,13 @@ class EditorController extends ChangeNotifier {
           notifyListeners();
           return false;
         }
-        symbol = BuiltinSymbolSpec(
-          kind: kind,
-          bindings: {
-            for (final (i, p) in ports.indexed)
-              p.id: function.terminalIds[definition.isFeedthrough ? 0 : i],
-          },
-        );
+        try {
+          symbol = occurrenceSymbol(function, kind, bindings);
+        } on EcadException catch (error) {
+          _setStatus(() => error.message);
+          notifyListeners();
+          return false;
+        }
       }
     }
     var device = Device(

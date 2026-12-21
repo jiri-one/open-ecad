@@ -258,7 +258,7 @@ projektů. U strukturálně platného projektu můžete použít i tyto nástroj
 | Kam vede vodič? | Nástroj `list_physical_connections` s parametrem `wireId` vypíše celou trasu na listu po jednotlivých vodičích. Řádky se stejným `firstWireId` patří k sobě. Pořadí udává `stepIndex` od nuly. Při rozvětvení vrátí `list_connection_targets` první vývody a pokračovací značky na obou stranách vybraného vodiče. |
 | Odkud pochází vlastnost vedení? | Ve výstupu `get_sheet`, `list_net_wires` a `list_physical_connections` najdete u každého údaje v `propertySources` zdrojový list, vodič a hodnotu. Při nevyřešeném rozporu výpis uvede dva zdroje a výslednou hodnotu vynechá. Nástroj `get_sheet` vrátí i místní nastavení. |
 | Jaká čísla dostanou vodiče v této řadě? | `preview_wire_numbering` vrátí jeden řádek na fyzický spoj. Volitelně zadejte `start`, `step`, `prefix`, `digits`, `fixed` a `reserved`. Filtr `sheetId` a stránkování se použijí až po očíslování. |
-| Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. |
+| Co by změnilo přečíslování? | `preview_device_numbering` vrátí původní a navržená úplná označení bez zápisu. Volitelně zadejte `sheetId`, `componentIds`, `start` a `step`. Volba `convertProfile: true` použije výjimky pro třídy a `aboveMaximum` přepíše volbu číslování z projektu. Kus s hlavním výskytem jen jako odkaz vyberte výslovně podle ID. |
 | Jaké značky lze použít? | `list_symbols` zná filtr `usedOnly` a knihovní klíč `key`. Pro společné náhrady zadejte v `list_symbol_replacements` hodnoty `sheetId` a `deviceIds`. Vrácené `kind` použijte v příkazu CLI `replaceSymbols` s poli `sheetId`, `ids` a jedinečnou předponou `wirePrefix` pro nové vodiče. |
 | Kam spoj pokračuje? | V `list_continuations` zadejte `linkId` pro celou síť nebo `fromMarkerId` pro protějšky konkrétní značky. |
 | Jak najdu samostatně zkopírovaný kontakt? | V odpovědi `list_components` má `auxiliaryOnly: true` a chybí mu `rowKey`, dokud nedostane artikl. |
@@ -321,8 +321,10 @@ zobrazí jen značky použité v projektu a počty jejich výskytů na všech li
 
 Vyberte na listu jeden nebo více přístrojů a ve **Vlastnostech** zvolte
 **Vyměnit značku…**. Nabídka obsahuje slučitelné značky se stejným počtem
-připojovacích bodů. Kus, funkce i označení vývodů zůstanou stejné. Vodiče
-a popisky přejdou na připojovací body ve stejném pořadí. Pokud vývody přestanou
+připojovacích bodů. Zkontrolujte přiřazení vývodů ke svorkám. Ve výchozím
+stavu se změní jen obrázek. Volba **Změnit i typ funkce na kusu** ukáže
+přiřazení napříč listy a zachová ID funkce i svorek. Vodiče a popisky
+přejdou na přiřazené vývody. Pokud vývody přestanou
 ležet proti sobě, editor uloží původní automatický spoj jako vodič. Výměnu,
 která by vytvořila další spoj nebo zablokovala trasu, editor odmítne.
 Celou výměnu můžete vrátit jedním krokem zpět.
@@ -543,9 +545,9 @@ Najetím na přístroj ve schématu nebo výstavbě zobrazíte jeho označení, 
 a dostupné údaje artiklu. Při kreslení a tažení se bublina skryje. Vlastnosti
 přístroje otevřete dvojklikem nebo klávesou **F4** po výběru přístroje.
 
-Jedno zobrazení komponenty ve schématu je její hlavní funkcí, ostatní jsou
-vedlejší funkce. V panelu vlastností můžete zvolit **Nastavit jako hlavní
-funkci**. Bez výslovné volby má zapojovací zobrazení přednost před referenčním.
+V panelu vlastností zvolte **Nastavit jako hlavní funkci**. Cílem odkazů
+se stane konkrétní obrázek. Ostatní zobrazení téže funkce ukážou, kde je
+hlavní výskyt. Bez výslovné volby má zapojovací zobrazení přednost před referenčním.
 V každé skupině rozhoduje pořadí funkcí v definici komponenty (u relé nejprve
 cívka) a poté ID přístroje. Volba nemění režim zobrazení ani počet kusů
 v kusovníku.
@@ -557,13 +559,46 @@ vycentruje konkrétní zobrazení a vybere ho při zachovaném přiblížení. P
 na něj můžete i z panelu vlastností. Shodné označení různých kusů ani grafika
 importovaná z PDF odkazy nevytvoří.
 
+**Ctrl + kliknutí** na umístění v montáži nebo na označení ve výkazu kusů
+otevře zvolený hlavní nebo jediný zapojovací výskyt na vyhodnocovaném listu.
+Koncepty zůstávají v seznamu cílů. Při více možnostech
+vyberte funkci a list. Volba **Ukázat v montáži** ve vlastnostech značky
+zvýrazní umístění kusu. Pokud ho ukazuje více pohledů, vyberte jeden z nich.
+
+Smazáním značky zmizí i její vodiče, kus s funkcemi, artiklem a montáží zůstane.
+Na kartě **Přístroje** volba **Smazat celý kus** před potvrzením vypíše
+dotčené listy, vodiče, montážní umístění, počet funkcí a přiřazený artikl.
+Stejné potvrzení vyžaduje i odstranění nepoužitého kusu. Nejdříve vyřešte závislosti.
+Jediný krok Zpět vše obnoví. Volba **Přenést celou funkci** přesune na jiný
+kus všechny její výskyty. Každou svorku přiřaďte výslovně. Zapojené svorky
+nebo nejednoznačné přiřazení přenos zablokují.
+
+V nabídce **Přístroje → Neumístěné funkce** najdete funkce bez obrázku,
+jen s odkazem nebo jen v konceptu. Šablony a rezervy lze přidat do seznamu.
+Výběr funkce předvolí katalogovou značku. Jiná značka může vyžadovat výslovné
+přiřazení vývodů i při shodě počtu. U obecného bloku vyberte část svorek
+pro výřez. Každou svorku zapojte na jediném místě. Svorky přidávejte v celém
+poli nebo v nové funkci. Kopírováním vznikne nový kus. Pro sdílení původního
+kusu vložte další výskyt.
+
 Na kartě **Přístroje** zvolte **Přečíslovat přístroje**. Náhled řadí kusy
 podle listu, sloupce rámečku a polohy hlavní funkce. První číslo a krok platí
 pro každou řadu písmen v každé struktuře zvlášť. Zrušením výběru u přístroje
-mu ponecháte jeho označení. Náhled lze omezit na aktuální list. Nabízí jen
-strukturované kódy jako `K7` s hlavním výskytem v zapojení. Doslovná označení,
-čísla s úvodními nulami, svorky a přístroje se zamčeným výskytem zůstanou
-beze změny. Volbu **Použít změny** vrátíte jediným krokem Zpět.
+mu ponecháte jeho označení. Náhled lze omezit na aktuální list. Výchozí volba
+doplňuje mezery, můžete také začít nad dosavadním maximem každé řady.
+Nabízejí se jen strukturované kódy jako `K7`. Kus s hlavním výskytem pouze
+jako odkaz zaškrtněte výslovně. Chráněné kusy a kusy s libovolným zamčeným
+výskytem nebo montážním pohledem zůstanou beze změny. Volbu **Použít změny**
+vrátíte jediným krokem Zpět. Po úpravě, Zpět či Znovu otevřete náhled znovu.
+
+Tlačítkem nastavení vedle volby **Přečíslovat přístroje** uložíte projektový
+profil. Edice normy a číselník tříd jsou návrhy ke schválení. Nové kusy
+standardně dostanou písmena z katalogu. Výjimky pro třídy platí pro nová
+vložení. Pro převod stávajících označení zapněte příslušnou volbu v náhledu
+a změny potvrďte. Třídu a ochranu označení nastavte na kusu. Vedlejší kontakt
+třídu nezmění. Ochrana platí pro přečíslování a při kopírování zůstává
+jen na původním kusu. V jedné struktuře rezervují `-K1` a `-k001` stejné
+číslo. Na výkresu zůstává původní zápis označení.
 
 ## Vlastnosti a popisy přístrojů
 

@@ -925,7 +925,6 @@ abstract final class Msg {
   static CoreText fileErrorAt(String path) =>
       CoreText._('fileErrorAt', {'path': path});
   static const genericBlock = CoreText._('genericBlock');
-  static const functionNameConflict = CoreText._('functionNameConflict');
   static const invalidUsage = CoreText._('invalidUsage');
   static CoreText portNotOnSheet(String text) =>
       CoreText._('portNotOnSheet', {'text': text});
@@ -1307,6 +1306,34 @@ abstract final class Msg {
   static CoreText invalidCableGland(String id) =>
       CoreText._('invalidCableGland', {'id': id});
   static const pc = CoreText._('pc');
+  static const schemaDesignationProfile = CoreText._(
+    'schemaDesignationProfile',
+  );
+  static const invalidDesignationProfile = CoreText._(
+    'invalidDesignationProfile',
+  );
+  static CoreText sharedFunctionTerminal(
+    String first,
+    String second,
+    String terminalId,
+  ) => CoreText._('sharedFunctionTerminal', {
+    'first': first,
+    'second': second,
+    'terminalId': terminalId,
+  });
+  static CoreText cutoutTerminalConnected(String terminalId, String deviceId) =>
+      CoreText._('cutoutTerminalConnected', {
+        'terminalId': terminalId,
+        'deviceId': deviceId,
+      });
+  static const invalidBlockSelection = CoreText._('invalidBlockSelection');
+  static const explicitPortMapping = CoreText._('explicitPortMapping');
+  static const componentEditInvalid = CoreText._('componentEditInvalid');
+  static const componentRemovalBlocked = CoreText._('componentRemovalBlocked');
+  static const functionTransferInvalid = CoreText._('functionTransferInvalid');
+  static const functionTransferConnected = CoreText._(
+    'functionTransferConnected',
+  );
 }
 
 const _messages = {
@@ -1902,8 +1929,6 @@ const _messages = {
     'calendarDate': "{day}. {month}. {year}",
     'fileErrorAt': "Operace se souborem selhala ({path}).",
     'genericBlock': "Obecný blok",
-    'functionNameConflict':
-        "Zadejte vlastní název funkce, nebo použijte název značky.",
     'invalidUsage':
         "Neplatný příkaz nebo parametry. Nápovědu zobrazíte volbou --help.",
     'portNotOnSheet': "Vývod „{text}“ na listu neexistuje.",
@@ -2231,6 +2256,23 @@ const _messages = {
     'invalidCableGland':
         "Pro průchodku vyberte jeden kus instalovaného materiálu. Zkontrolujte položku „{id}“.",
     'pc': "ks",
+    'schemaDesignationProfile': "profil označování",
+    'invalidDesignationProfile':
+        "Použijte podporovanou verzi návrhu profilu a pro každou třídu jedno až šestnáct písmen A–Z.",
+    'sharedFunctionTerminal':
+        "Funkce {first} a {second} sdílejí svorku {terminalId}.",
+    'cutoutTerminalConnected':
+        "Svorka {terminalId} už je zapojená na výskytu {deviceId}. Zapojte ji jen na jednom místě.",
+    'invalidBlockSelection': "Vyberte alespoň jednu ze svorek této funkce.",
+    'explicitPortMapping': "Přiřaďte každému vývodu jinou svorku této funkce.",
+    'componentEditInvalid':
+        "Vyberte platný kus a potvrďte tuto operaci samostatně.",
+    'componentRemovalBlocked':
+        "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
+    'functionTransferInvalid':
+        "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
+    'functionTransferConnected':
+        "Před přenosem funkce odpojte zdrojové i cílové svorky.",
   },
   'en': {
     'mcpUnavailable':
@@ -2829,8 +2871,6 @@ const _messages = {
     'calendarDate': "{day}/{month}/{year}",
     'fileErrorAt': "File operation failed ({path}).",
     'genericBlock': "Generic block",
-    'functionNameConflict':
-        "Choose either a custom function name or the symbol name.",
     'invalidUsage': "Invalid command or arguments. Use --help for usage.",
     'portNotOnSheet': "Port “{text}” does not exist on the sheet.",
     'ambiguousPort':
@@ -3154,6 +3194,25 @@ const _messages = {
     'invalidCableGland':
         "The gland must refer to one installed piece of material. Check item “{id}”.",
     'pc': "pc",
+    'schemaDesignationProfile': "designation profile",
+    'invalidDesignationProfile':
+        "Use the supported draft profile version and one to sixteen letters A–Z for each class.",
+    'sharedFunctionTerminal':
+        "Functions {first} and {second} share terminal {terminalId}.",
+    'cutoutTerminalConnected':
+        "Terminal {terminalId} is already wired at occurrence {deviceId}. Connect it in only one place.",
+    'invalidBlockSelection':
+        "Choose a non-empty subset of the function’s terminals.",
+    'explicitPortMapping':
+        "Map each port to a distinct terminal of this function.",
+    'componentEditInvalid':
+        "Choose a valid component and confirm this operation separately.",
+    'componentRemovalBlocked':
+        "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
+    'functionTransferInvalid':
+        "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
+    'functionTransferConnected':
+        "Disconnect the source and destination terminals before transferring the function.",
   },
 };
 const _symbols = {

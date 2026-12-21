@@ -3311,7 +3311,7 @@
   "devicesRenumbered": "Devices renumbered",
   "numberingOutdated": "The project changed. Reopen the numbering preview.",
   "deviceNumberingHint": "Numbering restarts for each structure and letter prefix. Clear a checkbox to keep that device’s current designation.",
-  "noNumberedDevices": "No devices in this scope can be renumbered. Each needs a structured designation such as K1, a main wiring occurrence and unlocked sheets for all occurrences.",
+  "noNumberedDevices": "No devices in this selection can be renumbered.",
   "sheetNumbers": "Sheet numbering…",
   "sheetNumbersChanged": "Sheets renumbered",
   "sheetSeparator": "Section and sheet separator",
@@ -3576,6 +3576,130 @@
       "size": {
         "type": "num",
         "format": "decimalPattern"
+      }
+    }
+  },
+  "protectedDesignationNotice": "The designation {name} is protected against renumbering.",
+  "@protectedDesignationNotice": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removedFunctionCount": "Number of functions to remove: {count}",
+  "@removedFunctionCount": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "removedArticleAssignment": "The assignment to article {name} will be removed.",
+  "@removedArticleAssignment": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "functionTypePreview": "Function {name} · {before} → {after}",
+  "@functionTypePreview": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "before": {
+        "type": "String"
+      },
+      "after": {
+        "type": "String"
+      }
+    }
+  },
+  "designationProfile": "Designation profile",
+  "designationProfileDraft": "Version {version} · The standard edition and class list are drafts awaiting approval. Saving the profile keeps existing designations.",
+  "@designationProfileDraft": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "designationEdition": "Proposed standard edition (optional)",
+  "designationDefaultLetters": "Leave a class blank to keep the current letters. Exceptions apply to new components. Converting existing designations requires a separate preview.",
+  "designationClass": "Component class for designation",
+  "designationClassUnset": "Keep current letters",
+  "designationProtected": "Protect designation from renumbering",
+  "designationAboveMaximum": "Always start above the highest number in each series",
+  "convertDesignationProfile": "Convert letters using the saved class exceptions",
+  "designationProfileSaved": "Designation profile saved",
+  "numberingReferenceMain": "Main occurrence is a reference. Select explicitly to include.",
+  "unplacedFunctions": "Unplaced functions",
+  "withoutWiringImage": "Without a wiring occurrence",
+  "onlyReferences": "Reference only",
+  "onlyDrafts": "Draft only",
+  "missingDrawing": "No occurrence",
+  "showTemplatesAndSpares": "Include article templates and spares",
+  "unusedFunctionTemplate": "Unused article template",
+  "noUnplacedFunctions": "No functions match this filter.",
+  "blockTerminalSelection": "Terminals shown in this block",
+  "blockCutoutHint": "A cutout can only use existing terminals. Add terminals in a full block or a new function.",
+  "movePortEarlier": "Move port up",
+  "movePortLater": "Move port down",
+  "previewPinMapping": "Port mapping",
+  "changeFunctionType": "Also change the function type on this component",
+  "functionTypeHint": "The function and its terminal IDs stay the same. Check the mapping for every affected occurrence.",
+  "deleteWholeComponent": "Delete entire component",
+  "removeComponentQuestion": "Delete {name} and all its functions? This also removes the occurrences, wiring and mounting placements listed below.",
+  "@removeComponentQuestion": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "removeSheetImpact": "{sheet} · Occurrences {images} · Wires {wires}",
+  "@removeSheetImpact": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      },
+      "images": {
+        "type": "int"
+      },
+      "wires": {
+        "type": "int"
+      }
+    }
+  },
+  "removeLayoutImpact": "Mounting layout · {name}",
+  "@removeLayoutImpact": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "transferFunction": "Transfer entire function",
+  "transferFunctionHint": "All occurrences will move with the function. Assign each terminal explicitly. The source terminals stay with the original component.",
+  "transferTarget": "Destination component",
+  "transferTerminal": "Destination for terminal {name}",
+  "@transferTerminal": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "functionTransferred": "Function transferred",
+  "chooseSchematicOccurrence": "Show on schematic",
+  "chooseMountingView": "Show in mounting layout",
+  "mainOccurrenceAt": "Main occurrence · {address}",
+  "@mainOccurrenceAt": {
+    "placeholders": {
+      "address": {
+        "type": "String"
       }
     }
   }
