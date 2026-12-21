@@ -725,5 +725,9 @@
   "viewFront": "Zepředu",
   "viewRear": "Zezadu",
   "viewDrill": "Vrtací výkres zepředu",
-  "viewRearDrill": "Vrtací výkres zezadu"
+  "viewRearDrill": "Vrtací výkres zezadu",
+  "mountHoleDetail": "Údaj o otvoru {index} se nevešel k otvoru. Rozměry a polohu najdete v přehledu otvorů.",
+  "mountBarDetail": "Popisek přípojnice {index} se nevešel k pásu. Údaje najdete v přehledu přípojnic.",
+  "mountMeasureDetail": "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
+  "mountTightTitle": "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem."
 }

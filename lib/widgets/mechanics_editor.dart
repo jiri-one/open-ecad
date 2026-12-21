@@ -146,18 +146,24 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
     return missing == 0 ? value : l10n.cabinetIncomplete(value, '$missing');
   }
 
-  Widget row(_Detail kind, Object original, String title, String description) =>
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(title),
-        subtitle: Text(description),
-        onTap: () => edit(kind, original),
-        trailing: IconButton(
-          tooltip: l10n.removeMechanic,
-          icon: const Icon(Icons.delete_outline),
-          onPressed: () => remove(original),
-        ),
-      );
+  Widget row(
+    _Detail kind,
+    Object original,
+    String index,
+    String title,
+    String description,
+  ) => ListTile(
+    contentPadding: EdgeInsets.zero,
+    leading: Text(index),
+    title: Text(title),
+    subtitle: Text(description),
+    onTap: () => edit(kind, original),
+    trailing: IconButton(
+      tooltip: l10n.removeMechanic,
+      icon: const Icon(Icons.delete_outline),
+      onPressed: () => remove(original),
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -179,7 +185,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
       ...draft.busbars,
       ...draft.measures,
     ];
-    Widget detail(Object item) {
+    Widget detail(Object item, int index) {
       switch (item) {
         case DrillingPoint h:
           final kind = h.round ? _Detail.round : _Detail.cutout;
@@ -190,6 +196,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
           return row(
             kind,
             h.opening,
+            'H${index + 1}',
             '${kind.label} · $size mm',
             [
               _coordinate(Vec2(h.centerMm.x, h.fromBottomMm)),
@@ -202,6 +209,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
           return row(
             _Detail.bar,
             b,
+            'B${index - draft.openings.length + 1}',
             '${l10n.mechanicalBar} · ${b.conductor}',
             [
               '${_coordinate(b.startMm)} · ${_mm(b.lengthMm)} × ${_mm(b.widthMm)} × ${_quantity(b.thicknessMm, "mm")}',
@@ -218,6 +226,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
           return row(
             _Detail.measure,
             m,
+            'M${index - draft.openings.length - draft.busbars.length + 1}',
             '${l10n.mechanicalMeasure} · ${_mm(m.lengthMm)} mm',
             '${_coordinate(m.fromMm)} – ${_coordinate(m.toMm)}',
           );
@@ -312,7 +321,7 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
             height: 272,
             child: ListView.builder(
               itemCount: details.length,
-              itemBuilder: (context, index) => detail(details[index]),
+              itemBuilder: (context, index) => detail(details[index], index),
             ),
           ),
       ],

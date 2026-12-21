@@ -176,6 +176,14 @@ class _Drawing {
       physical.height,
     );
     if (!clip.isEmpty) _insideOwner(clip, paper, 'paper');
+    for (final c in page.findAllElements('circle')) {
+      final id = c.getAttribute('data-opening');
+      if (id == null) continue;
+      holes[id] = Rect.fromCircle(
+        center: Offset(_number(c, 'cx'), _number(c, 'cy')),
+        radius: _number(c, 'r'),
+      );
+    }
     final clips = <String, Rect>{};
     for (final c in page.findAllElements('clipPath')) {
       final r = c.getElement('rect');
@@ -215,6 +223,16 @@ class _Drawing {
           'component-legend-index',
           'component-legend',
           'rail-label',
+          'opening-side',
+          'opening-label',
+          'opening-index',
+          'opening-legend',
+          'measure-label',
+          'measure-index',
+          'measure-legend',
+          'busbar-label',
+          'busbar-index',
+          'busbar-legend',
         }.contains(kind)) {
           continue;
         }
@@ -315,6 +333,9 @@ class _Drawing {
         final kind = key.name.local.substring(5);
         if (!kind.startsWith('entry-') &&
             !kind.startsWith('component-') &&
+            !kind.startsWith('opening-') &&
+            !kind.startsWith('measure-') &&
+            !kind.startsWith('busbar') &&
             !{
               'designation-leader',
               'rail-reserve',
@@ -334,6 +355,12 @@ class _Drawing {
           );
         }
         expect(d, hasLength(4));
+        if (d[0] == d[2] && d[1] == d[3]) continue;
+        if (kind == 'opening-cutout') {
+          final rect = Rect.fromPoints(Offset(d[0], d[1]), Offset(d[2], d[3]));
+          holes[key.value] = holes[key.value]?.expandToInclude(rect) ?? rect;
+          cutouts.add(key.value);
+        }
         lines.add((
           id: key.value,
           kind: kind,
@@ -352,6 +379,8 @@ class _Drawing {
   final interiors = <String, Rect>{};
   final exclusions = <String, Rect>{};
   final rings = <(String, String), ({Rect ink, double width})>{};
+  final holes = <String, Rect>{};
+  final cutouts = <String>{};
   final texts = <_Text>[];
   final textRows = <_Text>[];
   final lines = <_Stroke>[];
@@ -414,6 +443,19 @@ class _Drawing {
           );
         }
       }
+      for (final hole in holes.entries) {
+        if (t.kind == 'opening-index' &&
+            hole.key == t.id &&
+            hole.value.contains(t.bounds.center)) {
+          _insideOwner(t.bounds, hole.value, reason);
+          continue;
+        }
+        expect(
+          t.bounds.overlaps(hole.value),
+          isFalse,
+          reason: '$reason $t / $hole',
+        );
+      }
       for (final body in bodies.entries) {
         if (body.key == t.id && inside) {
           _insideOwner(ink, interiors[t.id]!, reason);
@@ -455,7 +497,23 @@ class _Drawing {
         isTrue,
         reason: '$reason $line',
       );
-      if (line.kind.endsWith('-leader')) {
+      if (line.kind == 'opening-leader') {
+        final box = holes[line.id]!;
+        if (!cutouts.contains(line.id)) {
+          expect((line.a - box.center).distance, closeTo(box.width / 2, .01));
+        } else {
+          expect(box.inflate(.01).contains(line.a), isTrue);
+        }
+        for (final h in holes.entries) {
+          if (h.key != line.id) {
+            expect(
+              h.value.overlaps(ink),
+              isFalse,
+              reason: '$reason $line / $h',
+            );
+          }
+        }
+      } else if (line.kind.endsWith('-leader')) {
         expect(
           bodies[line.id]!.inflate(.01).contains(line.a),
           isTrue,
@@ -487,7 +545,50 @@ _Drawing _checkDrawing(
   final guides = CabinetGuides.forSheet(resolver, sheet);
   final drawing = _Drawing(svg ?? ProjectExportService().svg(project), sheet)
     ..check(reason);
-  for (final p in project.mountingLayouts.single.placements) {
+  final layout = project.mountingLayouts.single;
+  void expectDetails(String kind, String id) {
+    final actual = drawing.texts.where((t) => t.id == id);
+    final direct = actual.any((t) => t.kind == '$kind-label');
+    final warnings = guides.warnings.where(
+      (w) => w.mechanicalId == id && w.sheetId == sheet.id,
+    );
+    expect(
+      warnings.any((w) => w.code == 'mounting_${kind}_label_omitted'),
+      !direct,
+      reason: '$reason $kind $id',
+    );
+    if (!direct) {
+      expect(
+        actual.any((t) => t.kind == '$kind-index') ||
+            drawing.lines.any(
+              (l) =>
+                  l.id == id &&
+                  (l.kind == '$kind-marker' || l.kind == 'opening-marker'),
+            ),
+        isTrue,
+        reason: '$reason $kind $id',
+      );
+    }
+  }
+
+  if (view.projection.holesOnly) {
+    final title = drawing.texts.singleWhere((t) => t.kind == 'opening-side');
+    expect(
+      title.text,
+      contains(translations(project.documentLanguage).drillDatum),
+    );
+    for (final id in drawing.holes.keys) {
+      expectDetails('opening', id);
+    }
+  }
+  for (final m in layout.measures) {
+    if (drawing.lines.any((l) => l.id == m.id)) expectDetails('measure', m.id);
+  }
+  for (final b in layout.busbars) {
+    if (drawing.lines.any((l) => l.id == b.id)) expectDetails('busbar', b.id);
+  }
+  if (view.projection.holesOnly) return drawing;
+  for (final p in layout.placements) {
     if (!visibleInMountingView(resolver.mountingBounds(p)!, sheet)) continue;
     expect(drawing.bodies, contains(p.id), reason: reason);
     final labels = drawing.texts.where((t) => t.id == p.id);
@@ -706,6 +807,19 @@ void _checkVectors(
     }
   }
 
+  for (final h in drawing.holes.entries) {
+    if (drawing.cutouts.contains(h.key)) continue;
+    final expected = box(h.value).intersect(box(drawing.clip));
+    expect(
+      boxes.any(
+        (r) =>
+            (expected.topLeft - r.rect.topLeft).distance < .04 &&
+            (expected.bottomRight - r.rect.bottomRight).distance < .04,
+      ),
+      isTrue,
+      reason: 'Missing hole $h in PDF',
+    );
+  }
   for (final l in drawing.lines) {
     final a = point(l.a), b = point(l.b);
     final path =
@@ -765,6 +879,17 @@ void _checkVectors(
         t.kind == 'component-index' ||
         t.kind == 'mounting-label' && drawing.bodies[t.id]!.overlaps(t.bounds);
     checkMark(inside ? t.id : null, textInk);
+    for (final h in drawing.holes.entries) {
+      if (drawing.cutouts.contains(h.key)) continue;
+      final hole = box(h.value);
+      if (t.kind == 'opening-index' &&
+          t.id == h.key &&
+          hole.contains(actual.center)) {
+        _insideOwner(actual, hole, 'PDF $t');
+      } else {
+        expect(hole.overlaps(actual), isFalse, reason: 'PDF $h / $t');
+      }
+    }
     for (final ink in inks) {
       expect(ink.overlaps(textInk), isFalse, reason: '$ink $t $textInk');
     }
@@ -1022,6 +1147,176 @@ void _checkIds(EcadProject project, String svg) {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
+  EcadProject drill(
+    MountingProjection projection,
+    List<MountingOpening> holes, {
+    List<MountingMeasure> measures = const [],
+    Vec2 origin = const Vec2(0, 60),
+    double width = 840,
+    double height = 400,
+    bool dimensions = false,
+    bool full = false,
+  }) {
+    final p = cabinetProject(rails: [], placements: []);
+    final sheet = p.pages.first;
+    return p.copyWith(
+      documentLanguage: 'cs',
+      pages: [
+        sheet.copyWith(
+          drawingLayers: const [DrawingLayer(id: 'backdrop', name: 'Guides')],
+          graphics: [if (full) _block('back', 0, 1000)],
+          mountingView: sheet.mountingView!.copyWith(
+            projection: projection,
+            originMm: origin,
+            showSurfaceDimensions: dimensions,
+            viewport: RectUnits(x: 40, y: 40, width: width, height: height),
+          ),
+        ),
+      ],
+      mountingLayouts: [
+        p.mountingLayouts.single.copyWith(openings: holes, measures: measures),
+      ],
+    );
+  }
+
+  for (final side in [
+    MountingProjection.drilling,
+    MountingProjection.rearDrilling,
+  ]) {
+    test(
+      'the drilling datum survives an occupied caption position in $side',
+      () async {
+        for (final dimensions in [false, true]) {
+          final sample = drill(side, const [
+            MountingOpening(
+              id: 'firstHole',
+              centerMm: Vec2(168, 63.6),
+              widthMm: 4,
+            ),
+            MountingOpening(
+              id: 'secondHole',
+              centerMm: Vec2(90, 101),
+              widthMm: 4,
+            ),
+          ], dimensions: dimensions);
+          final drawing = _checkDrawing(sample, 'datum $side');
+          final values = drawing.texts.map((t) => t.text).join();
+          expect(values, contains('X 90  Y 139'));
+          expect(values, contains(translations('cs').drillDatum));
+          await _checkPdf(sample, drawing);
+        }
+      },
+    );
+
+    test('dimension strokes are clear of the hole callout in $side', () async {
+      final sample = drill(
+        side,
+        const [MountingOpening(id: 'hole', centerMm: Vec2(70, 90), widthMm: 4)],
+        measures: const [
+          MountingMeasure(
+            id: 'height',
+            fromMm: Vec2(85, 50),
+            toMm: Vec2(85, 110),
+            offsetMm: 0,
+          ),
+        ],
+        origin: Vec2.zero,
+      );
+      final drawing = _checkDrawing(sample, 'dimension $side');
+      expect(
+        drawing.texts.map((t) => t.kind),
+        containsAll(['measure-label', 'opening-label']),
+      );
+      expect(
+        drawing.lines.where((l) => l.kind == 'measure-line'),
+        hasLength(1),
+      );
+      await _checkPdf(sample, drawing);
+    });
+
+    test(
+      'a dense drilling detail gives every hole a visible reference and a value in $side',
+      () async {
+        final sample = drill(
+          side,
+          [
+            for (var i = 0; i < 25; i++)
+              MountingOpening(
+                id: 'hole$i',
+                centerMm: Vec2(70 + (i % 5) * 4.0, 64 + (i ~/ 5) * 4.0),
+                widthMm: 2,
+              ),
+          ],
+          origin: const Vec2(60, 58),
+          width: 100,
+          height: 75,
+        );
+        final drawing = _checkDrawing(sample, 'dense $side');
+        expect(drawing.holes, hasLength(25));
+        final missing = <String>{};
+        for (final (i, h) in sample.mountingLayouts.single.openings.indexed) {
+          final labels = drawing.texts.where((t) => t.id == h.id);
+          final value = labels.singleWhere(
+            (t) => t.kind == 'opening-legend' || t.kind == 'opening-label',
+          );
+          expect(
+            value.text,
+            contains(
+              'Ø2 · X ${h.centerMm.x.toInt()}  Y ${240 - h.centerMm.y.toInt()}',
+            ),
+          );
+          if (value.kind == 'opening-legend') {
+            missing.add(h.id);
+            expect(value.text, startsWith('H${i + 1} · '));
+            final number = labels.singleWhere((t) => t.kind == 'opening-index');
+            expect(number.text, anyOf('${i + 1}', 'H${i + 1}'));
+          }
+        }
+        expect(missing, isNotEmpty);
+        final live = LiveFindings(sample);
+        addTearDown(live.dispose);
+        await live.refresh();
+        expect(
+          live.current!.items
+              .where((f) => f.key.code == 'mounting_opening_label_omitted')
+              .map((f) => f.key.relatedId),
+          unorderedEquals(missing),
+        );
+        await _checkPdf(sample, drawing);
+      },
+    );
+  }
+
+  test('a filled sheet still exports the datum, marks and warnings', () async {
+    final p = drill(
+      MountingProjection.drilling,
+      const [MountingOpening(id: 'hole', centerMm: Vec2(70, 90), widthMm: 4)],
+      origin: Vec2.zero,
+      measures: const [
+        MountingMeasure(
+          id: 'length',
+          fromMm: Vec2(90, 90),
+          toMm: Vec2(120, 90),
+          offsetMm: 10,
+        ),
+      ],
+      full: true,
+    );
+    final drawing = _checkDrawing(p, 'full');
+    expect(drawing.texts.where((t) => t.kind.endsWith('-legend')), isEmpty);
+    expect(
+      CabinetGuides.forSheet(
+        ProjectResolver(p),
+        p.pages.single,
+      ).warnings.map((d) => d.code),
+      containsAll([
+        'mounting_datum_overlay',
+        'mounting_opening_label_omitted',
+        'mounting_measure_label_omitted',
+      ]),
+    );
+    await _checkPdf(p, drawing);
+  });
 
   test('all SVG clips belong to their own page and drawing layer', () async {
     const options = ExportOptions(

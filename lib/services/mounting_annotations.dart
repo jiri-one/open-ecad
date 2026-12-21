@@ -47,7 +47,7 @@ String mountingSurfaceCaption(
     localDecimal(layout.widthMm.toString(), language),
     localDecimal(layout.heightMm.toString(), language),
   );
-  return projection == MountingProjection.front
+  return projection == MountingProjection.front || projection.holesOnly
       ? text
       : '${mountingViewTitle(projection, language)} · $text';
 }

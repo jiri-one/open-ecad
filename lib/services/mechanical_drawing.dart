@@ -1,176 +1,476 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_guides.dart';
 
-extension _MechanicalDrawing on CabinetGuides {
-  void _drawMechanics(_CalloutSpace occupied) {
-    final projection = _view.view.projection;
-    final scale = _view.unitsPerMm;
-    final language = _resolver.project.documentLanguage;
-    final holes = MountingGeometry(layout).holes;
-    Rect boxFor(RectUnits b) => Rect.fromPoints(
-      _at(b.topLeft),
-      _at(b.topLeft + Vec2(b.width, b.height)),
-    );
-    for (final h in holes) {
-      if (mountingOverlap(h.bounds, _window)) {
-        occupied.reserve(boxFor(h.bounds));
-      }
-    }
-    String mm(double n) => Languages.decimal(
-      n.toStringAsFixed(6).replaceFirst(RegExp(r'\.?0+$'), ''),
-      language,
-    );
+class _MechanicalNote {
+  _MechanicalNote(
+    this.kind,
+    this.id,
+    this.index,
+    this.anchor,
+    this.text, {
+    this.vertical = false,
+    this.normal,
+    this.details,
+    this.hole,
+  });
+  final String kind, id, index, text;
+  final String? details;
+  final Rect anchor;
+  final Offset? normal;
+  final bool vertical;
+  final DrillingPoint? hole;
+  final labels = <GuideLabel>[];
+  final marks = <GuideLine>[];
+}
 
-    void label(
-      String kind,
-      String id,
-      String text,
-      Rect box, {
-      bool vertical = false,
-      bool inside = false,
-      Offset? normal,
-    }) {
-      final label = LabelLayout(text, CabinetGuides.labelSize);
-      final w = vertical ? label.size.height : label.size.width;
-      final h = vertical ? label.size.width : label.size.height;
-      if (w > _clip.width || h > _clip.height) return;
-      Rect? slot;
-      if (normal != null) {
-        final distance = (normal.dx.abs() * w + normal.dy.abs() * h) / 2 + 3;
-        for (final side in [1, -1]) {
-          final bounds = Rect.fromCenter(
-            center: box.center + normal * (distance * side),
-            width: w,
-            height: h,
-          );
-          if (occupied.free(bounds)) {
-            slot = bounds;
-            break;
-          }
-        }
-      } else if (inside) {
-        final bounds = Rect.fromCenter(center: box.center, width: w, height: h);
-        if (occupied.free(bounds)) slot = bounds;
-      } else {
-        slot = occupied.candidates(box, w, h).where(occupied.free).firstOrNull;
-        if (slot != null) {
-          final target = Offset(
-            box.center.dx.clamp(slot.left, slot.right).toDouble(),
-            box.center.dy.clamp(slot.top, slot.bottom).toDouble(),
-          );
-          final start = Offset(
-            target.dx.clamp(box.left, box.right).toDouble(),
-            target.dy.clamp(box.top, box.bottom).toDouble(),
-          );
-          if ((target - start).distance > 6) {
-            lines.add((
-              kind: 'opening-leader',
-              id: id,
-              a: start,
-              b: target,
-              dashed: false,
-            ));
-          }
-        }
+class _MechanicalStrokes {
+  final lines = <GuideLine>[];
+  final circles = <_GuideCircle>[];
+  final _passes = <bool?, Picture>{};
+  (Color, Color)? _palette;
+
+  void paint(
+    Canvas canvas,
+    CabinetGuides guides,
+    Color ink,
+    Color muted,
+    bool? entries,
+  ) {
+    if (_palette != (ink, muted)) {
+      for (final picture in _passes.values) {
+        picture.dispose();
       }
-      if (slot == null) return;
-      occupied.reserve(slot);
-      labels.add(
-        GuideLabel(
-          kind,
-          id,
-          label,
-          vertical ? slot.bottomLeft : slot.topLeft,
-          vertical: vertical,
-          bounds: slot,
-        ),
-      );
+      _passes.clear();
+      _palette = (ink, muted);
+    }
+    Picture record() {
+      final recorder = PictureRecorder();
+      guides._paintLines(Canvas(recorder), ink, muted, entries, lines, circles);
+      return recorder.endRecording();
     }
 
-    if (projection != MountingProjection.front &&
-        !_view.view.showSurfaceDimensions) {
-      label(
-        'opening-side',
-        layout.id,
-        mountingViewTitle(projection, language),
-        Rect.fromLTWH(_clip.left, _clip.top, _clip.width, 18),
-        inside: true,
-      );
+    canvas.drawPicture(_passes[entries] ??= record());
+  }
+}
+
+class _MechanicalLayer {
+  _MechanicalLayer(Rect clip) : strokes = _CalloutSpace(clip);
+  final _CalloutSpace strokes;
+  final attached = <String, List<DrillingPoint>>{};
+  final batches = <String?, _MechanicalStrokes>{};
+  final notes = <_MechanicalNote>[];
+
+  void group(Iterable<GuideLine> lines, List<_GuideCircle> circles) {
+    final owners = {
+      for (final e in attached.entries)
+        for (final h in e.value) h.id: e.key,
+    };
+    _MechanicalStrokes batch(String id) =>
+        batches[owners[id]] ??= _MechanicalStrokes();
+    for (final l in lines) {
+      batch(l.id).lines.add(l);
     }
+    for (final c in circles) {
+      batch(c.id).circles.add(c);
+    }
+  }
+}
+
+extension _MechanicalDrawing on _CabinetCallouts {
+  List<_MechanicalNote> _prepareMechanics(
+    CabinetGuides? original,
+    List<RectUnits> changed,
+  ) {
+    final layer =
+        drawing._mechanics = original?._mechanics ?? _MechanicalLayer(clip);
+    space.strokes = layer.strokes;
+    if (original != null) {
+      final notes = _movedMechanics(layer, changed);
+      if (original._side case final l?) {
+        drawing.labels.add(l);
+        if (!l.outside) space.reserve(l.bounds);
+      }
+      return notes;
+    }
+    final view = drawing._view.view;
+    final projection = view.projection;
+    final scale = drawing._view.unitsPerMm;
+    final layout = drawing.layout;
+    final first = drawing._lines.length;
+    bool visible(RectUnits b) => mountingOverlap(b, drawing._window);
     if (!projection.holesOnly) {
-      for (final b in layout.busbars) {
-        if (!mountingOverlap(b.envelope, _window)) continue;
-        _outline('busbar', b.id, b.bounds);
+      for (final (i, b) in layout.busbars.indexed) {
+        if (!visible(b.envelope)) continue;
+        drawing._outline('busbar', b.id, b.bounds);
         if ((b.clearanceMm ?? 0) > 0) {
-          _outline('busbar-clearance', b.id, b.envelope, dashed: true);
+          drawing._outline('busbar-clearance', b.id, b.envelope, dashed: true);
         }
-        final rect = boxFor(b.envelope);
-        occupied.reserve(rect);
+        final area = drawing._box(b.envelope);
+        layer.strokes.reserve(area, owner: b.id);
         final depth = b.thicknessMm;
         final spec =
-            '${b.conductor} · ${mm(b.lengthMm)} × ${mm(b.widthMm)} × ${depth == null ? '?' : mm(depth)} mm';
-        final at =
-            b.vertical
-                ? rect.centerRight + const Offset(10, 0)
-                : rect.topCenter - const Offset(0, 10);
-        label(
-          'busbar-label',
-          b.id,
-          spec,
-          Rect.fromCenter(center: at, width: 0, height: 0),
-          inside: true,
-          vertical: b.vertical,
+            '${b.conductor} · ${_mm(b.lengthMm)} × ${_mm(b.widthMm)} × ${depth == null ? '?' : _mm(depth)} mm';
+        final visibleBar = area.intersect(clip);
+        final point =
+            b.vertical ? visibleBar.centerRight : visibleBar.topCenter;
+        layer.notes.add(
+          _MechanicalNote(
+            'busbar',
+            b.id,
+            'B${i + 1}',
+            Rect.fromPoints(point, point),
+            spec,
+            vertical: b.vertical,
+            normal: b.vertical ? const Offset(1, 0) : const Offset(0, -1),
+          ),
         );
       }
     }
-    for (final h in holes) {
-      if (!mountingOverlap(h.bounds, _window)) continue;
-      final center = h.centerMm;
-      final dx = Vec2(h.widthMm / 2 + 2 / scale, 0),
-          dy = Vec2(0, h.heightMm / 2 + 2 / scale);
-      if (h.round) {
-        circles.add((
-          id: h.id,
-          center: _at(center),
-          radius: h.widthMm * scale / 2,
-        ));
-      } else {
-        _outline('opening-cutout', h.id, h.bounds);
+    for (final (i, h) in MountingGeometry(layout).holes.indexed) {
+      if (h.opening.ownerId case final owner?) {
+        (layer.attached[owner] ??= []).add(h);
       }
-      _line('opening-center', h.id, center - dx, center + dx);
-      _line('opening-center', h.id, center - dy, center + dy);
+      if (!visible(h.bounds)) continue;
+      _hole(h, layer.strokes, centres: !projection.holesOnly);
       if (projection.holesOnly) {
-        final shape =
+        final size =
             h.round
-                ? 'Ø${mm(h.widthMm)}'
-                : '${mm(h.widthMm)} × ${mm(h.heightMm)}';
-        final coords = 'X ${mm(center.x)}  Y ${mm(h.fromBottomMm)}';
-        label('opening-label', h.id, '$shape · $coords', boxFor(h.bounds));
+                ? 'Ø${_mm(h.widthMm)}'
+                : '${_mm(h.widthMm)} × ${_mm(h.heightMm)}';
+        final point = 'X ${_mm(h.centerMm.x)}  Y ${_mm(h.fromBottomMm)}';
+        layer.notes.add(
+          _MechanicalNote(
+            'opening',
+            h.id,
+            'H${i + 1}',
+            drawing._box(h.bounds),
+            '$size · $point',
+            hole: h,
+          ),
+        );
       }
     }
-    if (!_view.view.showMeasures) return;
-    for (final m in layout.measures) {
-      final a = m.lineStart, b = m.lineEnd;
-      _line('measure-extension', m.id, m.fromMm, a);
-      _line('measure-extension', m.id, m.toMm, b);
-      _line('measure-line', m.id, a, b);
-      final v = m.span / m.lengthMm;
-      final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / scale);
-      for (final corner in [a, b]) {
-        _line('measure-tick', m.id, corner - tick, corner + tick);
+    if (view.showMeasures) {
+      String point(Vec2 p) =>
+          '(${_mm(p.x)} / ${_mm(projection.holesOnly ? layout.heightMm - p.y : p.y)})';
+      for (final (i, m) in layout.measures.indexed) {
+        final a = m.lineStart, b = m.lineEnd;
+        final v = m.span / m.lengthMm;
+        final tick = Vec2(v.x + v.y, v.y - v.x) * (3 / scale);
+        final start = drawing._lines.length;
+        drawing._line('measure-extension', m.id, m.fromMm, a);
+        drawing._line('measure-extension', m.id, m.toMm, b);
+        drawing._line('measure-line', m.id, a, b);
+        for (final end in [a, b]) {
+          drawing._line('measure-tick', m.id, end - tick, end + tick);
+        }
+        Offset? middle;
+        for (var j = start; j < drawing._lines.length; j++) {
+          final l = drawing._lines[j];
+          final span = drawing._visibleSpan(l);
+          if (span == null) continue;
+          final from = Offset.lerp(l.a, l.b, span.$1)!;
+          final to = Offset.lerp(l.a, l.b, span.$2)!;
+          if (l.kind == 'measure-line' || middle == null) {
+            middle = (from + to) / 2;
+          }
+          final delta = to - from;
+          // Split oblique strokes so their empty corners stay usable.
+          final steps = (math.min(delta.dx.abs(), delta.dy.abs()) / 4)
+              .ceil()
+              .clamp(1, 64);
+          for (var k = 0; k < steps; k++) {
+            layer.strokes.reserve(
+              drawing._stroke(
+                from + delta * (k / steps),
+                from + delta * ((k + 1) / steps),
+              ),
+              owner: m.id,
+            );
+          }
+        }
+        if (middle == null) continue;
+        final normal = Offset(projection.mirrored ? -v.y : v.y, -v.x);
+        layer.notes.add(
+          _MechanicalNote(
+            'measure',
+            m.id,
+            'M${i + 1}',
+            Rect.fromPoints(middle, middle),
+            '${_mm(m.lengthMm)} mm',
+            vertical: v.x.abs() < v.y.abs(),
+            normal: normal,
+            details: '${point(m.fromMm)} – ${point(m.toMm)}',
+          ),
+        );
       }
-      final vertical = v.x.abs() < v.y.abs();
-      final middle = _at((a + b) / 2);
-      final normal = Offset(projection.mirrored ? -v.y : v.y, -v.x);
-      if (!_clip.contains(middle)) continue;
-      label(
-        'measure-label',
-        m.id,
-        '${mm(m.lengthMm)} mm',
-        Rect.fromCenter(center: middle, width: 0, height: 0),
-        normal: normal,
-        vertical: vertical,
+    }
+    layer.group(drawing._lines.skip(first), drawing._circles);
+    if (projection.holesOnly ||
+        projection.mirrored && !view.showSurfaceDimensions) {
+      _title(mountingViewTitle(projection, language));
+    }
+    return layer.notes;
+  }
+
+  void _hole(DrillingPoint h, _CalloutSpace occupied, {bool centres = true}) {
+    final rect = drawing._box(h.bounds);
+    occupied.reserve(rect.inflate(2 + drawing.minimumStroke / 2), owner: h.id);
+    if (h.round) {
+      drawing._circles.add((
+        id: h.id,
+        center: rect.center,
+        radius: rect.width / 2,
+      ));
+    } else {
+      drawing._outline('opening-cutout', h.id, h.bounds);
+    }
+    if (centres) _centre(h);
+  }
+
+  void _centre(DrillingPoint h) {
+    final extra = 2 / drawing._view.unitsPerMm;
+    final dx = Vec2(h.widthMm / 2 + extra, 0),
+        dy = Vec2(0, h.heightMm / 2 + extra);
+    drawing._line('opening-center', h.id, h.centerMm - dx, h.centerMm + dx);
+    drawing._line('opening-center', h.id, h.centerMm - dy, h.centerMm + dy);
+  }
+
+  List<_MechanicalNote> _movedMechanics(
+    _MechanicalLayer layer,
+    List<RectUnits> changed,
+  ) {
+    final shifted = <String>{};
+    final geometry = MountingGeometry(drawing.layout);
+    for (final owner in drawing._moved) {
+      final holes = layer.attached[owner];
+      if (holes == null) continue;
+      for (final h in holes) {
+        shifted.add(h.id);
+        final next = geometry.resolve(h.opening)!;
+        changed.addAll([h.bounds, next.bounds]);
+        if (mountingOverlap(next.bounds, drawing._window)) _hole(next, space);
+      }
+    }
+    if (shifted.isNotEmpty) space.replaced = shifted;
+    for (final batch in layer.batches.entries) {
+      if (!drawing._moved.contains(batch.key)) drawing._fixed.add(batch.value);
+    }
+    if (layer.notes.isEmpty) return const [];
+    final dirty = changed.map((b) => drawing._box(b).inflate(5)).toList();
+    final fresh = <_MechanicalNote>[];
+    for (final note in layer.notes) {
+      if (dirty.any(
+        (r) =>
+            r.contains(note.anchor.center) ||
+            note.labels.any((l) => !l.outside && l.bounds.overlaps(r)),
+      )) {
+        fresh.add(note);
+        continue;
+      }
+      drawing._lines.addAll(note.marks);
+      drawing.labels.addAll(note.labels);
+      for (final label in note.labels) {
+        if (!label.outside) space.reserve(label.bounds);
+      }
+      for (final line in note.marks) {
+        space.reserve(drawing._stroke(line.a, line.b));
+      }
+    }
+    return fresh;
+  }
+
+  void _title(String text) {
+    final frame = drawing._background.frame;
+    final id = drawing.layout.id;
+    for (final size in [CabinetGuides.labelSize, 7.0]) {
+      final caption = _measure(text, fontSize: size);
+      final external = outside.legendSlot(caption.size);
+      final slot =
+          external ??
+          space.legendSlot(caption.size, limit: frame.intersect(clip));
+      if (slot == null) continue;
+      (external != null ? outside : space).reserve(slot);
+      drawing.labels.add(
+        caption.label(
+          'opening-side',
+          id,
+          slot.topLeft,
+          outside: external != null,
+        ),
+      );
+      return;
+    }
+    final page = drawing._view.paper.paperBoundsUnits;
+    final area =
+        frame.isEmpty
+            ? Rect.fromLTWH(page.x, page.y, page.width, page.height)
+            : frame;
+    final full = _measure(text);
+    final size =
+        CabinetGuides.labelSize *
+        math.min(
+          1.0,
+          math.min(
+            area.width / full.size.width,
+            area.height / full.size.height,
+          ),
+        );
+    final strip = _measure(
+      text,
+      fontSize: size,
+    ).label('opening-side', id, area.topLeft, outside: true, backed: true);
+    space.reserve(strip.bounds);
+    outside.reserve(strip.bounds);
+    drawing.labels.add(strip);
+    drawing._omit('mounting_datum_overlay', Msg.mountTightTitle);
+  }
+
+  void _placeMechanics(List<_MechanicalNote> notes, {required bool preview}) {
+    final missing = <_MechanicalNote>[];
+    for (final note in notes) {
+      final first = drawing._lines.length;
+      final direct = _label(note, _measure(note.text), 'label');
+      if (direct != null) {
+        if (note.hole case final hole?) _centre(hole);
+        if (!preview) {
+          note.labels.add(direct);
+          note.marks.addAll(drawing._lines.skip(first));
+        }
+      } else {
+        missing.add(note);
+      }
+    }
+    for (final note in missing) {
+      final first = drawing._lines.length;
+      final start = drawing.labels.length;
+      final compact = _label(note, _measure(note.index, fontSize: 7), 'index');
+      if (note.hole case final h?) {
+        if (compact != null) {
+          _centre(h);
+        } else if (!_holeNumber(note)) {
+          final centre = note.anchor.intersect(clip).center;
+          for (final delta in [const Offset(2, 2), const Offset(2, -2)]) {
+            _line('opening-marker', note.id, centre - delta, centre + delta);
+          }
+        }
+      } else if (compact == null && clip.contains(note.anchor.center)) {
+        final n = note.normal! * 3;
+        final a = note.anchor.center - n, b = note.anchor.center + n;
+        _line('${note.kind}-marker', note.id, a, b);
+        space.reserve(drawing._stroke(a, b));
+      }
+      if (preview) continue;
+      final caption = _measure(
+        [note.index, note.text, if (note.details case final d?) d].join(' · '),
+      );
+      final external = outside.legendSlot(caption.size);
+      final slot =
+          external ??
+          space.legendSlot(
+            caption.size,
+            limit: clip.intersect(drawing._background.frame),
+          );
+      if (slot != null) {
+        (external != null ? outside : space).reserve(slot);
+        drawing.labels.add(
+          caption.label(
+            '${note.kind}-legend',
+            note.id,
+            slot.topLeft,
+            outside: external != null,
+          ),
+        );
+      }
+      note.labels.addAll(drawing.labels.skip(start));
+      note.marks.addAll(drawing._lines.skip(first));
+      final message = switch (note.kind) {
+        'opening' => Msg.mountHoleDetail(note.index),
+        'busbar' => Msg.mountBarDetail(note.index),
+        _ => Msg.mountMeasureDetail(note.index),
+      };
+      drawing._omit(
+        'mounting_${note.kind}_label_omitted',
+        message,
+        mechanicalId: note.id,
       );
     }
+  }
+
+  bool _holeNumber(_MechanicalNote note) {
+    final box = note.anchor;
+    final room = box.deflate(math.max(.9, drawing.minimumStroke) / 2);
+    final number = note.index.substring(1);
+    for (final size in [9.0, 6.0, 4.0, 3.0, 2.5, 1.9]) {
+      final caption = _measure(number, fontSize: size);
+      final rect = Rect.fromCenter(
+        center: box.center,
+        width: caption.size.width,
+        height: caption.size.height,
+      );
+      if (rect.width > room.width ||
+          rect.height > room.height ||
+          note.hole!.round &&
+              rect.size.bottomRight(Offset.zero).distance > room.width ||
+          !space.free(rect, owner: note.id)) {
+        continue;
+      }
+      drawing.labels.add(caption.label('opening-index', note.id, rect.topLeft));
+      space.reserve(rect);
+      return true;
+    }
+    return false;
+  }
+
+  GuideLabel? _label(_MechanicalNote note, LabelLayout caption, String suffix) {
+    final vertical = note.vertical;
+    final size = vertical ? caption.size.flipped : caption.size;
+    final anchor = note.anchor;
+    final normal = note.normal;
+    if (size.width > clip.width || size.height > clip.height) return null;
+    GuideLabel place(Rect box) {
+      final label = caption.label(
+        '${note.kind}-$suffix',
+        note.id,
+        box.topLeft,
+        vertical: vertical,
+      );
+      space.reserve(box);
+      drawing.labels.add(label);
+      return label;
+    }
+
+    if (normal != null) {
+      if (!clip.contains(anchor.center)) return null;
+      final distance =
+          (normal.dx.abs() * size.width + normal.dy.abs() * size.height) / 2 +
+          4 +
+          drawing.minimumStroke / 2;
+      for (final sign in [1, -1]) {
+        final box = Rect.fromCenter(
+          center: anchor.center + normal * (distance * sign),
+          width: size.width,
+          height: size.height,
+        );
+        if (space.free(box)) return place(box);
+      }
+    } else {
+      for (final box in space.candidates(
+        anchor.inflate(2),
+        size.width,
+        size.height,
+      )) {
+        final path = _leader(
+          note.id,
+          box,
+          anchor: anchor,
+          round: note.hole!.round,
+        );
+        if (path == null) continue;
+        _line('opening-leader', note.id, path.start, path.end);
+        return place(box);
+      }
+    }
+    return null;
   }
 }

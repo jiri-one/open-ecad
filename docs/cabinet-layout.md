@@ -179,7 +179,23 @@ U pevného otvoru se souřadnice vztahují k ploše. U otvoru s vazbou na
 přístroj se měří od jeho středu, u lišty nebo přípojnice od počátku osy.
 Místní osa X směřuje před otočením doprava a Y dolů. Při posunu nebo
 otočení dílu se s ním změní poloha i orientace otvoru. Potřebné odstupy
-od okraje a ostatních otvorů zadejte podle údajů výrobce.
+od okraje a ostatních otvorů zadejte podle údajů výrobce. Otvor včetně
+odstupu musí zůstat v použitelné části plochy. Při odebrání lišty nebo
+přípojnice můžete otvory ponechat na původním místě, odebrat je s dílem
+nebo se vrátit do úprav.
+
+Vrtací výkres vždy uvádí referenční roh přední strany. Na hustém detailu
+má otvor místo celého popisku číslo. Číslo v otvoru odpovídá položce H
+v legendě a dialogu **Mechanika a bilance**. Zde najdete také kóty (M)
+a přípojnice (B). Na každý chybějící popisek upozorní kontrola projektu.
+Pokud se na list nevejde ani výpis, zůstanou údaje v dialogu.
+
+Pro přenos celé mechanické kresby zrušte výběr a stiskněte Ctrl+C.
+Užší výběr osazení se přenese s příslušnými lištami a otvory. Na listu
+cílové plochy vložte kopii pomocí Ctrl+V. Ověřte polohu v milimetrech
+od počátku cílové plochy. Rozměry plochy, skříň a pohled zůstanou původní.
+Vložení má stejný limit 500 prvků jako schránka pro schéma. Vrátíte ho
+jedním krokem Zpět.
 
 Kóta měří vodorovnou nebo svislou vzdálenost, případně délku spojnice
 dvou bodů. Při přesunu přístroje zůstávají body kóty na zadaném místě.
@@ -199,6 +215,12 @@ jeden metr. Do bilance vstupují přiřazená skříň a desky, osazené kusy
 a délky řezů lišt a přípojnic. Plochy propojené stejnou skříní sdílejí
 bilanci. Samostatná plocha má vlastní součet. Volné zásoby, zbytky balení
 a další pohledy na stejnou plochu jej nezvětšují.
+
+Pokud zadaná hmotnost sestavy zahrnuje například montážní desku, uveďte
+desku ve složení artiklu jako člen sestavy. V inventáři ji současně označte
+jako součást dodávky konkrétní skříně. Rozpis pak ukáže, která sestava
+zahrnuje hmotnost dílu. Příslušenství se počítá samostatně. Známou nulovou
+hmotnost zadejte jako 0 kg, neznámou ponechte prázdnou.
 
 U přístrojů a přípojnic patří do ztrát pouze teplo uvolněné uvnitř skříně.
 Pro pás se zadává ztráta celého řezu ve wattech. Nulu uvádějte jen při

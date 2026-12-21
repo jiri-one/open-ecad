@@ -238,12 +238,18 @@ Pohled `MountingView` nese měřítko, výřez, směr a viditelnost kót.
 `MountingTransform` zrcadlí souřadnice ve výřezu při kresbě i při převodu
 polohy ukazatele zpět do mm. `MountingGeometry` převádí místní polohy otvorů
 a natáčí jejich rozměry podle vlastníka. Vrtací pohled sdílí otvory s čelním
-pohledem, ale v kusovníku neuvádí odkazy na skryté přístroje a profily.
+pohledem. Skryté přístroje nelze vybrat a v kusovníku na ně z vrtacího
+pohledu nevedou odkazy. Rozvržení zohledňuje otvory a tahy kót před
+volbou místa pro popisky. Při tažení zachová index nepohyblivých překážek
+a kresbu vzdálených textů. Nové polohy počítá pro otvory přesunutých
+vlastníků a dotčené popisky.
 
 `CabinetTotals` seskupuje plochy podle ID skříně. Započítává zadanou
 hmotnost celých kusů a řezů a vnitřní ztráty osazení a pásů. Při chybějících
 údajích vrátí známou část a konkrétní položky k doplnění. Kóty a mechanické
-vazby otvorů se přenášejí v příkazu plochy a v šabloně dostanou nová ID.
+vazby otvorů se přenášejí v příkazu plochy. Šablona a schránka používají
+stejné přemapování ID vlastníků, osazení, řezů a otvorů. Schránka přidává
+zkopírované prvky na cílovou plochu se zachováním jejího ID a pohledů.
 
 Rámečky mají společný model v jádru. Projekt ukládá definice šablon, výchozí
 volbu a údaje pro razítko; list dědí nastavení, vybírá vlastní šablonu nebo

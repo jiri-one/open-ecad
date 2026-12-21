@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'dart:math' as math;
+import 'dart:ui' show Picture, PictureRecorder;
 
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/painting.dart';
@@ -14,16 +15,23 @@ import 'report_layout.dart';
 part 'cabinet_callouts.dart';
 part 'mechanical_drawing.dart';
 
+bool _partGuide(String kind) =>
+    kind.startsWith('entry-') || kind.startsWith('component-');
+
 bool foregroundGuide(String kind) =>
-    kind.startsWith('entry-') ||
-    kind.startsWith('component-') ||
+    _partGuide(kind) ||
     kind.startsWith('opening-') ||
+    kind == 'busbar-label' ||
+    kind == 'busbar-legend' ||
+    kind == 'busbar-index' ||
+    kind == 'busbar-marker' ||
     kind.startsWith('measure-');
 
+typedef _GuideCircle = ({String id, Offset center, double radius});
 typedef GuideLine = ({String kind, String id, Offset a, Offset b, bool dashed});
 
 class GuideLabel {
-  const GuideLabel(
+  GuideLabel(
     this.kind,
     this.id,
     this.layout,
@@ -32,12 +40,13 @@ class GuideLabel {
     required this.bounds,
     this.outside = false,
     this.ring,
+    this.backed = false,
   });
   final String kind, id;
   final LabelLayout layout;
   String get text => layout.text;
   final Offset origin;
-  final bool vertical, outside;
+  final bool vertical, outside, backed;
   final Rect bounds;
   final double? ring;
 
@@ -45,6 +54,17 @@ class GuideLabel {
       ring == null
           ? bounds
           : Rect.fromCircle(center: bounds.center, radius: ring! + stroke / 2);
+  Picture? _painted;
+  Color? _colour;
+
+  Picture _picture(Color colour) {
+    if (_painted != null && _colour == colour) return _painted!;
+    _painted?.dispose();
+    final recorder = PictureRecorder();
+    layout.paint(Canvas(recorder), colour);
+    _colour = colour;
+    return _painted = recorder.endRecording();
+  }
 }
 
 class CabinetGuides {
@@ -117,7 +137,9 @@ class CabinetGuides {
       height: viewport.height / _view.unitsPerMm,
     );
     if (_view.view.projection.holesOnly) {
-      _drawMechanics(_CalloutSpace(_clip));
+      _background = _DrawingObstacles(this);
+      _metrics = {};
+      _CabinetCallouts(this).layout(null, const []);
       return;
     }
     if (!layout.marginsMm.isEmpty) {
@@ -135,6 +157,7 @@ class CabinetGuides {
       final box = same ? original!._bounds[i] : _resolver.mountingBounds(p)!;
       _bounds.add(box);
       if (old != null && !same) {
+        _moved.add(p.id);
         changed.add(old.clearanceMm.expand(original!._bounds[i]));
         changed.add(p.clearanceMm.expand(box));
       }
@@ -166,6 +189,7 @@ class CabinetGuides {
       for (final (i, rail) in layout.rails.indexed) {
         final old = original.layout.rails[i];
         if (!identical(old, rail)) {
+          _moved.add(rail.id);
           changed.addAll([old.bounds, rail.bounds]);
         }
       }
@@ -212,10 +236,24 @@ class CabinetGuides {
   late final _DrawingObstacles _background;
   late final Map<(String, bool, double), LabelLayout> _metrics;
   final annotations = <MountingAnnotation>[];
-  final lines = <GuideLine>[];
+  final _lines = <GuideLine>[];
+  final _fixed = <_MechanicalStrokes>[];
+  List<GuideLine> get lines =>
+      _fixed.isEmpty
+          ? _lines
+          : [..._lines, for (final batch in _fixed) ...batch.lines];
+  List<_GuideCircle> get circles =>
+      _fixed.isEmpty
+          ? _circles
+          : [..._circles, for (final batch in _fixed) ...batch.circles];
+  late final _partLines = _lines.where((l) => _partGuide(l.kind)).toList();
+  late final _partLabels = labels.where((l) => _partGuide(l.kind)).toList();
+  late final _side = labels.where((l) => l.kind == 'opening-side').firstOrNull;
   final labels = <GuideLabel>[];
   final warnings = <Diagnostic>[];
-  final circles = <({String id, Offset center, double radius})>[];
+  final _circles = <_GuideCircle>[];
+  final _moved = <String>{};
+  late final _MechanicalLayer _mechanics;
   final _bodies = <String, Rect>{};
   final _indices = <String, String>{};
 
@@ -230,6 +268,7 @@ class CabinetGuides {
     CoreText what, {
     String? componentId,
     String? railId,
+    String? mechanicalId,
     String? index,
   }) {
     final view = _view.view;
@@ -241,6 +280,7 @@ class CabinetGuides {
         componentId: componentId,
         layoutId: layout.id,
         railId: railId,
+        mechanicalId: mechanicalId,
         text: Msg.mountViewOmission(
           index == null ? what : Msg.mountNumberedOmission(index, what),
           layout.name,
@@ -279,7 +319,7 @@ class CabinetGuides {
   void _line(String kind, String id, Vec2 a, Vec2 b, {bool dashed = false}) {
     final from = _at(a), to = _at(b);
     if (!Rect.fromPoints(from, to).inflate(.5).overlaps(_clip)) return;
-    lines.add((kind: kind, id: id, a: from, b: to, dashed: dashed));
+    _lines.add((kind: kind, id: id, a: from, b: to, dashed: dashed));
   }
 
   void _outline(String kind, String id, RectUnits box, {bool dashed = false}) {
@@ -327,21 +367,32 @@ class CabinetGuides {
     );
   }
 
-  Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
+  (double, double)? _visibleSpan(GuideLine line) {
     final delta = line.b - line.a;
-    final length = delta.distance;
-    if (length == 0) return;
-    final unit = delta / length;
-    var start = 0.0, end = length;
+    if (delta == Offset.zero) return null;
+    var start = 0.0, end = 1.0;
     void clip(double pos, double direction, double low, double high) {
-      if (direction == 0) return;
+      if (direction == 0) {
+        if (pos < low || pos > high) end = -1;
+        return;
+      }
       final a = (low - pos) / direction, b = (high - pos) / direction;
       start = math.max(start, math.min(a, b));
       end = math.min(end, math.max(a, b));
     }
 
-    clip(line.a.dx, unit.dx, _clip.left, _clip.right);
-    clip(line.a.dy, unit.dy, _clip.top, _clip.bottom);
+    clip(line.a.dx, delta.dx, _clip.left, _clip.right);
+    clip(line.a.dy, delta.dy, _clip.top, _clip.bottom);
+    return start < end ? (start, end) : null;
+  }
+
+  Iterable<(Offset, Offset)> dashes(GuideLine line) sync* {
+    final span = _visibleSpan(line);
+    if (span == null) return;
+    final delta = line.b - line.a;
+    final length = delta.distance;
+    final unit = delta / length;
+    final start = span.$1 * length, end = span.$2 * length;
     // Keep the phase anchored to the uncropped line in SVG and PDF.
     for (var i = (start / 7).floor() * 7.0; i < end; i += 7) {
       final from = math.max(start, i), to = math.min(end, i + 4);
@@ -353,6 +404,22 @@ class CabinetGuides {
     canvas
       ..save()
       ..clipRect(printWindow);
+    for (final batch in _fixed) {
+      batch.paint(canvas, this, ink, muted, entries);
+    }
+    _paintLines(canvas, ink, muted, entries, _lines, _circles);
+    canvas.restore();
+    paintLabels(canvas, ink, muted, entries: entries);
+  }
+
+  void _paintLines(
+    Canvas canvas,
+    Color ink,
+    Color muted,
+    bool? entries,
+    List<GuideLine> lines,
+    List<_GuideCircle> circles,
+  ) {
     final pen =
         Paint()
           ..strokeWidth = .9
@@ -382,8 +449,6 @@ class CabinetGuides {
       }
       if (crop != null) canvas.restore();
     }
-    canvas.restore();
-    paintLabels(canvas, ink, muted, entries: entries);
   }
 
   void paintLabels(
@@ -397,6 +462,9 @@ class CabinetGuides {
       if (label.outside != outside) continue;
       final entry = foregroundGuide(label.kind);
       if (entries != null && entries != entry) continue;
+      if (label.backed) {
+        canvas.drawRect(label.bounds, Paint()..color = const Color(0xffffffff));
+      }
       if (label.ring case final radius?) {
         canvas.save();
         if (markClip(label.kind, label.id) case final crop?) {
@@ -415,7 +483,7 @@ class CabinetGuides {
       canvas.save();
       canvas.translate(label.origin.dx, label.origin.dy);
       if (label.vertical) canvas.rotate(-math.pi / 2);
-      label.layout.paint(canvas, entry ? ink : muted);
+      canvas.drawPicture(label._picture(entry ? ink : muted));
       canvas.restore();
     }
   }

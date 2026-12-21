@@ -540,12 +540,19 @@ V dialogu **Mechanika a bilance** přidejte otvory, obdélníkové výřezy,
 přímé přípojnice a kóty. Polohy zadávejte od levého horního rohu zepředu.
 Otvor vázaný na střed přístroje nebo na začátek lišty či pásu se pohybuje
 a otáčí s dílem. Vrtací souřadnice se uvádějí od levého dolního rohu
-zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy.
+zepředu i při pohledu zezadu. Kóta měří dva zadané body plochy. Čísla
+otvorů (H), kót (M) a přípojnic (B) najdete v legendě a v dialogu
+**Mechanika a bilance**. Na chybějící popisky upozorní kontrola projektu.
+
+Chcete-li zkopírovat mechanické prvky plochy, zrušte výběr a stiskněte
+Ctrl+C. Otevřete list cílové montážní plochy a stiskněte Ctrl+V.
+Kopie zachová fyzické souřadnice i vazby na zkopírované díly.
 
 Každý pás i jeho vodič zadejte zvlášť. Rozměry a odstupy určete podle údajů
 výrobce. Označení vodiče nevytváří elektrický spoj. U artiklu vyplňte
 hmotnost celého kusu nebo jednoho metru. Součet zahrne všechny plochy
-stejné skříně, každý kus jednou a skutečné délky řezů. U osazení a pásů
+stejné skříně, každý kus jednou a skutečné délky řezů. Člen sestavy dodaný
+s touto konkrétní sestavou sdílí její zadanou hmotnost. U osazení a pásů
 zadejte pouze vnitřní ztráty. Před použitím neúplného součtu zkontrolujte
 chybějící údaje v části **Položky bilance**.
 

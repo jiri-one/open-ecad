@@ -1402,6 +1402,13 @@ abstract final class Msg {
   static const viewRear = CoreText._('viewRear');
   static const viewDrill = CoreText._('viewDrill');
   static const viewRearDrill = CoreText._('viewRearDrill');
+  static CoreText mountHoleDetail(String index) =>
+      CoreText._('mountHoleDetail', {'index': index});
+  static CoreText mountBarDetail(String index) =>
+      CoreText._('mountBarDetail', {'index': index});
+  static CoreText mountMeasureDetail(String index) =>
+      CoreText._('mountMeasureDetail', {'index': index});
+  static const mountTightTitle = CoreText._('mountTightTitle');
 }
 
 const _messages = {
@@ -2429,6 +2436,14 @@ const _messages = {
     'viewRear': "Zezadu",
     'viewDrill': "Vrtací výkres zepředu",
     'viewRearDrill': "Vrtací výkres zezadu",
+    'mountHoleDetail':
+        "Údaj o otvoru {index} se nevešel k otvoru. Rozměry a polohu najdete v přehledu otvorů.",
+    'mountBarDetail':
+        "Popisek přípojnice {index} se nevešel k pásu. Údaje najdete v přehledu přípojnic.",
+    'mountMeasureDetail':
+        "Hodnota kóty {index} se nevešla ke kótovací čáře. Údaje najdete v přehledu kót.",
+    'mountTightTitle':
+        "Vrtací výkres nemá volné místo pro referenční roh. Ověřte překrytí titulkem.",
   },
   'en': {
     'linkSupplyConflict':
@@ -3459,6 +3474,14 @@ const _messages = {
     'viewRear': "Rear",
     'viewDrill': "Front drilling layout",
     'viewRearDrill': "Rear drilling layout",
+    'mountHoleDetail':
+        "Details for hole {index} did not fit beside it. See the list of openings for size and position.",
+    'mountBarDetail':
+        "The label for busbar {index} did not fit beside it. See the busbar list.",
+    'mountMeasureDetail':
+        "Dimension {index} did not fit by its line. See the list of dimensions.",
+    'mountTightTitle':
+        "No space was available for the drilling datum. Check for overlap with the title.",
   },
 };
 const _symbols = {

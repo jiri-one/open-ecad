@@ -548,13 +548,21 @@ busbars and dimensions. Enter positions from the top left of the front face.
 Attach an opening to a device centre or the start of a rail or bar to move
 and rotate it with the part. Drilling coordinates are measured from the
 bottom left of the front face, including on rear views. A dimension measures
-the two specified points on the surface.
+the two specified points on the surface. Match compact references for
+openings (H), dimensions (M) and busbars (B) to the legend or the rows in
+**Mechanics and totals**. The project check identifies missing labels.
+
+To copy the mechanical contents, clear the selection and press Ctrl+C.
+Open the destination mounting surface and press Ctrl+V. The copy keeps
+the original coordinates, including the links to the copied owners.
 
 Record each bar and its conductor separately. Use the manufacturer's dimensions
 and clearances. A conductor label creates no electrical connection. Enter
 the mass of one complete piece or one metre on the article. The totals cover
 all surfaces sharing the enclosure, counting each piece once and using the
-actual cut lengths. Enter only internal power loss on each placement and bar.
+actual cut lengths. An assembly member supplied by that specific assembly
+shares its recorded mass. Enter only internal power loss on each placement
+and bar.
 Check **Contributors** for missing values before using a subtotal.
 
 ## Purchase lists

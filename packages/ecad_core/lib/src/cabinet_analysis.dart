@@ -245,7 +245,7 @@ class CabinetAnalysis {
     ];
     final fixedHoles =
         geometry.holes.where((h) => h.opening.ownerId != item.id).toList();
-    final obstacles = [
+    late final obstacles = [
       for (final r in layout.rails) (r.bounds, r.bounds),
       for (final z in layout.keepoutsMm) (z, z),
       for (final b in layout.busbars) (b.bounds, b.envelope),

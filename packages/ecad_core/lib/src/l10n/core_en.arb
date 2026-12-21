@@ -1957,5 +1957,30 @@
   "viewFront": "Front",
   "viewRear": "Rear",
   "viewDrill": "Front drilling layout",
-  "viewRearDrill": "Rear drilling layout"
+  "viewRearDrill": "Rear drilling layout",
+  "mountHoleDetail": "Details for hole {index} did not fit beside it. See the list of openings for size and position.",
+  "@mountHoleDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountBarDetail": "The label for busbar {index} did not fit beside it. See the busbar list.",
+  "@mountBarDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountMeasureDetail": "Dimension {index} did not fit by its line. See the list of dimensions.",
+  "@mountMeasureDetail": {
+    "placeholders": {
+      "index": {
+        "type": "String"
+      }
+    }
+  },
+  "mountTightTitle": "No space was available for the drilling datum. Check for overlap with the title."
 }

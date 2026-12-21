@@ -428,7 +428,11 @@ void main() {
   test(
     'an explicitly included assembly member shares mass but keeps its losses',
     () {
-      CabinetTotals totals(ArticlePartRole role, {bool included = true}) {
+      CabinetTotals totals(
+        ArticlePartRole role, {
+        bool included = true,
+        bool withDevice = false,
+      }) {
         final child = const Procurement(
           source: ProcurementSource.included,
           includedInComponentId: 'box',
@@ -446,7 +450,14 @@ void main() {
               if (a.id == 'part_box')
                 a.copyWith(
                   composition: ArticleComposition(
-                    parts: [ArticlePart(articleId: 'part_plate', role: role)],
+                    parts: [
+                      ArticlePart(articleId: 'part_plate', role: role),
+                      if (withDevice)
+                        const ArticlePart(
+                          articleId: 'part_one',
+                          role: ArticlePartRole.assemblyMember,
+                        ),
+                    ],
                   ),
                 )
               else
@@ -466,6 +477,9 @@ void main() {
         'box',
       );
       expect(all.lossWatts, 14);
+      final complete = totals(ArticlePartRole.assemblyMember, withDevice: true);
+      expect(complete.massKg, closeTo(9.81, 1e-8));
+      expect(complete.lossWatts, 14);
       expect(
         totals(ArticlePartRole.requiredAccessory).massKg,
         closeTo(12.81, 1e-8),

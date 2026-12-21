@@ -628,6 +628,12 @@ class _PageRenderer {
           continue;
         }
         final ink = entries ? _symbol : _muted;
+        if (label.backed) {
+          final r = label.bounds;
+          buffer.writeln(
+            '<rect x="${_n(r.left)}" y="${_n(r.top)}" width="${_n(r.width)}" height="${_n(r.height)}" fill="#ffffff"/>',
+          );
+        }
         if (label.ring case final radius?) {
           final center = label.bounds.center;
           buffer.writeln(

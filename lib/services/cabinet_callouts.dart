@@ -8,12 +8,16 @@ extension on LabelLayout {
     Offset origin, {
     bool outside = false,
     double? ring,
+    bool vertical = false,
+    bool backed = false,
   }) => GuideLabel(
     kind,
     id,
     this,
-    origin,
-    bounds: origin & size,
+    vertical ? origin + Offset(0, size.width) : origin,
+    vertical: vertical,
+    backed: backed,
+    bounds: origin & (vertical ? size.flipped : size),
     outside: outside,
     ring: ring,
   );
@@ -83,10 +87,11 @@ class _DrawingObstacles {
       inside.reserve(area);
       outside.reserve(area);
     }
+    if (view.view.projection.holesOnly) return;
     for (final zone in drawing.layout.keepoutsMm) {
       inside.reserve(drawing._box(zone));
     }
-    for (final line in drawing.lines) {
+    for (final line in drawing._lines) {
       if (line.kind == 'usable-area') {
         inside.reserve(drawing._stroke(line.a, line.b));
       }
@@ -130,6 +135,10 @@ class _CabinetCallouts {
 
   final CabinetGuides drawing;
   final _CalloutSpace underlay;
+  late final outside = _CalloutSpace(
+    drawing._background.frame,
+    base: drawing._background.outside,
+  );
   late final space = _CalloutSpace(clip, base: underlay);
   Map<String, Rect> get bodies => drawing._bodies;
   final fallback = <String, Map<_Omission, String>>{};
@@ -164,11 +173,12 @@ class _CabinetCallouts {
         space,
       );
     }
-    for (final line in drawing.lines) {
+    for (final line in drawing._lines) {
       if (line.kind == 'clearance') {
         underlay.reserve(drawing._stroke(line.a, line.b), owner: line.id);
       }
     }
+    final notes = _prepareMechanics(original, changed);
     final fresh =
         original == null ? drawing.visible : _reuse(original, changed);
     final pending = <MountingPlacement>[];
@@ -217,12 +227,14 @@ class _CabinetCallouts {
       drawing.labels.add(label);
       space.reserve(label.bounds);
     }
-    for (final rail in drawing.layout.rails) {
-      if (mountingOverlap(rail.bounds, drawing._window)) {
-        underlay.reserve(drawing._box(rail.bounds));
+    if (!drawing._view.view.projection.holesOnly) {
+      for (final rail in drawing.layout.rails) {
+        if (mountingOverlap(rail.bounds, drawing._window)) {
+          underlay.reserve(drawing._box(rail.bounds));
+        }
       }
     }
-    drawing._drawMechanics(space);
+    _placeMechanics(notes, preview: original != null);
     for (final p in external) {
       if (!_designation(p, inside: false)) {
         _fallback(
@@ -274,13 +286,14 @@ class _CabinetCallouts {
         touch(a.placementId, drawing._stroke(start, a.leaderEnd!));
       }
     }
-    for (final l in original.labels) {
-      if (l.kind != 'rail-label' && !l.outside) {
+    for (final l in original._partLabels) {
+      if (keep.contains(l.id) && !l.outside)
         touch(l.id, l.ink(drawing._markStroke));
-      }
     }
-    for (final l in original.lines) {
-      if (foregroundGuide(l.kind)) touch(l.id, drawing._stroke(l.a, l.b));
+    for (final l in original._partLines) {
+      if (keep.contains(l.id)) {
+        touch(l.id, drawing._stroke(l.a, l.b));
+      }
     }
     for (final clip in original._clips.entries) {
       if (keep.contains(clip.key.$2)) drawing._clips[clip.key] = clip.value;
@@ -293,14 +306,14 @@ class _CabinetCallouts {
         space.reserve(drawing._stroke(start, a.leaderEnd!));
       }
     }
-    for (final l in original.labels) {
+    for (final l in original._partLabels) {
       if (!keep.contains(l.id)) continue;
       drawing.labels.add(l);
       if (!l.outside) space.reserve(l.ink(drawing._markStroke));
     }
-    for (final l in original.lines) {
-      if (!foregroundGuide(l.kind) || !keep.contains(l.id)) continue;
-      drawing.lines.add(l);
+    for (final l in original._partLines) {
+      if (!keep.contains(l.id)) continue;
+      drawing._lines.add(l);
       space.reserve(drawing._stroke(l.a, l.b));
     }
     return drawing.visible.where((p) => !keep.contains(p.id)).toList();
@@ -366,7 +379,7 @@ class _CabinetCallouts {
   );
 
   void _line(String kind, String id, Offset a, Offset b) {
-    drawing.lines.add((kind: kind, id: id, a: a, b: b, dashed: false));
+    drawing._lines.add((kind: kind, id: id, a: a, b: b, dashed: false));
   }
 
   Offset _nearest(Rect target, Offset at) => Offset(
@@ -374,9 +387,16 @@ class _CabinetCallouts {
     at.dy.clamp(target.top, target.bottom).toDouble(),
   );
 
-  _Leader? _leader(String id, Rect slot) {
-    if (bodies[id]!.isEmpty || !space.free(slot)) return null;
-    final start = _nearest(bodies[id]!, slot.center);
+  _Leader? _leader(String id, Rect slot, {Rect? anchor, bool round = false}) {
+    final body = anchor ?? bodies[id]!;
+    if (body.isEmpty || !space.free(slot)) return null;
+    final deltaToSlot = slot.center - body.center;
+    final start =
+        round
+            ? body.center +
+                deltaToSlot * (body.width / (2 * deltaToSlot.distance))
+            : _nearest(body, slot.center);
+    if (!clip.inflate(1e-6).contains(start)) return null;
     final end = _nearest(slot, start);
     // Reserve the entire corridor so later labels cannot cut the leader.
     final corridor = drawing._stroke(start, end).intersect(clip);
@@ -561,7 +581,6 @@ class _CabinetCallouts {
 
   void _legend(List<MountingPlacement> fresh, {required bool preview}) {
     final bg = drawing._background;
-    final outside = _CalloutSpace(bg.frame, base: bg.outside);
     final inner = clip.intersect(bg.frame);
     for (final p in fresh) {
       final parts = fallback[p.id];
@@ -632,6 +651,8 @@ typedef _Obstacle = ({Rect bounds, String? owner});
 class _CalloutSpace {
   _CalloutSpace(this.clip, {this.base});
   final _CalloutSpace? base;
+  _CalloutSpace? strokes;
+  Set<String>? replaced;
   final Rect clip;
   final _cells = <(int, int), List<_Obstacle>>{};
   final _large = <_Obstacle>[];
@@ -664,11 +685,24 @@ class _CalloutSpace {
       r.bottom <= clip.bottom &&
       _blocker(r, owner) == null;
 
-  Rect? _blocker(Rect r, String? owner, {bool foregroundOnly = false}) {
+  Rect? _blocker(
+    Rect r,
+    String? owner, {
+    bool foregroundOnly = false,
+    Set<String>? except,
+  }) {
+    final hit = strokes?._blocker(
+      r,
+      owner,
+      except: replaced,
+      foregroundOnly: foregroundOnly,
+    );
+    if (hit != null) return hit;
     // An inset mark can share the footprint of a rail hidden by the body.
     final fixed = foregroundOnly ? null : base?._blocker(r, owner);
     bool blocks(_Obstacle o) =>
         (owner == null || o.owner != owner) &&
+        except?.contains(o.owner) != true &&
         r.overlaps(foregroundOnly ? o.bounds.deflate(2) : o.bounds);
     if (fixed != null) return fixed;
     for (final o in _large) {
