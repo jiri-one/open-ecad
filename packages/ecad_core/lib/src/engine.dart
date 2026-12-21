@@ -79,9 +79,12 @@ EcadProject? _preparedResult(EcadProject project, List<EcadCommand> commands) {
   return prepared.result;
 }
 
-bool _onlyWireProperties(EcadProject project, List<EcadCommand> commands) {
+enum _WireEdit { other, geometry, properties }
+
+_WireEdit _wireEdit(EcadProject project, List<EcadCommand> commands) {
+  var edit = _WireEdit.properties;
   for (final c in commands) {
-    if (c is! UpdateWire) return false;
+    if (c is! UpdateWire) return _WireEdit.other;
     final w = c.wire;
     final previous =
         project
@@ -89,16 +92,17 @@ bool _onlyWireProperties(EcadProject project, List<EcadCommand> commands) {
             ?.wires
             .where((v) => v.id == w.id)
             .firstOrNull;
-    if (previous == null ||
-        previous.from != w.from ||
-        previous.to != w.to ||
-        previous.fromLeadLimit != w.fromLeadLimit ||
+    if (previous == null || previous.from != w.from || previous.to != w.to) {
+      return _WireEdit.other;
+    }
+    if (previous.fromLeadLimit != w.fromLeadLimit ||
         previous.toLeadLimit != w.toLeadLimit ||
         previous.waypoints.length != w.waypoints.length ||
-        previous.waypoints.indexed.any((e) => e.$2 != w.waypoints[e.$1]))
-      return false;
+        previous.waypoints.indexed.any((e) => e.$2 != w.waypoints[e.$1])) {
+      edit = _WireEdit.geometry;
+    }
   }
-  return true;
+  return edit;
 }
 
 class _HistoryEntry {
@@ -297,9 +301,10 @@ class ProjectEngine {
         throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
       }
     }
-    final propertiesOnly = _onlyWireProperties(_project, commands);
+    final wireEdit = _wireEdit(_project, commands);
+    final sameEnds = wireEdit != _WireEdit.other;
     final follow =
-        !propertiesOnly &&
+        !sameEnds &&
         !draft.numbersOnly &&
         (_project.wireNumbers != null || draft.numberPastedWires) &&
         identical(candidate.wireNumbers, _project.wireNumbers);
@@ -313,8 +318,11 @@ class ProjectEngine {
         local && !draft.numbersOnly
             ? SchematicDelta(_index(), _project, candidate)
             : null;
+    if (sameEnds || draft.numbersOnly) {
+      ProjectResolver(candidate).reuseWiringSites(_project);
+    }
     if (!draft.numbersOnly) requireValidEdit(candidate, delta);
-    if (propertiesOnly && candidate.wireNumbers != null) {
+    if (sameEnds && candidate.wireNumbers != null) {
       WireNumbering(candidate).reuseWireProperties(_project);
     }
     if (!local &&
@@ -371,7 +379,7 @@ class ProjectEngine {
     requireProjectFileSize(candidate);
     SchematicConnections.validateCopies(candidate, commands);
     validateCandidate?.call(candidate);
-    if (!propertiesOnly && !draft.numbersOnly)
+    if (wireEdit != _WireEdit.properties && !draft.numbersOnly)
       checkSchematicChanges(
         _project,
         candidate,
@@ -381,6 +389,7 @@ class ProjectEngine {
         draft.renamedPorts,
         draft.explicitWires,
         draft.junction,
+        sameWireEnds: sameEnds,
         delta: delta,
       );
     if (pending != null) throw pending;

@@ -34,12 +34,47 @@ enum ContinuationDirectionWarning {
   final CoreText text;
 }
 
+final class _ContinuationData {
+  final byId = <String, ContinuationTarget>{};
+  final byLink = <String, List<ContinuationTarget>>{};
+  final modes = <String, ContinuationMode>{};
+  final positions = <String, int>{};
+  final adjacent = <String, List<ContinuationTarget>>{};
+  final warnings = <String, Set<ContinuationDirectionWarning>>{};
+  final compactTargets = <String, List<ContinuationTarget>>{};
+}
+
 class ContinuationIndex {
   static const _directReferences = 12;
   static final _cache = Expando<ContinuationIndex>();
   static final _order = Expando<List<ContinuationMarker>>();
   static final _analysed = Expando<ContinuationIndex>();
-  ContinuationIndex._();
+  final _ContinuationData _data;
+  final Map<String, Sheet>? _current;
+  ContinuationIndex._() : _data = _ContinuationData(), _current = null;
+  ContinuationIndex._refresh(this._data, this._current);
+
+  static void reuseMarkers(
+    EcadProject before,
+    EcadProject after,
+    Map<String, Sheet> sheets,
+  ) {
+    for (final cache in [_cache, _analysed]) {
+      if (cache[before] case final known?) {
+        cache[after] ??= ContinuationIndex._refresh(known._data, sheets);
+      }
+    }
+  }
+
+  ContinuationTarget _target(ContinuationTarget target) {
+    final sheet = _current?[target.sheet.id];
+    return sheet == null || identical(sheet, target.sheet)
+        ? target
+        : ContinuationTarget(sheet: sheet, marker: target.marker);
+  }
+
+  List<ContinuationTarget> _targets(List<ContinuationTarget> group) =>
+      _current == null ? group : List.unmodifiable(group.map(_target));
 
   factory ContinuationIndex(EcadProject project) =>
       _cache[project] ?? prepare(project).last!;
@@ -73,13 +108,13 @@ class ContinuationIndex {
 
   Iterable<void> _collect(EcadProject project, Iterable<Sheet> sheets) sync* {
     for (final link in project.continuationLinks) {
-      _modes[link.id] = link.mode;
+      _data.modes[link.id] = link.mode;
     }
     for (final sheet in sheets) {
       final sorted =
           _order[sheet] ??= ([...sheet.continuations]..sort(_compare));
       for (final marker in sorted) {
-        if (!_modes.containsKey(marker.linkId)) continue;
+        if (!_data.modes.containsKey(marker.linkId)) continue;
         _add(ContinuationTarget(sheet: sheet, marker: marker));
       }
       yield null;
@@ -98,10 +133,10 @@ class ContinuationIndex {
     final last = <String, int>{};
     for (final marker in local.toList()..sort(_compare)) {
       final id = marker.linkId;
-      final at = _positions[marker.id];
+      final at = _data.positions[marker.id];
       if (at == null || at <= (last[id] ?? -1)) return false;
-      if (_modes[id] == ContinuationMode.chain &&
-          _byId[marker.id]!.marker.outgoing != marker.outgoing) {
+      if (_data.modes[id] == ContinuationMode.chain &&
+          _data.byId[marker.id]!.marker.outgoing != marker.outgoing) {
         return false;
       }
       last[id] = at;
@@ -113,11 +148,12 @@ class ContinuationIndex {
   ContinuationIndex.movedLinks(
     ContinuationIndex original,
     Map<String, ContinuationMarker> moved,
-  ) {
+  ) : _data = _ContinuationData(),
+      _current = null {
     for (final id in moved.values.map((m) => m.linkId).toSet()) {
-      final mode = original._modes[id];
+      final mode = original._data.modes[id];
       if (mode == null) continue;
-      _modes[id] = mode;
+      _data.modes[id] = mode;
       for (final page in _sheets(original.occurrences(id))) {
         if (!page.any((t) => moved.containsKey(t.marker.id))) {
           page.forEach(_add);
@@ -138,16 +174,16 @@ class ContinuationIndex {
 
   void _add(ContinuationTarget target) {
     final marker = target.marker;
-    _byId[marker.id] = target;
-    final group = _byLink[marker.linkId] ??= [];
-    _positions[marker.id] = group.length;
+    _data.byId[marker.id] = target;
+    final group = _data.byLink[marker.linkId] ??= [];
+    _data.positions[marker.id] = group.length;
     group.add(target);
   }
 
   Iterable<void> _resolve() sync* {
-    for (final id in _byLink.keys) {
-      final targets = _byLink[id]!;
-      if (_modes[id] == ContinuationMode.pairs) {
+    for (final id in _data.byLink.keys) {
+      final targets = _data.byLink[id]!;
+      if (_data.modes[id] == ContinuationMode.pairs) {
         // Block pairs share a net but keep their partners through rotation and cuts.
         final pending = <String?, ContinuationTarget>{};
         for (final target in targets) {
@@ -156,30 +192,23 @@ class ContinuationIndex {
           if (partner == null) {
             pending[group] = target;
           } else {
-            _adjacent[partner.marker.id] = List.unmodifiable([target]);
-            _adjacent[target.marker.id] = List.unmodifiable([partner]);
+            _data.adjacent[partner.marker.id] = List.unmodifiable([target]);
+            _data.adjacent[target.marker.id] = List.unmodifiable([partner]);
           }
         }
       }
-      if (_modes[id] == ContinuationMode.chain) _chain(targets);
-      if (_modes[id] == ContinuationMode.all &&
+      if (_data.modes[id] == ContinuationMode.chain) _chain(targets);
+      if (_data.modes[id] == ContinuationMode.all &&
           targets.length - 1 > _directReferences) {
         yield* _compact(targets);
       }
-      _byLink[id] = List.unmodifiable(targets);
+      _data.byLink[id] = List.unmodifiable(targets);
       yield null;
     }
   }
 
-  final _byId = <String, ContinuationTarget>{};
-  final _byLink = <String, List<ContinuationTarget>>{};
-  final _modes = <String, ContinuationMode>{};
-  final _positions = <String, int>{};
-  final _adjacent = <String, List<ContinuationTarget>>{};
-  final _warnings = <String, Set<ContinuationDirectionWarning>>{};
-  final _compactTargets = <String, List<ContinuationTarget>>{};
   void _warn(String id, ContinuationDirectionWarning warning) =>
-      (_warnings[id] ??= {}).add(warning);
+      (_data.warnings[id] ??= {}).add(warning);
 
   List<List<ContinuationTarget>> _sheets(List<ContinuationTarget> group) {
     final bySheet = <String, List<ContinuationTarget>>{};
@@ -196,7 +225,7 @@ class ContinuationIndex {
     for (final (i, page) in pages.indexed) {
       for (final (j, t) in page.indexed) {
         if (++work % 64 == 0) yield null;
-        _compactTargets[t.marker.id] = List.unmodifiable([
+        _data.compactTargets[t.marker.id] = List.unmodifiable([
           if (i > 0 && j < pages[i - 1].length) pages[i - 1][j],
           if (j > 0) page[j - 1],
           if (j + 1 < page.length) page[j + 1],
@@ -206,8 +235,10 @@ class ContinuationIndex {
     }
   }
 
-  List<ContinuationTarget> drawingTargets(ContinuationMarker marker) =>
-      _compactTargets[marker.id] ?? counterparts(marker);
+  List<ContinuationTarget> drawingTargets(ContinuationMarker marker) {
+    final compact = _data.compactTargets[marker.id];
+    return compact == null ? counterparts(marker) : _targets(compact);
+  }
 
   void _chain(List<ContinuationTarget> group) {
     final pages = _sheets(group);
@@ -244,7 +275,7 @@ class ContinuationIndex {
           matches.isEmpty ? others : matches,
         );
         for (final source in sources) {
-          _adjacent[source.marker.id] = targets;
+          _data.adjacent[source.marker.id] = targets;
           if (matches.isEmpty) {
             _warn(
               source.marker.id,
@@ -264,24 +295,24 @@ class ContinuationIndex {
   Iterable<ContinuationDirectionWarning> directionWarnings(
     String markerId,
   ) sync* {
-    yield* _warnings[markerId] ?? const <ContinuationDirectionWarning>{};
+    yield* _data.warnings[markerId] ?? const <ContinuationDirectionWarning>{};
   }
 
   ContinuationTarget? occurrence({
     required String sheetId,
     required String markerId,
   }) {
-    final target = _byId[markerId];
-    return target?.sheet.id == sheetId ? target : null;
+    final target = _data.byId[markerId];
+    return target?.sheet.id == sheetId ? _target(target!) : null;
   }
 
   List<ContinuationTarget> occurrences(String linkId) =>
-      _byLink[linkId] ?? const [];
+      _targets(_data.byLink[linkId] ?? const []);
 
   bool hasCounterpart(ContinuationMarker marker) {
-    final count = occurrences(marker.linkId).length;
-    if (_modes[marker.linkId] == ContinuationMode.pairs) {
-      return _adjacent.containsKey(marker.id);
+    final count = _data.byLink[marker.linkId]?.length ?? 0;
+    if (_data.modes[marker.linkId] == ContinuationMode.pairs) {
+      return _data.adjacent.containsKey(marker.id);
     }
     return count > 1;
   }
@@ -295,20 +326,20 @@ class ContinuationIndex {
   }
 
   List<ContinuationTarget> counterparts(ContinuationMarker marker) {
-    final source = _byId[marker.id];
+    final source = _data.byId[marker.id];
     if (source == null || source.marker.linkId != marker.linkId)
       return const [];
-    final group = occurrences(marker.linkId);
-    final at = _positions[marker.id]!;
-    switch (_modes[marker.linkId]!) {
+    final group = _data.byLink[marker.linkId]!;
+    final at = _data.positions[marker.id]!;
+    switch (_data.modes[marker.linkId]!) {
       case ContinuationMode.pairs:
-        return _adjacent[marker.id] ?? const [];
+        return _targets(_data.adjacent[marker.id] ?? const []);
       case ContinuationMode.star when at > 0:
-        return List.unmodifiable([group.first]);
-      case ContinuationMode.chain when _adjacent.containsKey(marker.id):
-        return _adjacent[marker.id]!;
+        return List.unmodifiable([_target(group.first)]);
+      case ContinuationMode.chain when _data.adjacent.containsKey(marker.id):
+        return _targets(_data.adjacent[marker.id]!);
       default:
-        return List.unmodifiable(group.where((t) => t != source));
+        return List.unmodifiable(group.where((t) => t != source).map(_target));
     }
   }
 }

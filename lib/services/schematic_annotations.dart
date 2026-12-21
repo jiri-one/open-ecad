@@ -626,8 +626,9 @@ class SchematicLayout {
         final left = a.part.path.steps.first.wire.id;
         final right = b.part.path.steps.first.wire.id;
         final manual = a.binding.offsets.containsKey(left);
-        if (manual != b.binding.offsets.containsKey(right))
+        if (manual != b.binding.offsets.containsKey(right)) {
           return manual ? -1 : 1;
+        }
         return left.compareTo(right);
       });
       for (final item in labelsOnSheet) {

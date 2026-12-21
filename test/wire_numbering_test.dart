@@ -10,8 +10,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/l10n/language.dart';
+import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/services/project_export.dart';
+import 'package:open_ecad/services/report_batch_native.dart'
+    if (dart.library.js_interop) 'package:open_ecad/services/report_batch_browser.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:open_ecad/widgets/properties_panel.dart';
 import 'package:open_ecad/widgets/wire_numbering.dart';
@@ -107,11 +110,25 @@ void main() {
       final numbered = ProjectEngine(p), plain = ProjectEngine(p);
       final proposal = WireNumbering(p).preview();
       expect(proposal.rowsFor(p), hasLength(7200));
-      Future<int> gap(ProjectEngine engine, EcadCommand command) async {
+      final durations = <String, List<int>>{};
+      final totals = <String, List<int>>{};
+      final reads = <String, List<int>>{};
+      Future<int> gap(
+        ProjectEngine engine,
+        EcadCommand? command, {
+        bool undo = false,
+        bool layout = false,
+      }) async {
         final time = Stopwatch()..start();
         final next = Completer<int>();
         Timer.run(() => next.complete(time.elapsedMicroseconds));
-        engine.execute([command]);
+        if (command != null) {
+          engine.execute([command]);
+        } else {
+          expect(undo ? engine.undo() : engine.redo(), isTrue);
+        }
+        final sheet = engine.project.pages.first;
+        final wire = sheet.wires.first;
         if (engine.project.wireNumbers != null) {
           final index = WireNumbering(engine.project);
           final labels = index.labelsForSheet('s0').toList();
@@ -120,18 +137,83 @@ void main() {
             (l) => l.part.path.steps.single.wire.id == 'w0_0',
           );
           expect(index.bindingFor('w0_0'), same(edited.binding));
-          if (command is UpdateWire) {
-            expect(
-              edited.part.path.steps.single.wire.colorCode,
-              command.wire.colorCode,
-            );
+          expect(edited.part.path.steps.single.wire, same(wire));
+          if (command is MoveWireNumber) {
+            expect(edited.binding.offsets[wire.id], command.offset);
           }
+        }
+        if (layout) {
+          final series =
+              engine.project.wireNumbers == null ? 'plain' : 'numbered';
+          expect(ProjectResolver(engine.project).addressesReady, isTrue);
+          if (totals[series] == null) {
+            final batches = <int>[];
+            var start = 0, last = 0, longest = 0;
+            void sample() {
+              final now = time.elapsedMicroseconds;
+              if (now - last > longest) longest = now - last;
+              last = now;
+            }
+
+            final events = Timer.periodic(
+              const Duration(milliseconds: 4),
+              (_) => sample(),
+            );
+            try {
+              await prepareDrawing(
+                engine.project,
+                sheet,
+                current: () => true,
+                yieldControl: () async {
+                  batches.add(time.elapsedMicroseconds - start);
+                  await nextReportBatch();
+                  start = time.elapsedMicroseconds;
+                },
+              );
+            } finally {
+              events.cancel();
+            }
+            sample();
+            batches.add(last - start);
+            if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
+              debugPrint(
+                'Cold layout (us) $series longest gap=$longest, batches=$batches',
+              );
+              expect(longest, lessThan(100000));
+            }
+          }
+          final annotations = SchematicLayout(
+            ProjectResolver(engine.project),
+            sheet,
+          );
+          (totals[series] ??= []).add(time.elapsedMicroseconds);
+          expect(annotations.routes.keys, contains(wire));
+          expect(
+            annotations.wireNumbers,
+            hasLength(engine.project.wireNumbers == null ? 0 : 24),
+          );
+        }
+        final kind =
+            command is UpdateWire
+                ? (command.wire.waypoints.isEmpty ? 'colour' : 'bend')
+                : command is MoveWireNumber
+                ? 'label'
+                : command == null
+                ? (undo ? 'undo' : 'redo')
+                : 'issue';
+        final series =
+            engine.project.wireNumbers == null ? 'plain' : 'numbered';
+        if (!layout) {
+          (reads['$series $kind'] ??= []).add(time.elapsedMicroseconds);
         }
         return next.future;
       }
 
       final confirmation = await gap(numbered, proposal.command);
-      Future<List<int>> edits(ProjectEngine engine) async {
+      Future<List<int>> edits(
+        ProjectEngine engine, {
+        bool layout = false,
+      }) async {
         final book = engine.project.wireNumbers;
         final times = <int>[];
         for (var i = 0; i < 6; i++) {
@@ -140,6 +222,7 @@ void main() {
             await gap(
               engine,
               UpdateWire('s0', w.copyWith(colorCode: i.isEven ? 'BU' : 'BN')),
+              layout: layout,
             ),
           );
           expect(engine.project.wireNumbers, same(book));
@@ -150,14 +233,56 @@ void main() {
       final plainGaps = await edits(plain),
           numberedGaps = await edits(numbered);
       expect(numbered.project.wireNumbers!.bindings, hasLength(7200));
+      for (final engine in [plain, numbered]) {
+        final withNumbers = identical(engine, numbered);
+        final kind = withNumbers ? 'numbered' : 'plain';
+        durations['$kind layout'] = await edits(engine, layout: true);
+        for (var i = 0; i < 6; i++) {
+          if (withNumbers) {
+            (durations['label'] ??= []).add(
+              await gap(engine, MoveWireNumber('w0_0', Vec2(3.0 + i, -3))),
+            );
+          }
+          final old = engine.project;
+          final wire = old.pages.first.wires.first;
+          final y = i.isEven ? 85.0 : 79.0;
+          (durations['$kind bend'] ??= []).add(
+            await gap(
+              engine,
+              UpdateWire(
+                's0',
+                wire.copyWith(waypoints: [Vec2(235, y), Vec2(378, y)]),
+              ),
+            ),
+          );
+          final next = engine.project;
+          expect(next.wireNumbers, same(old.wireNumbers));
+          if (withNumbers) {
+            (durations['undo'] ??= []).add(await gap(engine, null, undo: true));
+            expect(engine.project.sameContent(old), isTrue);
+            (durations['redo'] ??= []).add(await gap(engine, null));
+            expect(engine.project.sameContent(next), isTrue);
+          }
+        }
+      }
       if (const bool.fromEnvironment('ECAD_REPORT_TIMINGS')) {
         debugPrint(
           'Event delay (us) plain=$plainGaps numbered=$numberedGaps apply=$confirmation',
         );
+        for (final e in totals.entries) {
+          debugPrint('Layout total (us) ${e.key}=${e.value}');
+        }
+        for (final e in reads.entries) {
+          debugPrint('Edit with lookup (us) ${e.key}=${e.value}');
+        }
+        for (final e in durations.entries) {
+          debugPrint('Event delay (us) ${e.key}=${e.value}');
+        }
         expect([
           confirmation,
           ...plainGaps,
           ...numberedGaps,
+          ...durations.values.expand((values) => values),
         ], everyElement(lessThan(100000)));
       }
     },

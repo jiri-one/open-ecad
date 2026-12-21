@@ -20,6 +20,79 @@ WireNumberReview _review(ProjectEngine engine, List<EcadCommand> commands) {
 
 void main() {
   test(
+    'wire-only edits reuse issued names and resolve their current sheets',
+    () {
+      final p = pairedBook();
+      final engine = ProjectEngine(p)
+        ..execute([WireNumbering(p).preview().command]);
+      final resolver = ProjectResolver(engine.project);
+      for (final _ in resolver.prepareDrawing()) {}
+      final address =
+          resolver.addresses.endpoint(
+            const TerminalRef(deviceId: 'd0', portId: 'port'),
+          )!;
+      final original = resolver.requireSheet('sheet0');
+      final old = engine.project.wireNumbers!;
+      for (final wire in [
+        original.wires.single.copyWith(colorCode: 'BN'),
+        original.wires.single.copyWith(
+          waypoints: const [Vec2(220, 180), Vec2(340, 180)],
+        ),
+      ]) {
+        engine.execute([UpdateWire(original.id, wire)]);
+        final now = ProjectResolver(engine.project);
+        final sheet = now.requireSheet(original.id);
+        expect(now.addressesReady, isTrue);
+        expect(now.addresses.occurrences(address).single.sheet, same(sheet));
+        expect(now.continuations.occurrences('pairs').first.sheet, same(sheet));
+        final other = p.pages[1].continuations.single;
+        expect(now.continuations.counterparts(other).single.sheet, same(sheet));
+        expect(
+          now.continuations.drawingTargets(other).single.sheet,
+          same(sheet),
+        );
+        expect(
+          now.continuations
+              .occurrence(sheetId: 'sheet0', markerId: 'm0')!
+              .sheet,
+          same(sheet),
+        );
+        expect(engine.project.wireNumbers, same(old));
+        expect(
+          WireNumbering(
+            engine.project,
+          ).labelsForSheet('sheet0').single.part.path.steps.single.wire,
+          same(wire),
+        );
+        expect(original.wires.single.colorCode, isNot('BN'));
+      }
+      final before = engine.project;
+      for (final offset in [
+        const Vec2(double.nan, 2),
+        const Vec2(3, double.infinity),
+        Vec2(0, ProjectLimits.maxCoordinate + 1.0),
+      ]) {
+        expect(
+          () => engine.execute([MoveWireNumber('w0', offset)]),
+          throwsA(isA<EcadException>()),
+        );
+        expect(engine.project, same(before));
+      }
+      engine.execute([const MoveWireNumber('w0', Vec2(5, -3))]);
+      final changed = WireNumbering(engine.project);
+      expect(changed.bindingFor('w1')!.offsets['w0'], const Vec2(5, -3));
+      expect(old.bindings.first.offsets, isEmpty);
+      engine.undo();
+      expect(WireNumbering(engine.project).bindingFor('w1')!.offsets, isEmpty);
+      engine.redo();
+      expect(
+        WireNumbering(engine.project).bindingFor('w1')!.offsets['w0'],
+        const Vec2(5, -3),
+      );
+    },
+  );
+
+  test(
     'every issued path needs approval before it gains a different outer pin',
     () {
       for (final scope in WireNumberScope.values) {

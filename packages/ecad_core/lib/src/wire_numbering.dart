@@ -66,19 +66,32 @@ String _localAnchor(WireRunPart part) {
   return PhysicalConnections(part.sheet).ofWire(id)!.steps.first.wire.id;
 }
 
-final class _DrawingNumbers {
-  final wires = <String, WireNumberBinding>{};
-  final sheets = <String, List<String>>{};
+typedef _LabelEntry = ({int slot, String sheetId, String anchor});
 
-  void add(WireNumberTarget target, WireNumberBinding binding) {
+final class _DrawingNumbers {
+  final wires = <String, _LabelEntry>{};
+  final sheets = <String, List<_LabelEntry>>{};
+
+  void add(WireNumberTarget target, int slot) {
     for (final part in target.parts) {
-      (sheets[part.sheet.id] ??= []).add(_localAnchor(part));
+      final item = (
+        slot: slot,
+        sheetId: part.sheet.id,
+        anchor: _localAnchor(part),
+      );
+      (sheets[item.sheetId] ??= []).add(item);
       for (final step in part.path.steps) {
-        wires[step.wire.id] = binding;
+        wires[step.wire.id] = item;
       }
     }
   }
 }
+
+bool _validOffset(Vec2 p) =>
+    p.x.isFinite &&
+    p.y.isFinite &&
+    p.x.abs() <= ProjectLimits.maxCoordinate &&
+    p.y.abs() <= ProjectLimits.maxCoordinate;
 
 final class WireNumbering {
   factory WireNumbering(EcadProject project) =>
@@ -298,23 +311,30 @@ final class WireNumbering {
   void reuseWireProperties(EcadProject before) {
     if (project.wireNumbers != null &&
         identical(project.wireNumbers, before.wireNumbers)) {
-      _ledger._drawing = WireNumbering(before)._ledger._drawing;
+      final previous = WireNumbering(before)._ledger;
+      _ledger._drawing = previous._drawing;
+      _ledger._validated = previous._validated;
     }
   }
 
   _DrawingNumbers get _drawingNumbers {
     if (_drawing == null) {
       final index = _DrawingNumbers();
-      _assigned.forEach(index.add);
+      for (final (slot, binding) in project.wireNumbers!.bindings.indexed) {
+        if (targetFor(binding.wireId) case final target?)
+          index.add(target, slot);
+      }
       _drawing = index;
     }
     return _drawing!;
   }
 
-  WireNumberBinding? bindingFor(String wireId) =>
-      project.wireNumbers == null
-          ? null
-          : _ledger._drawingNumbers.wires[wireId];
+  WireNumberBinding? bindingFor(String wireId) {
+    final book = project.wireNumbers;
+    if (book == null) return null;
+    final entry = _ledger._drawingNumbers.wires[wireId];
+    return entry == null ? null : book.bindings[entry.slot];
+  }
 
   bool hasNumbersOnSheet(String sheetId) =>
       project.wireNumbers != null &&
@@ -329,9 +349,10 @@ final class WireNumbering {
     if (entries == null) return;
     final sheet = project.sheetById(sheetId)!;
     final paths = PhysicalConnections(sheet);
-    for (final id in entries) {
-      final path = paths.ofWire(id)!;
-      yield (part: (sheet: sheet, path: path), binding: drawing.wires[id]!);
+    final bindings = project.wireNumbers!.bindings;
+    for (final item in entries) {
+      final path = paths.ofWire(item.anchor)!;
+      yield (part: (sheet: sheet, path: path), binding: bindings[item.slot]);
     }
   }
 
@@ -523,6 +544,10 @@ final class WireNumbering {
     for (final _ in prepareProjectFileSize(candidate)) {
       yield null;
     }
+    // Keep the first redraw out of the synchronous confirmation.
+    for (final _ in ProjectResolver(project).prepareDrawing()) {
+      yield null;
+    }
     _prepared[command] = candidate;
     yield WireNumberPlan._(project, command, rows);
   }
@@ -578,7 +603,7 @@ final class WireNumbering {
         yield null;
       }
     }
-    for (final entry in _assigned.entries) {
+    for (final (slot, entry) in _assigned.entries.indexed) {
       final t = entry.key, b = entry.value;
       if (b.id <= 0 ||
           b.id >= book.nextId ||
@@ -589,17 +614,12 @@ final class WireNumbering {
       if (b.offsets.isNotEmpty) {
         final parts = {for (final p in t.parts) _localAnchor(p)};
         for (final e in b.offsets.entries) {
-          final p = e.value;
-          if (!parts.contains(e.key) ||
-              !p.x.isFinite ||
-              !p.y.isFinite ||
-              p.x.abs() > ProjectLimits.maxCoordinate ||
-              p.y.abs() > ProjectLimits.maxCoordinate)
+          if (!parts.contains(e.key) || !_validOffset(e.value))
             throw invalidWireBinding;
         }
       }
       pool.claim(t, b.number, b.fixed, retained: true);
-      drawing.add(t, b);
+      drawing.add(t, slot);
       used.add(wireNumberKey(b.number));
       yield null;
     }
@@ -646,7 +666,12 @@ final class WireNumbering {
     final index = WireNumbering(next)._ledger;
     index._targets = _ledger._targets;
     index._byWire = _ledger._byWire;
-    index.validate();
+    if (command is MoveWireNumber || command is SetWireNumberVisibility) {
+      index._drawing = _ledger._drawing;
+      index._validated = _ledger._validated;
+    } else {
+      index.validate();
+    }
     return next;
   }
 
@@ -670,27 +695,22 @@ final class WireNumbering {
         if (book == null) throw invalidWireBinding;
         return book.copyWith(visible: command.visible);
       case MoveWireNumber():
-        final target = targetFor(command.wireId);
-        final b = _assigned[target];
-        if (target == null || book == null || b == null)
+        if (book == null || !_validOffset(command.offset))
           throw invalidWireBinding;
-        final part = target.parts.firstWhere(
-          (p) => p.path.steps.any((s) => s.wire.id == command.wireId),
-        );
-        if (part.sheet.locked) throw _numberLocked;
-        final key = _localAnchor(part);
+        final entry = _drawingNumbers.wires[command.wireId];
+        if (entry == null) throw invalidWireBinding;
+        if (project.sheetById(entry.sheetId)!.locked) throw _numberLocked;
+        final b = book.bindings[entry.slot];
+        final key = entry.anchor;
         final offsets = {...b.offsets};
         if (command.offset == Vec2.zero) {
           offsets.remove(key);
         } else {
           offsets[key] = command.offset;
         }
-        return book.copyWith(
-          bindings: [
-            for (final v in book.bindings)
-              if (v == b) v.withOffsets(offsets) else v,
-          ],
-        );
+        final bindings = book.bindings.toList();
+        bindings[entry.slot] = b.withOffsets(offsets);
+        return book.copyWith(bindings: bindings);
       default:
         throw invalidWireBinding;
     }

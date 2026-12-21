@@ -513,12 +513,13 @@ final class WiringReports {
     final pinOccurrences =
         pin == null
             ? const <ContactOccurrence>[]
-            : List<ContactOccurrence>.unmodifiable(pin.occurrences);
+            : List<ContactOccurrence>.unmodifiable(_physical.placements(pin));
     final pinEnds =
         pin == null
             ? const <WiringEnd>[]
             : List<WiringEnd>.unmodifiable(endsFor(pinOccurrences));
     for (final side in _physical.sides(terminal.id)) {
+      final placements = _physical.placements(side).toList();
       yield WiringContact._(
         component,
         _physical.device(terminal.id),
@@ -528,8 +529,8 @@ final class WiringReports {
         side.address,
         _graph.netId(node),
         _potentials.atTerminal(terminal.id),
-        side.occurrences,
-        endsFor(side.occurrences),
+        placements,
+        endsFor(placements),
         pinOccurrences,
         pinEnds,
       );

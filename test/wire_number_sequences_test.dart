@@ -13,7 +13,7 @@ import 'package:open_ecad/services/schematic_annotations.dart';
 import '../packages/ecad_core/test/junction_scene.dart' as junction;
 import '../packages/ecad_core/test/numbered_scene.dart';
 import '../packages/ecad_core/test/support.dart';
-import 'localization_test.dart' show pdfText;
+import 'localization_test.dart' show pdfPageTexts;
 
 EcadProject _initial() {
   final pair = pairedBook(), rail = junction.scene(crossing: false);
@@ -58,10 +58,14 @@ class _Sequence {
     final index = WireNumbering(decoded);
     final occupied = <(String, String), int>{};
     final bindings = <int>{};
-    final printed = <String>[];
+    final printed = <List<String>>[];
+    final analysed = <String>{};
+    final svgLabel = RegExp(
+      r'<text data-wire-number="([^"]+)"[^>]*>([^<]*)</text>',
+    );
     final resolver = ProjectResolver(decoded);
     for (final s in decoded.pages) {
-      final expected = <String>[];
+      final expected = <String, String>{};
       for (final path in PhysicalConnections(s).connections) {
         final b = index.bindingFor(path.steps.first.wire.id)!;
         bindings.add(b.id);
@@ -71,30 +75,69 @@ class _Sequence {
           expect(occupied.putIfAbsent((group, key), () => b.id), b.id);
         }
         expect(book.series.reserved.map(wireNumberKey), isNot(contains(key)));
-        if (book.visible) expected.add(b.number);
+        if (decoded.analyses(s)) {
+          analysed.addAll(path.steps.map((step) => step.wire.id));
+        }
+        if (book.visible) expected[path.steps.first.wire.id] = b.number;
       }
       final scene = SchematicLayout(resolver, s);
       expect(
-        scene.wireNumbers.values.map((l) => l.text),
-        unorderedEquals(expected),
+        scene.wireNumbers.map((id, label) => MapEntry(id, label.text)),
+        expected,
       );
       expect(scene.unplacedWireNumbers, isEmpty);
       final paper = schematicContent(decoded, s);
       for (final label in scene.wireNumbers.values) {
         expect(label.bounds.intersect(paper), label.bounds, reason: s.id);
       }
-      printed.addAll(expected);
+      final svg = exporter.svg(decoded, sheetId: s.id);
+      expect(
+        svgLabel
+            .allMatches(svg)
+            .map((m) => (m[1]!.replaceAll('&gt;', '>'), m[2]!)),
+        unorderedEquals(expected.entries.map((e) => (e.key, e.value))),
+        reason: s.id,
+      );
+      printed.add(expected.values.toList());
     }
     expect(bindings, unorderedEquals(book.bindings.map((b) => b.id)));
+    final table = buildWiringTable(decoded, BomReportKind.wiring);
+    final csv = reportCsv(table.columns, table.rows);
+    final reported = <String>[];
+    for (final row in table.rows) {
+      final wireId = row.sourceKey.substring('wire:'.length);
+      final b = index.bindingFor(wireId)!;
+      expect(row.cells[8], b.number);
+      reported.add(b.number);
+    }
+    expect(
+      RegExp(r'"(WN[0-9]+|FX[0-9]+)"').allMatches(csv).map((m) => m[1]),
+      orderedEquals(reported),
+    );
+    final physical = ProjectReadTools(
+      decoded,
+    ).call('list_physical_connections');
+    final items = physical['items'] as List;
+    expect(items.map((item) => item['wireId']), unorderedEquals(analysed));
+    for (final item in items) {
+      final b = index.bindingFor(item['wireId'] as String)!;
+      expect(item['conductorId'], b.id);
+      expect(item['storedNumber'], b.number);
+      expect(item['storedFixed'], b.fixed);
+    }
     if (!kIsWeb) {
       final pdf = await exporter.pdf(decoded);
       expect(pdf, isNotEmpty);
       if (Platform.environment['ECAD_PDF_PYTHON'] case final python?) {
-        final text = await pdfText(pdf, python);
-        expect(
-          RegExp(r'WN[0-9]+|FX[0-9]+').allMatches(text).map((m) => m[0]),
-          unorderedEquals(printed),
-        );
+        final pages = await pdfPageTexts(pdf, python);
+        expect(pages, hasLength(printed.length));
+        for (final (i, text) in pages.indexed) {
+          expect(
+            RegExp(r'WN[0-9]+|FX[0-9]+').allMatches(text).map((m) => m[0]),
+            unorderedEquals(printed[i]),
+            reason: decoded.pages[i].id,
+          );
+        }
       }
     }
   }
@@ -133,6 +176,9 @@ class _Sequence {
     };
     for (final b in [...previous.bindings, ...previous.pendingBindings]) {
       final updated = next[b.id];
+      if (updated != null && !approved.contains(b.id)) {
+        expect(updated.number, b.number);
+      }
       if (b.fixed && !approved.contains(b.id)) {
         expect(updated?.number, b.number);
         expect(updated?.fixed, isTrue);
@@ -165,6 +211,14 @@ class _Sequence {
     for (final s in before.pages.where((s) => s.locked)) {
       final old = WireNumbering(before);
       final updated = WireNumbering(after);
+      if (previous.visible && current.visible) {
+        final first = SchematicLayout(ProjectResolver(before), s);
+        final second = SchematicLayout(
+          ProjectResolver(after),
+          after.sheetById(s.id)!,
+        );
+        expect(second.wireNumbers, first.wireNumbers, reason: s.id);
+      }
       for (final path in PhysicalConnections(s).connections) {
         final wireId = path.steps.first.wire.id;
         expect(

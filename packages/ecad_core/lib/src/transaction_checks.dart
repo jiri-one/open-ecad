@@ -23,6 +23,7 @@ void checkSchematicChanges(
   Map<String, Map<String, String>> renamedPorts,
   Map<String, Wire> connections,
   JunctionResult? junction, {
+  bool sameWireEnds = false,
   SchematicDelta? delta,
 }) {
   if (junction != null) {
@@ -78,7 +79,7 @@ void checkSchematicChanges(
       requested,
     );
   }
-  if (changed && !commands.every(_preservesWiring))
+  if (changed && !sameWireEnds && !commands.every(_preservesWiring))
     _checkNets(
       before,
       after,

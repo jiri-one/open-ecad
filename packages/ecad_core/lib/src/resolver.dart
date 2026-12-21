@@ -353,6 +353,13 @@ class ProjectResolver {
   }
 
   bool get addressesReady => _addresses[project] != null;
+  void reuseWiringSites(EcadProject before) {
+    if (_addresses[before] case final known?) {
+      _addresses[project] ??= ConnectionAddresses._(this, known._data);
+    }
+    ContinuationIndex.reuseMarkers(before, project, sheets);
+  }
+
   ConnectionAddresses get addresses {
     if (_addresses[project] == null) {
       for (final _ in prepareAddresses()) {}
