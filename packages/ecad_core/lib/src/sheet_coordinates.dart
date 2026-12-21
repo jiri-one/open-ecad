@@ -40,12 +40,15 @@ class SheetCoordinates {
 
   static String shown(double value, {int decimals = 2}) {
     final text = value.toStringAsFixed(decimals);
-    return text.startsWith('-') && double.parse(text) == 0
-        ? text.substring(1)
-        : text;
+    final rounded =
+        text.startsWith('-') && double.parse(text) == 0
+            ? text.substring(1)
+            : text;
+    return Languages.decimal(rounded, Languages.current);
   }
 
   static final _pair = RegExp(r'^([^\s,;<]+)(\s*[,;<]\s*|\s+)([^\s,;<]+)$');
+  static final _decimalPair = RegExp(r'^([^\s;<]+)(\s*[;<]\s*|\s+)([^\s;<]+)$');
 
   Vec2? parse(String text, {Vec2? last}) {
     var value = text.trim();
@@ -58,9 +61,11 @@ class SheetCoordinates {
       origin = Vec2.zero;
       value = value.substring(1).trimLeft();
     }
-    final pair = _pair.firstMatch(value);
+    // A lone comma still separates X and Y, including in "3, 5".
+    final pair = _pair.firstMatch(value) ?? _decimalPair.firstMatch(value);
     if (pair == null) return null;
-    final a = double.tryParse(pair[1]!), b = double.tryParse(pair[3]!);
+    final a = double.tryParse(pair[1]!.replaceAll(',', '.'));
+    final b = double.tryParse(pair[3]!.replaceAll(',', '.'));
     if (a == null || b == null || !a.isFinite || !b.isFinite) return null;
     final delta =
         pair[2]!.contains('<') ? Vec2(a, 0).rotated(-(b % 360)) : Vec2(a, b);

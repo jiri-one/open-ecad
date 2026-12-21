@@ -31,6 +31,23 @@ void main() {
     expect(SheetCoordinates(sheet, grid: 12).parse('1e1 4'), const Vec2(20, 8));
   });
 
+  test('decimal commas work with distinct axis and angle separators', () {
+    expect(coords.parse('12,5 7,5'), const Vec2(51, 57));
+    expect(coords.parse('!3,25; -2,5'), const Vec2(6.5, -5));
+    expect(coords.parse('@3,25 5', last: last), const Vec2(126.5, 260));
+    expect(coords.parse('!1,25<90,0'), const Vec2(0, -2.5));
+    expect(coords.parse('1<2,3'), coords.parse('1<2.3'));
+    expect(coords.parse('3, 5'), const Vec2(32, 52));
+    expect(coords.parse('3,5'), const Vec2(32, 52));
+    final previous = Languages.current;
+    addTearDown(() => Languages.current = previous);
+    Languages.current = 'cs';
+    expect(SheetCoordinates.shown(-.002), '0,00');
+    expect(SheetCoordinates.shown(-.009), '-0,01');
+    Languages.current = 'en';
+    expect(SheetCoordinates.shown(-.009), '-0.01');
+  });
+
   test(
     'incomplete, ambiguous and non-finite coordinates cannot reach the sheet',
     () {
@@ -41,11 +58,11 @@ void main() {
         '',
         '3',
         '2 3 4',
-        '12,5 7,5',
+        '12,5,7,5',
         '3,,7',
         '1,,',
         '0<',
-        '1<2,3',
+        '1<2,3,4',
         '3,NaN',
         '-Infinity 8',
         '1e888 6',
