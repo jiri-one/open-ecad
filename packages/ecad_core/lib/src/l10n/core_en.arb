@@ -1819,5 +1819,7 @@
   "componentEditInvalid": "Choose a valid component and confirm this operation separately.",
   "componentRemovalBlocked": "Resolve dependent components, cables, mounting surfaces, bridges or connectors before deleting this component.",
   "functionTransferInvalid": "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
-  "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function."
+  "functionTransferConnected": "Disconnect the source and destination terminals before transferring the function.",
+  "invalidStructureArea": "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
+  "structureAreaConflict": "Several areas propose different paths. Choose a source for each conflict."
 }

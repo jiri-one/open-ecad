@@ -163,6 +163,13 @@ abstract final class SheetTemplates {
     EcadProject? origin,
     bool sameDocument = true,
   }) {
+    if (source.structureAreas.isNotEmpty)
+      target = target.copyWith(
+        structureAreas: [
+          for (final area in source.structureAreas)
+            area.copyWith(id: newId('area')),
+        ],
+      );
     if (!sameDocument && target.report?.showPrices == true) {
       target = target.copyWith(
         report: target.report!.copyWith(showPrices: false),

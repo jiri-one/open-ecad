@@ -251,7 +251,9 @@ final class DeviceNumbering {
         localDesignation: next.localDesignation,
       ));
       if (next.localDesignation != row.reference.localDesignation)
-        changes[id] = next;
+        changes[id] = row.reference.copyWith(
+          localDesignation: next.localDesignation,
+        );
       yield null;
     }
     yield DeviceNumberingPreview._(

@@ -406,7 +406,7 @@ void main() {
     final before = '${sheet.structure.prefix}-K1:A1';
     engine.execute([
       RenameSheet(sheet.id, 'Control'),
-      RenameStructureBranch(
+      MoveStructureBranch(
         StructureAspect.function,
         ['F', 'F1'],
         ['F10', 'Work', 'F2'],

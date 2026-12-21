@@ -669,5 +669,7 @@
   "componentEditInvalid": "Vyberte platný kus a potvrďte tuto operaci samostatně.",
   "componentRemovalBlocked": "Před smazáním kusu vyřešte vazby na další kusy, kabely, montážní plochy, můstky a konektory.",
   "functionTransferInvalid": "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
-  "functionTransferConnected": "Před přenosem funkce odpojte zdrojové i cílové svorky."
+  "functionTransferConnected": "Před přenosem funkce odpojte zdrojové i cílové svorky.",
+  "invalidStructureArea": "Zadejte platný obdélník se dvěma protilehlými rohy a platnými cestami. List může mít nejvýše 128 oblastí.",
+  "structureAreaConflict": "Několik oblastí navrhuje různé cesty. Vyberte zdroj pro každý rozpor."
 }

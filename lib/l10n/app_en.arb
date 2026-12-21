@@ -3702,5 +3702,17 @@
         "type": "String"
       }
     }
-  }
+  },
+  "moveStructureBranch": "Move branch",
+  "branchParent": "New parent (one level per line, leave blank for root)",
+  "branchMoved": "Structure branch moved",
+  "structureAreas": "Structure areas",
+  "addStructureArea": "Add structure area",
+  "areaCoordinates": "Sheet coordinates, top left and bottom right. Outlines are visible only in the editor.",
+  "areaManual": "Keep manual path",
+  "adoptStructure": "Apply the suggested paths once…",
+  "adoptHint": "Applies to structured devices with their main wiring symbol here. Manual paths take priority over areas, then the sheet. Saving without applying keeps current designations.",
+  "noStructureTargets": "No eligible devices on this sheet.",
+  "areaManualSource": "Manual",
+  "applyAndSaveSheet": "Apply and save sheet"
 }

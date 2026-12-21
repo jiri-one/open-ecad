@@ -1830,5 +1830,17 @@
   "functionTransferred": "Funkce přenesena",
   "chooseSchematicOccurrence": "Ukázat ve schématu",
   "chooseMountingView": "Ukázat v montáži",
-  "mainOccurrenceAt": "Hlavní výskyt · {address}"
+  "mainOccurrenceAt": "Hlavní výskyt · {address}",
+  "moveStructureBranch": "Přesunout větev",
+  "branchParent": "Nový rodič (jedna úroveň na řádek, pro kořen nechte prázdné)",
+  "branchMoved": "Větev struktury přesunuta",
+  "structureAreas": "Oblasti struktury",
+  "addStructureArea": "Přidat oblast struktury",
+  "areaCoordinates": "Souřadnice listu, levý horní a pravý dolní roh. Obrysy jsou vidět jen v editoru.",
+  "areaManual": "Zachovat ruční cestu",
+  "adoptStructure": "Jednorázově převzít navržené cesty…",
+  "adoptHint": "Platí pro strukturované kusy s hlavním zapojovacím výskytem na tomto listu. Přednost mají ruční cesty, pak oblasti a list. Uložení bez převzetí ponechá označení kusů.",
+  "noStructureTargets": "List nemá žádné vhodné kusy.",
+  "areaManualSource": "Ručně",
+  "applyAndSaveSheet": "Převzít a uložit list"
 }

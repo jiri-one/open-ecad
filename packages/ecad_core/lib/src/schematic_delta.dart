@@ -29,6 +29,7 @@ bool isSchematicEdit(EcadCommand command) => switch (command) {
 
 Iterable<String> _ids(Sheet s) sync* {
   yield s.id;
+  yield* s.structureAreas.map((a) => a.id);
   for (final d in s.devices) {
     yield d.id;
   }

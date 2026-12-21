@@ -628,6 +628,7 @@ class Sheet {
     this.nameSource = SheetNameSource.custom,
     required this.number,
     this.structure = const StructureContext.empty(),
+    List<StructureArea> structureAreas = const [],
     this.documentCode = '',
     this.type = SheetType.multiLine,
     this.width = 1100,
@@ -650,7 +651,8 @@ class Sheet {
     List<DrawingLayer> drawingLayers = const [],
     this.activeLayerId = '',
     List<DrawingElement> graphics = const [],
-  }) : frame = _sheetFrame(frame, showFrame),
+  }) : structureAreas = List.unmodifiable(structureAreas),
+       frame = _sheetFrame(frame, showFrame),
        documentFields = Map.unmodifiable(documentFields),
        corners = List.unmodifiable(corners),
        continuations = List.unmodifiable(continuations),
@@ -681,6 +683,7 @@ class Sheet {
 
   final String number;
   final StructureContext structure;
+  final List<StructureArea> structureAreas;
   final String documentCode;
   final SheetType type;
   final double width;
@@ -763,6 +766,7 @@ class Sheet {
     String? sectionId,
     String? number,
     StructureContext? structure,
+    List<StructureArea>? structureAreas,
     String? documentCode,
     SheetType? type,
     double? width,
@@ -796,6 +800,7 @@ class Sheet {
         nameSource ?? (name == null ? this.nameSource : SheetNameSource.custom),
     number: number ?? this.number,
     structure: structure ?? this.structure,
+    structureAreas: structureAreas ?? this.structureAreas,
     documentCode: documentCode ?? this.documentCode,
     type: type ?? this.type,
     width: width ?? this.width,
@@ -844,6 +849,11 @@ class Sheet {
       graphics.length == other.graphics.length &&
       activeLayerId == other.activeLayerId &&
       _sameJson(_metadata(), other._metadata()) &&
+      _sameItems(
+        structureAreas,
+        other.structureAreas,
+        (area) => area.toJson(),
+      ) &&
       _sameItems(drawingLayers, other.drawingLayers, (l) => l.toJson()) &&
       _sameItems(graphics, other.graphics, (g) => g.toJson());
 
@@ -883,6 +893,8 @@ class Sheet {
     bool expand = true,
   }) => {
     ..._metadata(expand: expand),
+    if (structureAreas.isNotEmpty)
+      'structureAreas': items(structureAreas, (area) => area.toJson()),
     if (corners.isNotEmpty) 'corners': items(corners, (v) => v.toJson()),
     'continuations': items(continuations, (v) => v.toJson()),
     'devices': items(devices, (d) => d.toJson()),
@@ -906,6 +918,7 @@ class Sheet {
         'sectionId',
         'number',
         'structure',
+        'structureAreas',
         'documentCode',
         'type',
         'width',
@@ -960,6 +973,13 @@ class Sheet {
               : SheetNameSource.custom,
       number: jsonString(map, 'number', max: 32),
       structure: StructureContext.fromJson(map['structure']),
+      structureAreas:
+          jsonList(
+            map,
+            'structureAreas',
+            max: StructureArea.limit,
+            optional: true,
+          ).map(StructureArea.fromJson).toList(),
       documentCode: jsonString(map, 'documentCode', max: 64, fallback: ''),
       document:
           map.containsKey('document')

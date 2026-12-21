@@ -19,6 +19,7 @@ import 'routing.dart';
 import 'schematic_delta.dart';
 import 'schematic_selection.dart';
 import 'sheet_routing.dart';
+import 'structure_suggestions.dart';
 import 'symbol_replacement.dart';
 import 'transaction_checks.dart';
 import 'validation.dart';
@@ -515,7 +516,29 @@ class _Draft {
         _sheet(command.sheetId).frame = command.choice;
       case SetSheetDocumentFields():
         _sheet(command.sheetId).documentFields = command.fields;
-      case RenameStructureBranch():
+      case ApplyStructureSuggestions():
+        final draft = build(_project.revision, local: false);
+        final page =
+            draft.sheetById(command.sheetId) ??
+            (throw missingSheet(command.sheetId));
+        for (final row in structureSuggestions(
+          draft,
+          page,
+          choices: command.choices,
+        )) {
+          if (row.conflict)
+            throw const EcadException(
+              Msg.structureAreaConflict,
+              code: 'structure_area_conflict',
+            );
+          if (row.changed)
+            _replace(
+              _components,
+              row.component.copyWith(reference: row.next),
+              row.component.id,
+            );
+        }
+      case StructureBranchEdit():
         _renameStructureBranch(command);
       case AddTerminalBridge():
         _bridges.add(command.bridge);
@@ -998,8 +1021,8 @@ class _Draft {
     }
   }
 
-  void _renameStructureBranch(RenameStructureBranch command) {
-    final RenameStructureBranch(:aspect, :prefix, :replacement) = command;
+  void _renameStructureBranch(StructureBranchEdit command) {
+    final StructureBranchEdit(:aspect, :prefix, :replacement) = command;
     bool valid(List<String> path) =>
         path.isNotEmpty &&
         path.length <= 16 &&
@@ -1033,9 +1056,16 @@ class _Draft {
     _flushSheets();
     for (var i = 0; i < _pages.length; i++) {
       final page = _pages[i];
-      if (replace(page.structure) case final context?) {
-        _pages[i] = page.copyWith(structure: context);
+      final context = replace(page.structure);
+      final areas = <StructureArea>[];
+      var changed = false;
+      for (final area in page.structureAreas) {
+        final next = replace(area.structure);
+        if (next != null) changed = true;
+        areas.add(next == null ? area : area.copyWith(structure: next));
       }
+      if (context != null || changed)
+        _pages[i] = page.copyWith(structure: context, structureAreas: areas);
     }
     for (final component in _components.toList()) {
       final reference = component.reference;
@@ -1043,12 +1073,7 @@ class _Draft {
       if (replace(reference.context) case final context?) {
         _replace(
           _components,
-          component.copyWith(
-            reference: ComponentReference(
-              context: context,
-              localDesignation: reference.localDesignation,
-            ),
-          ),
+          component.copyWith(reference: reference.copyWith(context: context)),
           component.id,
         );
       }
@@ -1057,16 +1082,22 @@ class _Draft {
       if (replace(strip.reference.context) case final context?) {
         _replace(
           _strips,
-          strip.copyWith(
-            reference: ComponentReference(
-              context: context,
-              localDesignation: strip.reference.localDesignation,
-            ),
-          ),
+          strip.copyWith(reference: strip.reference.copyWith(context: context)),
           strip.id,
         );
       }
     }
+    final sameParent =
+        prefix.length == replacement.length &&
+        structurePathStartsWith(
+          replacement,
+          prefix.sublist(0, prefix.length - 1),
+        );
+    if ((command is RenameStructureBranch) != sameParent)
+      throw const EcadException(
+        Msg.invalidStructurePath,
+        code: 'invalid_structure',
+      );
     if (!found) {
       throw EcadException(
         Msg.structureBranchMissing(aspect.label(prefix)),

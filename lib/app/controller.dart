@@ -1254,6 +1254,7 @@ class EditorController extends ChangeNotifier {
 
   ComponentReference get _nextStripReference => ComponentReference(
     context: sheet.structure,
+    manual: const [],
     localDesignation: nextLocalDesignation(project, sheet.structure, 'X'),
   );
   String get nextStripDesignation => _nextStripReference.full;
@@ -1992,6 +1993,7 @@ class EditorController extends ChangeNotifier {
           terminal == null && source.designation != null
               ? ComponentReference(
                 context: sheet.structure,
+                manual: const [],
                 localDesignation: nextLocalDesignation(
                   project,
                   sheet.structure,

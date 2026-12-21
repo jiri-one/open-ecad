@@ -1197,6 +1197,13 @@ class _Validation {
       add('invalid_sheet_profile', Msg.invalidSheetProfile, sheetId: s.id);
     }
     id(s.id);
+    if (s.structureAreas.length > StructureArea.limit)
+      add('limit_exceeded', Msg.invalidStructureArea, sheetId: s.id);
+    for (final area in s.structureAreas) {
+      id(area.id);
+      if (!area.valid)
+        add('invalid_structure_area', Msg.invalidStructureArea, sheetId: s.id);
+    }
     if (!validStructure(s.structure) ||
         (s.documentCode.isNotEmpty && !validReferenceSegment(s.documentCode))) {
       add(

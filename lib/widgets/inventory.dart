@@ -1170,6 +1170,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
   late final structure = StructureFieldsController(
     widget.component?.reference?.context ?? widget.initialContext,
   );
+  late final manual = {...?widget.component?.reference?.manual};
   late bool structured =
       widget.component == null || widget.component?.reference != null;
   late String? stripId = widget.component?.terminal?.stripId;
@@ -1285,6 +1286,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
                     value(_Field.designation).isNotEmpty
                 ? ComponentReference(
                   context: structure.value,
+                  manual: manual,
                   localDesignation: value(_Field.designation),
                 )
                 : null,
@@ -1465,7 +1467,18 @@ class _ComponentDialogState extends State<_ComponentDialog> {
           child: Text(l10n.editTerminalStripDesignation),
         ),
       ] else if (structured)
-        StructureFields(controller: structure)
+        StructureFields(
+          controller: structure,
+          manual: manual,
+          onManualChanged:
+              (aspect, on) => setState(() {
+                if (on) {
+                  manual.add(aspect);
+                } else {
+                  manual.remove(aspect);
+                }
+              }),
+        )
       else
         TextButton(
           onPressed: () => setState(() => structured = true),

@@ -170,6 +170,7 @@ class _CommandBuilder {
       id: newId('strip'),
       reference: ComponentReference(
         context: sheet.structure,
+        manual: const [],
         localDesignation:
             localDesignation ??
             nextLocalDesignation(_snapshot, sheet.structure, 'X'),
@@ -413,6 +414,7 @@ class _CommandBuilder {
               designation: null,
               reference: ComponentReference(
                 context: sheet.structure,
+                manual: const [],
                 localDesignation: seed.component.designation!,
               ),
             );
@@ -570,10 +572,7 @@ class _CommandBuilder {
       reference:
           old.reference == null
               ? null
-              : ComponentReference(
-                context: old.reference!.context,
-                localDesignation: designation,
-              ),
+              : old.reference!.copyWith(localDesignation: designation),
       terminal: old.terminal?.copyWith(number: designation),
     );
     commands.add(UpdateComponent(updated));

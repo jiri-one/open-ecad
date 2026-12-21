@@ -45,6 +45,7 @@ Rect placementBounds(DeviceKind kind, Vec2 center) {
       designation: null,
       reference: ComponentReference(
         context: sheet.structure,
+        manual: const [],
         localDesignation: designation,
       ),
     ),

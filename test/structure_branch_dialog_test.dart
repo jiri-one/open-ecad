@@ -84,6 +84,29 @@ Future<void> _save(WidgetTester tester, String value) async {
 
 void main() {
   for (final language in ['cs', 'en']) {
+    testWidgets('a move previews descendant labels before saving ($language)', (
+      tester,
+    ) async {
+      final app = await _open(tester, language);
+      final original = app.project;
+      await tester.ensureVisible(find.text(l10n.moveStructureBranch));
+      await tester.tap(find.text(l10n.moveStructureBranch));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Else');
+      await tester.tap(find.text('${l10n.moveStructureBranch}…'));
+      await tester.pumpAndSettle();
+      expect(app.project, same(original));
+      expect(find.textContaining('=B+Else+R+Cab-Q9'), findsOneWidget);
+      await tester.tap(find.text(l10n.save));
+      await tester.pumpAndSettle();
+      expect(
+        app.project.componentById('unplaced')!.designation,
+        '=B+Else+R+Cab-Q9',
+      );
+      app.undo();
+      expect(app.project.sameContent(original), isTrue);
+      await tester.pump(const Duration(milliseconds: 500));
+    });
     testWidgets(
       'rename covers all matching paths across groups and counts each piece once ($language)',
       (tester) async {

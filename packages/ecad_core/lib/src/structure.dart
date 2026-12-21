@@ -91,16 +91,89 @@ class StructureContext {
   int get hashCode => jsonEncode(toJson()).hashCode;
 }
 
+class StructureArea {
+  const StructureArea({
+    required this.id,
+    required this.start,
+    required this.end,
+    required this.structure,
+  });
+  static const limit = 128;
+  final String id;
+  final Vec2 start, end;
+  final StructureContext structure;
+
+  bool get valid =>
+      [
+        start.x,
+        start.y,
+        end.x,
+        end.y,
+      ].every((v) => v.isFinite && v.abs() <= ProjectLimits.maxCoordinate) &&
+      start.x < end.x &&
+      start.y < end.y &&
+      validStructure(structure);
+  bool contains(Vec2 p) =>
+      p.x >= start.x && p.x <= end.x && p.y >= start.y && p.y <= end.y;
+  bool encloses(StructureArea other) =>
+      contains(other.start) &&
+      contains(other.end) &&
+      (start != other.start || end != other.end);
+
+  StructureArea copyWith({String? id, StructureContext? structure}) =>
+      StructureArea(
+        id: id ?? this.id,
+        start: start,
+        end: end,
+        structure: structure ?? this.structure,
+      );
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'start': start.toJson(),
+    'end': end.toJson(),
+    'structure': structure.toJson(),
+  };
+  factory StructureArea.fromJson(Object? value) {
+    final map = jsonObject(
+      value,
+      Msg.invalidStructureArea,
+      allowed: const {'id', 'start', 'end', 'structure'},
+    );
+    return StructureArea(
+      id: jsonString(map, 'id', max: 128),
+      start: Vec2.fromJson(map['start']),
+      end: Vec2.fromJson(map['end']),
+      structure: StructureContext.fromJson(map['structure']),
+    );
+  }
+}
+
 class ComponentReference {
   ComponentReference({
     this.context = const StructureContext.empty(),
     required String localDesignation,
-  }) : localDesignation = localDesignation.trim().replaceFirst(
+    Iterable<StructureAspect>? manual,
+  }) : manual = Set.unmodifiable(
+         manual ??
+             StructureAspect.values.where(
+               (a) => context.paths[a.index].isNotEmpty,
+             ),
+       ),
+       localDesignation = localDesignation.trim().replaceFirst(
          RegExp(r'^-'),
          '',
        );
   final StructureContext context;
   final String localDesignation;
+  final Set<StructureAspect> manual;
+  ComponentReference copyWith({
+    StructureContext? context,
+    String? localDesignation,
+  }) => ComponentReference(
+    context: context ?? this.context,
+    localDesignation: localDesignation ?? this.localDesignation,
+    manual: manual,
+  );
   String get full => '${context.prefix}-$localDesignation';
   String get key => jsonEncode([context.key, designationKey(localDesignation)]);
   String relativeTo(StructureContext context) =>
@@ -108,15 +181,26 @@ class ComponentReference {
   Map<String, Object?> toJson() => {
     'context': context.toJson(),
     'localDesignation': localDesignation,
+    'manual': [
+      for (final a in StructureAspect.values)
+        if (manual.contains(a)) a.name,
+    ],
   };
   factory ComponentReference.fromJson(Object? value) {
     final map = jsonObject(
       value,
       Msg.schemaComponentReference,
-      allowed: const {'context', 'localDesignation'},
+      allowed: const {'context', 'localDesignation', 'manual'},
     );
     return ComponentReference(
       context: StructureContext.fromJson(map['context']),
+      manual:
+          map.containsKey('manual')
+              ? jsonList(map, 'manual', max: 3).map(
+                (v) =>
+                    jsonEnum({'aspect': v}, 'aspect', StructureAspect.values),
+              )
+              : null,
       localDesignation: jsonString(map, 'localDesignation', max: 64),
     );
   }
@@ -405,6 +489,7 @@ class LocalDesignationSequence {
     String? preferred,
   }) => ComponentReference(
     context: context,
+    manual: const [],
     localDesignation: _take('${context.prefix}-', prefix, preferred),
   );
 

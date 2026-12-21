@@ -1334,6 +1334,8 @@ abstract final class Msg {
   static const functionTransferConnected = CoreText._(
     'functionTransferConnected',
   );
+  static const invalidStructureArea = CoreText._('invalidStructureArea');
+  static const structureAreaConflict = CoreText._('structureAreaConflict');
 }
 
 const _messages = {
@@ -2273,6 +2275,10 @@ const _messages = {
         "Vyberte jiný kus a každé zdrojové svorce přiřaďte jinou existující svorku. Zkontrolujte hlavní výskyt a patra svorek.",
     'functionTransferConnected':
         "Před přenosem funkce odpojte zdrojové i cílové svorky.",
+    'invalidStructureArea':
+        "Zadejte platný obdélník se dvěma protilehlými rohy a platnými cestami. List může mít nejvýše 128 oblastí.",
+    'structureAreaConflict':
+        "Několik oblastí navrhuje různé cesty. Vyberte zdroj pro každý rozpor.",
   },
   'en': {
     'mcpUnavailable':
@@ -3213,6 +3219,10 @@ const _messages = {
         "Choose another component and assign each source terminal to a distinct existing terminal. Check the main occurrence and terminal levels.",
     'functionTransferConnected':
         "Disconnect the source and destination terminals before transferring the function.",
+    'invalidStructureArea':
+        "Enter a valid rectangle with two opposite corners and valid paths. A sheet can have up to 128 areas.",
+    'structureAreaConflict':
+        "Several areas propose different paths. Choose a source for each conflict.",
   },
 };
 const _symbols = {

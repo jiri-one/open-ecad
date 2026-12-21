@@ -24,6 +24,7 @@ export 'src/continuations.dart';
 export 'src/continuation_text.dart';
 export 'src/demo.dart';
 export 'src/device_numbering.dart';
+export 'src/structure_suggestions.dart';
 export 'src/device_properties.dart';
 export 'src/wire_numbering.dart';
 export 'src/wire_properties.dart';
