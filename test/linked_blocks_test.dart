@@ -129,6 +129,61 @@ EcadProject _manySheets(int count) {
 }
 
 void main() {
+  testWidgets(
+    'a disputed binding defaults to keeping the template through review',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1440, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      const edited = 'Pump 36 V, previously 12 V.';
+      final source = _placed();
+      final initial = source.copyWith(
+        components: [source.components.single.copyWith(description: edited)],
+      );
+      final app = EditorController(
+        initialProject: initial,
+        autosaveEnabled: false,
+      );
+      addTearDown(app.dispose);
+      await tester.pumpWidget(OpenEcadApp(controller: app));
+      await tester.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      await tap(find.widgetWithText(Tab, 'Značky'));
+      await tap(find.byTooltip(l10n.linkedBlocks));
+      await tap(find.byTooltip(l10n.blockSaveBack));
+      expect(find.text(edited), findsOneWidget);
+      expect(find.text(l10n.blockKeepLiteral), findsOneWidget);
+      final keep = find.widgetWithText(FilledButton, l10n.blockKeepBinding);
+      expect(tester.widget<FilledButton>(keep).autofocus, isTrue);
+      await tap(keep);
+      expect(app.project, same(initial));
+      expect(find.textContaining(r'Pump ${V} V'), findsWidgets);
+      await tap(find.text(l10n.apply));
+      expect(
+        app
+            .project
+            .blockDefinitions
+            .last
+            .source
+            .data
+            .components
+            .single
+            .description,
+        r'Pump ${V} V',
+      );
+      expect(app.project.components.single.description, edited);
+      app.undo();
+      expect(app.project.sameContent(initial), isTrue);
+    },
+  );
+
   test(
     '300 linked instances on 300 sheets preview off the event loop and commit as one checked batch',
     () async {

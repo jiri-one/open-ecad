@@ -86,10 +86,23 @@ sealed class EcadCommand {
           ),
         );
       case 'saveBlock':
-        fields({'sheetId', 'instanceId', 'members', 'literalText'});
+        fields({
+          'sheetId',
+          'instanceId',
+          'members',
+          'literalText',
+          'preserveText',
+        });
         return SaveBlock(
           sheetId(),
           jsonString(map, 'instanceId', max: 128),
+          preserveText:
+              jsonList(
+                map,
+                'preserveText',
+                max: ProjectLimits.maxDevices,
+                optional: true,
+              ).map((id) => jsonString({'id': id}, 'id', max: 128)).toSet(),
           literalText:
               jsonList(
                 map,
@@ -2066,9 +2079,11 @@ final class SaveBlock extends BlockOperation {
     this.instanceId, {
     Set<String> members = const {},
     Set<String> literalText = const {},
+    Set<String> preserveText = const {},
   }) : members = Set.unmodifiable(members),
+       preserveText = Set.unmodifiable(preserveText),
        literalText = Set.unmodifiable(literalText);
-  final Set<String> literalText;
+  final Set<String> literalText, preserveText;
   final String sheetId, instanceId;
   final Set<String> members;
   @override
@@ -2077,6 +2092,7 @@ final class SaveBlock extends BlockOperation {
     'sheetId': sheetId,
     'instanceId': instanceId,
     'members': members.toList(),
+    if (preserveText.isNotEmpty) 'preserveText': preserveText.toList(),
     if (literalText.isNotEmpty) 'literalText': literalText.toList(),
   };
 }

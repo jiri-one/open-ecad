@@ -210,6 +210,7 @@ List<EcadCommand> expandBlock(EcadProject project, BlockOperation command) {
         instance,
         additional: command.members,
         literalText: command.literalText,
+        preserveText: command.preserveText,
       );
       final updated = BlockInstance(
         id: instance.id,
@@ -264,6 +265,7 @@ BlockDefinition saveBlockRevision(
   BlockInstance instance, {
   Set<String> additional = const {},
   Set<String> literalText = const {},
+  Set<String> preserveText = const {},
 }) {
   final old = project.blockRevision(instance.revisionId);
   if (project.latestBlocks[old.variantId] != old) throw staleBlock;
@@ -320,6 +322,7 @@ BlockDefinition saveBlockRevision(
         before.description,
         c.description,
         literalText,
+        preserveText: preserveText,
       ),
       articleId: bindings.contains(back[c.id]) ? before.articleId : c.articleId,
       electrical: c.electrical?.copyWith(
@@ -343,6 +346,7 @@ BlockDefinition saveBlockRevision(
         old.source.sheet.graphicById(id)!.text,
         g.text,
         literalText,
+        preserveText: preserveText,
       ),
     );
   }

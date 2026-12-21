@@ -455,8 +455,13 @@ final class BlockInstance {
     String id,
     String template,
     String edited,
-    Set<String> literalText,
-  ) {
+    Set<String> literalText, {
+    Set<String> preserveText = const {},
+  }) {
+    if (preserveText.contains(id)) {
+      if (literalText.contains(id)) throw invalidBlock;
+      return template;
+    }
     final tokens = _token.allMatches(template).toList();
     if (tokens.isEmpty || literalText.contains(id)) return edited;
     String value(Match m) => _format(values[m[1]], language);
@@ -491,6 +496,23 @@ final class BlockInstance {
     for (final (i, m) in tokens.indexed) {
       final length = value(m).length;
       final start = starts[i], end = start + length;
+      // A repeated value in a new note cannot establish continuity of a binding.
+      final left = rendered.substring(0, original[i]).toLowerCase();
+      final changed = edited.substring(0, start).toLowerCase();
+      if (left != changed) {
+        bool singleWord(String s) =>
+            RegExp(r'^\p{L}+\s+$', unicode: true).hasMatch(s);
+        final intact =
+            left.trim().isNotEmpty &&
+            changed.endsWith(left) &&
+            singleWord(changed.substring(0, changed.length - left.length)) &&
+            !changed.startsWith(left);
+        final renamed =
+            singleWord(left) &&
+            singleWord(changed) &&
+            rendered.substring(original[i] + length) == edited.substring(end);
+        if (!intact && !renamed) conflict();
+      }
       if (values[m[1]] is num) {
         String adjacent(String s, int index, int step) {
           String at(int j) => j >= 0 && j < s.length ? s[j] : '';

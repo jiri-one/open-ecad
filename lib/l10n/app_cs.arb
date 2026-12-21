@@ -1802,11 +1802,12 @@
   "blockOriginalTemplate": "Původní šablona",
   "blockRenderedText": "Text při vložení",
   "blockEditedText": "Upravený text",
-  "blockLiteralWarning": "Uložením tohoto textu nahradíte v nové revizi jeho vazby na parametry.",
+  "blockLiteralWarning": "Původní šablona zachová vazby a upravený text zůstane jen u tohoto výskytu. Pevný text v nové revizi vazby zruší.",
   "blockUseDefault": "Použít výchozí hodnotu",
   "blockDrawingChanged": "Změna vlastností kresby",
   "blockGeometryChanged": "Změna geometrie značky",
   "blockRoute": "Trasa vodiče",
   "blockStyleChanged": "Změna stylu nebo tvaru",
-  "blockUpdating": "Kontroluji dotčené výskyty…"
+  "blockUpdating": "Kontroluji dotčené výskyty…",
+  "blockKeepBinding": "Ponechat původní šablonu"
 }

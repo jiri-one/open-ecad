@@ -3592,11 +3592,12 @@
   "blockOriginalTemplate": "Original template",
   "blockRenderedText": "Text when placed",
   "blockEditedText": "Edited text",
-  "blockLiteralWarning": "Saving this text will replace its parameter bindings in the new revision.",
+  "blockLiteralWarning": "Keeping the template preserves its bindings and leaves the edit on this instance only. Fixed text removes the bindings from the new revision.",
   "blockUseDefault": "Use default value",
   "blockDrawingChanged": "Drawing properties changed",
   "blockGeometryChanged": "Symbol geometry changed",
   "blockRoute": "Wire route",
   "blockStyleChanged": "Style or shape changed",
-  "blockUpdating": "Checking affected instances…"
+  "blockUpdating": "Checking affected instances…",
+  "blockKeepBinding": "Keep original template"
 }

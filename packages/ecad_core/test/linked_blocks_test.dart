@@ -86,6 +86,68 @@ ProjectEngine _setup(BlockDefinition d) {
 }
 
 void main() {
+  test('a number moved into a note requires explicit binding confirmation', () {
+    const template = r'Pump ${V} V';
+    const note = 'Pump 36 V, previously 12 V.';
+    final d = _change(_definition(), template);
+    final e = _setup(d);
+    final a = e.project.pages.first.blocks.single,
+        b = e.project.pages.last.blocks.single;
+    final id = a.ids['c1']!;
+    e.execute([
+      UpdateBlock([b.id], values: {'V': 48}),
+    ]);
+    e.execute([
+      UpdateComponent(e.project.componentById(id)!.copyWith(description: note)),
+    ]);
+    final before = e.project;
+    expect(
+      () => e.execute([SaveBlock('s', a.id)]),
+      throwsA(
+        isA<BlockTextConflict>().having(
+          (v) => v.template,
+          'template',
+          template,
+        ),
+      ),
+    );
+    for (final text in [
+      note,
+      'Pump 36 V, previously 12 V',
+      'Revised 36 V, previously 12 V',
+    ]) {
+      expect(
+        () => a.restoreText('label', template, text, {}),
+        fails('block_text_conflict'),
+      );
+    }
+    expect(e.project, same(before));
+    final keep = SaveBlock('s', a.id, preserveText: {id});
+    e.execute([EcadCommand.fromJson(keep.toJson())]);
+    expect(
+      e.project.latestBlocks[d.variantId]!.source.data
+          .componentById(id)!
+          .description,
+      template,
+    );
+    expect(e.project.componentById(id)!.description, note);
+    e.execute([
+      UpdateBlock([b.id]),
+    ]);
+    expect(e.project.componentById(b.ids['c1']!)!.description, 'Pump 48 V');
+    e.undoSteps(2);
+    expect(e.project.sameContent(before), isTrue);
+    e.execute([
+      SaveBlock('s', a.id, literalText: {id}),
+    ]);
+    expect(
+      e.project.latestBlocks[d.variantId]!.source.data
+          .componentById(id)!
+          .description,
+      note,
+    );
+  });
+
   test('local edits enforce hidden pins and reserve linked identities', () {
     final original = _definition();
     final d = original.revise(pins: {});

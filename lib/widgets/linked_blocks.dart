@@ -166,7 +166,7 @@ class _BlocksState extends State<_Blocks> {
       batch = op is BlockOperation ? expandBlock(project, op) : commands;
     } on BlockTextConflict catch (conflict) {
       if (op is! SaveBlock) rethrow;
-      confirmFixedText(op, conflict, action, info);
+      confirmTextBinding(op, conflict, action, info);
       return;
     }
     final engine = ProjectEngine(project, prepareIndex: false)
@@ -204,7 +204,7 @@ class _BlocksState extends State<_Blocks> {
     }
   }
 
-  Future<void> confirmFixedText(
+  Future<void> confirmTextBinding(
     SaveBlock op,
     BlockTextConflict conflict,
     LocalizedText action,
@@ -233,17 +233,22 @@ class _BlocksState extends State<_Blocks> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(context),
                 child: Text(l10n.cancel),
               ),
-              FilledButton(
-                onPressed: () => Navigator.pop(context, true),
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
                 child: Text(l10n.blockKeepLiteral),
+              ),
+              FilledButton(
+                autofocus: true,
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l10n.blockKeepBinding),
               ),
             ],
           ),
     );
-    if (!mounted || accepted != true) return;
+    if (!mounted || accepted == null) return;
     attempt(
       () => check(
         [
@@ -251,11 +256,17 @@ class _BlocksState extends State<_Blocks> {
             op.sheetId,
             op.instanceId,
             members: op.members,
-            literalText: {...op.literalText, conflict.id},
+            literalText: {...op.literalText, if (!accepted) conflict.id},
+            preserveText: {...op.preserveText, if (accepted) conflict.id},
           ),
         ],
         action,
-        info: [...info, '${conflict.template} → ${conflict.edited}'],
+        info: [
+          ...info,
+          accepted
+              ? '${conflict.edited} → ${conflict.template}'
+              : '${conflict.template} → ${conflict.edited}',
+        ],
       ),
     );
   }
