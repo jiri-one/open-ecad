@@ -105,6 +105,40 @@ void main() {
     },
   );
 
+  test(
+    'ordering pools lengths of independent cables before rounding packs',
+    () {
+      final p = cableProject();
+      final engine = ProjectEngine(p);
+      final material = p
+          .articleById('flex')!
+          .copyWith(
+            packSize: const Quantity.millimetres(5000),
+            unitPrice: ArticlePrice(amount: '2.40', currency: 'EUR'),
+          );
+      final second = testCable.copyWith(
+        id: 'extension',
+        designation: '-W2',
+        quantity: const Quantity.millimetres(2500),
+        cable: const CableSpec(type: 'Flexible', coreCount: 4),
+      );
+      engine.execute([UpdateArticle(material), AddComponent(second)]);
+      final order = buildBom(
+        engine.project,
+      ).purchase.lines.singleWhere((line) => line.row.articleId == 'flex');
+      expect(
+        order.row.purchaseComponentIds,
+        unorderedEquals(['run', 'extension']),
+      );
+      expect(order.row.toPurchase.knownBaseUnits, 4875);
+      expect(order.row.orderBaseUnits, 5000);
+      expect(order.row.surplusBaseUnits, 125);
+      expect(order.knownCost, '12.00');
+      engine.undo();
+      expect(engine.project.sameContent(p), isTrue);
+    },
+  );
+
   test('a cable contributes its length once, an existing gland one piece', () {
     final p = cableProject(withCable: false);
     final engine = ProjectEngine(p);
