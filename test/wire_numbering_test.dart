@@ -111,6 +111,21 @@ void main() {
         final next = Completer<int>();
         Timer.run(() => next.complete(time.elapsedMicroseconds));
         engine.execute([command]);
+        if (engine.project.wireNumbers != null) {
+          final index = WireNumbering(engine.project);
+          final labels = index.labelsForSheet('s0').toList();
+          expect(labels, hasLength(24));
+          final edited = labels.singleWhere(
+            (l) => l.part.path.steps.single.wire.id == 'w0_0',
+          );
+          expect(index.bindingFor('w0_0'), same(edited.binding));
+          if (command is UpdateWire) {
+            expect(
+              edited.part.path.steps.single.wire.colorCode,
+              command.wire.colorCode,
+            );
+          }
+        }
         return next.future;
       }
 

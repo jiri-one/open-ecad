@@ -89,7 +89,8 @@ final class _NumberPool {
         code: 'invalid_numbering',
       );
     }
-    if (s.reserved.length + s.ranges.length > WireNumbering.maxInputs)
+    if (s.reserved.length + s.ranges.length + pending.length >
+        WireNumbering.maxInputs)
       throw const EcadException(Msg.wireNumberLimit, code: 'limit_exceeded');
     var end = 0;
     for (final range in s.ranges) {

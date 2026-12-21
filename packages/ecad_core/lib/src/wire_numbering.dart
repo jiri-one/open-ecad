@@ -60,6 +60,21 @@ final class WireNumberPlan {
   }
 }
 
+final class _DrawingNumbers {
+  final wires = <String, WireNumberBinding>{};
+  final sheets = <String, List<(String, bool)>>{};
+
+  void add(WireNumberTarget target, WireNumberBinding binding) {
+    for (final part in target.parts) {
+      final anchor = part.path.steps.first;
+      (sheets[part.sheet.id] ??= []).add((anchor.wire.id, anchor.reversed));
+      for (final step in part.path.steps) {
+        wires[step.wire.id] = binding;
+      }
+    }
+  }
+}
+
 final class WireNumbering {
   factory WireNumbering(EcadProject project) =>
       _cache[project] ??= WireNumbering._(project);
@@ -270,27 +285,51 @@ final class WireNumbering {
         in project.wireNumbers?.bindings ?? const <WireNumberBinding>[])
       if (targetFor(record.wireId) case final target?) target: record,
   };
-  WireNumberBinding? bindingFor(String wireId) =>
-      _ledger._assigned[_ledger.targetFor(wireId)];
-  late final _labels = () {
-    final bySheet =
-        <String, List<({WireRunPart part, WireNumberBinding binding})>>{};
-    for (final entry in _assigned.entries) {
-      for (final part in entry.key.parts) {
-        (bySheet[part.sheet.id] ??= []).add((part: part, binding: entry.value));
-      }
+  _DrawingNumbers? _drawing;
+
+  void reuseWireProperties(EcadProject before) {
+    if (project.wireNumbers != null &&
+        identical(project.wireNumbers, before.wireNumbers)) {
+      _ledger._drawing = WireNumbering(before)._ledger._drawing;
     }
-    return bySheet;
-  }();
+  }
+
+  _DrawingNumbers get _drawingNumbers {
+    if (_drawing == null) {
+      final index = _DrawingNumbers();
+      _assigned.forEach(index.add);
+      _drawing = index;
+    }
+    return _drawing!;
+  }
+
+  WireNumberBinding? bindingFor(String wireId) =>
+      project.wireNumbers == null
+          ? null
+          : _ledger._drawingNumbers.wires[wireId];
 
   bool hasNumbersOnSheet(String sheetId) =>
-      _ledger._labels.containsKey(sheetId);
+      project.wireNumbers != null &&
+      _ledger._drawingNumbers.sheets.containsKey(sheetId);
 
   Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
     String sheetId,
   ) sync* {
     if (project.wireNumbers?.visible != true) return;
-    yield* _ledger._labels[sheetId] ?? const [];
+    final drawing = _ledger._drawingNumbers;
+    final entries = drawing.sheets[sheetId];
+    if (entries == null) return;
+    final sheet = project.sheetById(sheetId)!;
+    final paths = PhysicalConnections(sheet);
+    for (final (id, reversed) in entries) {
+      final local = paths.ofWire(id)!;
+      final first = local.steps.first;
+      final path =
+          first.wire.id == id && first.reversed == reversed
+              ? local
+              : local.reversed;
+      yield (part: (sheet: sheet, path: path), binding: drawing.wires[id]!);
+    }
   }
 
   late final _graph =
@@ -506,6 +545,7 @@ final class WireNumbering {
       pending: book.pendingReservations,
     );
     final ids = <int>{};
+    final drawing = _DrawingNumbers();
     if (book.nextId < 1 ||
         book.nextId > ProjectLimits.maxRevision ||
         book.bindings.length != _assigned.length)
@@ -516,14 +556,18 @@ final class WireNumbering {
           move.fragmentId.isEmpty ||
           move.bindings.isEmpty)
         throw invalidWireBinding;
+      final steps = <String>{};
       for (final b in move.bindings) {
         if (b.id <= 0 ||
             b.id >= book.nextId ||
             !ids.add(b.id) ||
             b.wireId.isEmpty ||
+            !steps.add(b.wireId) ||
+            (b.from == null) != (b.to == null) ||
             targetFor(b.wireId) != null)
           throw invalidWireBinding;
         used.add(wireNumberKey(b.number));
+        yield null;
       }
     }
     for (final entry in _assigned.entries) {
@@ -547,13 +591,17 @@ final class WireNumbering {
         }
       }
       pool.claim(t, b.number, b.fixed, retained: true);
+      drawing.add(t, b);
       used.add(wireNumberKey(b.number));
       yield null;
     }
     if (book.pendingReservations.any((n) => !used.contains(wireNumberKey(n))))
       throw invalidWireBinding;
-    if (book.bindings.where((b) => b.fixed).length > maxInputs)
+    if (book.bindings.where((b) => b.fixed).length +
+            (book.pendingMove?.bindings.where((b) => b.fixed).length ?? 0) >
+        maxInputs)
       throw invalidWireBinding;
+    _drawing = drawing;
     _validated = true;
   }
 

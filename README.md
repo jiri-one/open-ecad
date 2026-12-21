@@ -293,7 +293,9 @@ On success, `valid` is true. `revision` identifies the original snapshot,
 `newRevision` the simulated result. `createdIds` are provisional. `affected`
 lists created, updated and deleted objects. `introduced` and `resolved` use the
 same format as `list_findings`, and `persisting` counts remaining findings
-from the original snapshot. A rejection returns `valid: false`, a `code`
+from the original snapshot. If `requiresConfirmation` is true, `wireNumberReview`
+lists the original bindings, proposed paths and choices for the editor.
+The simulation leaves the project unchanged. A rejection returns `valid: false`, a `code`
 such as `stale_revision` and a localised `message`. The UTF-8 encoded
 `structuredContent` must fit in 256 KiB. The full JSON-RPC response,
 including its text copy, is limited to 1 MiB. Reduce the batch or selection
@@ -462,7 +464,9 @@ full sheet designations, then frame column and position. Moving a sheet
 in the list keeps its place in the series. A bend keeps the number. A branch
 or pin ends the wire, so the two sides of a feed-through terminal get separate numbers.
 One number spans sheets only for an explicit pair of markers with one
-wire at each end. Locked sheets keep their existing numbers or blanks.
+wire at each end. Its number occupies a slot in each sheet or structure it
+crosses. Locked sheets keep their numbers, positions and reservations.
+Excluding a sheet from analysis preserves the numbers already assigned to it.
 
 Set a prefix, first number, increment and minimum digit count. Enter fixed
 numbers beside individual connections and separate reserved numbers with
@@ -479,14 +483,20 @@ frame column, choose a separator and reserve counter ranges such as
 
 **Apply numbers** stores the series and assignments in one undo step.
 Closing without applying leaves them unchanged. New paths and copies get
-free numbers. Cutting and pasting within the project preserves the number.
-Check the proposed assignment after a pin change, an ambiguous split or
-a join of different fixed numbers. On deletion you can reserve the number.
+free numbers. A cut keeps its numbers for one paste into the same project,
+even after saving and reopening it. Keep the original clipboard contents.
+If you abandon a move, choose **Release numbers of cut wires** in Settings.
+Check the proposed assignment after a pin or continuation partner changes,
+an ambiguous split or a join of different fixed numbers. On deletion you
+can reserve the number. If another wire still uses it, the reservation
+takes effect when the last wire releases it.
 
 Drag a number to move it. Right-click it to restore automatic placement.
 Each part of a paired path has its own position. Use **Show wire numbers
-in this project** in Settings to control the drawing and printout. Wiring
-reports keep the numbers and distinguish fixed and assigned values.
+in this project** in Settings to control the drawing and printout, even
+with locked sheets. If a number cannot fit in the printable area, make
+space or move the number before export. Wiring reports keep the numbers
+and distinguish fixed and assigned values.
 
 The same example in the built-in assistant uses the MCP tool and its
 arguments. Replace `wire_contact` with any wire ID on the connection in

@@ -445,10 +445,13 @@ Systémovou schránku nečte ani nemění. Pro ruční duplikaci platí limit j�
 1000 příkazů na transakci, pro návrh asistenta 100 příkazů.
 
 Při vyjmutí smí editor smazat výběr až po potvrzení zápisu do schránky.
-Před smazáním znovu ověří dokument, revizi, list a výběr. Pouze stejná
-instance dokumentu s přesně stejným obsahem schránky může jednou znovu
-použít původní ID. Při kopii bez hlavního výskytu označuje `auxiliaryOnly`
-pomocný výskyt bez nákupního požadavku. Přiřazením artiklu příznak zanikne.
+Před smazáním znovu ověří dokument, revizi, list a výběr. Původní ID
+může znovu použít stejná instance dokumentu s nezměněným obsahem schránky.
+Při vyjmutí celých očíslovaných tras se do projektu uloží také čekající
+přesun s ID projektu a otiskem fragmentu včetně jeho jednorázového ID.
+Ten umožní dokončit přesun i po opětovném otevření souboru. Při kopii bez
+hlavního výskytu označuje `auxiliaryOnly` pomocný výskyt bez nákupního
+požadavku. Přiřazením artiklu příznak zanikne.
 `DesignationAllocator` rezervuje volná označení celé dávky před přečíslováním
 kolizí. Všechny kroky vícenásobné kopie projdou jako jedna transakce.
 
@@ -654,8 +657,9 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Bere se dřívější z obou konců, u okruhu ze všech ramen. Před prvním
   automatickým číslem se rezervují všechna pevná čísla i čísla do zásoby.
   Změna projektu zneplatní celý náhled, protože po řezu může ID úseku
-  zůstat u jiných konců. Potvrzený příkaz `RenumberWires` zopakuje výpočet
-  nad stejnou revizí. V `wireNumbers` ukládá společnou řadu, rezervace,
+  zůstat u jiných konců. Příkaz `RenumberWires` použije ověřený výsledek
+  pouze pro stejný příkaz a snímek. Po deserializaci návrh znovu spočítá.
+  V `wireNumbers` ukládá společnou řadu, rezervace,
   viditelnost a vazby vodičů se stálým číselným ID. Každá vazba rozlišuje
   pevné číslo od přiděleného a zná oba konce, úsek kotvy a místní posuny
   popisků. Automatické spoje se nadále odvozují z polohy vývodů.
@@ -663,8 +667,17 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
   Při řezu rozhoduje poloha kotvy na původní trase. Nejasný řez, změnu
   vývodu, různé pevné hodnoty při spojení a rezervaci po smazání potvrzuje
   uživatel nad návrhem `WireNumberReview`. Nové vodiče dostávají volná
-  čísla. Při místním vyjmutí nese vazby jen čekající přesun v editoru.
-  Ve schránce je pouze příznak číslované předlohy.
+  čísla. Shoda obou konců nestačí k převzetí čísla jiné souběžné trasy.
+  Párový vodič obsadí číslo na všech dotčených listech nebo strukturách.
+  Vazby vyřazené z analýzy zůstávají v knize do další změny samotné trasy.
+  Při úpravě vlastností bez změny geometrie zůstává stejná kniha i index
+  popisků. Geometrie se načte z aktuálního listu.
+- Rezervace sdíleného čísla v `pendingReservations` přejde mezi trvalé
+  rezervace po uvolnění poslední vazby. Vyjmutí ukládá vazby v `pendingMove`
+  do dokončení přesunu nebo uvolnění příkazem `EndWireMove`. Schránka
+  nese pouze příznak číslované předlohy a vlastní kresbu bez čísel.
+- Automatická poloha čísla se hledá v ploše výkresu mimo razítko i překážky.
+  Pokud se popisek nevejde, příprava tiskové strany ohlásí chybu.
 - Čtecí dotazy na úseky a náhled uvádějí u číslovaného vodiče `conductorId`,
   `storedNumber` a `storedFixed`. Položky `fields` skládají číslo z čítače
   a volitelně listu a sloupce. `ranges` rezervuje uzavřené intervaly čítače.
@@ -757,7 +770,10 @@ prázdnou stránku. Samotné `ProjectQueries` připouštějí i zaniklá ID výb
 Samostatné `validate` revizi nemění. `undo` a `redo` vrátí `history_unavailable`.
 Při odmítnutí má výsledek `valid: false`. Při úspěchu nese `valid: true`,
 původní `revision`, výslednou `newRevision`, dočasná `createdIds` a rozdíl
-objektů `affected` včetně změn vodičů. `ProjectFindings.changesSince` dodá
+objektů `affected` včetně změn vodičů. Pokud změna žádá potvrzení čísel,
+`requiresConfirmation` má hodnotu `true` a `wireNumberReview` uvádí původní
+vazby, cíle a volby. Rozhodnutí přijímá editor proti původnímu snímku.
+`ProjectFindings.changesSince` dodá
 `introduced`, `resolved` a počet `persisting`. Opakování může vytvořit jiná ID,
 proto se výsledek nestránkuje. Limit 256 KiB se počítá pro `structuredContent`
 v UTF-8. Celá odpověď JSON-RPC zahrnuje i kopii v `content[0].text` a má limit

@@ -314,6 +314,9 @@ class ProjectEngine {
             ? SchematicDelta(_index(), _project, candidate)
             : null;
     if (!draft.numbersOnly) requireValidEdit(candidate, delta);
+    if (propertiesOnly && candidate.wireNumbers != null) {
+      WireNumbering(candidate).reuseWireProperties(_project);
+    }
     if (!local &&
         (!_project.electricalLinks.isEmpty ||
             !candidate.electricalLinks.isEmpty)) {

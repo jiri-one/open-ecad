@@ -249,18 +249,15 @@ final class WireNumberBook {
       _sameJson(pendingReservations, other.pendingReservations) &&
       _sameJson(pendingMove?.toJson(), other.pendingMove?.toJson()) &&
       _sameItems(bindings, other.bindings, (b) => b.toJson());
-  WireNumberBook copyWith({
-    bool? visible,
-    List<WireNumberBinding>? bindings,
-    bool endMove = false,
-  }) => WireNumberBook(
-    series: series,
-    nextId: nextId,
-    visible: visible ?? this.visible,
-    bindings: bindings ?? this.bindings,
-    pendingMove: endMove ? null : pendingMove,
-    pendingReservations: pendingReservations,
-  );
+  WireNumberBook copyWith({bool? visible, List<WireNumberBinding>? bindings}) =>
+      WireNumberBook(
+        series: series,
+        nextId: nextId,
+        visible: visible ?? this.visible,
+        bindings: bindings ?? this.bindings,
+        pendingMove: pendingMove,
+        pendingReservations: pendingReservations,
+      );
   Map<String, Object> toJson({JsonRecords records = encodeRecords}) => {
     'series': series.toJson(),
     'nextId': nextId,

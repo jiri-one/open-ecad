@@ -264,6 +264,16 @@ final class _WireChanges {
     }
   }
 
+  bool _through(WireNumberTarget joined, Iterable<WireNumberTarget> parts) {
+    if (joined.path.closed || parts.length != 2) return false;
+    final ends = [
+      for (final part in parts) ...[part.path.from, part.path.to],
+    ];
+    if (!ends.remove(joined.path.from) || !ends.remove(joined.path.to))
+      return false;
+    return ends.first != null && ends.first!.ownerId == ends.last?.ownerId;
+  }
+
   WireNumberTarget? _anchored(_Origin origin, List<WireNumberTarget> options) {
     final wireId = origin.binding.wireId;
     final part = origin.target.parts.firstWhere(
@@ -329,8 +339,7 @@ final class _WireChanges {
             options[_choose(
               WireNumberChange._(WireNumberChangeKind.split, [b], options),
             )];
-        if (match != null && (old.parts.length > 1 || choice.parts.length > 1))
-          reconnect.add(b.id);
+        if (match != null && !_through(old, options)) reconnect.add(b.id);
       }
     }
     if (choice.parts.any(
@@ -449,7 +458,7 @@ final class _WireChanges {
           reconnect.contains(selected.binding.id) &&
           (options.length == 1 ||
               selected.binding.fixed &&
-                  (selected.target.parts.length > 1 || t.parts.length > 1))) {
+                  !_through(t, options.map((o) => o.target)))) {
         _choose(
           WireNumberChange._(
             WireNumberChangeKind.reconnected,
