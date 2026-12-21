@@ -494,7 +494,35 @@ class _WireDetails extends StatelessWidget {
           sheet: sheet,
           endpoint: target.endpoint,
         );
-        return Text(_label(target.side, info.label));
+        final title = Text(_label(target.side, info.label));
+        if (target.endpoint case ContinuationRef(:final markerId)) {
+          final marker = sheet.continuationById(markerId);
+          if (marker == null) return title;
+          final destination = ContinuationTarget(sheet: sheet, marker: marker);
+          return ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: title,
+            subtitle: Text(
+              '${fullPageDesignation(sheet)} · ${continuationLocation(destination)}',
+            ),
+            onTap:
+                controller.showingProposal
+                    ? null
+                    : () {
+                      if (controller.viewport.hasActiveGesture ||
+                          !identical(sheet, controller.sheet) ||
+                          controller.selectedIds.singleOrNull != wire.id)
+                        return;
+                      controller.select({markerId});
+                      controller.viewport.revealContinuation(
+                        documentIdentity: controller,
+                        sheetId: sheet.id,
+                        markerId: markerId,
+                      );
+                    },
+          );
+        }
+        return title;
       },
     );
   }
