@@ -207,9 +207,11 @@ class _PrintComposer {
       _paper.sy,
     ).box(Rect.fromLTWH(0, 0, width, height));
     final p = source?.position ?? origin;
+    final w = source == null ? width.toStringAsFixed(6) : _n(source.width);
+    final h = source == null ? height.toStringAsFixed(6) : _n(source.height);
     drawing._add(
       '$layer<g transform="translate(${_n(p.x)} ${_n(p.y)}) rotate(${_n(rotation)})" opacity="${_n(opacity)}">'
-      '<image x="0" y="0" width="${_n(source?.width ?? width)}" height="${_n(source?.height ?? height)}" preserveAspectRatio="none" href="data:image/png;base64,{image}"/></g>${source == null ? "" : "</g></g>"}',
+      '<image x="0" y="0" width="$w" height="$h" preserveAspectRatio="none" href="data:image/png;base64,{image}"/></g>${source == null ? "" : "</g></g>"}',
       image: (
         data: data,
         origin: origin,
@@ -506,7 +508,7 @@ class _PrintComposer {
           if (multilineSymbolRows(shape) case final rows?) {
             drawing._add('<g fill="$_symbol" stroke="none">');
             for (final l in rows) {
-              _label((id, 'address'), l, place: place);
+              _label((id, 'address'), l, place: place, fixed: true);
             }
             drawing._add('</g>');
           } else {
@@ -518,6 +520,7 @@ class _PrintComposer {
               shape.baseline,
               centered: centered,
               place: place,
+              fixed: true,
               attributes:
                   ' text-anchor="${centered ? 'middle' : 'start'}" fill="$_symbol" stroke="none"',
             );
