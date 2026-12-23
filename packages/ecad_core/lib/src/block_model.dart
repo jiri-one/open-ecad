@@ -586,8 +586,7 @@ final class BlockDefinition {
     Map<String, BlockTextTemplate>? templates,
     Map<String, TerminalRef>? pins,
   }) {
-    if (page.locked)
-      throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+    if (page.locked) throw lockedSheetError(page);
     final selection = SchematicSelection.capture(
       project,
       page,

@@ -232,6 +232,13 @@ void main() {
       await tester.pumpAndSettle();
       expect(persistence.exported!.name, 'Rescued copy');
       expect(calls.where((c) => c.method == 'destroy'), hasLength(4));
+      persistence.fail = false;
+      expect(await workspace.closeDocument(other), isTrue);
+      expect(await workspace.closeDocument(app), isTrue);
+      await tester.pumpAndSettle();
+      expect(workspace.activeOrNull, isNull);
+      await event('close');
+      expect(calls.where((c) => c.method == 'destroy'), hasLength(5));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 500));
       debugDefaultTargetPlatformOverride = null;

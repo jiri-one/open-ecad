@@ -309,6 +309,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Closed owner');
     await workspace.closeDocument(a);
+    workspace.create();
     final replacement = workspace.active;
     final before = replacement.project;
     await tester.tap(find.text('Uložit název'));

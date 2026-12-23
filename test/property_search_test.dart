@@ -305,6 +305,11 @@ void main() {
     final app = await _open(tester, locked: true, showFrame: false);
     await _prepare(tester);
     expect(find.textContaining(l10n.propertyLocked), findsOneWidget);
+    final locked = app.project.sheetById('sheet_contact')!;
+    expect(
+      find.textContaining(lockedSheetError(locked).message),
+      findsOneWidget,
+    );
     await _tap(tester, l10n.applyChanges);
     expect(app.project.components.first.description, 'Pump 1');
     expect(app.project.components[1].description, 'Fan 2');

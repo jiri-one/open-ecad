@@ -22,7 +22,7 @@ class _RecoveryDialog extends StatefulWidget {
 }
 
 class _RecoveryDialogState extends State<_RecoveryDialog> {
-  ProjectPersistence get persistence => widget.workspace.active.persistence;
+  ProjectPersistence get persistence => widget.workspace.persistence;
   late var copies = _load();
   String? error;
 

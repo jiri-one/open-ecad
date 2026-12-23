@@ -1435,7 +1435,8 @@ abstract final class Msg {
   static const invalidWireColor = CoreText._('invalidWireColor');
   static const invalidWireClass = CoreText._('invalidWireClass');
   static const invalidWireCrossSection = CoreText._('invalidWireCrossSection');
-  static const lockedSheetEdit = CoreText._('lockedSheetEdit');
+  static CoreText lockedSheetEdit(String sheet) =>
+      CoreText._('lockedSheetEdit', {'sheet': sheet});
   static const pageNumberTooLong = CoreText._('pageNumberTooLong');
   static const invalidSheetSection = CoreText._('invalidSheetSection');
   static const invalidPageSeparator = CoreText._('invalidPageSeparator');
@@ -2109,7 +2110,7 @@ const _messages = {
     'seePrefix': "viz ",
     'surfaceMm': "Plocha {width} × {height} mm",
     'lockedSheetPrint':
-        "Změna by ovlivnila tisk zamčených listů ({sheets}). Nejdřív je odemkněte.",
+        "Změna by ovlivnila tisk zamčených listů ({sheets}). V panelu Listy klikněte na list pravým tlačítkem a vyberte „Odemknout list“.",
     'printReference': "Odkaz",
     'reportBreakdownHint':
         "Rozpis vychází ze složení zapsaných artiklů. Do nákupního seznamu žádné položky nepřidává.",
@@ -2958,7 +2959,8 @@ const _messages = {
         "Zadejte třídu vodiče na jednom řádku, nejvýše 100 znaků bez okrajových mezer a řídicích znaků.",
     'invalidWireCrossSection':
         "Průřez vodiče musí být kladná konečná hodnota v mezích dokumentu.",
-    'lockedSheetEdit': "Před úpravou nebo smazáním list odemkněte.",
+    'lockedSheetEdit':
+        "List {sheet} je zamčený. V panelu Listy klikněte na list pravým tlačítkem a vyberte „Odemknout list“.",
     'pageNumberTooLong':
         "Další číslo listu je příliš dlouhé. Nejdřív listy přečíslujte.",
     'invalidSheetSection':
@@ -3681,7 +3683,7 @@ const _messages = {
     'seePrefix': "see ",
     'surfaceMm': "Surface {width} × {height} mm",
     'lockedSheetPrint':
-        "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+        "This would change the printed output of locked sheets ({sheets}). In the Sheets panel, right-click the sheet and choose “Unlock sheet”.",
     'printReference': "Reference",
     'reportBreakdownHint':
         "These quantities describe the contents of recorded articles. They do not add items to the purchase list.",
@@ -4531,7 +4533,8 @@ const _messages = {
         "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
     'invalidWireCrossSection':
         "Wire cross-section must be a positive, finite value within the document limits.",
-    'lockedSheetEdit': "Unlock the sheet before editing or deleting it.",
+    'lockedSheetEdit':
+        "Sheet {sheet} is locked. In the Sheets panel, right-click the sheet and choose “Unlock sheet”.",
     'pageNumberTooLong':
         "The next sheet number is too long. Renumber the sheets first.",
     'invalidSheetSection':

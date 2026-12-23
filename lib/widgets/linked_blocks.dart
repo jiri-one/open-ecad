@@ -589,7 +589,7 @@ class _BlocksState extends State<_Blocks> {
   void start({BlockDefinition? d, bool variantCopy = false}) {
     attempt(() {
       if (d == null && page.locked) {
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+        throw lockedSheetError(page);
       }
       final selection =
           d?.source ??

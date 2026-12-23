@@ -15,6 +15,55 @@ import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 import 'cable_cores.dart';
 
+class ProjectMenuButton extends StatefulWidget {
+  const ProjectMenuButton({
+    super.key,
+    required this.controller,
+    required this.tooltip,
+    required this.itemBuilder,
+    required this.onSelected,
+    this.sheetId,
+    this.child,
+  });
+
+  final EditorController controller;
+  final String? sheetId;
+  final String tooltip;
+  final PopupMenuItemBuilder<String> itemBuilder;
+  final ValueChanged<String> onSelected;
+  final Widget? child;
+
+  @override
+  State<ProjectMenuButton> createState() => _ProjectMenuButtonState();
+}
+
+class _ProjectMenuButtonState extends State<ProjectMenuButton> {
+  // Opening the menu can rebuild its button before onSelected runs.
+  FrameEditGuard? _guard;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: widget.tooltip,
+    onOpened:
+        () =>
+            _guard = FrameEditGuard(widget.controller, sheetId: widget.sheetId),
+    onCanceled: () => _guard = null,
+    onSelected: (action) {
+      final guard = _guard;
+      _guard = null;
+      if (guard != null &&
+          guard.app == widget.controller &&
+          guard.sheetId == widget.sheetId &&
+          guard.current) {
+        widget.onSelected(action);
+      }
+    },
+    itemBuilder: widget.itemBuilder,
+    icon: widget.child == null ? const Icon(Icons.more_vert, size: 16) : null,
+    child: widget.child,
+  );
+}
+
 class SheetContextMenu extends StatelessWidget {
   const SheetContextMenu({
     super.key,
@@ -301,16 +350,12 @@ class SheetContextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (child == null) {
-      FrameEditGuard? menuGuard;
-      return PopupMenuButton<String>(
-        onOpened:
-            () => menuGuard = FrameEditGuard(controller, sheetId: sheet.id),
+      return ProjectMenuButton(
+        controller: controller,
+        sheetId: sheet.id,
         tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
-        onSelected: (action) {
-          if (menuGuard?.current ?? false) _select(context, action);
-        },
+        onSelected: (action) => _select(context, action),
         itemBuilder: (_) => _items(),
-        icon: const Icon(Icons.more_vert, size: 16),
       );
     }
     return GestureDetector(

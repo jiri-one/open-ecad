@@ -485,6 +485,7 @@ void main() {
               app.renameProject('Novější práce');
             case 'close':
               await workspace.closeDocument(app);
+              workspace.create();
           }
           workspace.active.reportStatus('Aktuální zpráva');
           final count = workspace.documents.length;

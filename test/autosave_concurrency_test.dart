@@ -260,7 +260,8 @@ void main() {
       }
       expect(await persistence.listRecoveryIds(), hasLength(1));
       expect(await workspace.closeDocument(initial), isTrue);
-      expect(await workspace.active.flushWorkingCopy(), isTrue);
+      expect(workspace.activeOrNull, isNull);
+      expect(workspace.documents, isEmpty);
       expect(await persistence.listRecoveryIds(), hasLength(1));
     },
   );

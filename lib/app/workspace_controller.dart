@@ -4,7 +4,10 @@ import 'package:flutter/foundation.dart';
 import '../services/sheet_navigation.dart';
 import '../services/pdf_frame_import.dart';
 import '../services/project_import.dart';
+import '../services/project_persistence.dart';
+import '../services/provider_settings.dart';
 import 'controller.dart';
+import 'theme.dart';
 
 class SheetTab {
   const SheetTab(this.sessionId, this.sheetId);
@@ -19,9 +22,18 @@ class SheetTab {
 }
 
 class WorkspaceController extends ChangeNotifier {
-  WorkspaceController(EditorController initial) : _active = initial {
+  WorkspaceController(EditorController initial)
+    : persistence = initial.persistence,
+      _importer = initial.importer.source {
     add(initial, owned: false);
   }
+
+  final ProjectPersistence persistence;
+  final ProjectImportService _importer;
+  EcadAppearance _appearance = EcadAppearance.paper;
+  AiProviderSettings _aiSettings = const AiProviderSettings();
+  bool _useOllama = false;
+  LocalizedText? _status;
   bool _disposed = false;
   final List<EditorController> _documents = [];
   final List<SheetTab> _tabs = [];
@@ -29,15 +41,56 @@ class WorkspaceController extends ChangeNotifier {
   final Map<EditorController, VoidCallback> _listeners = {};
   final Map<EditorController, SheetTab> _lastSheets = {};
   final Map<EditorController, StructureAspect> _sheetNavigationAspects = {};
-  late EditorController _active;
+  EditorController? _active;
   SheetTab? activeTab;
   int navigationGeneration = 0;
   int _openRequest = 0;
-  EditorController get active => _active;
+  EditorController? get activeOrNull => _active;
+  EditorController get active => _active!;
+  EcadAppearance get appearance => _active?.appearance ?? _appearance;
+  String? get status => _active?.status ?? _status?.call();
+  bool get multipleProjects => _documents.length > 1;
   List<EditorController> get documents => List.unmodifiable(_documents);
   List<SheetTab> get tabs => List.unmodifiable(_tabs);
   EditorController? document(String sessionId) =>
       _documents.where((d) => d.documentSessionId == sessionId).firstOrNull;
+
+  String? projectQualifier(EditorController doc) {
+    final peers = _documents.where((d) => d.project.name == doc.project.name);
+    if (peers.length < 2) return null;
+    String? file(EditorController d) =>
+        (d.fileName ?? d.currentFile?.path)?.split(RegExp(r'[/\\]')).last;
+    final name = file(doc);
+    if (name != null && !peers.any((d) => d != doc && file(d) == name)) {
+      return name;
+    }
+    return '#${_documents.indexOf(doc) + 1}';
+  }
+
+  String projectTitle(EditorController doc) => [
+    doc.project.name,
+    if (projectQualifier(doc) case final detail?) detail,
+  ].join(' · ');
+
+  void reportLocalized(LocalizedText render) {
+    if (_disposed) return;
+    if (_active case final doc?) {
+      doc.reportLocalized(render);
+    } else {
+      _status = render;
+      notifyListeners();
+    }
+  }
+
+  void setAppearance(EcadAppearance value) {
+    if (_active case final doc?) {
+      doc.setAppearance(value);
+    } else {
+      _appearance = value;
+      notifyListeners();
+      EditorController.saveAppearance(value);
+    }
+  }
 
   void add(EditorController document, {bool owned = true}) {
     if (_documents.contains(document)) {
@@ -92,9 +145,10 @@ class WorkspaceController extends ChangeNotifier {
         _tabs.add(tab);
       }
     }
-    if (_active != document) {
-      document.viewport.copyCoordinateSettings(_active.viewport);
+    if (_active case final previous? when previous != document) {
+      document.viewport.copyCoordinateSettings(previous.viewport);
     }
+    _status = null;
     _active = document;
     activeTab = tab;
     _lastSheets[document] = tab;
@@ -171,8 +225,8 @@ class WorkspaceController extends ChangeNotifier {
     _sheetNavigationAspects.remove(doc);
     _documents.remove(doc);
     _owned.remove(doc);
-    doc.dispose();
     if (_active == doc) {
+      navigationGeneration++;
       activeTab = null;
       if (_tabs.isNotEmpty) {
         activate(_tabs.last);
@@ -180,16 +234,24 @@ class WorkspaceController extends ChangeNotifier {
         _documents.last.viewport.copyCoordinateSettings(doc.viewport);
         _active = _documents.last;
       } else {
-        add(_createDocument());
+        _appearance = doc.appearance;
+        _aiSettings = doc.aiSettings;
+        _useOllama = doc.useOllama;
+        _active = null;
       }
     }
+    final closing = doc.mcp?.close();
+    doc.dispose();
     notifyListeners();
+    if (closing != null) await closing;
     return true;
   }
 
   Future<bool> exportProjectCopy({EditorController? document}) {
-    final doc = document ?? active;
-    if (_disposed || !_documents.contains(doc)) return Future.value(false);
+    final doc = document ?? _active;
+    if (_disposed || doc == null || !_documents.contains(doc)) {
+      return Future.value(false);
+    }
     return doc.exportProjectCopy(
       protectedPaths:
           () => {
@@ -204,26 +266,24 @@ class WorkspaceController extends ChangeNotifier {
     bool importPdf = false,
     PdfImportReview? reviewPdf,
   }) async {
-    final owner = active;
-    final generation = owner.documentGeneration;
-    final revision = owner.project.revision;
+    final owner = _active;
+    final generation = owner?.documentGeneration;
+    final revision = owner?.project.revision;
     final navigation = navigationGeneration;
-    final statusGeneration = owner.statusGeneration;
+    final statusGeneration = owner?.statusGeneration;
     final request = ++_openRequest;
-    bool current() =>
+    bool sameOwner() =>
         !_disposed &&
         request == _openRequest &&
-        active == owner &&
-        _documents.contains(owner) &&
-        owner.isDocumentCurrent(generation) &&
-        owner.project.revision == revision &&
+        _active == owner &&
+        (owner == null || owner.isDocumentCurrent(generation!));
+    bool current() =>
+        sameOwner() &&
+        owner?.project.revision == revision &&
         navigationGeneration == navigation;
     void reportCancelledImport() {
-      if (!_disposed &&
-          request == _openRequest &&
-          active == owner &&
-          _documents.contains(owner) &&
-          owner.isDocumentCurrent(generation) &&
+      if (owner != null &&
+          sameOwner() &&
           owner.statusGeneration == statusGeneration) {
         owner.reportLocalized(
           () => l10n.pdfImportCancelledBecauseTheDocumentOr,
@@ -234,27 +294,26 @@ class WorkspaceController extends ChangeNotifier {
     final candidate = _createDocument(
       importer:
           importPdf && reviewPdf != null
-              ? owner.importer.reviewNextImport(
+              ? _importer.reviewNextImport(
                 reviewPdf,
                 isCurrent: current,
-                reusableTemplates: owner.project.frameTemplates,
+                reusableTemplates: owner?.project.frameTemplates ?? const [],
               )
               : null,
     );
-    if (!await candidate.openProject(path: path, importPdf: importPdf)) {
-      if (_disposed || (importPdf && !current())) {
-        candidate.dispose();
-        if (importPdf) reportCancelledImport();
-        return false;
-      }
-      active.statusText = candidate.statusText;
+    final opened = await candidate.openProject(
+      path: path,
+      importPdf: importPdf,
+    );
+    if ((importPdf || owner == null) && !current() ||
+        owner != null && !_documents.contains(owner)) {
       candidate.dispose();
-      notifyListeners();
+      if (importPdf) reportCancelledImport();
       return false;
     }
-    if (importPdf && !current()) {
+    if (!opened) {
+      if (sameOwner()) reportLocalized(candidate.statusText);
       candidate.dispose();
-      reportCancelledImport();
       return false;
     }
     return _adopt(candidate);
@@ -266,12 +325,11 @@ class WorkspaceController extends ChangeNotifier {
       openSheet(existing, existing.activeSheetId);
       return true;
     }
+    final owner = _active;
     final candidate = _createDocument();
-    if (!await candidate.restoreWorkingCopy(sessionId)) {
-      if (!_disposed) {
-        active.statusText = candidate.statusText;
-        notifyListeners();
-      }
+    final restored = await candidate.restoreWorkingCopy(sessionId);
+    if (!restored || owner != null && !_documents.contains(owner)) {
+      if (!restored && owner == _active) reportLocalized(candidate.statusText);
       candidate.dispose();
       return false;
     }
@@ -325,12 +383,12 @@ class WorkspaceController extends ChangeNotifier {
       initialProject: project,
       startEmpty: !demo,
       autosaveEnabled: false,
-      persistence: active.persistence,
-      importer: importer ?? active.importer.source,
+      persistence: persistence,
+      importer: importer ?? _importer,
     );
-    doc.appearance = active.appearance;
-    doc.aiSettings = active.aiSettings;
-    doc.useOllama = active.useOllama;
+    doc.appearance = appearance;
+    doc.aiSettings = _active?.aiSettings ?? _aiSettings;
+    doc.useOllama = _active?.useOllama ?? _useOllama;
     return doc;
   }
 

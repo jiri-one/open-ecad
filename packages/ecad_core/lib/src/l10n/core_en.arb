@@ -209,7 +209,7 @@
       }
     }
   },
-  "lockedSheetPrint": "This would change the printed output of locked sheets ({sheets}). Unlock them first.",
+  "lockedSheetPrint": "This would change the printed output of locked sheets ({sheets}). In the Sheets panel, right-click the sheet and choose “Unlock sheet”.",
   "@lockedSheetPrint": {
     "placeholders": {
       "sheets": {
@@ -2040,7 +2040,14 @@
   "invalidWireColor": "Enter a wire colour of up to 32 characters on one line, without surrounding spaces or control characters.",
   "invalidWireClass": "Enter a wire class of up to 100 characters on one line, without surrounding spaces or control characters.",
   "invalidWireCrossSection": "Wire cross-section must be a positive, finite value within the document limits.",
-  "lockedSheetEdit": "Unlock the sheet before editing or deleting it.",
+  "lockedSheetEdit": "Sheet {sheet} is locked. In the Sheets panel, right-click the sheet and choose “Unlock sheet”.",
+  "@lockedSheetEdit": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
   "pageNumberTooLong": "The next sheet number is too long. Renumber the sheets first.",
   "invalidSheetSection": "Provide a unique section number with letters or digits and a valid parent.",
   "invalidPageSeparator": "Use a dot, dash, underscore or no separator.",

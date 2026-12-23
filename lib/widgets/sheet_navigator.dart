@@ -12,7 +12,6 @@ import '../app/workspace_controller.dart';
 import '../services/sheet_navigation.dart';
 import 'components.dart';
 import 'frame_settings.dart';
-import 'frame_settings_draft.dart';
 import 'sheet_context_menu.dart';
 import 'sheet_document_files.dart';
 import 'sheet_organization.dart';
@@ -172,6 +171,8 @@ class _SheetNavigatorState extends State<SheetNavigator> {
   }
 
   Widget _projectHeader(EditorController doc) => ListTile(
+    selected:
+        doc == widget.controller && widget.workspace?.multipleProjects == true,
     dense: true,
     minLeadingWidth: 50,
     horizontalTitleGap: 8,
@@ -183,13 +184,16 @@ class _SheetNavigatorState extends State<SheetNavigator> {
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
-        style: Theme.of(context).textTheme.bodyMedium!.copyWith(fontSize: 14),
+        style: Theme.of(context).textTheme.bodyMedium!.copyWith(
+          fontSize: 14,
+          fontWeight: doc == widget.controller ? FontWeight.w600 : null,
+        ),
       ),
     ),
     subtitle: Tooltip(
       message: doc.currentFile?.path ?? doc.fileName ?? l10n.noFile,
       child: Text(
-        doc.fileName ?? l10n.noFile,
+        widget.workspace?.projectQualifier(doc) ?? doc.fileName ?? l10n.noFile,
         maxLines: 1,
         softWrap: false,
         overflow: TextOverflow.ellipsis,
@@ -204,73 +208,69 @@ class _SheetNavigatorState extends State<SheetNavigator> {
           size: 18,
         ),
         const SizedBox(width: 4),
-        Builder(
-          builder: (context) {
-            FrameEditGuard? menuGuard;
-            return PopupMenuButton<String>(
-              onOpened: () => menuGuard = FrameEditGuard(doc),
-              tooltip: l10n.projectWithDetails(doc.project.name),
-              onSelected: (action) {
-                if (!(menuGuard?.current ?? false)) return;
-                if (action == 'order') {
-                  doc.showDocumentOrder(!doc.documentOrder);
-                } else if (action == 'attach') {
-                  pickSheetDocument(doc, widget.workspace);
-                } else if (action == 'templates') {
-                  sheetTemplatesDialog(context, doc, widget.workspace);
-                } else if (action == 'section') {
-                  editSection(context, doc);
-                } else if (action == 'numbering') {
-                  editSheetNumbering(context, doc);
-                } else if (action == 'frame') {
-                  editFrameSettings(context, doc);
-                } else {
-                  widget.onCloseProject?.call(doc);
-                }
-              },
-              itemBuilder:
-                  (_) => [
-                    PopupMenuItem(
-                      value: 'order',
-                      child: Text(
-                        doc.documentOrder
-                            ? l10n.sheetStructureOrder
-                            : l10n.sheetOrder,
-                      ),
-                    ),
-                    if (!doc.readOnly) ...[
-                      PopupMenuItem(
-                        value: 'attach',
-                        child: Text(l10n.attachSheetDocument),
-                      ),
-                      PopupMenuItem(
-                        value: 'templates',
-                        child: Text(l10n.sheetTemplates),
-                      ),
-                      PopupMenuItem(
-                        value: 'section',
-                        child: Text(l10n.newSheetSection),
-                      ),
-                      PopupMenuItem(
-                        value: 'numbering',
-                        child: Text(l10n.sheetNumbers),
-                      ),
-                      PopupMenuItem(
-                        value: 'frame',
-                        child: Text(l10n.projectFramesAndFieldsLabel),
-                      ),
-                    ],
-                    PopupMenuItem(
-                      value: 'close',
-                      child: Text(l10n.closeProject),
-                    ),
-                  ],
-              child: const SizedBox.square(
-                dimension: 28,
-                child: Icon(Icons.folder_open, size: 18),
-              ),
-            );
+        ProjectMenuButton(
+          controller: doc,
+          tooltip: l10n.projectWithDetails(doc.project.name),
+          onSelected: (action) {
+            if (action == 'order') {
+              doc.showDocumentOrder(!doc.documentOrder);
+            } else if (action == 'attach') {
+              pickSheetDocument(doc, widget.workspace);
+            } else if (action == 'templates') {
+              sheetTemplatesDialog(context, doc, widget.workspace);
+            } else if (action == 'section') {
+              editSection(context, doc);
+            } else if (action == 'numbering') {
+              editSheetNumbering(context, doc);
+            } else if (action == 'frame') {
+              editFrameSettings(context, doc);
+            } else {
+              widget.onCloseProject?.call(doc);
+            }
           },
+          itemBuilder:
+              (_) => [
+                PopupMenuItem(
+                  value: 'order',
+                  child: Text(
+                    doc.documentOrder
+                        ? l10n.sheetStructureOrder
+                        : l10n.sheetOrder,
+                  ),
+                ),
+                if (!doc.readOnly) ...[
+                  PopupMenuItem(
+                    value: 'attach',
+                    child: Text(l10n.attachSheetDocument),
+                  ),
+                  PopupMenuItem(
+                    value: 'templates',
+                    child: Text(l10n.sheetTemplates),
+                  ),
+                  PopupMenuItem(
+                    value: 'section',
+                    child: Text(l10n.newSheetSection),
+                  ),
+                  PopupMenuItem(
+                    value: 'numbering',
+                    child: Text(l10n.sheetNumbers),
+                  ),
+                  PopupMenuItem(
+                    value: 'frame',
+                    child: Text(l10n.projectFramesAndFieldsLabel),
+                  ),
+                ],
+                PopupMenuItem(value: 'close', child: Text(l10n.closeProject)),
+              ],
+          child: SizedBox.square(
+            dimension: 28,
+            child: Icon(
+              doc == widget.controller
+                  ? Icons.folder_open
+                  : Icons.folder_outlined,
+              size: 18,
+            ),
+          ),
         ),
       ],
     ),
@@ -289,9 +289,13 @@ class _SheetNavigatorState extends State<SheetNavigator> {
       minLeadingWidth: 20,
       horizontalTitleGap: 8,
       contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-      selected: doc == widget.controller && sheet.id == doc.activeSheetId,
+      selected:
+          (widget.workspace == null || widget.workspace!.activeTab != null) &&
+          doc == widget.controller &&
+          sheet.id == doc.activeSheetId,
       leading: Tooltip(
-        message: doc.project.typeLabel(sheet),
+        message:
+            sheet.locked ? l10n.sheetIsLocked : doc.project.typeLabel(sheet),
         child: Icon(
           sheet.locked ? Icons.lock_outline : sheetTypeIcon(sheet.type),
           size: 16,

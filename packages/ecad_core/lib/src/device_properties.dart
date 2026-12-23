@@ -176,10 +176,11 @@ extension DeviceProperties on ProjectResolver {
 }
 
 final class PropertyMatch {
-  const PropertyMatch._(this.property, this.locked, this.replacement);
+  const PropertyMatch._(this.property, this.lockedSheet, this.replacement);
 
   final DevicePropertyValue property;
-  final bool locked;
+  final Sheet? lockedSheet;
+  bool get locked => lockedSheet != null;
   final String? replacement;
 }
 
@@ -260,10 +261,10 @@ final class PropertySearch {
     );
     final limit = key?.replacementLimit;
     final replace = limit == null ? null : replacement;
-    final locked = <String>{};
+    final locked = <String, Sheet>{};
     if (replace != null) {
-      for (final id in lockedComponentIds(resolver.project)) {
-        locked.add(id);
+      for (final item in lockedComponents(resolver.project)) {
+        locked[item.componentId] = item.sheet;
         yield null;
       }
     }
@@ -283,7 +284,7 @@ final class PropertySearch {
           endpointSheet: hit.sheet,
           wire: hit,
         );
-        results.add(PropertyMatch._(property, false, null));
+        results.add(PropertyMatch._(property, null, null));
         yield null;
       }
       if (key == DeviceProperty.wireNumber) {
@@ -312,7 +313,7 @@ final class PropertySearch {
           endpointSheet: sheet,
           unplacedDesignation: unplacedDesignation,
         );
-        results.add(PropertyMatch._(property, false, null));
+        results.add(PropertyMatch._(property, null, null));
         yield null;
       }
     }
@@ -324,9 +325,9 @@ final class PropertySearch {
       final original = property.display(language);
       final hits = _ranges(original, pattern, needle.length).iterator;
       if (!hits.moveNext()) continue;
-      final blocked = locked.contains(property.component?.id);
+      final blocked = locked[property.component?.id];
       String? after;
-      if (replace != null && !blocked) {
+      if (replace != null && blocked == null) {
         final next = _replace(original, hits, replace, limit!);
         if (next != original) {
           if (++changes > ProjectLimits.maxCommands) {

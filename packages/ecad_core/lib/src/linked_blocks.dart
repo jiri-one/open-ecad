@@ -93,8 +93,7 @@ Iterable<LinkedPlacement?> _placementSteps(
   String? renderLanguage,
   Set<String> restoreText = const {},
 }) sync* {
-  if (sheet.locked)
-    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+  if (sheet.locked) throw lockedSheetError(sheet);
   final resolved = definition.resolve(values);
   var work = 0;
   final ids = <String, String>{};
@@ -394,8 +393,7 @@ BlockDefinition saveBlockRevision(
 }) {
   final old = project.blockRevision(instance.revisionId);
   if (project.latestBlocks[old.variantId] != old) throw staleBlock;
-  if (page.locked)
-    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+  if (page.locked) throw lockedSheetError(page);
   final selected = {
     for (final item in old.source.objectIds) instance.ids[old.key(item)]!,
   }.intersection({

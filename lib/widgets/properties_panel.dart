@@ -226,6 +226,16 @@ class PropertiesPanel extends StatelessWidget {
           _info(l10n.graphics, '${controller.sheet.graphics.length}'),
           _info(l10n.grid, l10n.gridSpacing),
           OutlinedButton(
+            onPressed:
+                controller.readOnly || controller.showingProposal
+                    ? null
+                    : () =>
+                        controller.toggleSheetLock(controller.activeSheetId),
+            child: Text(
+              controller.sheet.locked ? l10n.unlockSheet : l10n.sheetLocked,
+            ),
+          ),
+          OutlinedButton(
             onPressed: () => editSheetSettings(context, controller),
             child: Text(l10n.numberPaperAndSheetProperties),
           ),

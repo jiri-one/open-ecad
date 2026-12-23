@@ -188,9 +188,10 @@ Future<void> projectTemplatesDialog(
   BuildContext context,
   WorkspaceController workspace,
 ) async {
-  final doc = workspace.active;
-  final store = doc.persistence;
-  final builtins = ProjectTemplates.builtins(doc.project.documentLanguage);
+  final store = workspace.persistence;
+  final builtins = ProjectTemplates.builtins(
+    workspace.activeOrNull?.project.documentLanguage ?? Languages.current,
+  );
   var saved = <SavedProjectSummary>[];
   final unreadable = <String>[];
   String? error;
@@ -237,7 +238,7 @@ Future<void> projectTemplatesDialog(
                   await store.deleteTemplate(summary);
                   saved.remove(summary);
                   if (ctx.mounted) {
-                    workspace.active.reportLocalized(
+                    workspace.reportLocalized(
                       () => l10n.projectTemplateDeleted,
                     );
                   }

@@ -334,7 +334,13 @@ class _PropertySearchDialogState extends State<_PropertySearchDialog> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: title,
-      subtitle: Text(match.locked ? '$value\n${l10n.propertyLocked}' : value),
+      subtitle: Text(
+        [
+          value,
+          if (match.lockedSheet case final sheet?)
+            '${l10n.propertyLocked} ${lockedSheetError(sheet).message}',
+        ].join('\n'),
+      ),
       onTap:
           occurrence == null || replacing
               ? null
