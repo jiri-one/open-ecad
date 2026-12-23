@@ -648,8 +648,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       workspace.create(demo: demo);
 
   Future<void> closeAllProjects() async {
-    for (final doc in workspace.documents.reversed) {
-      await closeProject(doc);
+    final documents = workspace.documents;
+    for (final doc in documents) {
+      if (!await _resolveProperties(doc)) return;
+    }
+    for (final doc in documents.reversed) {
+      await _saveAndCloseProject(doc);
       if (!mounted || workspace.documents.contains(doc)) return;
     }
   }
@@ -714,6 +718,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
   Future<void> closeProject(EditorController doc) async {
     if (!await _resolveProperties(doc)) return;
+    await _saveAndCloseProject(doc);
+  }
+
+  Future<void> _saveAndCloseProject(EditorController doc) async {
     if (await workspace.closeDocument(doc) ||
         !mounted ||
         !workspace.documents.contains(doc)) {
