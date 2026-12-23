@@ -11,8 +11,9 @@ import 'inventory.dart' show editorDialog;
 
 Future<void> showDesignationProfile(
   BuildContext context,
-  EditorController app,
-) {
+  EditorController app, {
+  VoidCallback? onSaved,
+}) {
   final guard = FrameEditGuard(app);
   final profile = guard.project.designationProfile;
   final overrides = {...profile.overrides};
@@ -48,6 +49,7 @@ Future<void> showDesignationProfile(
                       expectedRevision: guard.project.revision,
                     )) {
                       Navigator.pop(context);
+                      onSaved?.call();
                     } else {
                       change(() => failure = app.status);
                     }
@@ -122,11 +124,9 @@ class _NumberingDialog extends StatefulWidget {
 }
 
 class _NumberingDialogState extends State<_NumberingDialog> {
-  late final numbering = DeviceNumbering(widget.guard.project);
-  late final here =
-      numbering.selectable
-          .where((row) => row.sheet.id == widget.guard.sheetId)
-          .toList();
+  late FrameEditGuard guard = widget.guard;
+  late DeviceNumbering numbering = DeviceNumbering(guard.project);
+  List<NumberingCandidate>? here;
   bool currentSheet = false;
   late final skipped = <String>{
     for (final row in numbering.selectable)
@@ -161,11 +161,42 @@ class _NumberingDialogState extends State<_NumberingDialog> {
     });
   }
 
+  void _editProfile() {
+    if (!guard.current) {
+      setState(() => failure = l10n.numberingOutdated);
+      return;
+    }
+    showDesignationProfile(
+      context,
+      guard.app,
+      onSaved: () {
+        if (!mounted) return;
+        _change(() {
+          final previous = guard.project.designationProfile;
+          guard = FrameEditGuard(guard.app, sheetId: guard.sheetId);
+          numbering = DeviceNumbering(guard.project);
+          here = null;
+          final profile = guard.project.designationProfile;
+          if (previous.aboveMaximum != profile.aboveMaximum) {
+            aboveMaximum = profile.aboveMaximum;
+          }
+          if (profile.overrides.isEmpty) convertProfile = false;
+        });
+      },
+    );
+  }
+
   Iterable<void> _calculate() sync* {
     yield* numbering.prepare();
-    rows = currentSheet ? here : numbering.selectable;
+    rows =
+        currentSheet
+            ? here ??=
+                numbering.selectable
+                    .where((r) => r.sheet.id == guard.sheetId)
+                    .toList()
+            : numbering.selectable;
     for (final result in numbering.previewSteps(
-      sheetId: currentSheet ? widget.guard.sheetId : null,
+      sheetId: currentSheet ? guard.sheetId : null,
       componentIds: rows
           .map((row) => row.device.componentId)
           .where((id) => !skipped.contains(id)),
@@ -184,7 +215,7 @@ class _NumberingDialogState extends State<_NumberingDialog> {
 
   Future<void> _run({DeviceNumberingPreview? apply}) async {
     final ticket = ++generation;
-    final guard = widget.guard;
+    final guard = this.guard;
     bool active() =>
         mounted &&
         ticket == generation &&
@@ -226,16 +257,37 @@ class _NumberingDialogState extends State<_NumberingDialog> {
     unawaited(_run(apply: proposal));
   }
 
-  Widget _controls() {
-    final sheet = numbering.project.sheetById(widget.guard.sheetId!)!;
+  Widget _controls(bool busy) {
+    final sheet = numbering.project.sheetById(guard.sheetId!)!;
+    final overrides = numbering.project.designationProfile.overrides;
     return Column(
       children: [
-        Text(l10n.deviceNumberingHint),
-        if (numbering.project.designationProfile.overrides.isNotEmpty)
+        Row(
+          children: [
+            Expanded(flex: 2, child: Text(l10n.deviceNumberingHint)),
+            Flexible(
+              child: TextButton.icon(
+                onPressed:
+                    busy || guard.app.readOnly || guard.app.showingProposal
+                        ? null
+                        : _editProfile,
+                icon: const Icon(Icons.settings_outlined, size: 18),
+                label: Text(l10n.designationProfile),
+              ),
+            ),
+          ],
+        ),
+        if (overrides.isNotEmpty)
           CheckboxListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
+            controlAffinity: ListTileControlAffinity.leading,
             title: Text(l10n.convertDesignationProfile),
+            subtitle: Text(
+              overrides.entries
+                  .map((e) => '${e.key.text.render()} → ${e.value}')
+                  .join(' · '),
+            ),
             value: convertProfile,
             onChanged:
                 applying ? null : (v) => _change(() => convertProfile = v!),
@@ -319,6 +371,9 @@ class _NumberingDialogState extends State<_NumberingDialog> {
   Widget build(BuildContext context) {
     final visible = rows;
     final error = failure;
+    final numbersOnly =
+        !convertProfile &&
+        numbering.project.designationProfile.overrides.isNotEmpty;
     final busy = applying || (preview == null && error == null);
     final proposal = preview;
     final changes = proposal?.changes ?? const <String, ComponentReference>{};
@@ -338,7 +393,7 @@ class _NumberingDialogState extends State<_NumberingDialog> {
               Expanded(
                 child: CustomScrollView(
                   slivers: [
-                    SliverToBoxAdapter(child: _controls()),
+                    SliverToBoxAdapter(child: _controls(busy)),
                     if (!busy && visible.isEmpty)
                       SliverToBoxAdapter(child: Text(l10n.noNumberedDevices)),
                     SliverList.builder(
@@ -360,7 +415,10 @@ class _NumberingDialogState extends State<_NumberingDialog> {
                 Text(
                   changes.isEmpty
                       ? l10n.noChanges
-                      : l10n.changesOneHistoryStep(changes.length),
+                      : [
+                        if (numbersOnly) l10n.numberingOnlyNumbers,
+                        l10n.changesOneHistoryStep(changes.length),
+                      ].join(' · '),
                 ),
               const SizedBox(height: 8),
               Align(

@@ -164,6 +164,36 @@ extension _EditorFixture on ProjectEngine {
 }
 
 void main() {
+  testWidgets(
+    'the labelled block library explains an empty project and follows the active document',
+    (tester) async {
+      final empty = await _openEditor(tester, emptyBlockProject());
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      final populated = EditorController(
+        initialProject: _placed(),
+        autosaveEnabled: false,
+      );
+      workspace.add(populated);
+      workspace.openSheet(empty, empty.sheet.id);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.widgetWithText(Tab, l10n.symbols));
+      await _tap(tester, find.text(l10n.linkedBlocks));
+      expect(find.text(l10n.noLinkedBlocks), findsOneWidget);
+      expect(find.text(l10n.blockCapture), findsOneWidget);
+      await _tap(tester, find.text(l10n.close));
+      workspace.openSheet(populated, populated.sheet.id);
+      await tester.pumpAndSettle();
+      await _tap(tester, find.widgetWithText(Tab, l10n.symbols));
+      await _tap(tester, find.text(l10n.linkedBlocks));
+      expect(find.text(l10n.noLinkedBlocks), findsNothing);
+      expect(find.text(l10n.editBlockDefinition), findsOneWidget);
+      expect(find.text(l10n.blockCurrent), findsOneWidget);
+    },
+  );
+
   EditorController layeredBlock() {
     final source = placedTextBlock().project;
     final page = source.pages.single;
@@ -429,12 +459,10 @@ void main() {
       ],
     );
     final app = await _openLibrary(tester, source);
-    final buttons = find.byWidgetPredicate(
-      (w) => w is IconButton && w.tooltip == l10n.blockRefreshAll,
-    );
+    final buttons = find.widgetWithText(TextButton, l10n.blockRefreshAll);
     for (final latestSmall in [false, true]) {
-      final fast = tester.widget<IconButton>(buttons.first).onPressed!;
-      final slow = tester.widget<IconButton>(buttons.last).onPressed!;
+      final fast = tester.widget<TextButton>(buttons.first).onPressed!;
+      final slow = tester.widget<TextButton>(buttons.last).onPressed!;
       (latestSmall ? slow : fast)();
       (latestSmall ? fast : slow)();
       await _waitForReview(tester);
@@ -468,7 +496,7 @@ void main() {
           UpdateComponent(local.copyWith(description: 'Local edit')),
         ])).project;
     final app = await _openLibrary(tester, source);
-    await tester.tap(find.byTooltip(l10n.blockRefreshAll));
+    await tester.tap(find.widgetWithText(TextButton, l10n.blockRefreshAll));
     app.renameProject('Changed');
     final edited = app.project;
     await _waitForReview(tester);
@@ -1304,7 +1332,7 @@ void main() {
     (tester) async {
       final initial = _placed(label: true);
       final app = await _openLibrary(tester, initial);
-      await _tap(tester, find.byTooltip(l10n.editBlockDefinition));
+      await _tap(tester, find.text(l10n.editBlockDefinition));
       expect(find.widgetWithText(Chip, r'${V}'), findsNWidgets(2));
       for (final (id, prefix) in [
         ('coil', 'Main cooling Pump '),
@@ -1319,6 +1347,9 @@ void main() {
         );
       }
       await _tap(tester, find.text(l10n.libraryChanges));
+      expect(find.text(l10n.blockDefinitionPreview), findsOneWidget);
+      expect(find.text(l10n.blockInstanceUpdateHint), findsOneWidget);
+      expect(find.text(l10n.blockDefinitionSaved), findsNothing);
       expect(find.textContaining(r'Main cooling Pump ${V} V DC'), findsWidgets);
       expect(app.project, same(initial));
       await _tap(tester, find.text(l10n.apply));
@@ -1921,7 +1952,7 @@ void main() {
     (tester) async {
       final original = manyBlockSheets(45);
       final app = await _openLibrary(tester, original);
-      await tester.tap(find.byTooltip(l10n.blockRefreshAll));
+      await tester.tap(find.widgetWithText(TextButton, l10n.blockRefreshAll));
       await tester.pump();
       expect(find.text(l10n.blockUpdating), findsOneWidget);
       await _waitForReview(tester);
@@ -2003,7 +2034,7 @@ void main() {
 
       await tap(find.widgetWithText(Tab, 'Značky'));
       await tap(find.byTooltip(l10n.linkedBlocks));
-      await tap(find.byTooltip(l10n.blockRefreshAll));
+      await tap(find.widgetWithText(TextButton, l10n.blockRefreshAll));
       expect(
         find.textContaining('${l10n.graphicFontSize} 12 → 24'),
         findsOneWidget,

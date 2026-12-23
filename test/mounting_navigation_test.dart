@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart' show CanvasMode;
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/project_persistence.dart';
@@ -226,6 +227,69 @@ Offset _navigationPoint(WidgetTester tester, EditorController app) {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'inventory distinguishes drawing sheets, mounting and unplaced parts',
+    (tester) async {
+      final base = navigationProject();
+      final project = base.copyWith(
+        components: [
+          ...base.components,
+          Component(
+            id: 'spare',
+            reference: ComponentReference(localDesignation: 'U9'),
+            designationProtected: true,
+          ),
+        ],
+        pages: [
+          for (final sheet in base.pages)
+            if (sheet.id == 'terminals-0')
+              sheet.copyWith(devices: [])
+            else
+              sheet,
+        ],
+      );
+      await mount(tester, project: project);
+      await tester.tap(find.widgetWithText(Tab, l10n.devices));
+      await tester.pumpAndSettle();
+      final mounting = '1 Panel (${l10n.inventoryMounting})';
+      expect(
+        find.textContaining('${l10n.sheets} 2, 3 · $mounting'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(mounting), findsNWidgets(3));
+      expect(find.textContaining(l10n.occurrences(0)), findsNothing);
+      expect(
+        find.textContaining(
+          '${l10n.inventoryBomOnly} · ${l10n.inventoryProtected}',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'inventory keeps the mounting plate for a DIN rail outside the only view',
+    (tester) async {
+      final base = cabinetProject(rails: [benchRail()], stockMm: 240);
+      final sheet = base.pages.first;
+      final project = base.copyWith(
+        pages: [
+          sheet.copyWith(
+            mountingView: sheet.mountingView!.copyWith(
+              originMm: const Vec2(0, 120),
+            ),
+          ),
+        ],
+      );
+      await mount(tester, project: project, sheetId: sheet.id);
+      await tester.tap(find.widgetWithText(Tab, l10n.devices));
+      await tester.pumpAndSettle();
+      final stock = tester.widget<Text>(find.textContaining('Test profile'));
+      expect(stock.data, contains('Test plate (${l10n.inventoryMounting})'));
+      expect(stock.data, isNot(contains(l10n.inventoryBomOnly)));
+    },
+  );
+
   testWidgets(
     'a component report offers a choice without inventing a PDF destination',
     (tester) async {

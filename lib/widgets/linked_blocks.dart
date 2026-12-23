@@ -1103,7 +1103,11 @@ class _BlocksState extends State<_Blocks> {
         ),
       ],
     ),
-    Text(l10n.blockCaptureHelp),
+    Text(
+      project.blockDefinitions.isEmpty
+          ? l10n.noLinkedBlocks
+          : l10n.blockCaptureHelp,
+    ),
     for (final d in project.latestBlocks.values) ...group(d),
   ];
   List<Widget> group(BlockDefinition d) {
@@ -1126,33 +1130,32 @@ class _BlocksState extends State<_Blocks> {
             onPressed: () => values(d),
             child: Text(l10n.blockPlace),
           ),
-          icon(
-            l10n.editBlockDefinition,
-            Icons.edit_outlined,
-            () => start(d: d),
+          TextButton(
+            onPressed: () => start(d: d),
+            child: Text(l10n.editBlockDefinition),
           ),
+          if (outdated.isNotEmpty)
+            TextButton(
+              onPressed:
+                  () => attempt(
+                    () => check(
+                      [UpdateBlock(outdated)],
+                      () => l10n.blockRefreshAll,
+                      info: [
+                        title(d),
+                        l10n.blockAffected,
+                        stale.map((u) => u.sheet.number).toSet().join(', '),
+                      ],
+                    ),
+                  ),
+              child: Text(l10n.blockRefreshAll),
+            ),
           icon(
             l10n.blockNewVariant,
             Icons.copy,
             () => start(d: d, variantCopy: true),
           ),
           icon(l10n.librarySave, Icons.save_alt, () => file(d)),
-          if (outdated.isNotEmpty)
-            icon(
-              l10n.blockRefreshAll,
-              Icons.sync,
-              () => attempt(
-                () => check(
-                  [UpdateBlock(outdated)],
-                  () => l10n.blockRefreshAll,
-                  info: [
-                    title(d),
-                    l10n.blockAffected,
-                    stale.map((u) => u.sheet.number).toSet().join(', '),
-                  ],
-                ),
-              ),
-            ),
           icon(
             l10n.libraryRemove,
             Icons.delete_outline,
@@ -1239,7 +1242,12 @@ class _BlocksState extends State<_Blocks> {
   List<Widget> review() {
     final changes = preview!;
     return [
-      heading(label!()),
+      if (pending?.singleOrNull case DefineBlock(:final definition)) ...[
+        heading(l10n.blockDefinitionPreview),
+        if (project.blockUses(definition.variantId).isNotEmpty)
+          Text(l10n.blockInstanceUpdateHint),
+      ] else
+        heading(label!()),
       for (final line in details) Text(line),
       if (!changes.changed) Text(l10n.blockNoChanges),
       if (placement != null ||
