@@ -440,6 +440,21 @@ void main() {
     );
   });
 
+  testWidgets('Enter uses the latest edit even before the next frame', (
+    tester,
+  ) async {
+    await mountEditor(tester, wiredPoles());
+    await _open(tester);
+    await _search(tester, 'pristroje seskupit');
+    tester.testTextInput.enterText('pristroje seskupit umist');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    final groups = tester.widget<DropdownButton<StructureAspect>>(
+      find.byType(DropdownButton<StructureAspect>),
+    );
+    expect(groups.value, StructureAspect.location);
+  });
+
   testWidgets('a grouping command opens the device tab and sets the dropdown', (
     tester,
   ) async {

@@ -146,8 +146,9 @@ class _CommandPaletteState extends State<CommandPalette> {
                         setState(() => query = foldForSearch(value.trim())),
                 onEditingComplete: () {},
                 onSubmitted: (_) {
-                  if (results.isNotEmpty && results.first.enabled) {
-                    Navigator.pop(context, results.first);
+                  final first = _results().firstOrNull;
+                  if (first != null && first.enabled) {
+                    Navigator.pop(context, first);
                   }
                 },
                 decoration: InputDecoration(
