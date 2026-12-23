@@ -35,7 +35,8 @@ final class WireNumberTarget {
     for (final part in parts) part.sheet,
   });
   final String firstWireId;
-  bool get locked => sheets.any((s) => s.locked);
+  late final _lockedSheet = sheets.where((s) => s.locked).firstOrNull;
+  bool get locked => _lockedSheet != null;
 
   WireNumberTarget withPath(PhysicalConnection changed) =>
       WireNumberTarget._(sheet, changed, position, address);
@@ -379,6 +380,13 @@ final class WireNumbering {
     return x != 0 ? x : a.firstWireId.compareTo(b.firstWireId);
   }
 
+  Sheet? get _lockedAssignment {
+    for (final target in _assigned.keys) {
+      if (target._lockedSheet case final page?) return page;
+    }
+    return null;
+  }
+
   late final _assigned = {
     for (final record in _bindings)
       if (targetFor(record.wireId) case final target?) target: record,
@@ -446,10 +454,17 @@ final class WireNumbering {
       project.wireNumbers != null &&
       _ledger._drawingNumbers.sheets.containsKey(sheetId);
 
-  bool get visibilityLocked => project.pages.any(
-    (sheet) =>
-        sheet.locked && sheet.type.electrical && hasNumbersOnSheet(sheet.id),
-  );
+  bool get visibilityLocked => visibilityLockedBy != null;
+
+  Sheet? get visibilityLockedBy =>
+      project.pages
+          .where(
+            (sheet) =>
+                sheet.locked &&
+                sheet.type.electrical &&
+                hasNumbersOnSheet(sheet.id),
+          )
+          .firstOrNull;
 
   Iterable<({WireRunPart part, WireNumberBinding binding})> labelsForSheet(
     String sheetId,
@@ -557,16 +572,18 @@ final class WireNumbering {
     for (final _ in physical.prepare()) {
       yield null;
     }
-    if (book != null && physical._assigned.keys.any((t) => t.locked)) {
+    final locked = book == null ? null : physical._lockedAssignment;
+    if (book != null && locked != null) {
       for (final number in book.series.reserved) {
-        if (!pool.reserved.contains(wireNumberKey(number))) throw _numberLocked;
+        if (!pool.reserved.contains(wireNumberKey(number)))
+          throw lockedSheetError(locked);
       }
       for (final range in book.series.ranges) {
         final i = pool._rangeIndex(range.first);
         if (i == command.series.ranges.length ||
             command.series.ranges[i].first > range.first ||
             command.series.ranges[i].last < range.last)
-          throw _numberLocked;
+          throw lockedSheetError(locked);
       }
     }
     final pinned = <WireNumberTarget, FixedWireNumber>{};
@@ -590,7 +607,8 @@ final class WireNumbering {
       if (t.locked || excluded(t)) {
         if ((!excluded(t) || label != null) &&
             label != (existing?.fixed == true ? existing!.number : null)) {
-          throw _numberLocked;
+          if (t._lockedSheet case final page?) throw lockedSheetError(page);
+          throw invalidWireBinding;
         }
         if (existing != null)
           pool.claim(t, existing.number, existing.fixed, retained: true);
@@ -811,7 +829,7 @@ final class WireNumbering {
           book.pendingReservations,
         );
       case ClearWireNumbers():
-        if (_assigned.keys.any((t) => t.locked)) throw _numberLocked;
+        if (_lockedAssignment case final page?) throw lockedSheetError(page);
         return null;
       case SetWireNumberVisibility():
         if (book == null) throw invalidWireBinding;
@@ -822,7 +840,8 @@ final class WireNumbering {
           throw invalidWireBinding;
         final entry = _drawingNumbers.wires[command.wireId];
         if (entry == null) throw invalidWireBinding;
-        if (project.sheetById(entry.sheetId)!.locked) throw _numberLocked;
+        final page = project.sheetById(entry.sheetId)!;
+        if (page.locked) throw lockedSheetError(page);
         final b = book.bindings[entry.slot];
         final key = entry.anchor;
         final offsets = {...b.offsets};
@@ -839,5 +858,3 @@ final class WireNumbering {
     }
   }
 }
-
-const _numberLocked = EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');

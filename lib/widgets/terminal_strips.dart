@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
 import 'terminal_editor.dart';
@@ -421,7 +422,9 @@ class _StripDialogState extends State<_StripDialog> {
               onPressed: () => _edit(body),
             ),
             if (used.length < TerminalAssignment.maxLevel)
-              PopupMenuButton<int>(
+              ProjectMenuButton<int>(
+                controller: app,
+                target: body.id,
                 key: ValueKey('add-level-${body.id}'),
                 tooltip: l10n.terminalAddLevel,
                 icon: const Icon(Icons.layers_outlined),

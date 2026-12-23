@@ -373,7 +373,7 @@ final class _WireChanges {
             ? anchored
             : matches.singleOrNull;
     if (choice == null) {
-      if (old.locked) throw _numberLocked;
+      if (old._lockedSheet case final page?) throw lockedSheetError(page);
       if (successors.isEmpty) return;
       if (successors.length == 1) {
         choice = successors.single;
@@ -391,10 +391,11 @@ final class _WireChanges {
         }
       }
     }
-    if (choice.parts.any(
-      (p) => p.sheet.locked && !old.sheets.any((s) => s.id == p.sheet.id),
-    ))
-      throw _numberLocked;
+    for (final page in choice.sheets) {
+      if (page.locked && !old.sheets.any((s) => s.id == page.id)) {
+        throw lockedSheetError(page);
+      }
+    }
     (assignments[choice] ??= []).add(origin);
   }
 
@@ -489,8 +490,11 @@ final class _WireChanges {
       final options = entry.value;
       var selected = options.first;
       if (options.length > 1) {
-        if (t.locked || options.any((o) => o.target.locked))
-          throw _numberLocked;
+        if (t._lockedSheet case final page?) throw lockedSheetError(page);
+        for (final option in options) {
+          if (option.target._lockedSheet case final page?)
+            throw lockedSheetError(page);
+        }
         final fixed = options.where((o) => o.binding.fixed).toList();
         final available = _available(
           fixed.isEmpty ? options : fixed,

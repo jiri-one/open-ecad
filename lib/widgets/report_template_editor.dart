@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'frame_dialog.dart';
 import 'report_view.dart';
 
@@ -215,7 +216,8 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
             decoration: InputDecoration(labelText: l10n.reportColumnWidth),
           ),
         ),
-        PopupMenuButton<ReportAlignment>(
+        ProjectMenuButton<ReportAlignment>(
+          target: c,
           tooltip: _alignmentName(c.alignment),
           initialValue: c.alignment,
           icon: Icon(_alignmentIcon(c.alignment)),
@@ -345,7 +347,8 @@ class _ReportTemplateEditorState extends State<ReportTemplateEditor> {
                 label: Text(l10n.captionPreview),
               ),
               if (sources.isNotEmpty)
-                PopupMenuButton<BomTableSpec>(
+                ProjectMenuButton<BomTableSpec>(
+                  target: widget.spec,
                   itemBuilder:
                       (_) => [
                         for (final (label, spec) in sources)

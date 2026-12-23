@@ -7,6 +7,7 @@ import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import '../services/keyboard_shortcuts.dart';
 import 'components.dart';
+import 'project_heading.dart';
 import 'inventory.dart';
 import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
@@ -126,6 +127,9 @@ class _ProjectPanelState extends State<ProjectPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.workspace case final workspace?
+                    when workspace.multipleProjects)
+                  ProjectHeading(workspace),
                 SizedBox(
                   height: tabHeight,
                   child: TabBar(
@@ -163,8 +167,15 @@ class _ProjectPanelState extends State<ProjectPanel> {
                         (context, _) => switch (tabs.index) {
                           0 => _buildSheets(app),
                           1 => _buildLibrary(app, c),
-                          2 => InventoryPanel(app: app),
-                          _ => InventoryPanel(app: app, articles: true),
+                          2 => InventoryPanel(
+                            app: app,
+                            workspace: widget.workspace,
+                          ),
+                          _ => InventoryPanel(
+                            app: app,
+                            workspace: widget.workspace,
+                            articles: true,
+                          ),
                         },
                   ),
                 ),

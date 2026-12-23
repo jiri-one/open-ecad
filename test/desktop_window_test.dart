@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/desktop_window.dart';
 import 'package:open_ecad/services/project_persistence.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
@@ -232,6 +233,41 @@ void main() {
       await tester.pumpAndSettle();
       expect(persistence.exported!.name, 'Rescued copy');
       expect(calls.where((c) => c.method == 'destroy'), hasLength(4));
+      persistence.fail = false;
+      expect(await workspace.closeDocument(other), isTrue);
+      app.createGraphic(
+        DrawingElement(
+          id: 'label',
+          kind: DrawingKind.text,
+          position: const Vec2(100, 100),
+          width: 100,
+          height: 20,
+          text: 'Old',
+        ),
+      );
+      await tester.pumpAndSettle();
+      final label = find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.labelText == l10n.textTool,
+      );
+      await tester.enterText(label, 'New');
+      await event('close');
+      await tester.tap(find.widgetWithText(TextButton, l10n.cancel));
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'destroy'), hasLength(4));
+      expect(tester.widget<TextField>(label).controller!.text, 'New');
+      await event('close');
+      await tester.tap(find.widgetWithText(FilledButton, l10n.apply));
+      await tester.pumpAndSettle();
+      expect(calls.where((c) => c.method == 'destroy'), hasLength(5));
+      final saved = await persistence.loadAutosave(
+        sessionId: app.documentSessionId,
+      );
+      expect(saved!.project.pages.single.graphics.single.text, 'New');
+      expect(await workspace.closeDocument(app), isTrue);
+      await tester.pumpAndSettle();
+      expect(workspace.activeOrNull, isNull);
+      await event('close');
+      expect(calls.where((c) => c.method == 'destroy'), hasLength(6));
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 500));
       debugDefaultTargetPlatformOverride = null;

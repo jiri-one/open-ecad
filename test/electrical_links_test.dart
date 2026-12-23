@@ -55,11 +55,17 @@ void main() {
     await _tap(tester, _key('electrical-links'));
     await _tap(tester, _key('add-bridge'));
     expect(app.project.electricalLinks.isEmpty, isTrue);
-    expect(find.textContaining(Msg.lockedSheetEdit.render()), findsWidgets);
+    expect(
+      find.textContaining(Msg.lockedSheetEdit('2').render()),
+      findsWidgets,
+    );
     await _tap(tester, find.text(l10n.connectorPairs));
     await _tap(tester, _key('pair-connectors'));
     expect(app.project.electricalLinks.isEmpty, isTrue);
-    expect(find.textContaining(Msg.lockedSheetEdit.render()), findsWidgets);
+    expect(
+      find.textContaining(Msg.lockedSheetEdit('2').render()),
+      findsWidgets,
+    );
   });
   testWidgets(
     'new pins are numbered separately on each side and paired again by designation',

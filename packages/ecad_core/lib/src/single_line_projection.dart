@@ -93,7 +93,7 @@ Iterable<SingleLinePreview?> _projectSheet(
   final project = index.project;
   final resolver = index._resolver;
   if (source.locked) {
-    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+    throw lockedSheetError(source);
   }
   if (!project.analyses(source)) {
     throw const EcadException(Msg.lineNotAnalysed, code: 'not_analysed');
