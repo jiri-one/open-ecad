@@ -2,6 +2,7 @@
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -332,6 +333,47 @@ void main() {
       expect(app.undoHistory, hasLength(2));
     },
   );
+
+  testWidgets('disabled commands stay visibly distinct in each appearance', (
+    tester,
+  ) async {
+    for (final appearance in EcadAppearance.values) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: buildEcadTheme(appearance),
+          home: Scaffold(
+            body: CommandPalette([
+              PaletteCommand(l10n.sheets, l10n.sheetLocked, () {}),
+              PaletteCommand(
+                l10n.sheets,
+                l10n.unlockSheet,
+                () {},
+                reason: l10n.commandUnlocked,
+              ),
+            ]),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Color textColor(String label) =>
+          tester
+              .renderObject<RenderParagraph>(find.text(label))
+              .text
+              .style!
+              .color!;
+      final disabled = textColor(l10n.unlockSheet);
+      expect(
+        disabled,
+        isNot(textColor(l10n.sheetLocked)),
+        reason: appearance.name,
+      );
+      final panel = EcadColors.forAppearance(appearance).panel;
+      final light =
+          (panel.computeLuminance() + .05) /
+          (disabled.computeLuminance() + .05);
+      expect(light > 1 ? light : 1 / light, greaterThanOrEqualTo(4.5));
+    }
+  });
 
   testWidgets('remapped action, empty results and changed selection', (
     tester,

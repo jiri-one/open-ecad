@@ -129,6 +129,7 @@ class _CommandPaletteState extends State<CommandPalette> {
   Widget build(BuildContext context) {
     final results = _results();
     final colors = EcadColors.of(context);
+    final disabled = colors.dark ? Colors.grey.shade400 : Colors.grey.shade700;
     return Dialog(
       child: SizedBox(
         width: 650,
@@ -166,18 +167,22 @@ class _CommandPaletteState extends State<CommandPalette> {
                         itemCount: results.length,
                         itemBuilder: (context, index) {
                           final command = results[index];
+                          final color = command.enabled ? null : disabled;
                           return ListTile(
                             dense: true,
                             enabled: command.enabled,
-                            leading: Icon(command.icon, size: 18),
+                            leading: Icon(command.icon, size: 18, color: color),
                             title: Text(
                               command.title,
-                              style: const TextStyle(fontSize: 14),
+                              style: TextStyle(fontSize: 14, color: color),
                             ),
                             subtitle: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(command.path),
+                                Text(
+                                  command.path,
+                                  style: TextStyle(color: color),
+                                ),
                                 if (command.reason case final reason?)
                                   Text(
                                     reason,
