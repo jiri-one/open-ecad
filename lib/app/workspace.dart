@@ -211,7 +211,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   final keyboardShortcuts = KeyboardShortcutPreferences();
   final _workspaceFocus = FocusNode();
   int? _focusedNavigation;
-  bool _covered = false;
 
   @override
   void initState() {
@@ -961,10 +960,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
+  static const _globalCommands = {
+    EditorCommand.commandPalette,
+    EditorCommand.openProject,
+    EditorCommand.exportProjectCopy,
+    EditorCommand.focusAssistant,
+  };
+
+  bool _isAncestorScope(FocusNode node) =>
+      node is FocusScopeNode && _workspaceFocus.ancestors.contains(node);
+
   KeyEventResult _onScopeKey(KeyEvent event) {
     final focus = FocusManager.instance.primaryFocus;
-    if (focus is! FocusScopeNode ||
-        !_workspaceFocus.ancestors.contains(focus)) {
+    if (focus == null || !_isAncestorScope(focus)) {
       return KeyEventResult.ignored;
     }
     return _onKey(focus, event);
@@ -976,6 +984,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     final binding = shortcuts.commandFor(event);
     final reverse = binding == null && shortcuts.reverseRotation(event);
     final command = reverse ? EditorCommand.rotate : binding;
+    if (node != _workspaceFocus && !_globalCommands.contains(command)) {
+      return KeyEventResult.ignored;
+    }
     if (command != EditorCommand.followContinuation) {
       _continuationNavigationRequest++;
     }
@@ -1109,14 +1120,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
   void _restoreDrawingFocus() {
     if (ModalRoute.isCurrentOf(context) == false) {
-      _covered = true;
+      _focusedNavigation = null;
       return;
     }
     final navigation = workspace.navigationGeneration;
-    final changedSheet = _focusedNavigation != navigation;
-    if (!changedSheet && !_covered) return;
+    if (_focusedNavigation == navigation) return;
     _focusedNavigation = navigation;
-    _covered = false;
     // The new sheet's canvas attaches during this frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted ||
@@ -1124,10 +1133,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ModalRoute.isCurrentOf(context) == false) {
         return;
       }
-      if (_editingText) return;
-      if (!changedSheet &&
-          _workspaceFocus.hasFocus &&
-          !_workspaceFocus.hasPrimaryFocus) {
+      final focus = FocusManager.instance.primaryFocus;
+      if (focus != null &&
+          focus != _workspaceFocus &&
+          !_isAncestorScope(focus)) {
         return;
       }
       workspace.activeOrNull?.viewport.focus(fallback: _workspaceFocus);

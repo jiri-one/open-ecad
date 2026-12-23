@@ -194,6 +194,104 @@ void main() {
     expect(app.sidePanel, SidePanel.assistant);
   });
 
+  for (final root in [false, true]) {
+    testWidgets(
+      'drawing shortcuts leave an active project alone at the ${root ? 'window root' : 'route scope'}',
+      (tester) async {
+        final app = await mount(tester, const KeyboardShortcuts.defaults());
+        app
+          ..renameProject('Revised')
+          ..renameProject('Later')
+          ..undo()
+          ..select({'symbol'});
+        await tester.pumpAndSettle();
+        final project = app.project;
+        final manager = FocusManager.instance;
+        final scope =
+            root
+                ? manager.rootScope
+                : FocusScope.of(tester.element(find.byType(EditorWorkspace)));
+        expect(scope == manager.rootScope, root);
+        scope.requestScopeFocus();
+        await tester.pumpAndSettle();
+        expect(manager.primaryFocus, same(scope));
+        for (final (key, control) in [
+          (LogicalKeyboardKey.keyW, false),
+          (LogicalKeyboardKey.keyR, false),
+          (LogicalKeyboardKey.delete, false),
+          (LogicalKeyboardKey.keyZ, true),
+          (LogicalKeyboardKey.keyY, true),
+          (LogicalKeyboardKey.f2, false),
+          (LogicalKeyboardKey.pageDown, false),
+        ]) {
+          if (control) {
+            await _ctrl(tester, key);
+          } else {
+            await tester.sendKeyEvent(key);
+            await tester.pumpAndSettle();
+          }
+          expect(app.project, same(project), reason: key.keyLabel);
+          expect(app.mode, CanvasMode.select, reason: key.keyLabel);
+          expect(app.activeSheetId, 'first');
+          expect(app.selectedIds, {'symbol'});
+          expect(app.undoHistory, hasLength(1));
+          expect(app.redoHistory, hasLength(1));
+          expect(app.viewport.keyboardPoint, isNull);
+          expect(manager.primaryFocus, same(scope));
+        }
+        app.setMode(CanvasMode.wire);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(app.mode, CanvasMode.wire);
+      },
+    );
+  }
+
+  testWidgets('root shortcuts follow the command when Ctrl+K is reassigned', (
+    tester,
+  ) async {
+    final shortcuts = const KeyboardShortcuts.defaults()
+        .withBindings(EditorCommand.commandPalette, [
+          const ShortcutBinding(key: LogicalKeyboardKey.f8, control: true),
+        ])
+        .withBindings(EditorCommand.deleteSelection, [
+          const ShortcutBinding(key: LogicalKeyboardKey.keyK, control: true),
+        ]);
+    final app = await mount(tester, shortcuts);
+    app.select({'symbol'});
+    FocusManager.instance.rootScope.requestScopeFocus();
+    await tester.pumpAndSettle();
+    await _ctrl(tester, LogicalKeyboardKey.keyK);
+    expect(app.sheet.devices, hasLength(1));
+    expect(app.canUndo, isFalse);
+    expect(find.byType(CommandPalette), findsNothing);
+    await _ctrl(tester, LogicalKeyboardKey.f8);
+    expect(find.byType(CommandPalette), findsOneWidget);
+  });
+
+  testWidgets('Page Down keeps keyboard navigation on the project panel grip', (
+    tester,
+  ) async {
+    final app = await mount(tester, const KeyboardShortcuts.defaults());
+    final grip = findTooltip(l10n.resizePanel(l10n.projectPanelWidth));
+    await tester.tap(grip);
+    await tester.pumpAndSettle();
+    final focus = FocusManager.instance.primaryFocus;
+    final start = tester.getCenter(grip).dx;
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    final widened = tester.getCenter(grip).dx;
+    expect(widened, greaterThan(start));
+    await tester.sendKeyEvent(LogicalKeyboardKey.pageDown);
+    await tester.pumpAndSettle();
+    expect(app.activeSheetId, 'second');
+    expect(FocusManager.instance.primaryFocus, same(focus));
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(grip).dx, greaterThan(widened));
+  });
+
   testWidgets('sheet changes do not steal an active text editor', (
     tester,
   ) async {
