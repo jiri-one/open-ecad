@@ -358,27 +358,24 @@ void main() {
       expect(app.cornerOrientation, CornerOrientation.topRight);
       final arms = <Offset>{};
       final strokes = <Rect>[];
-      expect(
-        find
-            .descendant(
-              of: find.byType(SchematicCanvas),
-              matching: find.byType(CustomPaint),
-            )
-            .first,
-        paints..everything((method, args) {
-          if (method == #drawPath) {
-            final width = (args.last as Paint).strokeWidth;
-            final bounds = (args.first as Path).getBounds();
-            if ((width - 1.8).abs() < .001) strokes.add(bounds);
-            if (width == 2) {
-              for (final p in [bounds.topLeft, bounds.bottomRight]) {
-                if ((p - const Offset(400, 300)).distance == 10) arms.add(p);
+      for (final layer in ['schematic-wires', 'schematic-overlay']) {
+        expect(
+          find.byKey(ValueKey(layer)),
+          paints..everything((method, args) {
+            if (method == #drawPath) {
+              final width = (args.last as Paint).strokeWidth;
+              final bounds = (args.first as Path).getBounds();
+              if ((width - 1.8).abs() < .001) strokes.add(bounds);
+              if (width == 2) {
+                for (final p in [bounds.topLeft, bounds.bottomRight]) {
+                  if ((p - const Offset(400, 300)).distance == 10) arms.add(p);
+                }
               }
             }
-          }
-          return true;
-        }),
-      );
+            return true;
+          }),
+        );
+      }
       expect(
         strokes,
         containsAll([
@@ -831,7 +828,15 @@ void main() {
         find.descendant(of: canvas, matching: find.byType(MouseRegion)),
       );
       expect(find.byType(DrawingCursorRegion), findsOneWidget);
-      expect(regions().any((r) => r.cursor == SystemMouseCursors.none), isTrue);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(canvas) + const Offset(20, 45));
+      await tester.pump();
+      expect(
+        tester.binding.mouseTracker.debugDeviceActiveCursor(1),
+        SystemMouseCursors.precise,
+      );
+      await mouse.removePointer();
       await tester.tap(findTooltip('Nastavení programu'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Kreslicí kurzor…'));
@@ -850,10 +855,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.byType(DrawingCursorDialog), findsNothing);
-      expect(
-        regions().any((r) => r.cursor == SystemMouseCursors.none),
-        isFalse,
-      );
+      expect(regions().any((r) => r.cursor == SystemMouseCursors.none), isTrue);
       expect(app.project, same(snapshot));
       expect(app.canUndo, isFalse);
       await tester.pumpWidget(const SizedBox());

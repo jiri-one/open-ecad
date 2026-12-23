@@ -132,15 +132,7 @@ Future<void> _finish(WidgetTester tester) async {
 
 dynamic _scenePainter(WidgetTester tester) =>
     tester
-        .widgetList<CustomPaint>(
-          find.descendant(
-            of: find.byType(SchematicCanvas),
-            matching: find.byType(CustomPaint),
-          ),
-        )
-        .firstWhere(
-          (w) => w.painter.runtimeType.toString() == '_SchematicPainter',
-        )
+        .widget<CustomPaint>(find.byKey(const ValueKey('schematic-overlay')))
         .painter;
 
 Future<void> _middleClick(
@@ -410,19 +402,7 @@ void main() {
         await mouse.addPointer(location: link);
         await mouse.moveTo(link);
         await tester.pump();
-        final dynamic painter =
-            tester
-                .widgetList<CustomPaint>(
-                  find.descendant(
-                    of: find.byType(SchematicCanvas),
-                    matching: find.byType(CustomPaint),
-                  ),
-                )
-                .firstWhere(
-                  (w) =>
-                      w.painter.runtimeType.toString() == '_SchematicPainter',
-                )
-                .painter;
+        final painter = _scenePainter(tester);
         expect(painter.activeReference.target.device.id, target);
         expect(
           tester.binding.mouseTracker.debugDeviceActiveCursor(1),

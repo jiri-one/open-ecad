@@ -6,6 +6,37 @@ import 'package:material_ui/material_ui.dart';
 
 import '../services/drawing_cursor_settings.dart';
 
+class HoverFrame extends ChangeNotifier {
+  void refresh() => notifyListeners();
+
+  @override
+  void dispose() {
+    cancel();
+    super.dispose();
+  }
+
+  int? _id;
+  VoidCallback? _latest;
+
+  void schedule(VoidCallback callback) {
+    _latest = callback;
+    _id ??= WidgetsBinding.instance.scheduleFrameCallback((_) {
+      _id = null;
+      final latest = _latest;
+      _latest = null;
+      latest?.call();
+    });
+  }
+
+  void cancel() {
+    if (_id case final id?) {
+      WidgetsBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _id = null;
+    _latest = null;
+  }
+}
+
 class DrawingCursorRegion extends StatefulWidget {
   const DrawingCursorRegion({
     super.key,
@@ -47,6 +78,7 @@ class DrawingCursorRegion extends StatefulWidget {
 
 class _DrawingCursorRegionState extends State<DrawingCursorRegion>
     with WidgetsBindingObserver {
+  final _frame = HoverFrame();
   final _position = ValueNotifier<Offset?>(null);
   final _systemCursor = ValueNotifier<bool>(false);
   bool _active = false, _inside = false, _appActive = true, _viewFocused = true;
@@ -68,7 +100,8 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
       widget.viewport?.addListener(_refresh);
     }
     if (oldWidget.resetKey != widget.resetKey) _clear();
-    if (oldWidget.settings.fullCrosshair != widget.settings.fullCrosshair) {
+    if (oldWidget.settings.enabled != widget.settings.enabled ||
+        oldWidget.workingPoint != widget.workingPoint) {
       _refresh();
     }
   }
@@ -92,6 +125,7 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
   }
 
   void _clear() {
+    _frame.cancel();
     _inside = false;
     _device = null;
     _local = null;
@@ -116,16 +150,21 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
     }
     _device = event.device;
     _local = event.localPosition;
-    _refresh();
+    if (widget.workingPoint == null) {
+      _refresh();
+    } else {
+      _frame.schedule(_refresh);
+    }
   }
 
   void _refresh() {
     final local = _local;
     if (local == null || !mounted) return;
+    final point = widget.workingPoint?.call(local) ?? local;
     _position.value =
-        widget.settings.fullCrosshair
-            ? widget.workingPoint?.call(local) ?? local
-            : local;
+        widget.settings.enabled || (point - local).distanceSquared > 1e-8
+            ? point
+            : null;
   }
 
   void _exit(PointerEvent event) {
@@ -134,6 +173,7 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
 
   @override
   void dispose() {
+    _frame.dispose();
     WidgetsBinding.instance.removeObserver(this);
     widget.viewport?.removeListener(_refresh);
     _position.dispose();
@@ -145,17 +185,18 @@ class _DrawingCursorRegionState extends State<DrawingCursorRegion>
   Widget build(BuildContext context) {
     _active =
         widget.active &&
-        widget.settings.enabled &&
+        (widget.settings.enabled || widget.workingPoint != null) &&
         _appActive &&
         _viewFocused &&
         TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false;
     if (!_active) _clear();
+    final custom = _active && widget.settings.enabled;
     return _DrawingCursorScope(
-      active: _active,
+      active: custom,
       overrideSystemCursor: _overrideSystemCursor,
       child: MouseRegion(
-        cursor: _active ? SystemMouseCursors.none : MouseCursor.defer,
+        cursor: custom ? SystemMouseCursors.none : MouseCursor.defer,
         onEnter: (event) => _track(event, hitTested: true),
         onHover: (event) => _track(event, hitTested: true),
         onExit: _exit,
@@ -222,6 +263,25 @@ class _DrawingCursorPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final point = position.value;
     if (point == null || systemCursor.value) return;
+    if (!settings.enabled) {
+      final ring =
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = Colors.white;
+      canvas.save();
+      canvas.clipRect(Offset.zero & size);
+      canvas.drawCircle(point, 4, ring);
+      canvas.drawCircle(
+        point,
+        4,
+        ring
+          ..strokeWidth = 1.5
+          ..color = const Color(0xff005bbb),
+      );
+      canvas.restore();
+      return;
+    }
     final color = switch (settings.color) {
       DrawingCursorColor.automatic =>
         background.computeLuminance() > 0.179 ? Colors.black : Colors.white,

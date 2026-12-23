@@ -79,10 +79,12 @@ class _MemoryPersistence extends ProjectPersistence {
 List<Path> _paintedWires(WidgetTester tester, {bool selected = false}) {
   final paths = <Path>[];
   expect(
-    find.descendant(
-      of: find.byType(SchematicCanvas),
-      matching: find.byType(CustomPaint),
-    ),
+    find
+        .descendant(
+          of: find.byType(SchematicCanvas),
+          matching: find.byType(CustomPaint),
+        )
+        .first,
     paints..everything((method, arguments) {
       if (method == #drawPath) {
         final paint = arguments[1] as Paint;

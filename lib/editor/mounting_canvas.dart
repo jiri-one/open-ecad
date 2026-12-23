@@ -59,6 +59,7 @@ class _MountingDrag {
   MountingLayout preview;
   MountingPlacement? moved;
   UpdateMountingLayout? shift;
+  Vec2? snappedGrab;
 
   void update(Vec2 point) {
     final delta = point - start;
@@ -73,6 +74,7 @@ class _MountingDrag {
           ],
         ),
       );
+      snappedGrab = start + (target - r.startMm);
       shift = command;
       preview = command.resolve(layout);
       return;
@@ -82,6 +84,7 @@ class _MountingDrag {
     final axis = layout.rails.where((r) => r.id == body!.railId).firstOrNull;
     final target = axis == null ? rounded : axis.point(axis.offsetOf(rounded));
     final next = body!.copyWith(centerMm: target);
+    snappedGrab = start + (target - body!.centerMm);
     moved = next;
     preview = layout.copyWith(
       placements: [
@@ -147,6 +150,8 @@ class _MountingCanvasState extends State<MountingCanvas> {
   late Iterable<String> _messages;
   Offset? doubleTapPosition;
   final _surfaceKey = GlobalKey();
+  final _cursorKey = GlobalKey();
+  final _hoverFrame = HoverFrame();
   DeviceHoverInfo? _hoverInfo;
   Offset? _hoverLocal;
   Object? _hoverContext;
@@ -180,13 +185,15 @@ class _MountingCanvasState extends State<MountingCanvas> {
   bool _modifiersChanged(KeyEvent event) {
     if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
         event.logicalKey == LogicalKeyboardKey.controlRight) {
-      if (mounted) setState(() {});
+      if (mounted) _hoverFrame.refresh();
       _overrideDrawingCursor?.call(_linkCursor);
     }
     return false;
   }
 
-  ({String placementId, String componentId})? _linkAt(Offset global) {
+  ({Vec2 mm, MountingPlacement? body, MountingPlacement? link})? _hitAt(
+    Offset global,
+  ) {
     final app = widget.app;
     if (app.showingProposal ||
         app.mode != CanvasMode.select ||
@@ -213,6 +220,12 @@ class _MountingCanvasState extends State<MountingCanvas> {
     }
     final transform = MountingTransform(app.sheet, view);
     final mm = transform.toMountingMm(Vec2(point.dx, point.dy));
+    final labels = {
+      for (final a in _annotations)
+        if (a.bounds.contains(point)) a.placementId,
+    };
+    MountingPlacement? hit, link;
+    var found = false;
     for (final placement in layout.placements.reversed) {
       final component = _resolver!.components[placement.componentId];
       if (component == null) continue;
@@ -223,15 +236,33 @@ class _MountingCanvasState extends State<MountingCanvas> {
           dimensions.height != null &&
           relative.x.abs() <= dimensions.width! / 2 &&
           relative.y.abs() <= dimensions.height! / 2;
-      final label = _annotations.any(
-        (a) => a.placementId == placement.id && a.bounds.contains(point),
-      );
-      if (!body && !label) continue;
-      return _resolver!.canNavigateToComponent(component.id)
-          ? (placementId: placement.id, componentId: component.id)
-          : null;
+      if (!found && (body || labels.contains(placement.id))) {
+        found = true;
+        if (_resolver!.canNavigateToComponent(component.id)) link = placement;
+      }
+      if (body) {
+        hit = placement;
+        break;
+      }
     }
-    return null;
+    return (mm: mm, body: hit, link: link);
+  }
+
+  Offset _workingPoint(Offset local) {
+    final point = moving?.snappedGrab;
+    final sheet = widget.app.sheet;
+    final view = sheet.mountingView;
+    final cursor = _cursorKey.currentContext?.findRenderObject();
+    final surface = _surfaceKey.currentContext?.findRenderObject();
+    if (point == null ||
+        view == null ||
+        cursor is! RenderBox ||
+        surface is! RenderBox) {
+      return local;
+    }
+    final target = MountingTransform(sheet, view).toSheet(point);
+    final pixel = (Offset(target.x, target.y) - _paperOrigin) * _surfaceScale;
+    return cursor.globalToLocal(surface.localToGlobal(pixel));
   }
 
   bool get _hoverAllowed =>
@@ -274,6 +305,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
   @override
   void dispose() {
+    _hoverFrame.dispose();
     _document.dispose();
     _pressedNavigation?.guard.dispose();
     HardwareKeyboard.instance.removeHandler(_modifiersChanged);
@@ -335,6 +367,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
   }
 
   void _clearHover() {
+    _hoverFrame.cancel();
     _hoverInfo = null;
     _hoverLocal = null;
     _hoveredLink = null;
@@ -342,8 +375,12 @@ class _MountingCanvasState extends State<MountingCanvas> {
   }
 
   void _dismissHover() {
-    if (mounted && (_hoverLocal != null || _hoveredLink != null)) {
-      setState(_clearHover);
+    if (!mounted) return;
+    _hoverFrame.cancel();
+    widget.app.viewport.reportMountingPoint(widget.app.sheet, null);
+    if (_hoverLocal != null || _hoveredLink != null) {
+      _clearHover();
+      _hoverFrame.refresh();
     }
   }
 
@@ -355,7 +392,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
                 event.buttons == kPrimaryMouseButton &&
                 _hoverAllowed &&
                 HardwareKeyboard.instance.isControlPressed
-            ? _linkAt(event.position)
+            ? _hitAt(event.position)?.link
             : null;
     _navigationConsumed = link != null;
     _navigationMoved = false;
@@ -367,7 +404,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
         link == null
             ? null
             : (
-              placementId: link.placementId,
+              placementId: link.id,
               componentId: link.componentId,
               position: event.position,
               pointer: event.pointer,
@@ -390,6 +427,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
 
   void _pointerEnded(PointerEvent event) {
     if (!mounted) return;
+    widget.app.viewport.reportMountingPoint(widget.app.sheet, null);
     final pressed = _pressedNavigation;
     final current = pressed?.guard.current ?? false;
     if (pressed?.pointer == event.pointer) {
@@ -414,54 +452,16 @@ class _MountingCanvasState extends State<MountingCanvas> {
         HardwareKeyboard.instance.isControlPressed &&
         !_navigationMoved &&
         (event.position - pressed.position).distance < 3 &&
-        _linkAt(event.position)?.placementId == pressed.placementId) {
+        _hitAt(event.position)?.link?.id == pressed.placementId) {
       navigateToComponent(context, app, pressed.componentId);
     }
   }
 
-  void _hover(
-    PointerHoverEvent event,
-    double scale,
-    MountingTransform transform,
-    MountingLayout layout,
-  ) {
-    final surface = _surfaceKey.currentContext?.findRenderObject();
-    if (transform.view.projection.holesOnly ||
-        !_hoverAllowed ||
-        surface is! RenderBox ||
-        !surface.hasSize) {
-      _dismissHover();
-      return;
-    }
-    // RenderBox includes the InteractiveViewer transform and centered paper offset.
-    final local = surface.globalToLocal(event.position);
-    final sheetPoint = local / scale + _paperOrigin;
-    final viewport = transform.view.viewport;
-    final clip = Rect.fromLTWH(
-      viewport.x,
-      viewport.y,
-      viewport.width,
-      viewport.height,
-    );
-    MountingPlacement? hit;
-    if (surface.size.contains(local) && clip.contains(sheetPoint)) {
-      final point = transform.toMountingMm(Vec2(sheetPoint.dx, sheetPoint.dy));
-      for (final placement in layout.placements.reversed) {
-        final component = _resolver!.components[placement.componentId];
-        if (component == null) continue;
-        final size = _resolver!.dimensionsFor(component);
-        final relative = (point - placement.centerMm).rotated(
-          -placement.rotation,
-        );
-        if (size.width != null &&
-            size.height != null &&
-            relative.x.abs() <= size.width! / 2 &&
-            relative.y.abs() <= size.height! / 2) {
-          hit = placement;
-          break;
-        }
-      }
-    }
+  void _hover(PointerHoverEvent event) {
+    if (!_hoverAllowed) return;
+    final target = _hitAt(event.position);
+    final hit = target?.body;
+    widget.app.viewport.reportMountingPoint(widget.app.sheet, target?.mm);
     final info =
         hit == null
             ? null
@@ -470,19 +470,45 @@ class _MountingCanvasState extends State<MountingCanvas> {
               sheetId: widget.app.sheet.id,
               placementId: hit.id,
             );
-    final link = _linkAt(event.position);
     final position = info == null ? null : event.localPosition;
     if (_hoverInfo?.targetIdentity == info?.targetIdentity &&
         _hoverLocal == position &&
-        _hoveredLink == link?.placementId) {
+        _hoveredLink == target?.link?.id) {
       return;
     }
-    setState(() {
-      _hoverInfo = info;
-      _hoverLocal = position;
-      _hoveredLink = link?.placementId;
-      _overrideDrawingCursor?.call(_linkCursor);
-    });
+    _hoverInfo = info;
+    _hoverLocal = position;
+    _hoveredLink = target?.link?.id;
+    _overrideDrawingCursor?.call(_linkCursor);
+    _hoverFrame.refresh();
+  }
+
+  Widget _buildHover(BuildContext context, Widget? child) {
+    _overrideDrawingCursor = DrawingCursorRegion.systemCursorOverrideOf(
+      context,
+    );
+    return CanvasHoverOverlay(
+      contextIdentity: widget.app,
+      info: _hoverInfo,
+      localPosition: _hoverLocal,
+      suppressed: !_hoverAllowed,
+      maxWidth: 360,
+      maxLines: 12,
+      child: MouseRegion(
+        onExit: (_) => _dismissHover(),
+        cursor:
+            _linkCursor
+                ? SystemMouseCursors.click
+                : DrawingCursorRegion.cursorOf(
+                  context,
+                  fallback:
+                      widget.app.mode == CanvasMode.pan
+                          ? SystemMouseCursors.grab
+                          : SystemMouseCursors.precise,
+                ),
+        child: child,
+      ),
+    );
   }
 
   @override
@@ -653,176 +679,175 @@ class _MountingCanvasState extends State<MountingCanvas> {
                 }
               }
 
-              return CanvasHoverOverlay(
-                contextIdentity: app,
-                info: _hoverInfo,
-                localPosition: _hoverLocal,
-                suppressed: !_hoverAllowed,
-                maxWidth: 360,
-                maxLines: 12,
-                child: MouseRegion(
-                  onExit: (_) => _dismissHover(),
-                  child: DrawingCursorRegion(
-                    settings: widget.cursorSettings,
-                    backgroundColor: palette.paper,
-                    resetKey: (app.documentSessionId, app.sheet.id),
-                    child: Builder(
-                      builder: (context) {
-                        _overrideDrawingCursor =
-                            DrawingCursorRegion.systemCursorOverrideOf(context);
-                        return MouseRegion(
-                          cursor:
-                              _linkCursor
-                                  ? SystemMouseCursors.click
-                                  : DrawingCursorRegion.cursorOf(
-                                    context,
-                                    fallback: SystemMouseCursors.basic,
-                                  ),
-                          child: Listener(
-                            onPointerDown: _pointerStarted,
-                            onPointerMove: (event) {
-                              _middleDoubleClick.move(event);
-                              if (_pressedNavigation != null &&
-                                  (event.position -
-                                              _pressedNavigation!.position)
-                                          .distance >=
-                                      3) {
-                                _navigationMoved = true;
+              return DrawingCursorRegion(
+                key: _cursorKey,
+                settings: widget.cursorSettings,
+                backgroundColor: palette.paper,
+                resetKey: (app.documentSessionId, app.sheet.id),
+                workingPoint: _workingPoint,
+                viewport: transformation,
+                child: ListenableBuilder(
+                  listenable: _hoverFrame,
+                  builder: _buildHover,
+                  child: Listener(
+                    onPointerDown: _pointerStarted,
+                    onPointerMove: (event) {
+                      _middleDoubleClick.move(event);
+                      if (_pressedNavigation != null &&
+                          (event.position - _pressedNavigation!.position)
+                                  .distance >=
+                              3) {
+                        _navigationMoved = true;
+                      }
+                    },
+                    onPointerUp: _pointerEnded,
+                    onPointerCancel: _pointerEnded,
+                    onPointerPanZoomStart: _pointerStarted,
+                    onPointerPanZoomEnd: _pointerEnded,
+                    onPointerSignal: (_) {
+                      _middleDoubleClick.reset();
+                      _dismissHover();
+                    },
+                    onPointerHover: (event) {
+                      if (layout != null) {
+                        _hoverFrame.schedule(() => _hover(event));
+                      }
+                    },
+                    child: InteractiveViewer(
+                      onInteractionStart:
+                          (_) => widget.app.viewport.remember(continuous: true),
+                      key: ObjectKey(transformation),
+                      transformationController: transformation,
+                      minScale: .5,
+                      maxScale: 8,
+                      boundaryMargin: const EdgeInsets.all(double.infinity),
+                      panEnabled: moving == null,
+                      child: Center(
+                        child: OverflowBox(
+                          minWidth: bounds.width * scale,
+                          maxWidth: bounds.width * scale,
+                          minHeight: bounds.height * scale,
+                          maxHeight: bounds.height * scale,
+                          child: GestureDetector(
+                            key: _surfaceKey,
+                            dragStartBehavior: DragStartBehavior.down,
+                            onDoubleTapDown:
+                                (e) => doubleTapPosition = e.localPosition,
+                            onDoubleTap: () {
+                              if (!mounted ||
+                                  _navigationConsumed ||
+                                  app.showingProposal ||
+                                  doubleTapPosition == null) {
+                                return;
+                              }
+                              final hit = hitTest(mm(doubleTapPosition!));
+                              if (hit == null) return;
+                              app.select({hit.id});
+                              editComponent(
+                                context,
+                                app,
+                                component: app.project.componentById(
+                                  hit.componentId,
+                                ),
+                              );
+                            },
+                            onTapDown: (e) {
+                              if (!mounted || _navigationConsumed) {
+                                return;
+                              }
+                              final hit = hitTest(mm(e.localPosition));
+                              app.select(hit == null ? {} : {hit.id});
+                              if (hit != null) {
+                                app.setPanel(SidePanel.properties);
                               }
                             },
-                            onPointerUp: _pointerEnded,
-                            onPointerCancel: _pointerEnded,
-                            onPointerPanZoomStart: _pointerStarted,
-                            onPointerPanZoomEnd: _pointerEnded,
-                            onPointerSignal: (_) {
-                              _middleDoubleClick.reset();
-                              _dismissHover();
+                            onPanStart: (e) {
+                              if (!mounted || _navigationConsumed) {
+                                return;
+                              }
+                              beginDrag(mm(e.localPosition));
                             },
-                            onPointerHover: (event) {
-                              if (layout != null) {
-                                _hover(event, scale, transform, layout);
+                            onPanUpdate: (e) {
+                              if (!mounted || _navigationConsumed) {
+                                return;
+                              }
+                              if (moving case final drag?) {
+                                setState(
+                                  () => drag.update(mm(e.localPosition)),
+                                );
+                                app.viewport.reportMountingPoint(
+                                  sheet,
+                                  drag.snappedGrab,
+                                );
+                              } else {
+                                transformation.value =
+                                    transformation.value.clone()
+                                      ..translateByDouble(
+                                        e.delta.dx,
+                                        e.delta.dy,
+                                        0,
+                                        1,
+                                      );
                               }
                             },
-                            child: InteractiveViewer(
-                              onInteractionStart:
-                                  (_) => widget.app.viewport.remember(
-                                    continuous: true,
+                            onPanEnd: (_) {
+                              if (!mounted) return;
+                              if (!_navigationConsumed &&
+                                  identical(app.sheet, sheet) &&
+                                  identical(diagnosticSnapshot, app.project)) {
+                                moving?.commit(app);
+                              }
+                              setState(() => moving = null);
+                            },
+                            onPanCancel: () {
+                              if (mounted) {
+                                setState(() => moving = null);
+                              }
+                            },
+                            child: Stack(
+                              fit: StackFit.passthrough,
+                              children: [
+                                RepaintBoundary(
+                                  child: CustomPaint(
+                                    key: const ValueKey('mounting-surface'),
+                                    size: Size(
+                                      bounds.width * scale,
+                                      bounds.height * scale,
+                                    ),
+                                    painter: _MountingPainter(
+                                      app,
+                                      scale,
+                                      guides,
+                                      images,
+                                      documentPage.frame,
+                                    ),
+                                    isComplex: true,
                                   ),
-                              key: ObjectKey(transformation),
-                              transformationController: transformation,
-                              minScale: .5,
-                              maxScale: 8,
-                              boundaryMargin: const EdgeInsets.all(
-                                double.infinity,
-                              ),
-                              panEnabled: moving == null,
-                              child: Center(
-                                child: OverflowBox(
-                                  minWidth: bounds.width * scale,
-                                  maxWidth: bounds.width * scale,
-                                  minHeight: bounds.height * scale,
-                                  maxHeight: bounds.height * scale,
-                                  child: GestureDetector(
-                                    key: _surfaceKey,
-                                    dragStartBehavior: DragStartBehavior.down,
-                                    onDoubleTapDown:
-                                        (e) =>
-                                            doubleTapPosition = e.localPosition,
-                                    onDoubleTap: () {
-                                      if (!mounted ||
-                                          _navigationConsumed ||
-                                          app.showingProposal ||
-                                          doubleTapPosition == null) {
-                                        return;
-                                      }
-                                      final hit = hitTest(
-                                        mm(doubleTapPosition!),
-                                      );
-                                      if (hit == null) return;
-                                      app.select({hit.id});
-                                      editComponent(
-                                        context,
-                                        app,
-                                        component: app.project.componentById(
-                                          hit.componentId,
-                                        ),
-                                      );
-                                    },
-                                    onTapDown: (e) {
-                                      if (!mounted || _navigationConsumed) {
-                                        return;
-                                      }
-                                      final hit = hitTest(mm(e.localPosition));
-                                      app.select(hit == null ? {} : {hit.id});
-                                      if (hit != null) {
-                                        app.setPanel(SidePanel.properties);
-                                      }
-                                    },
-                                    onPanStart: (e) {
-                                      if (!mounted || _navigationConsumed) {
-                                        return;
-                                      }
-                                      beginDrag(mm(e.localPosition));
-                                    },
-                                    onPanUpdate: (e) {
-                                      if (!mounted || _navigationConsumed) {
-                                        return;
-                                      }
-                                      if (moving case final drag?) {
-                                        setState(
-                                          () =>
-                                              drag.update(mm(e.localPosition)),
-                                        );
-                                      } else {
-                                        transformation.value =
-                                            transformation.value.clone()
-                                              ..translateByDouble(
-                                                e.delta.dx,
-                                                e.delta.dy,
-                                                0,
-                                                1,
-                                              );
-                                      }
-                                    },
-                                    onPanEnd: (_) {
-                                      if (!mounted) return;
-                                      if (!_navigationConsumed &&
-                                          identical(app.sheet, sheet) &&
-                                          identical(
-                                            diagnosticSnapshot,
-                                            app.project,
-                                          )) {
-                                        moving?.commit(app);
-                                      }
-                                      setState(() => moving = null);
-                                    },
-                                    onPanCancel: () {
-                                      if (mounted) {
-                                        setState(() => moving = null);
-                                      }
-                                    },
-                                    child: CustomPaint(
-                                      key: const ValueKey('mounting-surface'),
-                                      size: Size(
-                                        bounds.width * scale,
-                                        bounds.height * scale,
-                                      ),
-                                      painter: _MountingPainter(
-                                        app,
-                                        scale,
-                                        guides,
-                                        images,
-                                        _hoveredLink,
-                                        documentPage.frame,
+                                ),
+                                Positioned.fill(
+                                  child: IgnorePointer(
+                                    child: RepaintBoundary(
+                                      child: ListenableBuilder(
+                                        listenable: _hoverFrame,
+                                        builder:
+                                            (context, _) => CustomPaint(
+                                              painter: _MountingHighlight(
+                                                scale,
+                                                _paperOrigin,
+                                                _annotations,
+                                                _hoveredLink,
+                                                palette,
+                                              ),
+                                            ),
                                       ),
                                     ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ),
                           ),
-                        );
-                      },
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -835,19 +860,69 @@ class _MountingCanvasState extends State<MountingCanvas> {
   }
 }
 
+class _MountingHighlight extends CustomPainter {
+  _MountingHighlight(
+    this.scale,
+    this.origin,
+    this.annotations,
+    this.activeLink,
+    this.palette,
+  );
+  final double scale;
+  final Offset origin;
+  final List<MountingAnnotation> annotations;
+  final String? activeLink;
+  final CanvasPalette palette;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (activeLink == null) return;
+    canvas.save();
+    canvas.scale(scale);
+    canvas.translate(-origin.dx, -origin.dy);
+    paintMountingAnnotations(
+      canvas,
+      [
+        for (final label in annotations)
+          if (label.placementId == activeLink) label,
+      ],
+      activePlacementId: activeLink,
+      ink: palette.ink,
+      paper: palette.paper,
+      muted: palette.muted,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_MountingHighlight oldDelegate) =>
+      activeLink != oldDelegate.activeLink ||
+      scale != oldDelegate.scale ||
+      origin != oldDelegate.origin ||
+      annotations != oldDelegate.annotations ||
+      palette != oldDelegate.palette;
+}
+
 class _MountingPainter extends CustomPainter {
   _MountingPainter(
-    this.app,
+    EditorController app,
     this.scale,
     this.guides,
     this.images,
-    this.activeLink,
     this.frame,
-  ) : super(repaint: frame.repaint);
+  ) : sheet = app.sheet,
+      resolver = app.resolver,
+      appearance = app.appearance,
+      showGrid = app.showGrid,
+      selectedIds = app.selectedIds,
+      super(repaint: Listenable.merge([frame.repaint, images]));
   final PreparedFrameLayout frame;
   final DrawingImageCache images;
-  final String? activeLink;
-  final EditorController app;
+  final Sheet sheet;
+  final EcadAppearance appearance;
+  final bool showGrid;
+  final Set<String> selectedIds;
+  final ProjectResolver resolver;
   final double scale;
   final CabinetGuides? guides;
   MountingLayout? get layout => guides?.layout;
@@ -856,7 +931,7 @@ class _MountingPainter extends CustomPainter {
       text: TextSpan(
         text: text,
         style: TextStyle(
-          color: EcadColors.forAppearance(app.appearance).canvasPalette.ink,
+          color: EcadColors.forAppearance(appearance).canvasPalette.ink,
           fontSize: size,
           fontFamily: 'NotoSans',
           height: 1.25,
@@ -870,11 +945,10 @@ class _MountingPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final sheet = app.sheet;
     final view = sheet.mountingView, guides = this.guides;
     final layout = guides?.layout;
     final paper = SheetTransform(sheet),
-        palette = EcadColors.forAppearance(app.appearance).canvasPalette;
+        palette = EcadColors.forAppearance(appearance).canvasPalette;
     final bounds = paper.paperBoundsUnits;
     canvas.scale(scale);
     canvas.translate(-bounds.x, -bounds.y);
@@ -890,7 +964,7 @@ class _MountingPainter extends CustomPainter {
     for (final graphic in sheet.visibleGraphics()) {
       final visual = DrawingVisual(
         graphic,
-        language: app.project.documentLanguage,
+        language: resolver.project.documentLanguage,
       );
       visual.paint(
         canvas,
@@ -907,11 +981,10 @@ class _MountingPainter extends CustomPainter {
       canvas,
       sheet,
       guides,
-      app.resolver,
+      resolver,
       palette,
-      showGrid: app.showGrid,
-      selectedIds: app.selectedIds,
-      activeLink: activeLink,
+      showGrid: showGrid,
+      selectedIds: selectedIds,
     );
     final vp = view.viewport;
     if (view.showSurfaceDimensions) {
@@ -919,7 +992,7 @@ class _MountingPainter extends CustomPainter {
         canvas,
         mountingSurfaceCaption(
           layout,
-          app.project.documentLanguage,
+          resolver.project.documentLanguage,
           view.projection,
         ),
         Offset(vp.x, vp.y + vp.height + mountingCaptionGap),
@@ -928,7 +1001,15 @@ class _MountingPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _MountingPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _MountingPainter oldDelegate) =>
+      sheet != oldDelegate.sheet ||
+      resolver.project != oldDelegate.resolver.project ||
+      frame != oldDelegate.frame ||
+      appearance != oldDelegate.appearance ||
+      scale != oldDelegate.scale ||
+      guides != oldDelegate.guides ||
+      selectedIds != oldDelegate.selectedIds ||
+      showGrid != oldDelegate.showGrid;
 }
 
 void _paintMounting(
@@ -939,7 +1020,6 @@ void _paintMounting(
   CanvasPalette palette, {
   bool showGrid = false,
   Set<String> selectedIds = const {},
-  String? activeLink,
 }) {
   final view = sheet.mountingView!, layout = guides.layout;
   final t = MountingTransform(sheet, view), u = t.unitsPerMm;
@@ -1011,7 +1091,6 @@ void _paintMounting(
   paintMountingAnnotations(
     canvas,
     guides.annotations,
-    activePlacementId: activeLink,
     ink: palette.ink,
     paper: palette.paper,
     muted: palette.muted,

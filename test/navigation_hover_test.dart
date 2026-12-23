@@ -11,15 +11,7 @@ import 'continuation_fixtures.dart';
 
 dynamic painter(WidgetTester tester) =>
     tester
-        .widgetList<CustomPaint>(
-          find.descendant(
-            of: find.byType(SchematicCanvas),
-            matching: find.byType(CustomPaint),
-          ),
-        )
-        .firstWhere(
-          (w) => w.painter.runtimeType.toString() == '_SchematicPainter',
-        )
+        .widget<CustomPaint>(find.byKey(const ValueKey('schematic-overlay')))
         .painter;
 
 void main() {

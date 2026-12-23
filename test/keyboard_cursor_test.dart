@@ -75,6 +75,41 @@ Future<EditorController> _mount(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('the snap marker, coordinates and line start agree', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    app.setMode(CanvasMode.drawLine);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final raw = screenPoint(tester, app, const Vec2(203, 124));
+    const start = Vec2(200, 120);
+    final overlay = find.byKey(const ValueKey('drawing-cursor-overlay'));
+    final snapped = app.viewport.worldToLocal(start)!;
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(raw);
+    await tester.pump();
+    expect(overlay, paints..circle(x: snapped.dx, y: snapped.dy, radius: 4));
+    expect(find.text(localDecimal('X 100.00  Y 60.00 mm')), findsOneWidget);
+    app.toggleGrid();
+    await tester.pumpAndSettle();
+    expect(overlay, paintsNothing);
+    expect(find.text(localDecimal('X 101.50  Y 62.00 mm')), findsOneWidget);
+    app.toggleGrid();
+    await tester.pumpAndSettle();
+    expect(overlay, paints..circle(x: snapped.dx, y: snapped.dy, radius: 4));
+    await mouse.down(raw);
+    await mouse.moveTo(screenPoint(tester, app, const Vec2(244, 152)));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    final line = app.sheet.graphics.single;
+    expect(line.geometry!.points.map(line.toSheet), [
+      start,
+      const Vec2(240, 150),
+    ]);
+  });
+
   testWidgets('a rejected arc direction keeps the last accepted origin', (
     tester,
   ) async {
