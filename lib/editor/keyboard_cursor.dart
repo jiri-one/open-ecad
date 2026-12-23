@@ -2,7 +2,14 @@
 part of 'schematic_canvas.dart';
 
 typedef _CursorReading =
-    ({Vec2? point, bool keyboard, bool fromBase, double? gridMm, bool picking});
+    ({
+      Sheet? mountingSheet,
+      Vec2? point,
+      bool keyboard,
+      bool fromBase,
+      double? gridMm,
+      bool picking,
+    });
 
 class CoordinateControls extends StatelessWidget {
   const CoordinateControls({
@@ -10,17 +17,20 @@ class CoordinateControls extends StatelessWidget {
     required this.viewport,
     required this.shortcuts,
     required this.compact,
+    this.mountingSheet,
   });
 
   final SchematicViewportController viewport;
   final KeyboardShortcuts shortcuts;
   final bool compact;
+  final Sheet? mountingSheet;
 
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
     valueListenable: viewport._cursorReading,
     builder: (context, reading, _) {
-      final point = reading?.point;
+      final point =
+          reading?.mountingSheet == mountingSheet ? reading?.point : null;
       String hint(EditorCommand command) => [
         command.label,
         if (shortcuts.labelFor(command).isNotEmpty) shortcuts.labelFor(command),
@@ -36,6 +46,14 @@ class CoordinateControls extends StatelessWidget {
                     SheetCoordinates.shown(point.y),
                     grid == null ? '' : '× ${SheetCoordinates.shown(grid)} ',
                   );
+      if (mountingSheet != null) {
+        return Text(
+          text,
+          style: const TextStyle(fontSize: 12),
+          overflow: TextOverflow.ellipsis,
+          maxLines: 1,
+        );
+      }
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -113,6 +131,7 @@ extension _CursorInput on _SchematicCanvasState {
     final coords = _coordinates;
     final point = _keyboardPoint ?? hover;
     viewport._cursorReading.value = (
+      mountingSheet: null,
       point:
           point == null
               ? null
@@ -125,15 +144,7 @@ extension _CursorInput on _SchematicCanvasState {
     );
   }
 
-  Vec2? get _mousePoint {
-    final pointer = _lastPointerGlobal;
-    if (pointer == null) return null;
-    final box = context.findRenderObject() as RenderBox;
-    final local = box.globalToLocal(pointer);
-    if (!box.size.contains(local)) return null;
-    final world = _toWorld(local);
-    return Vec2(world.dx, world.dy);
-  }
+  Vec2? get _mousePoint => _mouseTarget?.position;
 
   void _toggleKeyboardCursor() {
     if (!_acceptsPoints) return;
@@ -146,6 +157,7 @@ extension _CursorInput on _SchematicCanvasState {
   }
 
   void _hideCursor() {
+    _pointerTarget = null;
     _keyboardPoint = null;
     _heldArrow = null;
     _pointerWorld = null;
@@ -175,7 +187,10 @@ extension _CursorInput on _SchematicCanvasState {
     } else {
       points[widget.sheet.id] = value;
     }
-    _changeCursor(() => _pickingBase = false);
+    _changeCursor(() {
+      _pickingBase = false;
+      _pointerTarget = null;
+    });
     _reportCursor(value);
   }
 

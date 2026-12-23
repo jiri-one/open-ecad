@@ -10,7 +10,7 @@ enum DrawingCursorColor { automatic, black, white, red, cyan }
 @immutable
 class DrawingCursorSettings {
   const DrawingCursorSettings({
-    this.enabled = true,
+    this.enabled = false,
     this.fullCrosshair = false,
     this.armLength = 8,
     this.strokeWidth = 1,
@@ -59,7 +59,7 @@ class DrawingCursorSettings {
 
     return DrawingCursorSettings(
       fullCrosshair: decoded['fullCrosshair'] == true,
-      enabled: decoded['enabled'] is bool ? decoded['enabled'] as bool : true,
+      enabled: decoded['enabled'] == true,
       armLength: number(
         'armLength',
         defaults.armLength,

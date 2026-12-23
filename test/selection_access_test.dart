@@ -89,7 +89,8 @@ void main() {
     tester,
   ) async {
     SharedPreferences.setMockInitialValues({
-      DrawingCursorPreferences.storageKey: '{"fullCrosshair":true}',
+      DrawingCursorPreferences.storageKey:
+          '{"enabled":true,"fullCrosshair":true}',
     });
     final app = await mountEditor(tester, continuationProject());
     app.viewport.reset();

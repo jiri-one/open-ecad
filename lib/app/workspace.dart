@@ -618,14 +618,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     });
   }
 
-  void followSelectedContinuation() {
-    final id =
-        app.viewport.hoveredContinuationId ??
-        (app.selectedMarkers.length == 1
-            ? app.selectedMarkers.single.id
-            : null);
-    if (id != null) followContinuation(id);
-  }
+  void followSelectedContinuation() => app.viewport.followContinuation();
 
   Future<void> openProject() => workspace.open();
   Future<void> importPdf() => workspace.open(
@@ -1430,10 +1423,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                           ),
                         ),
                       ),
-                      _statusBar(
-                        c,
-                        compact ||
-                            MediaQuery.textScalerOf(context).scale(12) > 18,
+                      RepaintBoundary(
+                        child: _statusBar(
+                          c,
+                          compact ||
+                              MediaQuery.textScalerOf(context).scale(12) > 18,
+                        ),
                       ),
                     ],
                   ),
@@ -2554,9 +2549,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             app.sheet.type != SheetType.billOfMaterials &&
             app.sheet.harnessId == null &&
             !(app.sheet.type == SheetType.cabinetLayout &&
-                (app.sheet.mountingView != null || app.sheet.graphics.isEmpty)))
+                app.sheet.mountingView == null &&
+                app.sheet.graphics.isEmpty))
           Flexible(
             child: CoordinateControls(
+              mountingSheet: app.sheet.mountingView == null ? null : app.sheet,
               viewport: app.viewport,
               shortcuts: keyboardShortcuts.value,
               compact: compact,

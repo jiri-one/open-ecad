@@ -72,8 +72,172 @@ Future<EditorController> _mount(
   ),
 );
 
+void _expectPreview(WidgetTester tester, EditorController app, Vec2 point) {
+  final local = app.viewport.worldToLocal(point)!;
+  final overlay = find.byKey(const ValueKey('drawing-cursor-overlay'));
+  expect(overlay, paints..circle(x: local.dx, y: local.dy, radius: 4));
+  final reading = l10n.cursorPositionReading(
+    SheetCoordinates.shown(point.x / 2),
+    SheetCoordinates.shown(point.y / 2),
+    '',
+  );
+  expect(find.text(reading), findsOneWidget);
+  if (app.mode == CanvasMode.place) {
+    expect(painter(tester).placement.position, point);
+  } else if (app.mode == CanvasMode.drawLine) {
+    final line = painter(tester).drawingPreview as DrawingElement;
+    expect(line.toSheet(line.geometry!.points.last), point);
+  } else {
+    expect(painter(tester).pointerWorld, Offset(point.x, point.y));
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  for (final mode in [
+    CanvasMode.place,
+    CanvasMode.corner,
+    CanvasMode.drawLine,
+  ]) {
+    testWidgets('fit and zoom update the stationary ${mode.name} preview', (
+      tester,
+    ) async {
+      final app = await _mount(tester);
+      app.setMode(
+        mode,
+        kind: mode == CanvasMode.place ? DeviceKind.breaker : null,
+      );
+      app.viewport.zoomIn();
+      await tester.pumpAndSettle();
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      final screen = screenPoint(tester, app, const Vec2(203, 124));
+      await mouse.addPointer(location: Offset.zero);
+      if (mode == CanvasMode.drawLine) {
+        await mouse.down(screenPoint(tester, app, const Vec2(320, 220)));
+      }
+      await mouse.moveTo(screen);
+      await tester.pumpAndSettle();
+      const start = Vec2(200, 120);
+      _expectPreview(tester, app, start);
+      if (mode == CanvasMode.drawLine) {
+        app.viewport.fit();
+        await tester.pumpAndSettle();
+      } else {
+        await _key(tester, LogicalKeyboardKey.home);
+      }
+      final world =
+          (screen - screenPoint(tester, app, Vec2.zero)) / app.viewport.zoom;
+      final point = Vec2(
+        world.dx,
+        world.dy,
+      ).snapped(SchematicCanvas.gridSpacing);
+      expect(point, isNot(start));
+      _expectPreview(tester, app, point);
+      app.viewport.zoomIn();
+      await tester.pumpAndSettle();
+      _expectPreview(tester, app, start);
+      if (mode == CanvasMode.drawLine) {
+        await mouse.up();
+      } else {
+        await mouse.moveTo(Offset.zero);
+        await tester.pump();
+        await mouse.moveTo(screen);
+        await _key(tester, LogicalKeyboardKey.home);
+        _expectPreview(tester, app, point);
+      }
+      await mouse.removePointer();
+    });
+  }
+
+  testWidgets('the wire preview snaps again after a middle button pan', (
+    tester,
+  ) async {
+    final project = syntheticProject('Wire');
+    final app = await mountEditor(
+      tester,
+      project.copyWith(
+        pages: [project.pages.single.copyWith(width: 840, height: 594)],
+      ),
+    );
+    app.setMode(CanvasMode.wire);
+    await tester.pumpAndSettle();
+    final from = worldPortPosition(app.sheet.deviceById('q')!, 'out');
+    await tester.tapAt(screenPoint(tester, app, from));
+    await tester.pumpAndSettle();
+    expect(app.viewport.hasActiveGesture, isTrue);
+    final mouse = await tester.createGesture(
+      kind: PointerDeviceKind.mouse,
+      buttons: kMiddleMouseButton,
+    );
+    final raw = screenPoint(tester, app, const Vec2(203, 124));
+    await mouse.addPointer(location: raw);
+    await mouse.down(raw);
+    await mouse.moveBy(const Offset(45, 37));
+    await tester.pump();
+    await mouse.up();
+    await tester.pumpAndSettle();
+    _expectPreview(tester, app, const Vec2(200, 120));
+    await mouse.removePointer();
+  });
+
+  testWidgets('first mouse hover after F2 moves the placement marker', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    app.setMode(CanvasMode.place, kind: DeviceKind.breaker);
+    await tester.pumpAndSettle();
+    await _key(tester, _show);
+    expect(app.viewport.keyboardPoint, isNotNull);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(screenPoint(tester, app, const Vec2(203, 124)));
+    await tester.pumpAndSettle();
+    expect(app.viewport.keyboardPoint, isNull);
+    _expectPreview(tester, app, const Vec2(200, 120));
+    final next = screenPoint(tester, app, const Vec2(208, 124));
+    await mouse.moveTo(next);
+    await mouse.down(next);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(app.sheet.devices.single.position, const Vec2(210, 120));
+    await mouse.removePointer();
+  });
+
+  testWidgets('the snap marker, coordinates and line start agree', (
+    tester,
+  ) async {
+    final app = await _mount(tester);
+    app.setMode(CanvasMode.drawLine);
+    await tester.pumpAndSettle();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final raw = screenPoint(tester, app, const Vec2(203, 124));
+    const start = Vec2(200, 120);
+    final overlay = find.byKey(const ValueKey('drawing-cursor-overlay'));
+    final snapped = app.viewport.worldToLocal(start)!;
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(raw);
+    await tester.pump();
+    expect(overlay, paints..circle(x: snapped.dx, y: snapped.dy, radius: 4));
+    expect(find.text(localDecimal('X 100.00  Y 60.00 mm')), findsOneWidget);
+    app.toggleGrid();
+    await tester.pumpAndSettle();
+    expect(overlay, paintsNothing);
+    expect(find.text(localDecimal('X 101.50  Y 62.00 mm')), findsOneWidget);
+    app.toggleGrid();
+    await tester.pumpAndSettle();
+    expect(overlay, paints..circle(x: snapped.dx, y: snapped.dy, radius: 4));
+    await mouse.down(raw);
+    await mouse.moveTo(screenPoint(tester, app, const Vec2(244, 152)));
+    await mouse.up();
+    await mouse.removePointer();
+    await tester.pumpAndSettle();
+    final line = app.sheet.graphics.single;
+    expect(line.geometry!.points.map(line.toSheet), [
+      start,
+      const Vec2(240, 150),
+    ]);
+  });
 
   testWidgets('a rejected arc direction keeps the last accepted origin', (
     tester,
