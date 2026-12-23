@@ -23,6 +23,26 @@ Future<double> _nextEvent(void Function() action) {
   return event.future;
 }
 
+Future<void> _openEditor(WidgetTester tester, EditorController app) async {
+  addTearDown(app.dispose);
+  // Idle encoding cannot run while the first animation blocks it in fake time.
+  await tester.pump(Duration.zero);
+  await tester.pumpWidget(OpenEcadApp(controller: app));
+  await _settleEditor(tester);
+}
+
+Future<void> _settleEditor(WidgetTester tester) async {
+  // Large drawings yield to the browser scheduler, outside the test clock.
+  for (var i = 0; i < 200; i++) {
+    await tester.runAsync(
+      () => Future<void>.delayed(const Duration(milliseconds: 25)),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    if (!tester.binding.hasScheduledFrame) return;
+  }
+  fail('Editor did not settle');
+}
+
 EcadProject _dense(EcadProject source, int count) {
   final first = source.pages.first;
   final devices = [
@@ -418,9 +438,7 @@ void main() {
           initialProject: source,
           autosaveEnabled: false,
         );
-        addTearDown(app.dispose);
-        await tester.pumpWidget(OpenEcadApp(controller: app));
-        await tester.pumpAndSettle();
+        await _openEditor(tester, app);
         Future<void> tap(Finder finder) async {
           await tester.ensureVisible(finder);
           await tester.tap(finder);
@@ -482,6 +500,7 @@ void main() {
         );
         expect(app.undoHistory, hasLength(1));
         app.undo();
+        await _settleEditor(tester);
         expect(app.project.sameContent(source), isTrue);
       },
     );
@@ -500,9 +519,7 @@ void main() {
         initialProject: source,
         autosaveEnabled: false,
       );
-      addTearDown(app.dispose);
-      await tester.pumpWidget(OpenEcadApp(controller: app));
-      await tester.pumpAndSettle();
+      await _openEditor(tester, app);
       await tester.tap(find.widgetWithText(Tab, 'Značky'));
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(l10n.linkedBlocks));
@@ -528,12 +545,13 @@ void main() {
       expect(find.text(l10n.apply), findsOneWidget);
       expect(app.project, same(source));
       await tester.tap(find.text(l10n.apply));
-      await tester.pumpAndSettle();
+      await _settleEditor(tester);
       expect(
         app.project.components.where((c) => c.description == 'Main pump 24 V'),
         hasLength(300),
       );
       app.undo();
+      await _settleEditor(tester);
       expect(app.project.sameContent(source), isTrue);
       expect(app.canUndo, isFalse);
     },
