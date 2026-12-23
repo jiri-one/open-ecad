@@ -322,6 +322,7 @@ class _MountingCanvasState extends State<MountingCanvas> {
     widget.app.viewport.bindNavigation(
       this,
       hasActiveGesture: () => _activePointers.isNotEmpty || moving != null,
+      dismissHover: _dismissHover,
       capture: () => transformation.capture(widget.app.activeSheetId),
       restore: (view) {
         transformation.restore(view);
@@ -504,6 +505,8 @@ class _MountingCanvasState extends State<MountingCanvas> {
                   fallback:
                       widget.app.mode == CanvasMode.pan
                           ? SystemMouseCursors.grab
+                          : moving != null
+                          ? SystemMouseCursors.move
                           : SystemMouseCursors.precise,
                 ),
         child: child,

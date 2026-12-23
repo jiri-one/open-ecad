@@ -144,15 +144,7 @@ extension _CursorInput on _SchematicCanvasState {
     );
   }
 
-  Vec2? get _mousePoint {
-    final pointer = _lastPointerGlobal;
-    if (pointer == null) return null;
-    final box = context.findRenderObject() as RenderBox;
-    final local = box.globalToLocal(pointer);
-    if (!box.size.contains(local)) return null;
-    final world = _toWorld(local);
-    return _targetAt(world).point ?? Vec2(world.dx, world.dy);
-  }
+  Vec2? get _mousePoint => _mouseTarget?.position;
 
   void _toggleKeyboardCursor() {
     if (!_acceptsPoints) return;

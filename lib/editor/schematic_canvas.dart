@@ -323,9 +323,8 @@ class SchematicViewportController extends ChangeNotifier {
       (_externalHasActiveGesture?.call() ?? false) ||
       (_canvas?._hasActiveGesture ?? false);
   bool get canInteract => _canvas?._canInteract ?? false;
-  String? get hoveredContinuationId {
-    return _canvas?._hoveredContinuationId;
-  }
+  String? get hoveredContinuationId => _canvas?._hoveredContinuation?.source;
+  void followContinuation() => _canvas?._followContinuation();
 
   CornerOrientation? get junctionOrientation => _canvas?._junctionOrientation;
   Vec2? get continuationFocus => _canvas?._continuationFocus;
@@ -333,7 +332,11 @@ class SchematicViewportController extends ChangeNotifier {
   Vec2? get pastePosition => _canvas?._pastePosition;
   void focus() => _canvas?._focus.requestFocus();
   void chooseOverlap() => _canvas?._chooseOverlap();
-  void cancelGesture() => _canvas?._cancelActiveGesture();
+  void cancelGesture() {
+    _canvas?._cancelActiveGesture();
+    _externalDismissHover?.call();
+  }
+
   bool rotateDrag(int steps) => _canvas?._rotateDrag(steps) ?? false;
   Offset workingPoint(Offset local) => _canvas?._workingPoint(local) ?? local;
   List<String> hitIds(Vec2 point) =>
@@ -475,6 +478,7 @@ class SchematicViewportController extends ChangeNotifier {
   VoidCallback? _externalFit;
   ValueChanged<double>? _externalZoom;
   bool Function()? _externalHasActiveGesture;
+  VoidCallback? _externalDismissHover;
   void bindNavigation(
     Object owner, {
     required VoidCallback fit,
@@ -482,6 +486,7 @@ class SchematicViewportController extends ChangeNotifier {
     SheetView? Function()? capture,
     ValueChanged<SheetView>? restore,
     bool Function()? hasActiveGesture,
+    VoidCallback? dismissHover,
   }) {
     _navigationOwner = owner;
     _externalView = capture;
@@ -489,6 +494,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalFit = fit;
     _externalZoom = zoom;
     _externalHasActiveGesture = hasActiveGesture;
+    _externalDismissHover = dismissHover;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_navigationOwner == owner) _update(1, 0, 0);
     });
@@ -502,6 +508,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalFit = null;
     _externalZoom = null;
     _externalHasActiveGesture = null;
+    _externalDismissHover = null;
   }
 
   void reportZoom(double zoom) => _update(zoom, 0, 0);
@@ -1077,14 +1084,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Vec2? get _pastePosition {
     if (widget.pastePreview == null) return null;
     if (_keyboardPoint case final p?) return p;
-    final box = context.findRenderObject();
-    final global = _lastPointerGlobal;
-    if (box is RenderBox && global != null) {
-      final local = box.globalToLocal(global);
-      if (box.size.contains(local)) return _pastePoint(_toWorld(local));
-    }
     return _pastePoint(
-      _lastClickWorld ?? _toWorld(_viewport.center(Offset.zero)),
+      _mouseWorld ?? _lastClickWorld ?? _toWorld(_viewport.center(Offset.zero)),
     );
   }
 
@@ -1250,16 +1251,38 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   Offset _toWorld(Offset local) => (local - _pan) / _zoom;
 
-  String? get _hoveredContinuationId {
+  Offset? get _mouseWorld {
     final pointer = _lastPointerGlobal;
+    if (pointer == null) return null;
     final box = context.findRenderObject();
-    if (pointer == null || box is! RenderBox || !box.hasSize) return null;
+    if (box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(pointer);
-    if (!box.size.contains(local)) return null;
+    return box.size.contains(local) ? _toWorld(local) : null;
+  }
+
+  _PointerTarget? get _mouseTarget {
+    final world = _mouseWorld;
+    return world == null ? null : _targetAt(world);
+  }
+
+  _ContinuationHit? get _hoveredContinuation {
+    final world = _mouseWorld;
+    if (world == null) return null;
+    final link = _continuationLinkAt(world);
+    if (link != null) return link;
+    final id = _deviceAt(world);
+    return id != null && _scene.markers.containsKey(id)
+        ? (source: id, target: null)
+        : null;
+  }
+
+  void _followContinuation() {
+    if (!_canInteract) return;
+    final hovered = _hoveredContinuation;
     final id =
-        _continuationLinkAt(_toWorld(local))?.source ??
-        _deviceAt(_toWorld(local));
-    return _scene.markers.containsKey(id) ? id : null;
+        hovered?.source ??
+        widget.selectedIds.where(_scene.markers.containsKey).singleOrNull;
+    if (id != null) widget.onFollowContinuation?.call(id, hovered?.target);
   }
 
   void _imagesChanged() {
@@ -1288,7 +1311,16 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final area = _worldViewport.inflate(60);
       final visible =
           _scene.index.query(area).length + _scene.drawings.query(area).length;
-      final mouse = _mousePoint;
+      final target = _mouseTarget;
+      final mouse = target?.position;
+      final (pan, zoom, _) = widget.controller._transform.value;
+      final viewChanged = pan != _pan || zoom != _zoom;
+      if (target != null &&
+          _keyboardPoint == null &&
+          (viewChanged || _pointerWorld != null) &&
+          _updateToolPreview(target)) {
+        _hover.refresh();
+      }
       _reportCursor(mouse);
       widget.controller._transform.value = (_pan, _zoom, mouse);
       widget.controller._update(
@@ -1999,7 +2031,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return;
     }
     final target = _targetAt(world);
-    final point = target.point ?? Vec2(world.dx, world.dy);
+    final point = target.position;
     if (event.buttons == kPrimaryMouseButton &&
         !_temporaryPanPressed &&
         widget.mode != CanvasMode.pan) {
@@ -2424,11 +2456,10 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _pressedContinuationLink = null;
     }
     final world = _toWorld(event.localPosition);
-    final point = _targetAt(world).point ?? Vec2(world.dx, world.dy);
-    _reportCursor(point);
+    final target = _targetAt(world);
+    _reportCursor(target.position);
     if (_drag == _DragKind.draw) {
-      final start = _downWorld!;
-      _drawingPreview = _drawingBetween(Vec2(start.dx, start.dy), point);
+      _updateToolPreview(target);
       _hover.refresh();
       return;
     }
@@ -2864,33 +2895,54 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   void _pointerHover(PointerHoverEvent event) {
     _lastPointerGlobal = event.position;
+    if (_keyboardPoint != null) {
+      _hideCursor();
+      _hover.refresh();
+    }
     _hover.schedule(() => _updateHover(event.localPosition));
   }
 
+  bool _updateToolPreview(_PointerTarget target) {
+    if (_pickingBase || _choosingJunction || widget.readOnly) return false;
+    final start =
+        _drag == _DragKind.draw
+            ? Vec2(_downWorld!.dx, _downWorld!.dy)
+            : _keyboardStart;
+    if (start != null) {
+      _drawingPreview = _drawingBetween(start, target.position);
+      return true;
+    }
+    if (_drawingPoints.isNotEmpty) {
+      _previewPoints(target.position);
+      return true;
+    }
+    if (widget.pastePreview == null &&
+        widget.mode != CanvasMode.wire &&
+        widget.mode != CanvasMode.corner &&
+        widget.mode != CanvasMode.place) {
+      return false;
+    }
+    final pointer =
+        widget.mode == CanvasMode.wire
+            ? _offset(target.position)
+            : target.world;
+    final port = target.ports.singleOrNull;
+    if (pointer == _pointerWorld && _samePort(port, _hoverPort)) return false;
+    _pointerWorld = pointer;
+    _hoverPort = port;
+    return true;
+  }
+
   void _updateHover(Offset local) {
-    final hadFocus =
-        _keyboardPoint != null ||
-        _continuationFocus != null ||
-        _deviceFocus != null;
-    if (_keyboardPoint != null) _hideCursor();
+    final hadFocus = _continuationFocus != null || _deviceFocus != null;
     _continuationFocus = null;
     _deviceFocus = null;
     final world = _toWorld(local);
     final target = _targetAt(world);
-    final point = target.point ?? Vec2(world.dx, world.dy);
-    _reportCursor(point);
-    if (_pickingBase) {
-      if (hadFocus) _hover.refresh();
-      return;
-    }
-    if (_keyboardStart case final start?) {
-      _drawingPreview = _drawingBetween(start, point);
-      _hover.refresh();
-      return;
-    }
-    if (_drawingPoints.isNotEmpty) {
-      _previewPoints(point);
-      _hover.refresh();
+    _reportCursor(target.position);
+    final previewChanged = _updateToolPreview(target);
+    if (_pickingBase || _keyboardStart != null || _drawingPoints.isNotEmpty) {
+      if (hadFocus || previewChanged) _hover.refresh();
       return;
     }
     final hoverAllowed = _canInspect;
@@ -2912,22 +2964,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             ? hits.where((t) => t.route != null).singleOrNull?.id
             : null;
     final hoverLocal = wire != null || infoDevice != null ? local : null;
-    final tracksPointer =
-        !widget.readOnly &&
-        (widget.pastePreview != null ||
-            widget.mode == CanvasMode.wire ||
-            widget.mode == CanvasMode.corner ||
-            widget.mode == CanvasMode.place);
-    final pointer = widget.mode == CanvasMode.wire ? _offset(point) : world;
     if (!hadFocus &&
-        (!tracksPointer || pointer == _pointerWorld) &&
+        !previewChanged &&
         wire == _hoverWire &&
         infoDevice == _hoverInfoDevice &&
         hoverLocal == _hoverLocal &&
         reference == _hoverReference &&
         continuationLink == _hoverContinuationLink &&
-        device == _hoverDevice &&
-        _samePort(target.ports.singleOrNull, _hoverPort)) {
+        device == _hoverDevice) {
       return;
     }
     _hoverWire = wire;
@@ -2935,9 +2979,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     _hoverContinuationLink = continuationLink;
     _hoverInfoDevice = infoDevice;
     _hoverLocal = hoverLocal;
-    _pointerWorld = pointer;
     _hoverDevice = device;
-    _hoverPort = target.ports.singleOrNull;
     _overrideDrawingCursor?.call(_linkCursor);
     _hover.refresh();
   }
@@ -3106,6 +3148,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _temporaryPanPressed = false;
         _temporaryPanKey = null;
       });
+      _scheduleStats();
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent || ModalRoute.isCurrentOf(context) == false) {
@@ -3154,20 +3197,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return KeyEventResult.handled;
     }
     if (command == EditorCommand.followContinuation) {
-      if (_canInteract) {
-        final selected =
-            widget.selectedIds.where(_scene.markers.containsKey).toList();
-        final hovered = _hoveredContinuationId;
-        final id = hovered ?? (selected.length == 1 ? selected.single : null);
-        if (id != null) {
-          widget.onFollowContinuation?.call(
-            id,
-            _hoverContinuationLink?.source == id
-                ? _hoverContinuationLink?.target
-                : null,
-          );
-        }
-      }
+      _followContinuation();
       return KeyEventResult.handled;
     }
     if (command == EditorCommand.cancelTool) {
@@ -3628,6 +3658,11 @@ Offset _portPosition(
 
 typedef _PointerTarget =
     ({Offset world, double zoom, Vec2? point, Set<WireEndpoint> ports});
+
+extension on _PointerTarget {
+  Vec2 get position => point ?? Vec2(world.dx, world.dy);
+}
+
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
 
 class _Scene {

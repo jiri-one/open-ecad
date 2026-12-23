@@ -618,14 +618,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     });
   }
 
-  void followSelectedContinuation() {
-    final id =
-        app.viewport.hoveredContinuationId ??
-        (app.selectedMarkers.length == 1
-            ? app.selectedMarkers.single.id
-            : null);
-    if (id != null) followContinuation(id);
-  }
+  void followSelectedContinuation() => app.viewport.followContinuation();
 
   Future<void> openProject() => workspace.open();
   Future<void> importPdf() => workspace.open(

@@ -631,6 +631,8 @@ void main() {
     await mouse.down(start);
     await mouse.moveBy(const Offset(85, 55));
     await tester.pump();
+    final tracker = tester.binding.mouseTracker;
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.move);
     final preview =
         painter(tester, '_MountingPainter').layout as MountingLayout;
     final target = preview.placements.single.centerMm;
@@ -656,6 +658,7 @@ void main() {
     await mouse.up();
     await tester.pumpAndSettle();
     expect(app.activeLayout!.placements.single.centerMm, target);
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.precise);
     await mouse.removePointer();
     await finish(tester);
   });
@@ -687,6 +690,30 @@ void main() {
     app.undo();
     await tester.pumpAndSettle();
     expect(app.project.sameContent(project), isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('Escape dismisses a mounting link until the mouse moves', (
+    tester,
+  ) async {
+    final app = await mount(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final point = placementPoint(tester, app, 'placement-relay');
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(point);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final tracker = tester.binding.mouseTracker;
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(painter(tester, '_MountingHighlight').activeLink, isNull);
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.precise);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await mouse.removePointer();
     await finish(tester);
   });
 

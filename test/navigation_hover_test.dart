@@ -16,6 +16,39 @@ dynamic painter(WidgetTester tester) =>
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('F follows the reference under the mouse before the next frame', (
+    tester,
+  ) async {
+    final app = continuationController(
+      continuationProject(sameSheet: 0, otherSheet: 2),
+    );
+    await mountContinuations(tester, app);
+    app.viewport.focus();
+    await tester.pump();
+    final links =
+        SchematicLayout(
+          app.resolver,
+          app.sheet,
+        ).markerLabels['source']!.references;
+    Offset at(String id) {
+      final run = links.singleWhere((r) => r.target!.marker.id == id);
+      return continuationPoint(tester, app, Vec2(run.center.dx, run.center.dy));
+    }
+
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(at('other-0'));
+    await tester.pump();
+    expect(painter(tester).activeContinuationTarget.marker.id, 'other-0');
+    await mouse.moveTo(at('other-1'));
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyF);
+    await tester.pumpAndSettle();
+    expect(app.selectedIds, {'other-1'});
+    await mouse.removePointer();
+    await unmountContinuations(tester);
+  });
+
   for (final rebuild in [false, true]) {
     for (final undo in [false, true]) {
       testWidgets(
