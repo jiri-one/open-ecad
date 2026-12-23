@@ -18,6 +18,7 @@ class PaletteCommand {
     this.shortcut = '',
     String keywords = '',
   }) : path = '$menu → ${item ?? title}',
+       _item = item == null ? null : foldForSearch(item),
        _index = foldForSearch('$title $menu ${item ?? ''} $keywords $shortcut');
 
   final String title, path, shortcut;
@@ -25,6 +26,7 @@ class PaletteCommand {
   final IconData icon;
   final VoidCallback run;
   final String _index;
+  final String? _item;
   late final _name = foldForSearch(title);
   late final _path = foldForSearch('$title $path');
 
@@ -106,18 +108,35 @@ class CommandPalette extends StatefulWidget {
 class _CommandPaletteState extends State<CommandPalette> {
   String query = '';
 
+  bool _inOrder(String name, List<String> words) {
+    var start = 0;
+    for (final word in words) {
+      final index = name.indexOf(word, start);
+      if (index < 0) return false;
+      start = index + word.length;
+    }
+    return true;
+  }
+
   List<PaletteCommand> _results() {
     if (query.isEmpty) return widget.commands;
     final words = query.split(RegExp(r'[\s+→]+'));
-    final exact = <PaletteCommand>[], names = <PaletteCommand>[];
+    final exact = <PaletteCommand>[], prefixes = <PaletteCommand>[];
+    final ordered = <PaletteCommand>[], names = <PaletteCommand>[];
     final unavailable = <PaletteCommand>[], paths = <PaletteCommand>[];
     final other = <PaletteCommand>[], disabled = <PaletteCommand>[];
     for (final command in widget.commands) {
       if (!words.every(command._index.contains)) continue;
+      final matches = command._name == query || command._item == query;
       if (!command.enabled) {
-        (command._name == query ? unavailable : disabled).add(command);
-      } else if (command._name == query) {
+        (matches ? unavailable : disabled).add(command);
+      } else if (matches) {
         exact.add(command);
+      } else if (command._name.startsWith(query) ||
+          command._item?.startsWith(query) == true) {
+        prefixes.add(command);
+      } else if (_inOrder(command._name, words)) {
+        ordered.add(command);
       } else if (words.every(command._name.contains)) {
         names.add(command);
       } else if (words.every(command._path.contains)) {
@@ -128,6 +147,8 @@ class _CommandPaletteState extends State<CommandPalette> {
     }
     return [
       ...exact,
+      ...prefixes,
+      ...ordered,
       ...names,
       ...unavailable,
       ...paths,

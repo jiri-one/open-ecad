@@ -140,6 +140,188 @@ void main() {
   setUpAll(ExportFonts.load);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  Finder results() => find.descendant(
+    of: find.byType(CommandPalette),
+    matching: find.byType(ListTile),
+  );
+
+  testWidgets('exact, prefix and ordered names precede reversed words', (
+    tester,
+  ) async {
+    const names = [
+      'Spínací tlačítko',
+      'Spínací tlačítko s aretací',
+      'Spínací zelené tlačítko',
+      'Tlačítko spínací',
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: buildEcadTheme(EcadAppearance.paper),
+        home: CommandPalette([
+          for (final name in names.reversed)
+            PaletteCommand(
+              l10n.symbols,
+              l10n.insertWithDetails(name),
+              () {},
+              item: name,
+            ),
+        ]),
+      ),
+    );
+    await _search(tester, 'SPINACI tlacitko');
+    expect(
+      tester.widgetList<ListTile>(results()).map((w) => (w.title as Text).data),
+      names.map(l10n.insertWithDetails),
+    );
+  });
+
+  for (final (query, kind) in [
+    ('spinaci tlacitko', DeviceKind.pushbuttonNo),
+    ('rozpinaci tlacitko', DeviceKind.pushbuttonNc),
+  ]) {
+    testWidgets('Enter picks the exact symbol for $query', (tester) async {
+      final app = await mountEditor(tester, _project());
+      await _open(tester);
+      await _search(tester, query);
+      final title = l10n.insertWithDetails(definitionFor(kind).label);
+      expect(
+        (tester.widget<ListTile>(results().first).title as Text).data,
+        title,
+      );
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(app.placingKind, kind);
+      expect(app.canUndo, isFalse);
+    });
+  }
+
+  testWidgets('kusovnik offers a new sheet before changing the current type', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, _project());
+    final original = app.project;
+    await _open(tester);
+    await _search(tester, 'kusovnik');
+    final label = SheetType.billOfMaterials.label;
+    expect(
+      (tester.widget<ListTile>(results().first).title as Text).data,
+      l10n.newSheetWithDetails(label),
+    );
+    expect(_item(l10n.currentSheetType(label)), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text(l10n.createSheet), findsOneWidget);
+    expect(app.project, same(original));
+  });
+
+  for (final lang in ['cs', 'en']) {
+    testWidgets(
+      'assistant motor suggestion opens a review before applying ($lang)',
+      (tester) async {
+        _language(lang);
+        final app = await mountEditor(tester, _project());
+        final before = app.project;
+        await _click(tester, findTooltip(l10n.showAssistant));
+        await _launch(
+          tester,
+          l10n.assistant,
+          l10n.addAMotorBranch,
+          query: lang == 'cs' ? 'motorovy vyvod' : 'motor branch',
+        );
+        expect(app.sidePanel, SidePanel.assistant);
+        expect(app.conversation.first.text, l10n.addAMotorBranch);
+        expect(app.showingProposal, isTrue, reason: app.status);
+        expect(app.project, same(before));
+        expect(app.canUndo, isFalse);
+        final apply = find.widgetWithText(FilledButton, l10n.applyChanges);
+        await tester.ensureVisible(apply);
+        await _click(tester, apply);
+        expect(app.sheet.devices, isNotEmpty);
+        expect(app.undoHistory, hasLength(1));
+      },
+    );
+  }
+
+  testWidgets(
+    'assistant suggestions can be found by terminal and validation keywords',
+    (tester) async {
+      final app = await mountEditor(tester, _project());
+      await _launch(
+        tester,
+        l10n.assistant,
+        l10n.validateProjectLabel,
+        query: 'kontrola projektu',
+      );
+      expect(app.diagnosticsVisible, isTrue);
+      await _launch(
+        tester,
+        l10n.assistant,
+        l10n.insertTerminalLabel,
+        query: 'svorka',
+      );
+      expect(app.showingProposal, isTrue);
+      expect(app.sheet.devices, isEmpty);
+      expect(app.canUndo, isFalse);
+      app.toggleProposalPreview();
+      await tester.pumpAndSettle();
+      await _open(tester);
+      await _search(tester, 'motorovy vyvod');
+      expect(
+        tester.widget<ListTile>(_item(l10n.addAMotorBranch)).enabled,
+        isFalse,
+      );
+      expect(
+        find.text(l10n.proposalReadyForReview).hitTestable(),
+        findsWidgets,
+      );
+    },
+  );
+
+  testWidgets('search aliases find sheet, symbol and property commands', (
+    tester,
+  ) async {
+    await mountEditor(tester, _project());
+    await _open(tester);
+    for (final word in ['najit', 'hledat', 'vyhledat']) {
+      await _search(tester, word);
+      for (final title in [
+        l10n.findSymbol,
+        l10n.findSheetOrType,
+        l10n.findProperties,
+      ]) {
+        expect(_item(title), findsOneWidget, reason: '$word - $title');
+      }
+    }
+    await _search(tester, 'vyhledat znacku');
+    await _click(tester, _item(l10n.findSymbol));
+    final input = tester.widget<TextField>(
+      find.byWidgetPredicate(
+        (w) => w is TextField && w.decoration?.hintText == l10n.findSymbol,
+      ),
+    );
+    expect(input.focusNode!.hasPrimaryFocus, isTrue);
+  });
+
+  testWidgets(
+    'commands that request an input keep focus after the palette closes',
+    (tester) async {
+      await mountEditor(tester, _project());
+      await _launch(tester, l10n.commandToolbar, l10n.showAssistant);
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        l10n.assistantInput,
+      );
+      await _launch(tester, l10n.sheets, l10n.findSheetOrType);
+      final input = tester.widget<TextField>(
+        find.byWidgetPredicate(
+          (w) =>
+              w is TextField && w.decoration?.hintText == l10n.findSheetOrType,
+        ),
+      );
+      expect(input.focusNode!.hasPrimaryFocus, isTrue);
+    },
+  );
+
   testWidgets('structure area command is discoverable in the sheet dialog', (
     tester,
   ) async {

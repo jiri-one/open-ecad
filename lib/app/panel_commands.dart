@@ -53,12 +53,14 @@ void addPanelCommands(
     l10n.findSheetOrType,
     () => open(ProjectTab.sheets, (p) => p.sheetSearch.requestFocus()),
     availability: c.projectPanelReason,
+    keywords: l10n.commandSearchKeywords,
   );
   add(
     l10n.symbols,
     l10n.findSymbol,
     () => open(ProjectTab.symbols, (p) => p.symbolSearch.requestFocus()),
     availability: c.projectPanelReason,
+    keywords: l10n.commandSearchKeywords,
   );
   for (final (aspect, label) in [
     (StructureAspect.function, l10n.functionDesignation),
@@ -308,10 +310,13 @@ void _devices(CommandCatalog c) {
     () => showDesignationProfile(context, app),
     Icons.settings_outlined,
   );
-  entry(
+  c.add(
+    l10n.devices,
     l10n.findProperties,
     () => showPropertySearch(context, app),
-    Icons.search,
+    icon: Icons.search,
+    reason: c.editable,
+    keywords: l10n.commandSearchKeywords,
   );
   entry(
     l10n.customProperties,

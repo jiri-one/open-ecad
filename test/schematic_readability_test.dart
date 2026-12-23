@@ -221,6 +221,24 @@ void main() {
     expect(_issues(_project([left])), isEmpty);
   });
 
+  test('outside wires without a number identify their endpoints', () {
+    final project = _project(
+      [],
+      devices: [
+        block('a', const Vec2(200, 8), PortSide.right),
+        block('b', const Vec2(500, 8), PortSide.left),
+      ],
+      frame: true,
+    );
+    final page = layoutDocument(project).pages.single;
+    expect(
+      page.diagnostics,
+      contains(
+        l10n.sheet(page.number, l10n.outsideUsableFrame('-a:port → -b:port')),
+      ),
+    );
+  });
+
   test('a manual overrun is reported without adjusting its position', () {
     final d = block(
       'a',
@@ -234,7 +252,7 @@ void main() {
       ReadabilityKind.clipped,
     ]);
     expect(page.diagnostics, [
-      l10n.objectsOutsideTheUsableFrameAreaCheck(1),
+      l10n.sheet(page.number, l10n.outsideUsableFrame('-a')),
       l10n.sheet(page.number, l10n.printOmission(l10n.printClipped('a'))),
     ]);
     expect(

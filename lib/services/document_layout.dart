@@ -136,10 +136,37 @@ class DocumentPage {
     }
   }
 
-  late final _outside =
-      readability
-          .where((issue) => issue.kind == ReadabilityKind.outside)
-          .length;
+  String _objectLabel(String id) {
+    final device = sheet.deviceById(id);
+    final layout = guides?.layout;
+    final graphic = device == null ? sheet.graphicById(id) : null;
+    final componentId =
+        device?.componentId ??
+        graphic?.cableId ??
+        layout?.placements.where((p) => p.id == id).firstOrNull?.componentId;
+    if (_resolver.components[componentId] case final component?) {
+      final name = _resolver.fullDesignation(
+        component,
+        functionId: device?.functionId,
+      );
+      if (name.isNotEmpty) return name;
+    }
+    final name =
+        _resolver.links[sheet.continuationById(id)?.linkId]?.label ??
+        schematic.wireNumbers[id]?.text ??
+        (layout?.id == id ? layout?.name : null) ??
+        layout?.rails.where((r) => r.id == id).firstOrNull?.name ??
+        graphic?.text.trim();
+    if (name != null && name.isNotEmpty) return name;
+    final wire = schematic.routes.keys.where((w) => w.id == id).firstOrNull;
+    if (wire != null) {
+      final from = _resolver.addresses.endpoint(wire.from);
+      final to = _resolver.addresses.endpoint(wire.to);
+      if (from != null && to != null) return '$from → $to';
+    }
+    return id;
+  }
+
   late final _prepared = _prepareFrame();
   PreparedFrameLayout get frame => _prepared.frame;
   String? get layoutError => _prepared.error?.call();
@@ -156,8 +183,19 @@ class DocumentPage {
         l10n.textExceedsTheFrameField(frame.overflowFieldIds.join(', ')),
       );
     }
-    if (_outside > 0) {
-      yield l10n.objectsOutsideTheUsableFrameAreaCheck(_outside);
+    const limit = 5;
+    var outside = 0;
+    for (final issue in readability) {
+      if (issue.kind != ReadabilityKind.outside) continue;
+      if (++outside <= limit) {
+        yield l10n.sheet(
+          number,
+          l10n.outsideUsableFrame(_objectLabel(issue.item)),
+        );
+      }
+    }
+    if (outside > limit) {
+      yield l10n.sheet(number, l10n.andMore(outside - limit));
     }
     for (final issue in readability) {
       if (issue.kind == ReadabilityKind.omitted && issue.removed ||

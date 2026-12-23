@@ -196,7 +196,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       l10n.commandsLabel,
       commandPalette,
       key: EditorCommand.commandPalette,
-      keywords: l10n.searchCommands,
+      keywords: '${l10n.searchCommands} ${l10n.commandSearchKeywords}',
       icon: Icons.search,
     );
     add(
@@ -205,6 +205,28 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       () => showHelpDialog(context, shortcuts: keyboardShortcuts.value),
       icon: Icons.help_outline,
     );
+
+    add(
+      l10n.sheets,
+      l10n.addSheet,
+      () => addSheet(null, guard),
+      item: l10n.addSheetLabel,
+      reason: c.editable,
+      icon: Icons.note_add_outlined,
+    );
+    for (final type in SheetType.values.where(
+      (t) => t != SheetType.nailboard,
+    )) {
+      add(
+        '${l10n.sheets} → ${l10n.addSheetLabel}',
+        l10n.newSheetWithDetails(type.label),
+        () => addSheet(type, guard),
+        item: type.label,
+        keywords: type == SheetType.billOfMaterials ? l10n.commandReports : '',
+        reason: c.editable,
+        icon: sheetTypeIcon(type),
+      );
+    }
 
     final actions = SheetActions(
       app,
@@ -246,27 +268,6 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
                 : '',
       );
     }
-    add(
-      l10n.sheets,
-      l10n.addSheet,
-      () => addSheet(null, guard),
-      item: l10n.addSheetLabel,
-      reason: c.editable,
-      icon: Icons.note_add_outlined,
-    );
-    for (final type in SheetType.values.where(
-      (t) => t != SheetType.nailboard,
-    )) {
-      add(
-        '${l10n.sheets} → ${l10n.addSheetLabel}',
-        l10n.newSheetWithDetails(type.label),
-        () => addSheet(type, guard),
-        item: type.label,
-        keywords: type == SheetType.billOfMaterials ? l10n.commandReports : '',
-        reason: c.editable,
-        icon: sheetTypeIcon(type),
-      );
-    }
 
     add(
       l10n.commandToolbar,
@@ -291,6 +292,32 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       keywords: l10n.enterAssistantCommand,
       key: EditorCommand.focusAssistant,
     );
+    for (final suggestion in AssistantSuggestion.values) {
+      add(
+        l10n.assistant,
+        suggestion.title,
+        () {
+          _showAssistant();
+          suggestion.run(app);
+        },
+        icon: suggestion.icon,
+        availability: c.inspectorReason,
+        reason:
+            c.openSheet ??
+            c.editable ??
+            (app.busy ? l10n.commandBusy : null) ??
+            (app.mcpProposal != null ? l10n.mcpReviewFirst : null) ??
+            (app.proposalIsCurrent ? l10n.proposalReadyForReview : null) ??
+            (suggestion == AssistantSuggestion.validation
+                ? null
+                : c.electrical),
+        keywords: switch (suggestion) {
+          AssistantSuggestion.motor => l10n.motorBranch,
+          AssistantSuggestion.terminal => l10n.terminal,
+          AssistantSuggestion.validation => l10n.projectValidation,
+        },
+      );
+    }
     add(
       l10n.assistant,
       l10n.aiConnectionSettings,

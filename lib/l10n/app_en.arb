@@ -1049,6 +1049,7 @@
   "commandLocked": "The sheet is locked.",
   "commandUnlocked": "The sheet is unlocked.",
   "commandLockKeywords": "lock unlock locking",
+  "commandSearchKeywords": "search find look up",
   "commandDrawing": "Open a drawing sheet.",
   "commandReport": "Open a report sheet.",
   "commandReports": "Reports",
@@ -1601,11 +1602,11 @@
       }
     }
   },
-  "objectsOutsideTheUsableFrameAreaCheck": "Objects outside the usable frame area: {length}. Check for overlap with the drawing.",
-  "@objectsOutsideTheUsableFrameAreaCheck": {
+  "outsideUsableFrame": "{item} is outside the usable frame area.",
+  "@outsideUsableFrame": {
     "placeholders": {
-      "length": {
-        "type": "Object"
+      "item": {
+        "type": "String"
       }
     }
   },

@@ -9,6 +9,32 @@ import 'inventory.dart';
 import 'linked_blocks.dart';
 import 'mcp_dialog.dart';
 
+enum AssistantSuggestion {
+  motor,
+  terminal,
+  validation;
+
+  String get title => switch (this) {
+    motor => l10n.addAMotorBranch,
+    terminal => l10n.insertTerminalLabel,
+    validation => l10n.validateProjectLabel,
+  };
+
+  String get detail => switch (this) {
+    motor => l10n.circuitBreakerContactorAndMotor,
+    terminal => l10n.deviceOnTheCurrentSheet,
+    validation => l10n.designationsAndElectricalConnections,
+  };
+
+  IconData get icon => switch (this) {
+    motor => Icons.account_tree_outlined,
+    terminal => Icons.add_box_outlined,
+    validation => Icons.fact_check_outlined,
+  };
+
+  void run(EditorController app) => app.sendPrompt(title);
+}
+
 class AssistantPanel extends StatefulWidget {
   const AssistantPanel({
     super.key,
@@ -137,24 +163,8 @@ class _AssistantPanelState extends State<AssistantPanel> {
                         ),
                       ),
                       const SizedBox(height: 12),
-                      _suggestion(
-                        context,
-                        l10n.addAMotorBranch,
-                        l10n.circuitBreakerContactorAndMotor,
-                        Icons.account_tree_outlined,
-                      ),
-                      _suggestion(
-                        context,
-                        l10n.insertTerminalLabel,
-                        l10n.deviceOnTheCurrentSheet,
-                        Icons.add_box_outlined,
-                      ),
-                      _suggestion(
-                        context,
-                        l10n.validateProjectLabel,
-                        l10n.designationsAndElectricalConnections,
-                        Icons.fact_check_outlined,
-                      ),
+                      for (final suggestion in AssistantSuggestion.values)
+                        _suggestion(context, suggestion),
                       const SizedBox(height: 16),
                       Container(
                         padding: const EdgeInsets.all(12),
@@ -334,35 +344,33 @@ class _AssistantPanelState extends State<AssistantPanel> {
     ),
   );
 
-  Widget _suggestion(
-    BuildContext context,
-    String title,
-    String detail,
-    IconData icon,
-  ) {
+  Widget _suggestion(BuildContext context, AssistantSuggestion suggestion) {
     final c = EcadColors.of(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: OutlinedButton(
-        onPressed: () => widget.controller.sendPrompt(title),
+        onPressed: () => suggestion.run(widget.controller),
         style: OutlinedButton.styleFrom(padding: const EdgeInsets.all(12)),
         child: Row(
           children: [
-            Icon(icon, size: 17),
+            Icon(suggestion.icon, size: 17),
             const SizedBox(width: 11),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    title,
+                    suggestion.title,
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
                   const SizedBox(height: 3),
-                  Text(detail, style: TextStyle(fontSize: 12, color: c.muted)),
+                  Text(
+                    suggestion.detail,
+                    style: TextStyle(fontSize: 12, color: c.muted),
+                  ),
                 ],
               ),
             ),

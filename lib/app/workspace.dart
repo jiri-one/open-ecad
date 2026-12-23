@@ -209,9 +209,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   SheetTab? _lastVisibleTab;
   final drawingCursor = DrawingCursorPreferences();
   final keyboardShortcuts = KeyboardShortcutPreferences();
+  final _workspaceFocus = FocusNode();
+  int? _focusedNavigation;
+  bool _covered = false;
+
   @override
   void initState() {
     super.initState();
+    FocusManager.instance.addLateKeyEventHandler(_onScopeKey);
     if (DesktopWindow.enabled) windowManager.addListener(this);
     drawingCursor.addListener(_preferencesChanged);
     drawingCursor.load().catchError((Object _) {});
@@ -231,6 +236,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   EditorController get app => workspace.active;
   @override
   void dispose() {
+    FocusManager.instance.removeLateKeyEventHandler(_onScopeKey);
+    _workspaceFocus.dispose();
     _resizingPanels.dispose();
     if (DesktopWindow.enabled) windowManager.removeListener(this);
     drawingCursor.removeListener(_preferencesChanged);
@@ -335,10 +342,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (twice && workspace.activeTab == tab) renameSheet();
   }
 
-  void focusAssistant() {
-    _continuationNavigationRequest++;
+  void _showAssistant() {
     setState(() => showAssistant = true);
     app.setPanel(SidePanel.assistant);
+  }
+
+  void focusAssistant() {
+    _continuationNavigationRequest++;
+    _showAssistant();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) promptFocus.requestFocus();
     });
@@ -950,6 +961,15 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
+  KeyEventResult _onScopeKey(KeyEvent event) {
+    final focus = FocusManager.instance.primaryFocus;
+    if (focus is! FocusScopeNode ||
+        !_workspaceFocus.ancestors.contains(focus)) {
+      return KeyEventResult.ignored;
+    }
+    return _onKey(focus, event);
+  }
+
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
     final shortcuts = keyboardShortcuts.value;
@@ -1087,9 +1107,38 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
+  void _restoreDrawingFocus() {
+    if (ModalRoute.isCurrentOf(context) == false) {
+      _covered = true;
+      return;
+    }
+    final navigation = workspace.navigationGeneration;
+    final changedSheet = _focusedNavigation != navigation;
+    if (!changedSheet && !_covered) return;
+    _focusedNavigation = navigation;
+    _covered = false;
+    // The new sheet's canvas attaches during this frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          workspace.navigationGeneration != navigation ||
+          ModalRoute.isCurrentOf(context) == false) {
+        return;
+      }
+      if (_editingText) return;
+      if (!changedSheet &&
+          _workspaceFocus.hasFocus &&
+          !_workspaceFocus.hasPrimaryFocus) {
+        return;
+      }
+      workspace.activeOrNull?.viewport.focus(fallback: _workspaceFocus);
+    });
+  }
+
   Widget _buildWorkspace(EcadColors c) {
+    _restoreDrawingFocus();
     if (workspace.activeOrNull == null) {
       return Focus(
+        focusNode: _workspaceFocus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: Scaffold(
@@ -1154,6 +1203,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     return Listener(
       onPointerDown: (_) => _continuationNavigationRequest++,
       child: Focus(
+        focusNode: _workspaceFocus,
         autofocus: true,
         onKeyEvent: _onKey,
         child: Scaffold(
@@ -1861,8 +1911,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             if (showAssistant && app.sidePanel == SidePanel.assistant) {
               setState(() => showAssistant = false);
             } else {
-              setState(() => showAssistant = true);
-              app.setPanel(SidePanel.assistant);
+              _showAssistant();
             }
           }, selected: showAssistant && app.sidePanel == SidePanel.assistant),
           _settingsMenu(),

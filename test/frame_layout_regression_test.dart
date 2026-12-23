@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:open_ecad/editor/layout_diagnostics.dart';
+import 'package:open_ecad/widgets/export_dialog.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/document_layout.dart';
@@ -80,6 +83,81 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(ExportFonts.load);
 
+  for (final language in ['cs', 'en']) {
+    testWidgets(
+      'export warning identifies the sheet and component ($language)',
+      (tester) async {
+        final previous = Languages.current;
+        addTearDown(() => Languages.current = previous);
+        Languages.current = language;
+        final project = _schematic(nearEdge: true, reference: true);
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: ExportDialog(
+                project: project,
+                current: project.pages.first,
+                pdf: true,
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final warning = find.byType(LayoutDiagnostics);
+        await tester.ensureVisible(warning);
+        await tester.tap(warning);
+        await tester.pumpAndSettle();
+        expect(find.text(l10n.layoutWarnings), findsOneWidget);
+        expect(
+          find.textContaining(
+            language == 'cs' ? 'List 1: -P1' : 'Sheet 1: -P1',
+          ),
+          findsOneWidget,
+        );
+      },
+    );
+  }
+
+  test('outside warnings name up to five objects separately on each sheet', () {
+    final parts = [
+      for (var i = 0; i < 14; i++)
+        createBuiltinComponent(
+          componentId: 'part$i',
+          deviceId: 'symbol$i',
+          kind: DeviceKind.breaker,
+          designation: '-Q${i + 1}',
+          position: Vec2(10.0 + i % 7, 80 + (i % 7) * 90.0),
+        ),
+    ];
+    final project = EcadProject(
+      id: 'outside',
+      name: 'Outside',
+      components: [for (final part in parts) part.component],
+      pages: [
+        for (var n = 0; n < 2; n++)
+          Sheet(
+            id: 's$n',
+            name: 'Sheet $n',
+            number: '0${n + 1}',
+            devices: [
+              for (final part in parts.skip(n * 7).take(7)) part.device,
+            ],
+          ),
+      ],
+    );
+    for (final (n, page) in layoutDocument(project).pages.indexed) {
+      final names = [
+        for (var i = 1; i <= 7; i++)
+          l10n.sheet(page.number, l10n.outsideUsableFrame('-Q${n * 7 + i}')),
+      ];
+      expect(page.layoutMessages.where(names.contains), names.take(5));
+      expect(
+        page.layoutMessages,
+        contains(l10n.sheet(page.number, l10n.andMore(2))),
+      );
+    }
+  });
+
   test(
     'diagnostics include manually anchored cross references beyond the frame',
     () {
@@ -145,7 +223,9 @@ void main() {
     addTearDown(() => Languages.current = previous);
     for (final language in ['cs', 'en', 'cs']) {
       Languages.current = language;
-      expect(page.diagnostics, [l10n.objectsOutsideTheUsableFrameAreaCheck(1)]);
+      expect(page.diagnostics, [
+        l10n.sheet(page.number, l10n.outsideUsableFrame('-P1')),
+      ]);
       expect(layoutDocument(project).pages.single, same(page));
     }
     expect(layoutDocument(_schematic()).pages.single.diagnostics, isEmpty);
@@ -198,7 +278,7 @@ void main() {
         expect(layoutDocument(at(edge - 35)).pages.single.diagnostics, isEmpty);
         expect(
           layoutDocument(at(edge - 35, manual: true)).pages.single.diagnostics,
-          isNotEmpty,
+          contains(l10n.sheet('1', l10n.outsideUsableFrame('Continuation'))),
         );
         expect(
           layoutDocument(at(edge + 1)).pages.single.diagnostics,

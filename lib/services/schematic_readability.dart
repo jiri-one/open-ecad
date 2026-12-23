@@ -71,7 +71,7 @@ class ReadabilityIssue {
           : l10n.labelOnLine(item, other!),
     ReadabilityKind.symbol => l10n.labelOnSymbol(item, other!),
     ReadabilityKind.titleBlock => l10n.labelInTitleBlock(item),
-    ReadabilityKind.outside => l10n.objectsOutsideTheUsableFrameAreaCheck(1),
+    ReadabilityKind.outside => l10n.outsideUsableFrame(item),
     ReadabilityKind.small => l10n.labelTooSmall(item, _sizeLabel),
     ReadabilityKind.belowFloor => l10n.labelBelowFloor(item, _sizeLabel),
   };

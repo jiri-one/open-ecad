@@ -3,8 +3,10 @@
 // openecraft-canvas/src/editor/tests.rs. See THIRD_PARTY_NOTICES.md.
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:open_ecad/app/command_palette.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart';
@@ -50,12 +52,169 @@ Future<EditorController> mount(
   addTearDown(app.dispose);
   await tester.pumpWidget(OpenEcadApp(controller: app));
   await tester.pumpAndSettle();
-  app.viewport.focus();
-  await tester.pump();
   return app;
 }
 
+Future<void> _ctrl(WidgetTester tester, LogicalKeyboardKey key) async {
+  await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+  await tester.sendKeyEvent(key);
+  await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+  await tester.pumpAndSettle();
+}
+
 void main() {
+  testWidgets('switching sheet after a symbol search keeps keyboard commands', (
+    tester,
+  ) async {
+    final app = await mount(tester, const KeyboardShortcuts.defaults());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    workspace.openSheet(app, 'second');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(Tab, l10n.symbols));
+    await tester.pumpAndSettle();
+    final search = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == l10n.findSymbol,
+    );
+    await tester.enterText(search, 'potencial');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byType(SchematicCanvas),
+      kind: PointerDeviceKind.mouse,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('1 First'), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(app.activeSheetId, 'first');
+    final focus = FocusManager.instance.primaryFocus;
+    await _ctrl(tester, LogicalKeyboardKey.keyK);
+    expect(
+      find.byType(CommandPalette),
+      findsOneWidget,
+      reason: focus.toString(),
+    );
+    expect(focus?.debugLabel, l10n.schematicCanvas);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    expect(app.mode, CanvasMode.wire);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(app.mode, CanvasMode.select);
+    app.select({'symbol'});
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyR);
+    await tester.pumpAndSettle();
+    expect(app.undoHistory, hasLength(1));
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pumpAndSettle();
+    expect(app.sheet.devices, isEmpty);
+  });
+
+  testWidgets(
+    'opening and closing a second project focuses the active drawing',
+    (tester) async {
+      final app = await mount(tester, const KeyboardShortcuts.defaults());
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      final other = EditorController(
+        initialProject: app.project.copyWith(name: 'Other'),
+        autosaveEnabled: false,
+      );
+      final original = FocusManager.instance.primaryFocus;
+      expect(original?.debugLabel, l10n.schematicCanvas);
+      workspace.add(other);
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, isNot(same(original)));
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        l10n.schematicCanvas,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      expect(other.mode, CanvasMode.wire);
+      expect(app.mode, CanvasMode.select);
+      expect(
+        await workspace.closeDocument(other, discardChanges: true),
+        isTrue,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        l10n.schematicCanvas,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      expect(app.mode, CanvasMode.wire);
+    },
+  );
+
+  testWidgets(
+    'closing the settings dialog restores the drawing without an extra click',
+    (tester) async {
+      final app = await mount(tester, const KeyboardShortcuts.defaults());
+      FocusManager.instance.primaryFocus!.unfocus();
+      await tester.pumpAndSettle();
+      await tester.tap(findTooltip(l10n.applicationSettings));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.keyboardShortcuts));
+      await tester.pumpAndSettle();
+      await _ctrl(tester, LogicalKeyboardKey.keyK);
+      expect(find.byType(CommandPalette), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, l10n.cancel));
+      await tester.pumpAndSettle();
+      expect(
+        FocusManager.instance.primaryFocus?.debugLabel,
+        l10n.schematicCanvas,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+      expect(app.mode, CanvasMode.wire);
+      await _ctrl(tester, LogicalKeyboardKey.keyK);
+      expect(find.byType(CommandPalette), findsOneWidget);
+    },
+  );
+
+  testWidgets('workspace shortcuts work from the route and root focus scopes', (
+    tester,
+  ) async {
+    final app = await mount(tester, const KeyboardShortcuts.defaults());
+    final manager = FocusManager.instance;
+    manager.primaryFocus!.unfocus();
+    await tester.pumpAndSettle();
+    expect(manager.primaryFocus, isA<FocusScopeNode>());
+    await _ctrl(tester, LogicalKeyboardKey.keyK);
+    expect(find.byType(CommandPalette), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    app.setPanel(SidePanel.properties);
+    manager.rootScope.requestScopeFocus();
+    await tester.pump();
+    expect(manager.primaryFocus, manager.rootScope);
+    await _ctrl(tester, LogicalKeyboardKey.keyL);
+    expect(app.sidePanel, SidePanel.assistant);
+  });
+
+  testWidgets('sheet changes do not steal an active text editor', (
+    tester,
+  ) async {
+    final app = await mount(tester, const KeyboardShortcuts.defaults());
+    final search = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.hintText == l10n.findSheetOrType,
+    );
+    await tester.enterText(search, 'First');
+    final field = tester.widget<TextField>(search);
+    app.setSheet('second');
+    await tester.pumpAndSettle();
+    expect(field.focusNode!.hasPrimaryFocus, isTrue);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyW);
+    expect(app.mode, CanvasMode.select);
+    await _ctrl(tester, LogicalKeyboardKey.keyK);
+    expect(find.byType(CommandPalette), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(field.focusNode!.hasPrimaryFocus, isTrue);
+  });
+
   for (final language in ['cs', 'en']) {
     testWidgets(
       'active tool follows remapped keys and the next designation ($language)',

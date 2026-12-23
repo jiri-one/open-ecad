@@ -332,7 +332,8 @@ class SchematicViewportController extends ChangeNotifier {
   Vec2? get continuationFocus => _canvas?._continuationFocus;
   Vec2? get deviceFocus => _canvas?._deviceFocus;
   Vec2? get pastePosition => _canvas?._pastePosition;
-  void focus() => _canvas?._focus.requestFocus();
+  void focus({FocusNode? fallback}) =>
+      (_canvas?._focus ?? fallback)?.requestFocus();
   bool get acceptsPoints => _canvas?._acceptsPoints ?? false;
   bool get canChooseOverlap => _canvas?._canChooseOverlap ?? false;
   void chooseOverlap() => _canvas?._chooseOverlap();
