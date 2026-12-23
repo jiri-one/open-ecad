@@ -268,6 +268,29 @@ void main() {
   );
 
   testWidgets(
+    'inventory keeps the mounting plate for a DIN rail outside the only view',
+    (tester) async {
+      final base = cabinetProject(rails: [benchRail()], stockMm: 240);
+      final sheet = base.pages.first;
+      final project = base.copyWith(
+        pages: [
+          sheet.copyWith(
+            mountingView: sheet.mountingView!.copyWith(
+              originMm: const Vec2(0, 120),
+            ),
+          ),
+        ],
+      );
+      await mount(tester, project: project, sheetId: sheet.id);
+      await tester.tap(find.widgetWithText(Tab, l10n.devices));
+      await tester.pumpAndSettle();
+      final stock = tester.widget<Text>(find.textContaining('Test profile'));
+      expect(stock.data, contains('Test plate (${l10n.inventoryMounting})'));
+      expect(stock.data, isNot(contains(l10n.inventoryBomOnly)));
+    },
+  );
+
+  testWidgets(
     'a component report offers a choice without inventing a PDF destination',
     (tester) async {
       final app = await mount(

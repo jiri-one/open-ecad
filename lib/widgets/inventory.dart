@@ -58,7 +58,11 @@ double? dimension(String value) {
   return number;
 }
 
-String _componentSubtitle(ComponentRow row, ProjectResolver resolver) {
+String _componentSubtitle(
+  ComponentRow row,
+  ProjectResolver resolver,
+  Set<String>? supportLayouts,
+) {
   final component = row.component;
   final article = row.article?.name ?? l10n.missingArticle;
   if (component.cable case final cable?) {
@@ -66,15 +70,15 @@ String _componentSubtitle(ComponentRow row, ProjectResolver resolver) {
   }
 
   final drawings = row.occurrences.map((o) => o.sheetId).toSet();
+  String compact(Iterable<String> names) =>
+      [...names.take(3), if (names.length > 3) '…'].join(', ');
+
   String sheets(Iterable<String> ids) {
     if (ids.length == 1) {
       final sheet = resolver.sheets[ids.single]!;
       return '${fullPageDesignation(sheet)} ${sheet.name}'.trim();
     }
-    return [
-      for (final id in ids.take(3)) fullPageDesignation(resolver.sheets[id]!),
-      if (ids.length > 3) '…',
-    ].join(', ');
+    return compact(ids.map((id) => fullPageDesignation(resolver.sheets[id]!)));
   }
 
   final summary = [
@@ -96,6 +100,8 @@ String _componentSubtitle(ComponentRow row, ProjectResolver resolver) {
       '${sheets(row.mountingSheetIds)} (${l10n.inventoryMounting})'
     else if (row.layoutId case final id?)
       '${resolver.layouts[id]!.name} (${l10n.inventoryMounting})'
+    else if (supportLayouts != null)
+      '${compact(supportLayouts)} (${l10n.inventoryMounting})'
     else if (drawings.isEmpty && !component.auxiliaryOnly)
       l10n.inventoryBomOnly,
     if (component.designationProtected) l10n.inventoryProtected,
@@ -172,6 +178,12 @@ class _InventoryPanelState extends State<InventoryPanel> {
     if (widget.articles) return _articles(app);
     final bom = app.bom;
     final resolver = app.resolver;
+    final supportLayouts = <String, Set<String>>{};
+    for (final layout in resolver.layouts.values) {
+      for (final id in layout.supportIds) {
+        (supportLayouts[id] ??= {}).add(layout.name);
+      }
+    }
     final needle = foldForSearch(query);
     bool matches(String text) => foldForSearch(text).contains(needle);
     return Column(
@@ -337,7 +349,13 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               ? row.article?.name ?? l10n.undesignatedMaterial
                               : resolver.fullDesignation(row.component),
                         ),
-                        subtitle: Text(_componentSubtitle(row, resolver)),
+                        subtitle: Text(
+                          _componentSubtitle(
+                            row,
+                            resolver,
+                            supportLayouts[row.component.id],
+                          ),
+                        ),
                         onTap:
                             () => editComponent(
                               context,
