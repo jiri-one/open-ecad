@@ -22,6 +22,7 @@ import '../services/ecad_services.dart';
 import '../services/project_import.dart';
 import '../services/project_storage.dart' show WorkingCopyGuard;
 import 'theme.dart';
+import 'property_draft.dart';
 
 enum SelectionArrangement {
   left,
@@ -389,6 +390,16 @@ class EditorController extends ChangeNotifier {
   EcadProject? get proposalPreview => _proposalPreview;
   bool showingProposal = false;
   bool _applyingProposal = false;
+  final propertyDrafts = <PropertyDraft>{};
+  Iterable<PropertyDraft> get pendingProperties =>
+      propertyDrafts.where((draft) => draft.changed);
+
+  void _clearPropertyDrafts() {
+    for (final draft in propertyDrafts.toList()) {
+      draft.discard();
+    }
+  }
+
   String assistantDraft = '';
   final List<ConversationEntry> conversation = [];
   late final LiveFindings findings;
@@ -659,10 +670,15 @@ class EditorController extends ChangeNotifier {
     );
   }
 
+  VoidCallback? onRevealCurrentSheet;
+
   void setSheet(String id, {bool fitViewport = true, bool recordView = true}) {
     if (project.sheetById(id) == null) return;
     cancelClipboardPreview();
-    if (activeSheetId == id) return;
+    if (activeSheetId == id) {
+      onRevealCurrentSheet?.call();
+      return;
+    }
     if (recordView) viewport.leaveSheet(activeSheetId);
     viewport.cancelGesture();
     if (busy) {
@@ -3152,6 +3168,7 @@ class EditorController extends ChangeNotifier {
     placingContinuationLabel = '';
     _proposalPreview = null;
     showingProposal = false;
+    _clearPropertyDrafts();
     assistantDraft = '';
     conversation.clear();
     findings.update(project, reset: true);
@@ -3638,6 +3655,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _clearPropertyDrafts();
     _detachMcp();
     _saveGuard.dispose();
     _session.dispose();

@@ -1,7 +1,9 @@
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import '../app/workspace_controller.dart';
 import 'article_details.dart';
 import 'article_search.dart';
 import 'cable_fields.dart';
@@ -59,8 +61,14 @@ double? dimension(String value) {
 }
 
 class InventoryPanel extends StatefulWidget {
-  const InventoryPanel({super.key, required this.app, this.articles = false});
+  const InventoryPanel({
+    super.key,
+    required this.app,
+    this.workspace,
+    this.articles = false,
+  });
   final EditorController app;
+  final WorkspaceController? workspace;
   final bool articles;
   @override
   State<InventoryPanel> createState() => _InventoryPanelState();
@@ -302,7 +310,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               app,
                               component: row.component,
                             ),
-                        trailing: PopupMenuButton<String>(
+                        trailing: ProjectMenuButton<String>(
+                          controller: app,
+                          workspace: widget.workspace,
+                          target: row.component.id,
                           onSelected: (v) {
                             if (v == 'article') {
                               replaceArticle(context, app, row.component);
@@ -723,7 +734,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   title: Text(article.name),
                   subtitle: Text(details.join(' · ')),
                   onTap: () => editArticle(context, app, article: article),
-                  trailing: PopupMenuButton<String>(
+                  trailing: ProjectMenuButton<String>(
+                    controller: app,
+                    workspace: widget.workspace,
+                    target: article.id,
                     onSelected: (v) {
                       if (v == 'copy') {
                         editArticle(

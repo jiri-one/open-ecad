@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
+import '../widgets/project_menu.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List;
@@ -1759,14 +1760,18 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return;
     }
     final scene = _scene;
+    final owner = widget.documentIdentity;
     final selection = widget.selectedIds;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<Object>(
+    final action = await showProjectMenu<Object>(
       context: context,
-      position: RelativeRect.fromSize(
-        overlay.globalToLocal(event.globalPosition) & Size.zero,
-        overlay.size,
-      ),
+      globalPosition: event.globalPosition,
+      isCurrent:
+          () =>
+              identical(owner, widget.documentIdentity) &&
+              scene == _scene &&
+              !widget.readOnly &&
+              mode == widget.mode &&
+              setEquals(selection, widget.selectedIds),
       items: [
         if (manual)
           PopupMenuItem(value: 'manual', child: Text(l10n.makeWireManual)),
@@ -1810,13 +1815,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         ],
       ],
     );
-    if (!mounted ||
-        scene != _scene ||
-        widget.readOnly ||
-        mode != widget.mode ||
-        !setEquals(selection, widget.selectedIds)) {
-      return;
-    }
+    if (!mounted || action == null) return;
     if (action == 'manual' && wire != null) {
       widget.onMakeWireManual?.call(source!, wire);
     } else if (action == 'straighten' && straighten != null) {
@@ -2225,6 +2224,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     required Offset? at,
   }) async {
     final scene = _scene;
+    final owner = widget.documentIdentity;
     final mode = widget.mode;
     final original = {...widget.selectedIds};
     if (at != null && choices.where((t) => t.route != null).length > 1) {
@@ -2236,13 +2236,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                 : l10n.severalWiresMeetHereSelectTheWire,
       );
     }
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final id = await showMenu<String>(
+    final id = await showProjectMenu<String>(
       context: context,
-      position: RelativeRect.fromSize(
-        overlay.globalToLocal(global) & Size.zero,
-        overlay.size,
-      ),
+      globalPosition: global,
+      isCurrent:
+          () =>
+              identical(owner, widget.documentIdentity) &&
+              scene == _scene &&
+              mode == widget.mode &&
+              setEquals(original, widget.selectedIds),
       items: [
         for (final item in choices)
           PopupMenuItem(
@@ -2256,13 +2258,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           ),
       ],
     );
-    if (!mounted ||
-        id == null ||
-        scene != _scene ||
-        mode != widget.mode ||
-        !setEquals(original, widget.selectedIds)) {
-      return;
-    }
+    if (!mounted || id == null) return;
     final selection = extend ? original : <String>{};
     if (!selection.remove(id)) selection.add(id);
     widget.onSelectionChanged(selection);

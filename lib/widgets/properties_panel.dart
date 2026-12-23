@@ -4,6 +4,7 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import '../app/property_draft.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../services/wire_hover_info.dart';
 import '../app/theme.dart';
@@ -624,62 +625,32 @@ class _DeviceInspector extends StatefulWidget {
   State<_DeviceInspector> createState() => _DeviceInspectorState();
 }
 
-mixin _CoordinateFields<T extends StatefulWidget> on State<T> {
-  final _saved = <TextEditingController, double?>{};
-  String? _language;
+class _DeviceDraft extends PositionDraft {
+  _DeviceDraft(EditorController app, String sheetId, this.device)
+    : component = app.componentFor(device),
+      automaticImage = app.resolver.automaticImageFor(device),
+      super(app, sheetId, device.id);
 
-  TextEditingController coordinate(double? value) {
-    final controller = TextEditingController(text: decimal(value));
-    _saved[controller] = value;
-    return controller;
-  }
-
-  bool coordinateUnchanged(TextEditingController field) {
-    final value = _saved[field];
-    return value == null
-        ? field.text.isEmpty
-        : double.tryParse(field.text.replaceAll(',', '.')) == value;
-  }
-
+  final Device device;
+  final Component component;
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final previous = _language;
-    _language = Localizations.localeOf(context).languageCode;
-    if (previous == null || previous == _language) return;
-    for (final MapEntry(key: field, :value) in _saved.entries) {
-      if (field.text == localDecimal(value?.toString() ?? '', previous)) {
-        field.text = decimal(value);
-      }
-    }
-  }
+  bool get current =>
+      identical(app.project.sheetById(sheetId)?.deviceById(objectId), device) &&
+      identical(app.project.componentById(component.id), component) &&
+      app.resolver.automaticImageFor(device) == automaticImage;
 
-  @override
-  void dispose() {
-    for (final field in _saved.keys) {
-      field.dispose();
-    }
-    super.dispose();
-  }
-}
-
-class _DeviceInspectorState extends State<_DeviceInspector>
-    with _CoordinateFields {
-  late final component = guard.app.componentFor(widget.device);
-  late final guard = FrameEditGuard(widget.controller, sheetId: widget.sheetId);
-  late int level =
-      component.electrical!.functionById(widget.device.functionId)!.level;
+  late int level = component.electrical!.functionById(device.functionId)!.level;
   late final initialDesignation =
       component.reference?.localDesignation ??
       component.terminal?.number ??
-      component.designation;
+      component.designation ??
+      '';
   late final designation = TextEditingController(text: initialDesignation);
   late final description = TextEditingController(text: component.description);
-  late ContactImageSettings? image = widget.device.labels.contactImage;
-  late final imageX = coordinate(widget.device.labels.imageAnchor?.x);
-  late final imageY = coordinate(widget.device.labels.imageAnchor?.y);
-  bool get automaticImage =>
-      widget.controller.resolver.automaticImageFor(widget.device);
+  late ContactImageSettings? image = device.labels.contactImage;
+  late final imageX = coordinate(device.labels.imageAnchor?.x);
+  late final imageY = coordinate(device.labels.imageAnchor?.y);
+  final bool automaticImage;
   bool get manualImage => imageX.text.isNotEmpty || imageY.text.isNotEmpty;
 
   void resetImagePosition() {
@@ -687,13 +658,20 @@ class _DeviceInspectorState extends State<_DeviceInspector>
     imageY.clear();
   }
 
-  late bool hideStripLabel = switch (widget.device.symbol) {
+  late bool hideStripLabel = switch (device.symbol) {
     TerminalSymbolSpec s => s.hideStripLabel,
     _ => false,
   };
-  late final x = coordinate(widget.device.position.x);
-  late final y = coordinate(widget.device.position.y);
-  LocalizedText? error;
+  late final x = coordinate(device.position.x);
+  late final y = coordinate(device.position.y);
+
+  @override
+  void resetFields() {
+    super.resetFields();
+    designation.text = initialDesignation;
+    description.text = component.description;
+  }
+
   @override
   void dispose() {
     designation.dispose();
@@ -701,67 +679,97 @@ class _DeviceInspectorState extends State<_DeviceInspector>
     super.dispose();
   }
 
-  void save() {
-    if (!guard.current) {
-      setState(() => error = () => FrameEditGuard.staleMessage);
-      return;
-    }
-    try {
-      final labels = widget.device.labels;
-      final next = widget.device.copyWith(
-        labels:
-            image == null && !automaticImage
-                ? labels.copyWith(contactImage: null)
-                : labels.positionImage(
-                  image,
-                  manualImage
-                      ? Vec2(
-                        parseDecimal(imageX.text),
-                        parseDecimal(imageY.text),
-                      )
-                      : null,
-                ),
-        symbol: switch (widget.device.symbol) {
-          TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
-          _ => null,
-        },
-        position: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
-      );
-      final current =
-          component.terminal == null
-              ? component
-              : component.withTerminalLevel(widget.device.functionId, level);
-      final ok = widget.controller.confirmBlockEdit(
-        [
-          UpdateComponent(
-            current.copyWith(
-              designation:
-                  component.reference == null && component.terminal == null
-                      ? designation.text.trim()
-                      : component.legacyDesignation,
-              reference: component.reference?.copyWith(
-                localDesignation: designation.text,
+  @override
+  bool get changed {
+    final saved = device.labels.contactImage;
+    final function = component.electrical!.functionById(device.functionId)!;
+    return designation.text != initialDesignation ||
+        level != function.level ||
+        image?.form != saved?.form ||
+        image?.place != saved?.place ||
+        (image != null || automaticImage) &&
+            (!coordinateUnchanged(imageX) || !coordinateUnchanged(imageY)) ||
+        description.text != component.description ||
+        !coordinateUnchanged(x) ||
+        !coordinateUnchanged(y) ||
+        device.symbol is TerminalSymbolSpec &&
+            hideStripLabel !=
+                (device.symbol as TerminalSymbolSpec).hideStripLabel;
+  }
+
+  @override
+  bool commit() {
+    final labels = device.labels;
+    final next = device.copyWith(
+      labels:
+          image == null && !automaticImage
+              ? labels.copyWith(contactImage: null)
+              : labels.positionImage(
+                image,
+                manualImage
+                    ? Vec2(parseDecimal(imageX.text), parseDecimal(imageY.text))
+                    : null,
               ),
-              terminal: component.terminal?.copyWith(
-                number: designation.text.trim(),
-              ),
-              description: description.text.trim(),
+      symbol: switch (device.symbol) {
+        TerminalSymbolSpec s => s.copyWith(hideStripLabel: hideStripLabel),
+        _ => null,
+      },
+      position: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
+    );
+    final updated =
+        component.terminal == null
+            ? component
+            : component.withTerminalLevel(device.functionId, level);
+    return app.confirmBlockEdit(
+      [
+        UpdateComponent(
+          updated.copyWith(
+            designation:
+                component.reference == null && component.terminal == null
+                    ? designation.text.trim()
+                    : component.legacyDesignation,
+            reference: component.reference?.copyWith(
+              localDesignation: designation.text,
             ),
+            terminal: component.terminal?.copyWith(
+              number: designation.text.trim(),
+            ),
+            description: description.text.trim(),
           ),
-          UpdateDevice(widget.sheetId, next),
-        ],
-        () => l10n.propertiesUpdated,
-        expectedRevision: guard.project.revision,
-      );
-      if (!ok) setState(() => error = widget.controller.statusText);
-    } catch (e) {
-      setState(() => error = () => errorText(e));
-    }
+        ),
+        UpdateDevice(sheetId, next),
+      ],
+      () => l10n.propertiesUpdated,
+      expectedRevision: app.project.revision,
+      afterReviewed: discard,
+    );
+  }
+}
+
+class _DeviceInspectorState extends State<_DeviceInspector> {
+  late final draft = PropertyDraft.attach(
+    widget.controller,
+    widget.sheetId,
+    widget.device.id,
+    () => _DeviceDraft(widget.controller, widget.sheetId, widget.device),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    draft.setLanguage(Localizations.localeOf(context).languageCode);
+  }
+
+  @override
+  void dispose() {
+    draft.detach();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final app = widget.controller, device = widget.device;
+    final component = draft.component;
     final function = component.electrical!.functionById(device.functionId)!;
     final resolver = app.resolver;
     final contacts = resolver.contactRows(device);
@@ -776,22 +784,8 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             )
             .firstOrNull;
     bool ready(LocalizedText message) {
-      final saved = device.labels.contactImage;
-      if (designation.text == initialDesignation &&
-          level == function.level &&
-          image?.form == saved?.form &&
-          image?.place == saved?.place &&
-          (image == null && !automaticImage ||
-              coordinateUnchanged(imageX) && coordinateUnchanged(imageY)) &&
-          description.text == component.description &&
-          coordinateUnchanged(x) &&
-          coordinateUnchanged(y) &&
-          (device.symbol is! TerminalSymbolSpec ||
-              hideStripLabel ==
-                  (device.symbol as TerminalSymbolSpec).hideStripLabel)) {
-        return true;
-      }
-      setState(() => error = message);
+      if (!draft.changed) return true;
+      setState(() => draft.error = message);
       return false;
     }
 
@@ -842,12 +836,12 @@ class _DeviceInspectorState extends State<_DeviceInspector>
         const SizedBox(height: 16),
         formField(
           component.terminal == null ? l10n.designation : l10n.terminalNumber,
-          designation,
+          draft.designation,
         ),
         if (component.terminal != null) ...[
           DropdownButtonFormField<int>(
             key: const ValueKey('terminal-level'),
-            initialValue: level,
+            initialValue: draft.level,
             decoration: InputDecoration(labelText: l10n.terminalLevelLabel),
             items: [
               for (var n = 1; n <= TerminalAssignment.maxLevel; n++)
@@ -860,7 +854,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                   child: Text(l10n.terminalLevelName(n)),
                 ),
             ],
-            onChanged: (n) => setState(() => level = n!),
+            onChanged: (n) => setState(() => draft.level = n!),
           ),
           if (device.symbol is TerminalSymbolSpec)
             CheckboxListTile(
@@ -868,8 +862,9 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               controlAffinity: ListTileControlAffinity.leading,
               title: Text(l10n.hideTerminalStripDesignation),
               subtitle: Text(l10n.forThisTerminalAtTheStartOf),
-              value: hideStripLabel,
-              onChanged: (value) => setState(() => hideStripLabel = value!),
+              value: draft.hideStripLabel,
+              onChanged:
+                  (value) => setState(() => draft.hideStripLabel = value!),
             ),
           if (app.activeSheetId == widget.sheetId)
             OutlinedButton(
@@ -898,11 +893,11 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             ),
         ],
         const SizedBox(height: 12),
-        formField(l10n.descriptionLabel, description),
+        formField(l10n.descriptionLabel, draft.description),
         const SizedBox(height: 12),
-        formField(l10n.xPosition, x),
+        formField(l10n.xPosition, draft.x),
         const SizedBox(height: 12),
-        formField(l10n.yPosition, y),
+        formField(l10n.yPosition, draft.y),
         OutlinedButton(
           onPressed:
               app.readOnly || app.showingProposal
@@ -920,19 +915,21 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             contentPadding: EdgeInsets.zero,
             controlAffinity: ListTileControlAffinity.leading,
             title: Text(
-              automaticImage ? l10n.customContactImage : l10n.contactImage,
+              draft.automaticImage
+                  ? l10n.customContactImage
+                  : l10n.contactImage,
             ),
-            value: image != null,
+            value: draft.image != null,
             onChanged:
                 (enabled) => setState(() {
-                  image =
+                  draft.image =
                       enabled!
                           ? device.labels.contactImage ??
                               const ContactImageSettings()
                           : null;
                 }),
           ),
-        if (image case final settings?) ...[
+        if (draft.image case final settings?) ...[
           DropdownButtonFormField<ContactImageForm>(
             key: const ValueKey('contact-image-form'),
             initialValue: settings.form,
@@ -949,7 +946,8 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               ),
             ],
             onChanged:
-                (form) => setState(() => image = settings.copyWith(form: form)),
+                (form) =>
+                    setState(() => draft.image = settings.copyWith(form: form)),
           ),
           CheckboxListTile(
             key: const ValueKey('contact-image-bottom'),
@@ -959,20 +957,21 @@ class _DeviceInspectorState extends State<_DeviceInspector>
             value: settings.place == ContactImagePlace.bottom,
             onChanged:
                 (bottom) => setState(() {
-                  image = settings.copyWith(
+                  draft.image = settings.copyWith(
                     place:
                         bottom!
                             ? ContactImagePlace.bottom
                             : ContactImagePlace.symbol,
                   );
-                  resetImagePosition();
+                  draft.resetImagePosition();
                 }),
           ),
         ],
-        if (image != null || automaticImage && contacts.isNotEmpty) ...[
+        if (draft.image != null ||
+            draft.automaticImage && contacts.isNotEmpty) ...[
           for (final (label, controller) in [
-            (l10n.contactImageOffsetX, imageX),
-            (l10n.contactImageOffsetY, imageY),
+            (l10n.contactImageOffsetX, draft.imageX),
+            (l10n.contactImageOffsetY, draft.imageY),
           ]) ...[
             const SizedBox(height: 12),
             formField(
@@ -982,15 +981,18 @@ class _DeviceInspectorState extends State<_DeviceInspector>
               onChanged: (_) => setState(() {}),
             ),
           ],
-          if (manualImage)
+          if (draft.manualImage)
             TextButton(
-              onPressed: () => setState(resetImagePosition),
+              onPressed: () => setState(draft.resetImagePosition),
               child: Text(l10n.contactImageReset),
             ),
         ],
-        if (error != null) Text(error!()),
+        if (draft.error case final message?) Text(message()),
         const SizedBox(height: 16),
-        FilledButton(onPressed: save, child: Text(l10n.applyProperties)),
+        FilledButton(
+          onPressed: () => setState(() => draft.apply()),
+          child: Text(l10n.applyProperties),
+        ),
         if (app.activeSheetId == widget.sheetId &&
             device.symbol is BuiltinSymbolSpec)
           ReplaceSymbolButton(
@@ -1012,7 +1014,7 @@ class _DeviceInspectorState extends State<_DeviceInspector>
                 widget.sheetId,
               );
               if (mounted && ok == false) {
-                setState(() => error = app.statusText);
+                setState(() => draft.error = app.statusText);
               }
             },
             child: Text(l10n.terminalDirections14),
@@ -1139,11 +1141,51 @@ class _MountingInspector extends StatefulWidget {
   State<_MountingInspector> createState() => _MountingInspectorState();
 }
 
-class _MountingInspectorState extends State<_MountingInspector>
-    with _CoordinateFields {
-  late final x = coordinate(widget.placement.centerMm.x);
-  late final y = coordinate(widget.placement.centerMm.y);
-  LocalizedText? error;
+class _MountingDraft extends PositionDraft {
+  _MountingDraft(EditorController app, this.placement)
+    : layoutId = app.activeLayout!.id,
+      super(app, app.activeSheetId, placement.id);
+
+  final String layoutId;
+  final MountingPlacement placement;
+  late final x = coordinate(placement.centerMm.x);
+  late final y = coordinate(placement.centerMm.y);
+
+  @override
+  bool get current =>
+      app.activeSheetId == sheetId &&
+      app.activeLayout?.id == layoutId &&
+      app.activeLayout!.placements.any((p) => identical(p, placement));
+  @override
+  bool get changed => !coordinateUnchanged(x) || !coordinateUnchanged(y);
+
+  @override
+  bool commit() => app.updatePlacement(
+    placement.copyWith(
+      centerMm: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
+    ),
+  );
+}
+
+class _MountingInspectorState extends State<_MountingInspector> {
+  late final draft = PropertyDraft.attach(
+    widget.controller,
+    widget.controller.activeSheetId,
+    widget.placement.id,
+    () => _MountingDraft(widget.controller, widget.placement),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    draft.setLanguage(Localizations.localeOf(context).languageCode);
+  }
+
+  @override
+  void dispose() {
+    draft.detach();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1165,24 +1207,12 @@ class _MountingInspectorState extends State<_MountingInspector>
           ),
         ),
         const SizedBox(height: 14),
-        formField(l10n.centreXMm, x),
+        formField(l10n.centreXMm, draft.x),
         const SizedBox(height: 14),
-        formField(l10n.centreYMm, y),
-        if (error != null) Text(error!()),
+        formField(l10n.centreYMm, draft.y),
+        if (draft.error case final message?) Text(message()),
         FilledButton(
-          onPressed: () {
-            try {
-              if (!app.updatePlacement(
-                p.copyWith(
-                  centerMm: Vec2(parseDecimal(x.text), parseDecimal(y.text)),
-                ),
-              )) {
-                setState(() => error = app.statusText);
-              }
-            } catch (e) {
-              setState(() => error = () => errorText(e));
-            }
-          },
+          onPressed: () => setState(() => draft.apply()),
           child: Text(l10n.applyPosition),
         ),
         OutlinedButton(

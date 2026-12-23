@@ -48,6 +48,7 @@ import '../widgets/assistant_panel.dart';
 import '../widgets/components.dart';
 import '../widgets/export_dialog.dart';
 import '../widgets/project_panel.dart';
+import '../widgets/project_menu.dart';
 import '../widgets/project_heading.dart';
 import '../widgets/workspace_panels.dart';
 import '../widgets/workspace_start.dart';
@@ -250,6 +251,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         app.reportLocalized(() => l10n.aFileOperationIsInProgressClose);
         return;
       }
+      for (final doc in documents) {
+        if (!await _resolveProperties(doc)) return;
+      }
       final saved = await Future.wait(
         documents.map((doc) => doc.flushWorkingCopy()),
       );
@@ -280,6 +284,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 workspace.documents.contains(doc) &&
                 doc.isDocumentCurrent(generations[doc]!) &&
                 !doc.ioBusy &&
+                doc.pendingProperties.isEmpty &&
                 (doc.changesSaved || identical(doc.project, discarded[doc])),
           );
       if (!ready()) return;
@@ -656,7 +661,66 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
+  Future<bool> _resolveProperties(EditorController doc) async {
+    for (final draft in doc.pendingProperties.toList()) {
+      if (!mounted || !workspace.documents.contains(doc)) return false;
+      final project = doc.project;
+      final sheet = project.sheetById(draft.sheetId);
+      workspace.openSheet(doc, sheet?.id ?? doc.activeSheetId);
+      if (sheet != null && draft.current) {
+        doc.select({draft.objectId});
+        doc.setPanel(SidePanel.properties);
+        setState(() => showAssistant = true);
+      }
+      final choice = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(l10n.unappliedProperties),
+              content: Text(
+                l10n.closeWithProperties(
+                  workspace.projectTitle(doc),
+                  sheet == null ? draft.sheetId : fullPageDesignation(sheet),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.cancel),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(l10n.discard),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.apply),
+                ),
+              ],
+            ),
+      );
+      if (!mounted || choice == null) return false;
+      if (workspace.activeOrNull != doc ||
+          !identical(doc.project, project) ||
+          !doc.propertyDrafts.contains(draft)) {
+        workspace.reportLocalized(() => l10n.staleProperties);
+        return false;
+      }
+      if (!choice) {
+        draft.discard();
+        doc.select({});
+      } else if (!draft.apply()) {
+        doc.reportLocalized(draft.error!);
+        return false;
+      }
+    }
+    return mounted &&
+        workspace.documents.contains(doc) &&
+        doc.pendingProperties.isEmpty;
+  }
+
   Future<void> closeProject(EditorController doc) async {
+    if (!await _resolveProperties(doc)) return;
     if (await workspace.closeDocument(doc) ||
         !mounted ||
         !workspace.documents.contains(doc)) {
@@ -1810,7 +1874,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
-  Widget _fileMenu() => PopupMenuButton<String>(
+  Widget _fileMenu() => ProjectMenuButton<String>(
+    controller: workspace.activeOrNull,
+    workspace: workspace,
     tooltip: l10n.file,
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 280),
@@ -1994,7 +2060,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
-  Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
+  Widget _toolGroupMenu({bool showLabel = true}) => ProjectMenuButton<Object>(
+    controller: workspace.activeOrNull,
+    workspace: workspace,
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
     offset: const Offset(0, 36),
@@ -2245,7 +2313,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       SizedBox(
         width: 30,
         height: 30,
-        child: PopupMenuButton<Object>(
+        child: ProjectMenuButton<Object>(
+          controller: workspace.activeOrNull,
+          workspace: workspace,
           tooltip: l10n.connectionCornerLabel,
           padding: EdgeInsets.zero,
           icon: Icon(
@@ -2262,7 +2332,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
     _ToolGroup.drawing => [
-      PopupMenuButton<CanvasMode>(
+      ProjectMenuButton<CanvasMode>(
+        controller: workspace.activeOrNull,
+        workspace: workspace,
         key: const ValueKey('shape-tools'),
         tooltip: l10n.moreDrawingShapes,
         icon: const Icon(Icons.category_outlined),
@@ -2368,7 +2440,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   Widget _settingsMenu() => SizedBox(
     width: 30,
     height: 30,
-    child: PopupMenuButton<String>(
+    child: ProjectMenuButton<String>(
+      controller: workspace.activeOrNull,
+      workspace: workspace,
       tooltip: l10n.applicationSettings,
       padding: EdgeInsets.zero,
       icon: const Icon(Icons.settings_outlined, size: 18),

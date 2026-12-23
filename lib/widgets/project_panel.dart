@@ -167,8 +167,15 @@ class _ProjectPanelState extends State<ProjectPanel> {
                         (context, _) => switch (tabs.index) {
                           0 => _buildSheets(app),
                           1 => _buildLibrary(app, c),
-                          2 => InventoryPanel(app: app),
-                          _ => InventoryPanel(app: app, articles: true),
+                          2 => InventoryPanel(
+                            app: app,
+                            workspace: widget.workspace,
+                          ),
+                          _ => InventoryPanel(
+                            app: app,
+                            workspace: widget.workspace,
+                            articles: true,
+                          ),
                         },
                   ),
                 ),

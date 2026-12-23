@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -540,7 +541,8 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
           ),
           onChanged: (v) => _field(f.copyWith(text: v)),
         ),
-        PopupMenuButton<String>(
+        ProjectMenuButton<String>(
+          target: f.id,
           tooltip: l10n.insertFieldIntoText,
           onSelected: _insert,
           itemBuilder:
@@ -871,7 +873,8 @@ class _FrameTemplateEditorState extends State<FrameTemplateEditor> {
               selected: detail,
               onSelected: (v) => setState(() => detail = v),
             ),
-            PopupMenuButton<SizeMm>(
+            ProjectMenuButton<SizeMm>(
+              target: widget.template,
               tooltip: l10n.previewPaper,
               onSelected: (v) => setState(() => paper = v),
               itemBuilder:

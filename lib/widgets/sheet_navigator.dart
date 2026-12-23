@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'dart:math' as math;
 
 import 'package:ecad_core/ecad_core.dart';
@@ -208,8 +209,9 @@ class _SheetNavigatorState extends State<SheetNavigator> {
           size: 18,
         ),
         const SizedBox(width: 4),
-        ProjectMenuButton(
+        ProjectMenuButton<String>(
           controller: doc,
+          workspace: widget.workspace,
           tooltip: l10n.projectWithDetails(doc.project.name),
           onSelected: (action) {
             if (action == 'order') {
@@ -429,6 +431,7 @@ class _SheetNavigatorState extends State<SheetNavigator> {
                                   doc.documentOrder
                                       ? DocumentSheets(
                                         doc: doc,
+                                        workspace: widget.workspace,
                                         pages: _items(doc, filter).items,
                                         filtered: filter.isActive,
                                         row: (sheet) => _sheet(doc, sheet),

@@ -38,6 +38,7 @@ class WorkspaceController extends ChangeNotifier {
   final List<EditorController> _documents = [];
   final List<SheetTab> _tabs = [];
   final Set<EditorController> _owned = {};
+  final _assistantDrafts = <String, String>{};
   final Map<EditorController, VoidCallback> _listeners = {};
   final Map<EditorController, SheetTab> _lastSheets = {};
   final Map<EditorController, StructureAspect> _sheetNavigationAspects = {};
@@ -98,14 +99,17 @@ class WorkspaceController extends ChangeNotifier {
       return;
     }
     _documents.add(document);
+    if (_assistantDrafts.remove(document.documentSessionId) case final text?) {
+      document.assistantDraft = text;
+    }
     if (owned) _owned.add(document);
-    void changed() {
+    void changed({bool reopen = false}) {
       final next = SheetTab(document.documentSessionId, document.activeSheetId);
       final previous = _lastSheets[document];
       _tabs.removeWhere(
         (t) => this.document(t.sessionId)?.project.sheetById(t.sheetId) == null,
       );
-      if (next != previous) {
+      if (next != previous || reopen) {
         _lastSheets[document] = next;
         if (!_tabs.contains(next)) _tabs.add(next);
         if (document == _active) {
@@ -116,6 +120,9 @@ class WorkspaceController extends ChangeNotifier {
       notifyListeners();
     }
 
+    document.onRevealCurrentSheet = () {
+      if (_active == document && activeTab == null) changed(reopen: true);
+    };
     _listeners[document] = changed;
     document.addListener(changed);
     openSheet(document, document.activeSheetId);
@@ -209,17 +216,26 @@ class WorkspaceController extends ChangeNotifier {
     EditorController doc, {
     bool discardChanges = false,
   }) async {
-    if (!_documents.contains(doc) || doc.ioBusy) return false;
+    if (!_documents.contains(doc) ||
+        doc.ioBusy ||
+        doc.pendingProperties.isNotEmpty) {
+      return false;
+    }
     final generation = doc.documentGeneration;
     if ((!discardChanges && !await doc.flushWorkingCopy()) ||
         _disposed ||
         !_documents.contains(doc) ||
         !doc.isDocumentCurrent(generation) ||
         (!discardChanges && !doc.changesSaved) ||
+        doc.pendingProperties.isNotEmpty ||
         doc.ioBusy) {
       return false;
     }
+    if (doc.assistantDraft.isNotEmpty) {
+      _assistantDrafts[doc.documentSessionId] = doc.assistantDraft;
+    }
     _tabs.removeWhere((t) => t.sessionId == doc.documentSessionId);
+    doc.onRevealCurrentSheet = null;
     doc.removeListener(_listeners.remove(doc)!);
     _lastSheets.remove(doc);
     _sheetNavigationAspects.remove(doc);
@@ -411,6 +427,7 @@ class WorkspaceController extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     for (final doc in _documents) {
+      doc.onRevealCurrentSheet = null;
       doc.removeListener(_listeners[doc]!);
       if (_owned.contains(doc)) doc.dispose();
     }

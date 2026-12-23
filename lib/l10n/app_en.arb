@@ -2247,6 +2247,21 @@
     }
   },
   "empty": "(empty)",
+  "unappliedProperties": "Unapplied properties",
+  "closeWithProperties": "Project “{project}”, sheet {sheet}. Apply the property changes before closing?",
+  "@closeWithProperties": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "discard": "Discard",
+  "staleProperties": "The object being edited changed. Check its properties before closing.",
+  "menuContextChanged": "The project or selection changed. Open the menu again.",
   "projectOrSheetChangedCloseThisDialog": "Project or sheet changed. Close this dialog and reopen settings.",
   "templateInUseChangeTheProjectDefault": "Template in use. Change the project default and any sheets using this template first.",
   "basicFrame": "Basic frame",

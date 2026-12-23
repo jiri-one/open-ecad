@@ -3,7 +3,9 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import '../app/workspace_controller.dart';
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart' show editorDialog;
 
@@ -282,11 +284,13 @@ class DocumentSheets extends StatelessWidget {
   const DocumentSheets({
     super.key,
     required this.doc,
+    this.workspace,
     required this.pages,
     required this.row,
     required this.filtered,
   });
   final EditorController doc;
+  final WorkspaceController? workspace;
   final List<Sheet> pages;
   final Widget Function(Sheet) row;
   final bool filtered;
@@ -356,7 +360,6 @@ class DocumentSheets extends StatelessWidget {
     final id = section?.id ?? '';
     final title =
         section == null ? l10n.rootSheets : sectionTitle(tree, section);
-    FrameEditGuard? guard;
     return _drop(
       parent: id,
       child: Row(
@@ -372,11 +375,13 @@ class DocumentSheets extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
-          PopupMenuButton<String>(
+          ProjectMenuButton<String>(
+            controller: doc,
+            workspace: workspace,
+            target: id,
             enabled: !doc.readOnly,
             tooltip: title,
             icon: const Icon(Icons.more_vert, size: 16),
-            onOpened: () => guard = FrameEditGuard(doc),
             itemBuilder:
                 (_) => [
                   PopupMenuItem(value: 'add', child: Text(l10n.addToSection)),
@@ -397,7 +402,6 @@ class DocumentSheets extends StatelessWidget {
                   ],
                 ],
             onSelected: (action) {
-              if (!(guard?.current ?? false)) return;
               switch (action) {
                 case 'add':
                   doc.addSheet(sectionId: id);

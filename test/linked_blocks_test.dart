@@ -11,6 +11,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
+import 'package:open_ecad/editor/schematic_canvas.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/assistant_service.dart';
 import 'package:open_ecad/services/block_review.dart';
@@ -164,6 +165,24 @@ extension _EditorFixture on ProjectEngine {
 }
 
 void main() {
+  testWidgets('choosing a block instance restores its closed sheet tab', (
+    tester,
+  ) async {
+    final app = await _openEditor(tester, _placed());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    workspace.closeTab(workspace.activeTab!);
+    await tester.pumpAndSettle();
+    expect(find.byType(SchematicCanvas), findsNothing);
+    await _tap(tester, find.widgetWithText(Tab, l10n.symbols));
+    await _tap(tester, find.byTooltip(l10n.linkedBlocks));
+    await _tap(tester, find.byTooltip(l10n.blockWhich));
+    expect(workspace.activeTab?.sheetId, app.sheet.id);
+    expect(workspace.activeTab?.sessionId, app.documentSessionId);
+    expect(app.selectedIds, contains(app.sheet.devices.single.id));
+    expect(find.byType(SchematicCanvas), findsOneWidget);
+  });
+
   EditorController layeredBlock() {
     final source = placedTextBlock().project;
     final page = source.pages.single;

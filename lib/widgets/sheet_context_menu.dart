@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -14,55 +15,6 @@ import 'sheet_organization.dart';
 import 'frame_settings.dart';
 import 'frame_settings_draft.dart';
 import 'cable_cores.dart';
-
-class ProjectMenuButton extends StatefulWidget {
-  const ProjectMenuButton({
-    super.key,
-    required this.controller,
-    required this.tooltip,
-    required this.itemBuilder,
-    required this.onSelected,
-    this.sheetId,
-    this.child,
-  });
-
-  final EditorController controller;
-  final String? sheetId;
-  final String tooltip;
-  final PopupMenuItemBuilder<String> itemBuilder;
-  final ValueChanged<String> onSelected;
-  final Widget? child;
-
-  @override
-  State<ProjectMenuButton> createState() => _ProjectMenuButtonState();
-}
-
-class _ProjectMenuButtonState extends State<ProjectMenuButton> {
-  // Opening the menu can rebuild its button before onSelected runs.
-  FrameEditGuard? _guard;
-
-  @override
-  Widget build(BuildContext context) => PopupMenuButton<String>(
-    tooltip: widget.tooltip,
-    onOpened:
-        () =>
-            _guard = FrameEditGuard(widget.controller, sheetId: widget.sheetId),
-    onCanceled: () => _guard = null,
-    onSelected: (action) {
-      final guard = _guard;
-      _guard = null;
-      if (guard != null &&
-          guard.app == widget.controller &&
-          guard.sheetId == widget.sheetId &&
-          guard.current) {
-        widget.onSelected(action);
-      }
-    },
-    itemBuilder: widget.itemBuilder,
-    icon: widget.child == null ? const Icon(Icons.more_vert, size: 16) : null,
-    child: widget.child,
-  );
-}
 
 class SheetContextMenu extends StatelessWidget {
   const SheetContextMenu({
@@ -350,9 +302,11 @@ class SheetContextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (child == null) {
-      return ProjectMenuButton(
+      return ProjectMenuButton<String>(
         controller: controller,
-        sheetId: sheet.id,
+        workspace: workspace,
+        target: sheet.id,
+        icon: const Icon(Icons.more_vert, size: 16),
         tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
         onSelected: (action) => _select(context, action),
         itemBuilder: (_) => _items(),
@@ -361,18 +315,14 @@ class SheetContextMenu extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (details) async {
-        final guard = FrameEditGuard(controller, sheetId: sheet.id);
-        final overlay =
-            Overlay.of(context).context.findRenderObject() as RenderBox;
-        final action = await showMenu<String>(
+        final action = await showProjectMenu<String>(
           context: context,
-          position: RelativeRect.fromSize(
-            overlay.globalToLocal(details.globalPosition) & Size.zero,
-            overlay.size,
-          ),
+          controller: controller,
+          workspace: workspace,
+          globalPosition: details.globalPosition,
           items: _items(),
         );
-        if (action != null && context.mounted && guard.current) {
+        if (action != null && context.mounted) {
           _select(context, action);
         }
       },

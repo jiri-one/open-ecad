@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
@@ -232,7 +233,8 @@ class _TemplateEditor extends StatelessWidget {
             ),
           ),
           if (options case final choices? when choices.isNotEmpty)
-            PopupMenuButton<String>(
+            ProjectMenuButton<String>(
+              target: (draft, i),
               key: ValueKey(('blockInsert', id, i)),
               tooltip: l10n.blockInsertParameter,
               icon: const Icon(Icons.add_circle_outline),
