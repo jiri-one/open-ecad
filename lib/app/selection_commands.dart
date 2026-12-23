@@ -19,7 +19,7 @@ import 'command_catalog.dart';
 void addSelectionCommands(CommandCatalog c) {
   final app = c.app, context = c.context;
   final add = c.add;
-  final selected = app.selectedIds.length == 1;
+  final selected = c.openSheet == null && app.selectedIds.length == 1;
   final device = selected ? app.selectedDevices.singleOrNull : null;
   final placement = selected ? app.selectedPlacements.singleOrNull : null;
   final graphic = selected ? app.selectedGraphics.singleOrNull : null;
@@ -47,7 +47,8 @@ void addSelectionCommands(CommandCatalog c) {
   add(
     properties,
     l10n.deviceProperties,
-    () => showDeviceProperties(context, app, device!.id),
+    () =>
+        showDeviceProperties(context, app, device!.id, commandTarget: c.target),
     reason: missing,
     keywords:
         '${l10n.designation} ${l10n.descriptionLabel} ${l10n.contactImage}',
@@ -280,6 +281,8 @@ void _inventory(CommandCatalog c, String? id, String? selection) {
               return hasComponentAction(app, item, value);
             })
             : null;
+    final navigation =
+        value == 'navigate' || value == 'mounting' || value.startsWith('goto:');
     final reason = switch (value) {
       'article' ||
       'replace' when project.articles.isEmpty => l10n.commandNoArticle,
@@ -300,8 +303,7 @@ void _inventory(CommandCatalog c, String? id, String? selection) {
       _ when !pick && !action.visible => l10n.commandSelectDevice,
       'mount' => c.mounting,
       'mark' || 'show' => c.electrical,
-      'navigate' || 'mounting' => null,
-      _ when value.startsWith('goto:') => null,
+      _ when navigation => null,
       _ => c.writableSheet,
     };
     c.add(
@@ -327,7 +329,9 @@ void _inventory(CommandCatalog c, String? id, String? selection) {
         if (target == null || !context.mounted || !guard.check(context)) return;
         runComponentAction(context, app, target, value);
       },
-      reason: selection ?? reason,
+      reason:
+          (navigation && c.openSheet != null ? c.editable : selection) ??
+          reason,
       keywords: value == 'show' ? l10n.anotherViewOfThisComponent : '',
     );
   }

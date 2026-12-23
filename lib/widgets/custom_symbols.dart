@@ -280,7 +280,13 @@ class _SymbolsState extends State<_Symbols> {
           title: Text(summary(s)),
           onTap: () => edit(s),
           subtitle: Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
+              TextButton.icon(
+                onPressed: () => edit(s),
+                icon: const Icon(Icons.edit_outlined, size: 19),
+                label: Text(l10n.editProjectSymbol),
+              ),
               icon(l10n.symbolPlace, Icons.add, () => place(s)),
               icon(l10n.libraryChanges, Icons.sync, () => compare(s)),
               icon(l10n.symbolFork, Icons.copy, () => edit(s, copy: true)),
@@ -427,6 +433,7 @@ class _SymbolsState extends State<_Symbols> {
           title: Text('$label · ${summary(s)}'),
           subtitle: Text(ports(s.definition)),
         ),
+      if (removed.isNotEmpty) Text(l10n.symbolPinMappingHint),
       for (final id in removed)
         Row(
           children: [
@@ -440,6 +447,7 @@ class _SymbolsState extends State<_Symbols> {
               ],
               onChanged:
                   (v) => setState(() {
+                    error = null;
                     if (v == '') {
                       mapping.remove(id);
                     } else {
@@ -455,6 +463,7 @@ class _SymbolsState extends State<_Symbols> {
           value: selected.contains(u.device.id),
           onChanged:
               (v) => setState(() {
+                error = null;
                 if (v!) {
                   selected.add(u.device.id);
                 } else {

@@ -24,7 +24,9 @@ class AssistantPanel extends StatefulWidget {
 }
 
 class _AssistantPanelState extends State<AssistantPanel> {
-  final input = TextEditingController();
+  late final TextEditingController input = TextEditingController(
+    text: widget.controller.assistantDraft,
+  )..addListener(() => widget.controller.assistantDraft = input.text);
   final scroll = ScrollController();
   int messageCount = 0;
   @override

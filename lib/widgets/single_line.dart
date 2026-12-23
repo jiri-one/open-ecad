@@ -59,7 +59,8 @@ class _LineViewsDialogState extends State<_LineViewsDialog> {
         comparison = diff;
         failure = diff?.problem?.message;
         if (diff != null && (diff.source.locked || active.locked)) {
-          failure = Msg.lockedSheetEdit.render();
+          failure =
+              lockedSheetError(active.locked ? active : diff.source).message;
         }
       });
     } on EcadException catch (error) {

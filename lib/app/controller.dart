@@ -22,6 +22,7 @@ import '../services/ecad_services.dart';
 import '../services/project_import.dart';
 import '../services/project_storage.dart' show WorkingCopyGuard;
 import 'theme.dart';
+import 'property_draft.dart';
 
 enum SelectionArrangement {
   left,
@@ -390,6 +391,17 @@ class EditorController extends ChangeNotifier {
   EcadProject? get proposalPreview => _proposalPreview;
   bool showingProposal = false;
   bool _applyingProposal = false;
+  final propertyDrafts = <PropertyDraft>{};
+  Iterable<PropertyDraft> get pendingProperties =>
+      propertyDrafts.where((draft) => draft.changed);
+
+  void _clearPropertyDrafts() {
+    for (final draft in propertyDrafts.toList()) {
+      draft.discard();
+    }
+  }
+
+  String assistantDraft = '';
   final List<ConversationEntry> conversation = [];
   late final LiveFindings findings;
   List<ProjectFinding> get diagnostics => findings.current?.items ?? const [];
@@ -506,9 +518,13 @@ class EditorController extends ChangeNotifier {
     }
   }
 
-  Future<void> setAppearance(EcadAppearance value) async {
+  Future<void> setAppearance(EcadAppearance value) {
     appearance = value;
     notifyListeners();
+    return saveAppearance(value);
+  }
+
+  static Future<void> saveAppearance(EcadAppearance value) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('open_ecad.appearance', value.name);
@@ -657,10 +673,15 @@ class EditorController extends ChangeNotifier {
     );
   }
 
+  VoidCallback? onRevealCurrentSheet;
+
   void setSheet(String id, {bool fitViewport = true, bool recordView = true}) {
     if (project.sheetById(id) == null) return;
     cancelClipboardPreview();
-    if (activeSheetId == id) return;
+    if (activeSheetId == id) {
+      onRevealCurrentSheet?.call();
+      return;
+    }
     if (recordView) viewport.leaveSheet(activeSheetId);
     viewport.cancelGesture();
     if (busy) {
@@ -1989,7 +2010,7 @@ class EditorController extends ChangeNotifier {
     bool cut = false,
   }) async {
     if (cut && sheet.locked) {
-      reportLocalized(() => Msg.lockedSheetEdit.render());
+      reportLocalized(lockedSheetError(sheet).text.render);
       return;
     }
     if (readOnly ||
@@ -2082,7 +2103,7 @@ class EditorController extends ChangeNotifier {
     bool asBlock = false,
   }) async {
     if (sheet.locked) {
-      reportLocalized(() => Msg.lockedSheetEdit.render());
+      reportLocalized(lockedSheetError(sheet).text.render);
       return;
     }
     if (readOnly ||
@@ -2281,7 +2302,7 @@ class EditorController extends ChangeNotifier {
 
   void duplicateSelection({({int count, Vec2 step})? multiple}) {
     if (sheet.locked) {
-      reportLocalized(() => Msg.lockedSheetEdit.render());
+      reportLocalized(lockedSheetError(sheet).text.render);
       return;
     }
     if (selectedIds.isEmpty ||
@@ -2462,13 +2483,21 @@ class EditorController extends ChangeNotifier {
   void toggleSheetLock(String id) {
     final page = project.sheetById(id);
     if (page == null) return;
-    if (executeEdit([
-          SetSheetLocked(id, !page.locked),
-        ], () => l10n.sheetLockChanged) &&
-        id == activeSheetId &&
-        !page.locked) {
-      cancelTool();
+    if (!executeEdit(
+      [SetSheetLocked(id, !page.locked)],
+      () => l10n.sheetLockChanged,
+      expectedRevision: project.revision,
+    )) {
+      return;
     }
+    if (id == activeSheetId && !page.locked) cancelTool();
+    final designation = fullPageDesignation(page);
+    reportLocalized(
+      () =>
+          page.locked
+              ? l10n.sheetUnlockedStatus(designation)
+              : l10n.sheetLockedStatus(designation),
+    );
   }
 
   bool _insertSheet(
@@ -3151,6 +3180,8 @@ class EditorController extends ChangeNotifier {
     placingContinuationLabel = '';
     _proposalPreview = null;
     showingProposal = false;
+    _clearPropertyDrafts();
+    assistantDraft = '';
     conversation.clear();
     findings.update(project, reset: true);
     diagnosticsVisible = readOnly;
@@ -3468,7 +3499,7 @@ class EditorController extends ChangeNotifier {
 
   Future<void> sendPrompt(String input) async {
     final prompt = input.trim();
-    if (prompt.isEmpty || busy) return;
+    if (_disposed || prompt.isEmpty || busy) return;
     if (mcpProposal != null) {
       _setStatus(() => l10n.mcpReviewFirst);
       notifyListeners();
@@ -3636,6 +3667,7 @@ class EditorController extends ChangeNotifier {
   void dispose() {
     if (_disposed) return;
     _disposed = true;
+    _clearPropertyDrafts();
     _detachMcp();
     _saveGuard.dispose();
     _session.dispose();

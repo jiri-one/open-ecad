@@ -440,14 +440,15 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
 Future<void> editPorts(
   BuildContext context,
   EditorController app,
-  Device device,
-) {
+  Device device, {
+  FrameEditGuard? target,
+}) {
   final sheetId =
       app.project.pages.firstWhere((s) => s.deviceById(device.id) != null).id;
   return showDocumentEditorDialog(
     context,
     app,
-    (guard) => _PortsDialog(app, device, sheetId, guard),
+    (guard) => _PortsDialog(app, device, sheetId, target ?? guard),
   );
 }
 

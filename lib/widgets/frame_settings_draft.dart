@@ -9,7 +9,7 @@ import '../app/controller.dart';
 import '../l10n/language.dart';
 
 class FrameEditGuard {
-  FrameEditGuard(this.app, {this.sheetId})
+  FrameEditGuard(this.app, {this.sheetId, this.bindToSelection = true})
     : generation = app.documentGeneration,
       sessionId = app.documentSessionId,
       navigation = app.workspaceNavigation?.call(),
@@ -18,6 +18,7 @@ class FrameEditGuard {
       project = app.project;
 
   final EditorController app;
+  final bool bindToSelection;
   final int generation;
   final String sessionId;
   final int? navigation;
@@ -29,9 +30,10 @@ class FrameEditGuard {
   bool get active =>
       app.isDocumentCurrent(generation) &&
       app.documentSessionId == sessionId &&
-      app.workspaceNavigation?.call() == navigation &&
-      app.activeSheetId == activeSheet &&
-      setEquals(app.selectedIds, selection);
+      (!bindToSelection ||
+          app.workspaceNavigation?.call() == navigation &&
+              app.activeSheetId == activeSheet &&
+              setEquals(app.selectedIds, selection));
 
   bool get current =>
       active &&

@@ -26,8 +26,7 @@ class SheetOrganizer {
 
   ArrangeSheets movePage(String id, String sectionId, {String? before}) {
     final page = project.sheetById(id) ?? (throw missingSheet(id));
-    if (page.locked)
-      throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+    if (page.locked) throw lockedSheetError(page);
     tree.fullNumber(sectionId);
     final pages = project.pages.where((p) => p.id != id).toList();
     final index =
@@ -183,8 +182,7 @@ class SheetOrganizer {
     SheetPosition position(Sheet page) {
       final id = moved[page.id] ?? page.sectionId;
       if (page.locked) {
-        if (page.sectionId != id)
-          throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+        if (page.sectionId != id) throw lockedSheetError(page);
         return (id: page.id, sectionId: id, number: page.number);
       }
       final prefix = target.prefix(id);

@@ -17,7 +17,7 @@ const _origin = Offset(40, 60);
 final _overlay = find.byKey(const ValueKey('drawing-cursor-overlay'));
 
 Widget _host({
-  DrawingCursorSettings settings = DrawingCursorSettings.defaults,
+  DrawingCursorSettings settings = const DrawingCursorSettings(enabled: true),
   Color background = Colors.white,
   bool active = true,
   Offset Function(Offset)? workingPoint,
@@ -111,13 +111,49 @@ void main() {
 
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets(
+    'a small cross and the system cursor marker use the same snap point',
+    (tester) async {
+      const point = Offset(82, 60);
+      var queries = 0;
+      Offset workingPoint(Offset p) {
+        queries++;
+        return point;
+      }
+
+      await tester.pumpWidget(_host(workingPoint: workingPoint));
+      final mouse = await _mouse(tester, const Offset(85, 62));
+      _expectCrosshair(tester, point);
+      await tester.pumpWidget(
+        _host(
+          settings: DrawingCursorSettings.defaults,
+          workingPoint: workingPoint,
+        ),
+      );
+      queries = 0;
+      await mouse.moveTo(_origin + const Offset(91, 64));
+      await mouse.moveTo(_origin + const Offset(84, 63));
+      await tester.pump();
+      expect(queries, 1);
+      expect(_systemCursor(tester), SystemMouseCursors.precise);
+      expect(_overlay, paints..circle(x: point.dx, y: point.dy, radius: 4));
+      await mouse.moveTo(_origin + point);
+      await tester.pump();
+      _expectCrosshair(tester, null);
+      await mouse.removePointer();
+    },
+  );
+
   testWidgets('full guides through the snapped point do not query on repaint', (
     tester,
   ) async {
     var queries = 0;
     await tester.pumpWidget(
       _host(
-        settings: const DrawingCursorSettings(fullCrosshair: true),
+        settings: const DrawingCursorSettings(
+          enabled: true,
+          fullCrosshair: true,
+        ),
         workingPoint: (p) {
           queries++;
           return const Offset(82, 60);
@@ -159,14 +195,14 @@ void main() {
       preferences.addListener(() => changes++);
       expect(loads, 0);
       expect(preferences.value, const DrawingCursorSettings());
-      expect(preferences.value.enabled, isTrue);
+      expect(preferences.value.enabled, isFalse);
       expect(preferences.value.armLength, 8);
       expect(preferences.value.strokeWidth, 1);
       expect(preferences.value.color, DrawingCursorColor.automatic);
       await preferences.load();
       expect(loads, 1);
       const changed = DrawingCursorSettings(
-        enabled: false,
+        enabled: true,
         fullCrosshair: true,
         armLength: 24,
         strokeWidth: 2.5,
@@ -437,11 +473,14 @@ void main() {
     final mouse = await _mouse(tester, const Offset(100, 100));
     await preferences.save(
       const DrawingCursorSettings(
+        enabled: true,
         armLength: 20,
         strokeWidth: 2,
         color: DrawingCursorColor.red,
       ),
     );
+    await tester.pump();
+    await mouse.moveTo(_origin + const Offset(100, 100));
     await tester.pump();
     _expectCrosshair(
       tester,
@@ -454,7 +493,7 @@ void main() {
     await tester.pump();
     _expectCrosshair(tester, null);
     expect(_systemCursor(tester), SystemMouseCursors.precise);
-    await preferences.reset();
+    await preferences.save(const DrawingCursorSettings(enabled: true));
     await tester.pump();
     await mouse.moveTo(_origin + const Offset(120, 100));
     await tester.pump();
@@ -645,7 +684,7 @@ void main() {
       await tester.tap(find.text('Uložit'));
       await tester.pumpAndSettle();
       expect(find.byType(DrawingCursorDialog), findsNothing);
-      expect(preferences.value.enabled, isFalse);
+      expect(preferences.value.enabled, isTrue);
       expect(preferences.value.armLength, greaterThan(8));
       expect(preferences.value.strokeWidth, greaterThan(1));
       expect(preferences.value.color, DrawingCursorColor.red);
@@ -654,7 +693,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.widget<Slider>(arm).value, 8);
       expect(tester.widget<Slider>(width).value, 1);
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isTrue);
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
       expect(find.text('Automatická podle pozadí'), findsOneWidget);
       expect(preferences.value.color, DrawingCursorColor.red);
       await tester.tap(find.text('Uložit'));

@@ -143,20 +143,28 @@ class ResolvedPort {
 
 typedef DeviceOccurrence = ({Sheet sheet, Device device});
 
-Iterable<String> lockedComponentIds(EcadProject project) sync* {
-  final layouts = <String>{};
+Iterable<String> lockedComponentIds(EcadProject project) =>
+    lockedComponents(project).map((item) => item.componentId);
+
+Iterable<({String componentId, Sheet sheet})> lockedComponents(
+  EcadProject project,
+) sync* {
+  final layouts = <String, Sheet>{};
   for (final sheet in project.pages) {
     if (!sheet.locked) continue;
     for (final device in sheet.devices) {
-      yield device.componentId;
+      yield (componentId: device.componentId, sheet: sheet);
     }
-    if (sheet.mountingView case final view?) layouts.add(view.layoutId);
+    if (sheet.mountingView case final view?) layouts[view.layoutId] = sheet;
   }
   for (final layout in project.mountingLayouts) {
-    if (!layouts.contains(layout.id)) continue;
-    yield* layout.supportIds;
+    final sheet = layouts[layout.id];
+    if (sheet == null) continue;
+    for (final id in layout.supportIds) {
+      yield (componentId: id, sheet: sheet);
+    }
     for (final placement in layout.placements) {
-      yield placement.componentId;
+      yield (componentId: placement.componentId, sheet: sheet);
     }
   }
 }

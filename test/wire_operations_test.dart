@@ -1697,12 +1697,7 @@ void main() {
       await tester.pump();
       final bounds = <Rect>[];
       expect(
-        find
-            .descendant(
-              of: find.byType(SchematicCanvas),
-              matching: find.byType(CustomPaint),
-            )
-            .first,
+        find.byKey(const ValueKey('schematic-overlay')),
         paints..everything((method, args) {
           if (method == #drawPath &&
               ((args.last as Paint).strokeWidth - 1.6).abs() < .001) {
@@ -1756,12 +1751,7 @@ void main() {
         expect(find.text('Klik vloží do vodiče'), findsOneWidget);
         final highlights = <Path>[];
         expect(
-          find
-              .descendant(
-                of: find.byType(SchematicCanvas),
-                matching: find.byType(CustomPaint),
-              )
-              .first,
+          find.byKey(const ValueKey('schematic-wires')),
           paints..everything((method, args) {
             if (method == #drawPath && (args.last as Paint).strokeWidth == 2) {
               highlights.add(args.first as Path);

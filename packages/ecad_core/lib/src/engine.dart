@@ -792,10 +792,7 @@ class ProjectEngine {
           if (device.mode != OccurrenceMode.wiring) continue;
           for (final id in boundTerminals(device)) {
             if (!oldLinks.sameConnection(newLinks, device.componentId, id)) {
-              throw const EcadException(
-                Msg.lockedSheetEdit,
-                code: 'locked_sheet',
-              );
+              throw lockedSheetError(page);
             }
           }
         }
@@ -1857,7 +1854,7 @@ class _Draft {
         }
         final source = _project.lineSource(page);
         if (page.locked || source.locked) {
-          throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+          throw lockedSheetError(page.locked ? page : source);
         }
         bool validEnd(TerminalRef end) {
           final device = draft.devices.last(end.deviceId);

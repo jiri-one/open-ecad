@@ -171,8 +171,9 @@ class DocumentPage {
   }
 
   final _diagnostics = <String, List<String>>{};
+  Iterable<void> get diagnosticSteps => _prepareDiagnostics();
   List<String> get diagnostics {
-    for (final _ in _prepareDiagnostics()) {}
+    for (final _ in diagnosticSteps) {}
     return _diagnostics[Languages.current]!;
   }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -40,33 +41,27 @@ class SheetContextMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (child == null) {
-      FrameEditGuard? menuGuard;
-      return PopupMenuButton<String>(
-        onOpened:
-            () => menuGuard = FrameEditGuard(controller, sheetId: sheet.id),
-        tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
-        onSelected: (action) {
-          if (menuGuard?.current ?? false) _actions.select(context, action);
-        },
-        itemBuilder: (_) => menuItems(_actions.commands()),
+      return ProjectMenuButton<String>(
+        controller: controller,
+        workspace: workspace,
+        target: sheet.id,
         icon: const Icon(Icons.more_vert, size: 16),
+        tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
+        onSelected: (action) => _actions.select(context, action),
+        itemBuilder: (_) => menuItems(_actions.commands()),
       );
     }
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onSecondaryTapUp: (details) async {
-        final guard = FrameEditGuard(controller, sheetId: sheet.id);
-        final overlay =
-            Overlay.of(context).context.findRenderObject() as RenderBox;
-        final action = await showMenu<String>(
+        final action = await showProjectMenu<String>(
           context: context,
-          position: RelativeRect.fromSize(
-            overlay.globalToLocal(details.globalPosition) & Size.zero,
-            overlay.size,
-          ),
+          controller: controller,
+          workspace: workspace,
+          globalPosition: details.globalPosition,
           items: menuItems(_actions.commands()),
         );
-        if (action != null && context.mounted && guard.current) {
+        if (action != null && context.mounted) {
           _actions.select(context, action);
         }
       },

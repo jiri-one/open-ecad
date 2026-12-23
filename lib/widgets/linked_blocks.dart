@@ -8,6 +8,7 @@ import '../app/controller.dart';
 import 'dialog_section.dart';
 import 'frame_settings_draft.dart';
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import '../services/block_review.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
@@ -266,7 +267,8 @@ class _TemplateEditor extends StatelessWidget {
             ),
           ),
           if (options case final choices? when choices.isNotEmpty)
-            PopupMenuButton<String>(
+            ProjectMenuButton<String>(
+              target: (draft, i),
               key: ValueKey(('blockInsert', id, i)),
               tooltip: l10n.blockInsertParameter,
               icon: const Icon(Icons.add_circle_outline),
@@ -645,7 +647,7 @@ class _BlocksState extends State<_Blocks> {
   void start({BlockDefinition? d, bool variantCopy = false}) {
     attempt(() {
       if (d == null && page.locked) {
-        throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+        throw lockedSheetError(page);
       }
       final selection =
           d?.source ??
@@ -1162,7 +1164,11 @@ class _BlocksState extends State<_Blocks> {
         ),
       ],
     ),
-    Text(l10n.blockCaptureHelp),
+    Text(
+      project.blockDefinitions.isEmpty
+          ? l10n.noLinkedBlocks
+          : l10n.blockCaptureHelp,
+    ),
     for (final d in project.latestBlocks.values) ...group(d),
   ];
   void refresh(BlockDefinition d) => attempt(() {
@@ -1196,19 +1202,21 @@ class _BlocksState extends State<_Blocks> {
             onPressed: () => values(d),
             child: Text(l10n.blockPlace),
           ),
-          icon(
-            l10n.editBlockDefinition,
-            Icons.edit_outlined,
-            () => start(d: d),
+          TextButton(
+            onPressed: () => start(d: d),
+            child: Text(l10n.editBlockDefinition),
           ),
+          if (updates.containsKey(d.variantId))
+            TextButton(
+              onPressed: () => refresh(d),
+              child: Text(l10n.blockRefreshAll),
+            ),
           icon(
             l10n.blockNewVariant,
             Icons.copy,
             () => start(d: d, variantCopy: true),
           ),
           icon(l10n.librarySave, Icons.save_alt, () => file(d)),
-          if (updates.containsKey(d.variantId))
-            icon(l10n.blockRefreshAll, Icons.sync, () => refresh(d)),
           icon(
             l10n.libraryRemove,
             Icons.delete_outline,
@@ -1295,7 +1303,12 @@ class _BlocksState extends State<_Blocks> {
   List<Widget> review() {
     final changes = preview!;
     return [
-      heading(label!()),
+      if (pending?.singleOrNull case DefineBlock(:final definition)) ...[
+        heading(l10n.blockDefinitionPreview),
+        if (project.blockUses(definition.variantId).isNotEmpty)
+          Text(l10n.blockInstanceUpdateHint),
+      ] else
+        heading(label!()),
       for (final line in details) Text(line),
       if (!changes.changed) Text(l10n.blockNoChanges),
       if (placement != null ||

@@ -49,7 +49,10 @@ import '../widgets/assistant_panel.dart';
 import '../widgets/components.dart';
 import '../widgets/export_dialog.dart';
 import '../widgets/project_panel.dart';
+import '../widgets/project_menu.dart';
+import '../widgets/project_heading.dart';
 import '../widgets/workspace_panels.dart';
+import '../widgets/workspace_start.dart';
 import '../widgets/properties_panel.dart';
 import '../widgets/sheet_types.dart';
 import 'command_catalog.dart';
@@ -99,7 +102,9 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
 
   @override
   Future<void> onWindowClose() async {
-    if (widget.controller.initializing) await windowManager.destroy();
+    if (workspace.activeOrNull?.initializing == true) {
+      await windowManager.destroy();
+    }
   }
 
   @override
@@ -113,7 +118,7 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           debugShowCheckedModeBanner: false,
           theme: buildEcadTheme(
-            workspace.active.appearance,
+            workspace.appearance,
             fontFamily: systemTypography.value.fontFamily,
           ),
           themeAnimationDuration: Duration.zero,
@@ -134,7 +139,7 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
                 ),
               ),
           home:
-              widget.controller.initializing
+              workspace.activeOrNull?.initializing == true
                   ? Scaffold(
                     body: Column(
                       children: [
@@ -158,10 +163,7 @@ class _OpenEcadAppState extends State<OpenEcadApp> with WindowListener {
                       ],
                     ),
                   )
-                  : EditorWorkspace(
-                    controller: workspace.active,
-                    workspace: workspace,
-                  ),
+                  : EditorWorkspace(workspace: workspace),
         ),
   );
 }
@@ -177,8 +179,9 @@ class _EditorScrollBehavior extends MaterialScrollBehavior {
 }
 
 class EditorWorkspace extends StatefulWidget {
-  const EditorWorkspace({super.key, required this.controller, this.workspace});
-  final EditorController controller;
+  const EditorWorkspace({super.key, this.controller, this.workspace})
+    : assert(controller != null || workspace != null);
+  final EditorController? controller;
   final WorkspaceController? workspace;
   @override
   State<EditorWorkspace> createState() => _EditorWorkspaceState();
@@ -223,7 +226,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   final promptFocus = FocusNode(debugLabel: l10n.assistantInput);
   bool showProject = true, showAssistant = true;
   late final localWorkspace =
-      widget.workspace == null ? WorkspaceController(widget.controller) : null;
+      widget.workspace == null ? WorkspaceController(widget.controller!) : null;
   WorkspaceController get workspace => widget.workspace ?? localWorkspace!;
   EditorController get app => workspace.active;
   @override
@@ -247,7 +250,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     _closingWindow = true;
     try {
       final documents = workspace.documents;
-      final startup = workspace.active;
+      final startup = workspace.activeOrNull;
       final generations = {
         for (final doc in documents) doc: doc.documentGeneration,
       };
@@ -255,6 +258,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       if (documents.any((doc) => doc.ioBusy)) {
         app.reportLocalized(() => l10n.aFileOperationIsInProgressClose);
         return;
+      }
+      for (final doc in documents) {
+        if (!await _resolveProperties(doc)) return;
       }
       final saved = await Future.wait(
         documents.map((doc) => doc.flushWorkingCopy()),
@@ -286,10 +292,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 workspace.documents.contains(doc) &&
                 doc.isDocumentCurrent(generations[doc]!) &&
                 !doc.ioBusy &&
+                doc.pendingProperties.isEmpty &&
                 (doc.changesSaved || identical(doc.project, discarded[doc])),
           );
       if (!ready()) return;
-      if (startup.canRememberStartup) {
+      if (startup != null && startup.canRememberStartup) {
         await startup.persistence.rememberStartupProject(
           startup.documentSessionId,
           filePath: startup.currentFile?.path,
@@ -304,7 +311,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       await windowManager.destroy();
     } catch (error) {
       if (mounted) {
-        app.reportLocalized(
+        workspace.reportLocalized(
           () => l10n.couldNotCloseTheWindow(errorText(error)),
         );
       }
@@ -337,7 +344,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     });
   }
 
-  void editSelectedDevice() {
+  void editSelectedDevice({FrameEditGuard? commandTarget}) {
     _continuationNavigationRequest++;
     final owner = app;
     if (owner.showingProposal ||
@@ -349,7 +356,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (owner.selectedMarkers.length == 1 && owner.selectedIds.length == 1) {
       editContinuationMarker(owner.selectedMarkers.single.id);
     } else if (owner.selectedDevices.length == 1) {
-      showDeviceProperties(context, owner, owner.selectedDevices.single.id);
+      showDeviceProperties(
+        context,
+        owner,
+        owner.selectedDevices.single.id,
+        commandTarget: commandTarget,
+      );
     } else if (owner.selectedIds.length == 1 &&
         (owner.selectedGraphics.length == 1 ||
             owner.sheet.corners.any((c) => owner.selectedIds.contains(c.id)))) {
@@ -383,7 +395,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       graphic,
       inserting: inserting,
     );
-    if (!mounted || !identical(app, owner)) return;
+    if (!mounted || !identical(workspace.activeOrNull, owner)) return;
     if (changed != null) {
       if (!identical(owner.sheet, sheet)) {
         owner.reportLocalized(() => l10n.staleGraphic);
@@ -441,7 +453,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           () =>
               mounted &&
               workspace.navigationGeneration == navigation &&
-              workspace.active == owner &&
+              workspace.activeOrNull == owner &&
               workspace.document(owner.documentSessionId) == owner &&
               workspace.activeTab ==
                   SheetTab(owner.documentSessionId, owner.activeSheetId),
@@ -626,13 +638,14 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     });
   }
 
-  void followSelectedContinuation() {
-    final id =
-        app.viewport.hoveredContinuationId ??
-        (app.selectedMarkers.length == 1
-            ? app.selectedMarkers.single.id
-            : null);
-    if (id != null) followContinuation(id);
+  void followSelectedContinuation() => app.viewport.followContinuation();
+
+  int _recoveryVersion = 0;
+  Future<void> _showRecovery() async {
+    await showRecoveryDialog(context, workspace);
+    if (mounted && workspace.activeOrNull == null) {
+      setState(() => _recoveryVersion++);
+    }
   }
 
   Future<void> openProject() => workspace.open();
@@ -646,7 +659,82 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   );
   Future<void> newProject({bool demo = false}) async =>
       workspace.create(demo: demo);
+
+  Future<void> closeAllProjects() async {
+    final documents = workspace.documents;
+    for (final doc in documents) {
+      if (!await _resolveProperties(doc)) return;
+    }
+    for (final doc in documents.reversed) {
+      await _saveAndCloseProject(doc);
+      if (!mounted || workspace.documents.contains(doc)) return;
+    }
+  }
+
+  Future<bool> _resolveProperties(EditorController doc) async {
+    for (final draft in doc.pendingProperties.toList()) {
+      if (!mounted || !workspace.documents.contains(doc)) return false;
+      final project = doc.project;
+      final sheet = project.sheetById(draft.sheetId);
+      workspace.openSheet(doc, sheet?.id ?? doc.activeSheetId);
+      if (sheet != null && draft.current) {
+        doc.select({draft.objectId});
+        doc.setPanel(SidePanel.properties);
+        setState(() => showAssistant = true);
+      }
+      final choice = await showDialog<bool>(
+        context: context,
+        builder:
+            (context) => AlertDialog(
+              title: Text(l10n.unappliedProperties),
+              content: Text(
+                l10n.closeWithProperties(
+                  workspace.projectTitle(doc),
+                  sheet == null ? draft.sheetId : fullPageDesignation(sheet),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: Text(l10n.cancel),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: Text(l10n.discard),
+                ),
+                FilledButton(
+                  onPressed: () => Navigator.pop(context, true),
+                  child: Text(l10n.apply),
+                ),
+              ],
+            ),
+      );
+      if (!mounted || choice == null) return false;
+      if (workspace.activeOrNull != doc ||
+          !identical(doc.project, project) ||
+          !doc.propertyDrafts.contains(draft)) {
+        workspace.reportLocalized(() => l10n.staleProperties);
+        return false;
+      }
+      if (!choice) {
+        draft.discard();
+        doc.select({});
+      } else if (!draft.apply()) {
+        doc.reportLocalized(draft.error!);
+        return false;
+      }
+    }
+    return mounted &&
+        workspace.documents.contains(doc) &&
+        doc.pendingProperties.isEmpty;
+  }
+
   Future<void> closeProject(EditorController doc) async {
+    if (!await _resolveProperties(doc)) return;
+    await _saveAndCloseProject(doc);
+  }
+
+  Future<void> _saveAndCloseProject(EditorController doc) async {
     if (await workspace.closeDocument(doc) ||
         !mounted ||
         !workspace.documents.contains(doc)) {
@@ -874,9 +962,16 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (command == null || ModalRoute.isCurrentOf(context) == false) {
       return KeyEventResult.ignored;
     }
-    if (command != EditorCommand.commandPalette &&
+    if (workspace.activeOrNull?.readOnly == true &&
+        command != EditorCommand.commandPalette &&
+        command != EditorCommand.openProject) {
+      return KeyEventResult.ignored;
+    }
+    if (workspace.activeTab == null &&
         command != EditorCommand.openProject &&
-        app.readOnly) {
+        command != EditorCommand.commandPalette &&
+        !(workspace.activeOrNull != null &&
+            command == EditorCommand.exportProjectCopy)) {
       return KeyEventResult.ignored;
     }
     if (_editingText) {
@@ -981,10 +1076,42 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   @override
   Widget build(BuildContext context) {
     final c = EcadColors.of(context);
-    return PrimaryScrollController.none(child: _buildWorkspace(c));
+    return PrimaryScrollController.none(
+      child:
+          localWorkspace == null
+              ? _buildWorkspace(c)
+              : ListenableBuilder(
+                listenable: workspace,
+                builder: (_, _) => _buildWorkspace(c),
+              ),
+    );
   }
 
   Widget _buildWorkspace(EcadColors c) {
+    if (workspace.activeOrNull == null) {
+      return Focus(
+        autofocus: true,
+        onKeyEvent: _onKey,
+        child: Scaffold(
+          body: SafeArea(
+            child: Column(
+              children: [
+                _projectBar(c),
+                Expanded(
+                  child: WorkspaceStart(
+                    key: ValueKey(_recoveryVersion),
+                    workspace: workspace,
+                    onNew: newProject,
+                    onOpen: openProject,
+                    onRecovery: _showRecovery,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     final canvasOwner = app;
     final canvasGeneration = canvasOwner.documentGeneration;
     final canvasSheetId = canvasOwner.sheet.id;
@@ -993,7 +1120,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
     bool canvasContextCurrent() =>
         mounted &&
-        workspace.active == canvasOwner &&
+        workspace.activeOrNull == canvasOwner &&
         workspace.navigationGeneration == navigationGeneration &&
         canvasOwner.isDocumentCurrent(canvasGeneration) &&
         canvasOwner.project.revision == canvasRevision &&
@@ -1045,7 +1172,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                             if (mounted) _resizingPanels.value = active;
                           },
                           showProject: showProject,
-                          showInspector: showAssistant && !app.readOnly,
+                          showInspector:
+                              showAssistant &&
+                              !app.readOnly &&
+                              workspace.activeTab != null,
                           project: ProjectPanel(
                             key: _projectPanel,
                             controller: app,
@@ -1062,7 +1192,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                   children: [
                                     Positioned.fill(
                                       child:
-                                          app.readOnly
+                                          workspace.activeTab == null
+                                              ? _emptyCanvas(canvasOwner)
+                                              : app.readOnly
                                               ? Center(
                                                 child: Column(
                                                   mainAxisSize:
@@ -1078,12 +1210,6 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                       ),
                                                     ),
                                                   ],
-                                                ),
-                                              )
-                                              : workspace.activeTab == null
-                                              ? Center(
-                                                child: Text(
-                                                  l10n.openASheetFromTheProjectTree,
                                                 ),
                                               )
                                               : app.sheet.type ==
@@ -1260,7 +1386,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                                 ),
                                               ),
                                     ),
-                                    if (app.showingProposal)
+                                    if (workspace.activeTab != null &&
+                                        app.sheet.locked)
+                                      Positioned(
+                                        top: 10,
+                                        left: 10,
+                                        right: 10,
+                                        child: Align(
+                                          alignment: Alignment.topLeft,
+                                          child: _lockBadge(canvasOwner, c),
+                                        ),
+                                      ),
+                                    if (workspace.activeTab != null &&
+                                        app.showingProposal)
                                       Positioned(
                                         right: 16,
                                         top: 16,
@@ -1316,10 +1454,11 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                           ),
                                         ),
                                       ),
-                                    if (app.mode == CanvasMode.corner ||
-                                        app.mode == CanvasMode.place ||
-                                        app.mode == CanvasMode.wire ||
-                                        app.mode.multiplePoints)
+                                    if (workspace.activeTab != null &&
+                                        (app.mode == CanvasMode.corner ||
+                                            app.mode == CanvasMode.place ||
+                                            app.mode == CanvasMode.wire ||
+                                            app.mode.multiplePoints))
                                       Positioned(
                                         left: 16,
                                         bottom: 16,
@@ -1364,6 +1503,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                             color: c.panel,
                             child: Column(
                               children: [
+                                if (workspace.multipleProjects)
+                                  ProjectHeading(workspace),
                                 Container(
                                   decoration: BoxDecoration(
                                     border: Border(
@@ -1403,6 +1544,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                                     index: app.sidePanel.index,
                                     children: [
                                       AssistantPanel(
+                                        key: ValueKey(app.documentSessionId),
                                         controller: app,
                                         onSettings:
                                             () => showAiSettings(context, app),
@@ -1430,10 +1572,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                           ),
                         ),
                       ),
-                      _statusBar(
-                        c,
-                        compact ||
-                            MediaQuery.textScalerOf(context).scale(12) > 18,
+                      RepaintBoundary(
+                        child: _statusBar(
+                          c,
+                          compact ||
+                              MediaQuery.textScalerOf(context).scale(12) > 18,
+                        ),
                       ),
                     ],
                   ),
@@ -1460,7 +1604,108 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
+  Widget _emptyCanvas(EditorController doc) => Center(
+    child: SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(l10n.openASheetFromTheProjectTree, textAlign: TextAlign.center),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => workspace.openSheet(doc, doc.activeSheetId),
+            icon: const Icon(Icons.description_outlined),
+            label: Text(
+              '${l10n.openSheet} ${fullPageDesignation(doc.sheet)} · ${doc.sheet.name}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _lockBadge(EditorController doc, EcadColors c) {
+    final sheet = doc.sheet;
+    return Material(
+      color: c.panel,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(4),
+        side: BorderSide(color: c.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        child: Wrap(
+          alignment: WrapAlignment.start,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 6,
+          children: [
+            const Icon(Icons.lock_outline, size: 16),
+            Text(
+              l10n.sheetIsLocked,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+            if (!doc.readOnly && !doc.showingProposal)
+              TextButton(
+                onPressed: () {
+                  if (doc.project.sheetById(sheet.id)?.locked == true) {
+                    doc.toggleSheetLock(sheet.id);
+                  }
+                },
+                child: Text(l10n.unlock),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _projectBar(EcadColors c) => Container(
+    height: interfaceRowHeight(context),
+    decoration: BoxDecoration(
+      color: c.panel,
+      border: Border(bottom: BorderSide(color: c.border)),
+    ),
+    child: Row(
+      children: [
+        const SizedBox(width: 4),
+        _fileMenu(),
+        Expanded(
+          child: DesktopWindow.dragArea(
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                workspace.activeOrNull == null
+                    ? l10n.noOpenProject
+                    : workspace.projectTitle(app),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ),
+        if (workspace.activeOrNull != null) ...[
+          if (!app.readOnly)
+            _barButton(Icons.add, l10n.addSheetLabel, addSheet),
+          _barButton(
+            Icons.vertical_split_outlined,
+            l10n.showProjectAndLibrary,
+            () => setState(() => showProject = !showProject),
+            selected: showProject,
+          ),
+        ],
+        _settingsMenu(),
+        const DesktopWindowControls(),
+      ],
+    ),
+  );
+
   Widget _commandBar(EcadColors c, double width) {
+    if (workspace.activeTab == null) {
+      _lastVisibleTab = null;
+      return _projectBar(c);
+    }
     final mounting =
         app.sheet.type == SheetType.cabinetLayout &&
         (app.sheet.mountingView != null || app.sheet.graphics.isEmpty);
@@ -1481,10 +1726,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         final tabContext = _activeTabKey.currentContext;
         if (mounted && tabContext != null) {
-          Scrollable.ensureVisible(
-            tabContext,
-            alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
-          );
+          for (final policy in [
+            ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+            ScrollPositionAlignmentPolicy.keepVisibleAtEnd,
+          ]) {
+            Scrollable.ensureVisible(tabContext, alignmentPolicy: policy);
+          }
         }
       });
     }
@@ -1645,7 +1892,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       case 'open':
         openProject();
       case 'recovery':
-        showRecoveryDialog(context, workspace);
+        _showRecovery();
       case 'importPdf':
         importPdf();
       case 'useLocal':
@@ -1656,6 +1903,8 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
         renameProject();
       case 'close':
         closeProject(app);
+      case 'closeAll':
+        closeAllProjects();
       case 'pdf':
         showExportDialog(context, app, pdf: true);
       case 'svg':
@@ -1669,7 +1918,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
-  Widget _fileMenu() => PopupMenuButton<String>(
+  Widget _fileMenu() => ProjectMenuButton<String>(
+    controller: workspace.activeOrNull,
+    workspace: workspace,
     tooltip: l10n.file,
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 280),
@@ -1677,19 +1928,21 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     onSelected: _fileAction,
     itemBuilder:
         (_) => [
-          PopupMenuItem<String>(
-            enabled: false,
-            child: Tooltip(
-              message: app.fileName ?? l10n.projectOnThisDevice,
-              child: Text(
-                app.project.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600),
+          if (workspace.activeOrNull != null) ...[
+            PopupMenuItem<String>(
+              enabled: false,
+              child: Tooltip(
+                message: app.fileName ?? l10n.projectOnThisDevice,
+                child: Text(
+                  workspace.projectTitle(app),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
               ),
             ),
-          ),
-          const PopupMenuDivider(),
+            const PopupMenuDivider(),
+          ],
           PopupMenuItem(value: 'new', child: Text(l10n.newProject)),
           PopupMenuItem(
             value: 'fromTemplate',
@@ -1697,7 +1950,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ),
           PopupMenuItem(
             value: 'open',
-            enabled: !app.ioBusy,
+            enabled: workspace.activeOrNull?.ioBusy != true,
             child: Text(
               actionLabel(l10n.openProjectLabel, EditorCommand.openProject),
             ),
@@ -1705,57 +1958,64 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           PopupMenuItem(value: 'recovery', child: Text(l10n.localProjects)),
           PopupMenuItem(
             value: 'importPdf',
-            enabled: !app.ioBusy,
+            enabled: workspace.activeOrNull?.ioBusy != true,
             child: Text(l10n.importPdfAsGraphics),
           ),
-          PopupMenuItem(
-            value: 'copyProject',
-            enabled: !app.ioBusy && !app.readOnly,
-            child: Text(
-              actionLabel(
-                l10n.createProjectCopy,
-                EditorCommand.exportProjectCopy,
-              ),
-            ),
-          ),
-          if (app.canContinueLocally)
+          if (workspace.activeOrNull != null) ...[
             PopupMenuItem(
-              value: 'useLocal',
-              child: Text(l10n.continueWithLocalProject),
-            ),
-          PopupMenuItem(
-            value: 'saveTemplate',
-            enabled: !app.ioBusy && !app.showingProposal && !app.readOnly,
-            child: Text(l10n.saveProjectTemplate),
-          ),
-          if (!app.readOnly)
-            PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
-          PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),
-          const PopupMenuDivider(),
-          PopupMenuItem(
-            value: 'pdf',
-            enabled: !app.ioBusy && !app.readOnly,
-            child: Text(l10n.exportPdfLabel),
-          ),
-          PopupMenuItem(
-            value: 'svg',
-            enabled: !app.ioBusy && !app.readOnly,
-            child: Text(l10n.exportSvgLabel),
-          ),
-          PopupMenuItem(
-            value: 'csv',
-            enabled: app.canExportReport,
-            child: Text(l10n.exportReportCsv),
-          ),
-          const PopupMenuDivider(),
-          PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),
-          if (!app.readOnly)
-            PopupMenuItem(
-              value: 'commands',
+              value: 'copyProject',
+              enabled: !app.ioBusy && !app.readOnly,
               child: Text(
-                actionLabel(l10n.commandsLabel, EditorCommand.commandPalette),
+                actionLabel(
+                  l10n.createProjectCopy,
+                  EditorCommand.exportProjectCopy,
+                ),
               ),
             ),
+            if (app.canContinueLocally)
+              PopupMenuItem(
+                value: 'useLocal',
+                child: Text(l10n.continueWithLocalProject),
+              ),
+            PopupMenuItem(
+              value: 'saveTemplate',
+              enabled: !app.ioBusy && !app.showingProposal && !app.readOnly,
+              child: Text(l10n.saveProjectTemplate),
+            ),
+            if (!app.readOnly)
+              PopupMenuItem(value: 'rename', child: Text(l10n.renameProject)),
+            PopupMenuItem(value: 'close', child: Text(l10n.closeActiveProject)),
+            if (workspace.multipleProjects)
+              PopupMenuItem(
+                value: 'closeAll',
+                child: Text(l10n.closeAllProjects),
+              ),
+            const PopupMenuDivider(),
+            PopupMenuItem(
+              value: 'pdf',
+              enabled: !app.ioBusy && !app.readOnly,
+              child: Text(l10n.exportPdfLabel),
+            ),
+            PopupMenuItem(
+              value: 'svg',
+              enabled: !app.ioBusy && !app.readOnly,
+              child: Text(l10n.exportSvgLabel),
+            ),
+            PopupMenuItem(
+              value: 'csv',
+              enabled: workspace.activeTab != null && app.canExportReport,
+              child: Text(l10n.exportReportCsv),
+            ),
+            const PopupMenuDivider(),
+            PopupMenuItem(value: 'validate', child: Text(l10n.validateProject)),
+            if (!app.readOnly && workspace.activeTab != null)
+              PopupMenuItem(
+                value: 'commands',
+                child: Text(
+                  actionLabel(l10n.commandsLabel, EditorCommand.commandPalette),
+                ),
+              ),
+          ],
           PopupMenuItem(value: 'demo', child: Text(l10n.openExampleProject)),
         ],
     child: const SizedBox(
@@ -1856,7 +2116,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
-  Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
+  Widget _toolGroupMenu({bool showLabel = true}) => ProjectMenuButton<Object>(
+    controller: workspace.activeOrNull,
+    workspace: workspace,
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
     offset: const Offset(0, 36),
@@ -2059,7 +2321,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       SizedBox(
         width: 30,
         height: 30,
-        child: PopupMenuButton<Object>(
+        child: ProjectMenuButton<Object>(
+          controller: workspace.activeOrNull,
+          workspace: workspace,
           tooltip: l10n.connectionCornerLabel,
           padding: EdgeInsets.zero,
           icon: Icon(
@@ -2076,7 +2340,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ),
     ],
     _ToolGroup.drawing => [
-      PopupMenuButton<CanvasMode>(
+      ProjectMenuButton<CanvasMode>(
+        controller: workspace.activeOrNull,
+        workspace: workspace,
         key: const ValueKey('shape-tools'),
         tooltip: l10n.moreDrawingShapes,
         icon: const Icon(Icons.category_outlined),
@@ -2155,19 +2421,19 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   };
 
   CheckedPopupMenuItem<String> _wireVisibilityItem(WireNumberBook book) {
-    final locked = WireNumbering(app.project).visibilityLocked;
+    final locked = WireNumbering(app.project).visibilityLockedBy;
     return CheckedPopupMenuItem(
       value: 'wireNumbers',
       checked: book.visible,
-      enabled: !app.readOnly && !locked,
+      enabled: !app.readOnly && locked == null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(l10n.wireShowNumbers),
-          if (locked)
+          if (locked != null)
             Text(
-              l10n.wireVisibilityLocked,
+              lockedSheetError(locked).message,
               style: Theme.of(context).textTheme.bodySmall,
             ),
         ],
@@ -2199,7 +2465,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           ], () => l10n.wireShowNumbers);
         }
       default:
-        app.setAppearance(EcadAppearance.values.byName(value));
+        workspace.setAppearance(EcadAppearance.values.byName(value));
     }
   }
 
@@ -2226,7 +2492,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   Widget _settingsPopup() => SizedBox(
     width: 30,
     height: 30,
-    child: PopupMenuButton<String>(
+    child: ProjectMenuButton<String>(
+      controller: workspace.activeOrNull,
+      workspace: workspace,
       tooltip: l10n.applicationSettings,
       padding: EdgeInsets.zero,
       icon: const Icon(Icons.settings_outlined, size: 18),
@@ -2242,29 +2510,31 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
               child: Text(l10n.keyboardShortcuts),
             ),
             PopupMenuItem(value: 'cursor', child: Text(l10n.drawingCursor)),
-            CheckedPopupMenuItem(
-              value: 'grid',
-              checked: app.showGrid,
-              child: Text(l10n.showGrid),
-            ),
-            if (!app.readOnly)
-              PopupMenuItem(
-                value: 'wireSeries',
-                child: Text(l10n.wireNumberPreview),
+            if (workspace.activeTab != null) ...[
+              CheckedPopupMenuItem(
+                value: 'grid',
+                checked: app.showGrid,
+                child: Text(l10n.showGrid),
               ),
-            if (app.project.wireNumbers case final book?)
-              _wireVisibilityItem(book),
-            if (!app.readOnly &&
-                app.project.wireNumbers?.pendingMoves.isNotEmpty == true)
-              PopupMenuItem(
-                value: 'endWireMove',
-                child: Text(l10n.wireEndMove),
-              ),
+              if (!app.readOnly)
+                PopupMenuItem(
+                  value: 'wireSeries',
+                  child: Text(l10n.wireNumberPreview),
+                ),
+              if (app.project.wireNumbers case final book?)
+                _wireVisibilityItem(book),
+              if (!app.readOnly &&
+                  app.project.wireNumbers?.pendingMoves.isNotEmpty == true)
+                PopupMenuItem(
+                  value: 'endWireMove',
+                  child: Text(l10n.wireEndMove),
+                ),
+            ],
             const PopupMenuDivider(),
             for (final appearance in EcadAppearance.values)
               CheckedPopupMenuItem(
                 value: appearance.name,
-                checked: app.appearance == appearance,
+                checked: workspace.appearance == appearance,
                 child: Text(appearance.label),
               ),
           ],
@@ -2366,91 +2636,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                     child: IntrinsicWidth(
                       child: Row(
                         children: [
-                          for (final tab in workspace.tabs)
-                            Builder(
-                              builder: (context) {
-                                final doc = workspace.document(tab.sessionId)!;
-                                final sheet =
-                                    doc.project.sheetById(tab.sheetId)!;
-                                final title =
-                                    '${doc.project.name} · ${fullPageDesignation(sheet)} ${sheet.name}';
-                                final label =
-                                    '${fullPageDesignation(sheet)} ${sheet.name}'
-                                    '${workspace.documents.length > 1 ? ' · ${doc.project.name}' : ''}';
-                                return SheetContextMenu(
-                                  key:
-                                      workspace.activeTab == tab
-                                          ? _activeTabKey
-                                          : null,
-                                  controller: doc,
-                                  sheet: sheet,
-                                  workspace: workspace,
-                                  onRenameSheet: renameSheet,
-                                  child: Container(
-                                    width: 210,
-                                    height: interfaceRowHeight(context) - 1,
-                                    decoration: BoxDecoration(
-                                      color:
-                                          workspace.activeTab == tab
-                                              ? c.canvasPalette.background
-                                              : null,
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color:
-                                              workspace.activeTab == tab
-                                                  ? c.accent
-                                                  : c.border,
-                                          width: 2,
-                                        ),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Expanded(
-                                          child: Tooltip(
-                                            message: title,
-                                            child: InkWell(
-                                              onTap: () => activateTab(tab),
-                                              child: Padding(
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 8,
-                                                      vertical: 4,
-                                                    ),
-                                                child: Text(
-                                                  label,
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                  style: TextStyle(
-                                                    fontSize: 13,
-                                                    fontWeight:
-                                                        workspace.activeTab ==
-                                                                tab
-                                                            ? FontWeight.w600
-                                                            : FontWeight.w400,
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        ),
-                                        EcadIconButton(
-                                          icon: Icons.close,
-                                          label: l10n.closeTab(
-                                            fullPageDesignation(sheet),
-                                          ),
-                                          onPressed:
-                                              () => workspace.closeTab(tab),
-                                          size: 26,
-                                          iconSize: 13,
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
+                          for (final tab in workspace.tabs) _sheetTab(tab, c),
                           Expanded(
                             child: DesktopWindow.dragArea(
                               const SizedBox(height: 39),
@@ -2467,6 +2653,89 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       ],
     ),
   );
+
+  Widget _sheetTab(SheetTab tab, EcadColors c) {
+    final doc = workspace.document(tab.sessionId)!;
+    final sheet = doc.project.sheetById(tab.sheetId)!;
+    final number = fullPageDesignation(sheet);
+    final project = workspace.projectQualifier(doc) ?? doc.project.name;
+    final title = '${workspace.projectTitle(doc)} · $number ${sheet.name}';
+    final label =
+        workspace.multipleProjects
+            ? '$number · $project · ${sheet.name}'
+            : '$number ${sheet.name}';
+    final selected = workspace.activeTab == tab;
+    final ink = selected ? c.onAccent : c.foreground;
+    return SheetContextMenu(
+      key: selected ? _activeTabKey : null,
+      controller: doc,
+      sheet: sheet,
+      workspace: workspace,
+      onRenameSheet: renameSheet,
+      child: Container(
+        width: 210,
+        height: interfaceRowHeight(context) - 1,
+        decoration: BoxDecoration(
+          border: Border(
+            bottom: BorderSide(color: selected ? c.accent : c.border, width: 2),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Tooltip(
+                message: title,
+                child: Material(
+                  color: selected ? c.accent : Colors.transparent,
+                  child: InkWell(
+                    onTap: () => activateTab(tab),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      child: Row(
+                        children: [
+                          if (sheet.locked) ...[
+                            Icon(
+                              Icons.lock_outline,
+                              color: ink,
+                              size: 15,
+                              semanticLabel: l10n.sheetIsLocked,
+                            ),
+                            const SizedBox(width: 5),
+                          ],
+                          Expanded(
+                            child: Text(
+                              label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: ink,
+                                fontSize: 13,
+                                fontWeight:
+                                    selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            EcadIconButton(
+              icon: Icons.close,
+              label: l10n.closeTab(number),
+              onPressed: () => workspace.closeTab(tab),
+              size: 26,
+              iconSize: 13,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   Widget _pageButton(IconData icon, String label, VoidCallback? action) =>
       IconButton(
@@ -2577,46 +2846,50 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             app.sheet.type != SheetType.billOfMaterials &&
             app.sheet.harnessId == null &&
             !(app.sheet.type == SheetType.cabinetLayout &&
-                (app.sheet.mountingView != null || app.sheet.graphics.isEmpty)))
+                app.sheet.mountingView == null &&
+                app.sheet.graphics.isEmpty))
           Flexible(
             child: CoordinateControls(
+              mountingSheet: app.sheet.mountingView == null ? null : app.sheet,
               viewport: app.viewport,
               shortcuts: keyboardShortcuts.value,
               compact: compact,
             ),
           ),
-        if (app.sheet.sourcePage != null) ...[
-          const SizedBox(width: 8),
-          Tooltip(
-            message: l10n.pdfGraphicsObjectsElectricalConnectionsNotRestored(
-              app.sheet.graphics.length,
+        if (workspace.activeTab != null) ...[
+          if (app.sheet.sourcePage != null) ...[
+            const SizedBox(width: 8),
+            Tooltip(
+              message: l10n.pdfGraphicsObjectsElectricalConnectionsNotRestored(
+                app.sheet.graphics.length,
+              ),
+              child: Icon(Icons.info_outline, size: 14, color: c.muted),
             ),
-            child: Icon(Icons.info_outline, size: 14, color: c.muted),
-          ),
-        ],
-        const SizedBox(width: 12),
-        Tooltip(
-          message: app.sheet.type.label,
-          child: Text(
-            fullPageDesignation(app.sheet),
-            style: const TextStyle(fontSize: 12),
-          ),
-        ),
-        if (!compact && !app.readOnly) ...[
+          ],
           const SizedBox(width: 12),
-          Text(
-            app.sheet.graphics.isEmpty
-                ? l10n.devicesWires(
-                  app.sheet.devices.length,
-                  AutoConnect.wires(app.sheet).length,
-                )
-                : l10n.graphicObjectsSelected(
-                  app.sheet.graphics.length,
-                  app.selectedIds.length,
-                ),
-            style: const TextStyle(fontSize: 12),
+          Tooltip(
+            message: app.sheet.type.label,
+            child: Text(
+              fullPageDesignation(app.sheet),
+              style: const TextStyle(fontSize: 12),
+            ),
           ),
-          const SizedBox(width: 12),
+          if (!compact && !app.readOnly) ...[
+            const SizedBox(width: 12),
+            Text(
+              app.sheet.graphics.isEmpty
+                  ? l10n.devicesWires(
+                    app.sheet.devices.length,
+                    AutoConnect.wires(app.sheet).length,
+                  )
+                  : l10n.graphicObjectsSelected(
+                    app.sheet.graphics.length,
+                    app.selectedIds.length,
+                  ),
+              style: const TextStyle(fontSize: 12),
+            ),
+            const SizedBox(width: 12),
+          ],
         ],
         Tooltip(
           message:
@@ -2669,8 +2942,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             onPressed: app.retryAutosave,
             icon: const Icon(Icons.refresh),
           ),
-        const SizedBox(width: 8),
-        _zoomControls(c),
+        if (workspace.activeTab != null) ...[
+          const SizedBox(width: 8),
+          _zoomControls(c),
+        ],
       ],
     ),
   );

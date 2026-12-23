@@ -165,13 +165,13 @@ void addPanelCommands(
       l10n.assistant,
       app.showingProposal ? l10n.showOriginalSchematic : l10n.previewInDrawing,
       app.toggleProposalPreview,
-      reason: c.busy ?? stale,
+      reason: c.openSheet ?? c.busy ?? stale,
     );
     add(
       l10n.assistant,
       l10n.applyChanges,
       app.applyProposal,
-      reason: c.busy ?? stale,
+      reason: c.openSheet ?? c.busy ?? stale,
     );
     add(l10n.assistant, l10n.deferProposal, app.discardProposal);
   }
@@ -219,7 +219,7 @@ void _libraries(CommandCatalog c) {
     await showCustomSymbols(context, app, definition: symbol);
   }, reason: c.editable ?? (symbols.isEmpty ? l10n.commandNoSymbol : null));
   final blocks = '${l10n.symbols} → ${l10n.linkedBlocks}';
-  final reason = c.openSheet ?? c.editable;
+  final reason = c.editable;
   c.add(
     l10n.symbols,
     l10n.linkedBlocks,
@@ -544,7 +544,9 @@ void _settings(CommandCatalog c) {
     keywords: '${l10n.a3Landscape} ${l10n.a4Landscape}',
   );
   final source =
-      app.selectedIds.length == 1 ? app.selectedDevices.singleOrNull : null;
+      c.openSheet == null && app.selectedIds.length == 1
+          ? app.selectedDevices.singleOrNull
+          : null;
   final function =
       source == null
           ? null
@@ -554,7 +556,9 @@ void _settings(CommandCatalog c) {
       showReferenceSettings(context, app, source: source, section: part);
   final referenceMenu = '${l10n.properties} → ${l10n.referenceSettings}';
   final missing =
-      c.editable ?? (function == null ? l10n.commandSelectDevice : null);
+      c.openSheet ??
+      c.editable ??
+      (function == null ? l10n.commandSelectDevice : null);
   add(l10n.properties, l10n.referenceSettings, references, reason: c.editable);
   add(
     referenceMenu,

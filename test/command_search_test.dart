@@ -10,17 +10,20 @@ import 'package:open_ecad/app/command_palette.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/theme.dart';
 import 'package:open_ecad/app/workspace.dart';
-import 'package:open_ecad/app/workspace_controller.dart';
 import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/keyboard_shortcuts.dart';
 import 'package:open_ecad/services/document_layout.dart';
 import 'package:open_ecad/services/export_fonts.dart';
 import 'package:open_ecad/widgets/inventory.dart';
 import 'package:open_ecad/widgets/project_panel.dart';
+import 'package:open_ecad/widgets/workspace_start.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
 import '../packages/ecad_core/test/support.dart';
+import 'device_editing_feedback_test.dart'
+    as editing
+    show click, editingProject, field;
 import 'linked_block_fixture.dart';
 import 'mirror_test.dart' show mountEditor;
 import 'tooltip_finder.dart';
@@ -30,13 +33,6 @@ EcadProject _project() => EcadProject(
   name: 'Search',
   pages: [Sheet(id: 'sheet', name: 'Sheet', number: '1')],
 );
-
-class _NoProjects extends WorkspaceController {
-  _NoProjects(super.initial);
-
-  @override
-  List<EditorController> get documents => const [];
-}
 
 Finder get _button => find.byType(CommandSearchButton);
 Finder _item(String title) => find.descendant(
@@ -717,6 +713,28 @@ void main() {
     },
   );
 
+  testWidgets('wire number settings identify the sheet blocking the change', (
+    tester,
+  ) async {
+    final base = wiredPoles();
+    final engine =
+        ProjectEngine(base)
+          ..execute([WireNumbering(base).preview().command])
+          ..execute([SetSheetLocked(base.pages.single.id, true)]);
+    final app = await mountEditor(tester, engine.project);
+    await _open(tester);
+    await _search(tester, l10n.wireShowNumbers);
+    final item = _item(l10n.wireShowNumbers);
+    expect(tester.widget<ListTile>(item).enabled, isFalse);
+    expect(
+      find.descendant(
+        of: item,
+        matching: find.text(lockedSheetError(app.sheet).message),
+      ),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('disabled commands stay visibly distinct in each appearance', (
     tester,
   ) async {
@@ -788,10 +806,7 @@ void main() {
     await _click(tester, _item(l10n.deleteSelection));
     expect(app.sheet.devices, hasLength(4));
     expect(app.canUndo, isFalse);
-    expect(
-      find.text(l10n.theOriginalProjectSheetOrLinkChanged),
-      findsOneWidget,
-    );
+    expect(find.text(l10n.menuContextChanged), findsOneWidget);
   });
 
   testWidgets('the active canvas exposes wire and pin label context actions', (
@@ -917,36 +932,126 @@ void main() {
     await _cancel(tester);
   });
 
+  testWidgets('closing the last project leaves search on the start screen', (
+    tester,
+  ) async {
+    await mountEditor(tester, _project());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    await _launch(tester, l10n.file, l10n.closeActiveProject);
+    expect(workspace.activeOrNull, isNull);
+    expect(find.byType(WorkspaceStart), findsOneWidget);
+    expect(_button.hitTestable(), findsOneWidget);
+    await _open(tester);
+    final commands =
+        tester.widget<CommandPalette>(find.byType(CommandPalette)).commands;
+    expect(
+      commands.map((c) => c.title),
+      unorderedEquals([
+        l10n.newProject,
+        l10n.openProjectLabel,
+        l10n.recentProjects,
+        l10n.interfacePreferencesMenu,
+        l10n.keyboardShortcuts,
+        l10n.drawingCursor,
+        for (final theme in EcadAppearance.values) l10n.theme(theme.label),
+      ]),
+    );
+    await _search(tester, l10n.keyboardShortcuts);
+    await _click(tester, _item(l10n.keyboardShortcuts));
+    expect(find.byKey(const ValueKey('shortcuts-search')), findsOneWidget);
+    await _click(tester, find.widgetWithText(TextButton, l10n.cancel));
+    await _click(tester, _button);
+    await _search(tester, l10n.recentProjects);
+    await _click(tester, _item(l10n.recentProjects));
+    expect(find.text(l10n.localProjectsLabel), findsOneWidget);
+    await _cancel(tester);
+    await _launch(tester, l10n.file, l10n.newProject);
+    expect(workspace.activeOrNull, isNotNull);
+    expect(find.byType(WorkspaceStart), findsNothing);
+  });
+
+  testWidgets('closing all through search resolves unsaved properties first', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, wiredPoles());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    app
+      ..select({'q'})
+      ..setPanel(SidePanel.properties);
+    await tester.pumpAndSettle();
+    final description = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == l10n.descriptionLabel,
+    );
+    await tester.enterText(description, 'Main switch');
+    await _launch(tester, l10n.file, l10n.newProject);
+    final projects = workspace.documents;
+    expect(projects, hasLength(2));
+    await _launch(tester, l10n.file, l10n.closeAllProjects);
+    expect(find.text(l10n.unappliedProperties), findsOneWidget);
+    expect(find.widgetWithText(TextButton, l10n.discard), findsOneWidget);
+    await _click(tester, find.widgetWithText(TextButton, l10n.cancel));
+    expect(workspace.documents, projects);
+    expect(
+      tester.widget<TextField>(description).controller!.text,
+      'Main switch',
+    );
+    await _launch(tester, l10n.file, l10n.closeAllProjects);
+    await _click(tester, find.widgetWithText(FilledButton, l10n.apply));
+    expect(workspace.documents, isEmpty);
+    expect(
+      app.project.componentById('component_q')!.description,
+      'Main switch',
+    );
+    expect(find.byType(WorkspaceStart), findsOneWidget);
+  });
+
+  testWidgets('search rejects an action after switching away and back', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, _project());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    await _open(tester);
+    await _search(tester, l10n.closeActiveProject);
+    workspace.add(
+      EditorController(
+        initialProject: _project().copyWith(name: 'Other'),
+        autosaveEnabled: false,
+      ),
+    );
+    workspace.openSheet(app, app.activeSheetId);
+    await tester.pumpAndSettle();
+    await _click(tester, _item(l10n.closeActiveProject));
+    expect(find.text(l10n.menuContextChanged), findsOneWidget);
+    expect(workspace.documents, hasLength(2));
+    expect(workspace.active, app);
+  });
+
   testWidgets(
-    'only creation, opening and preferences remain without projects',
+    'a device destination reopens its sheet after closing the last tab',
     (tester) async {
-      final app = EditorController(initialProject: _project());
-      addTearDown(app.dispose);
-      final workspace = _NoProjects(app);
-      addTearDown(workspace.dispose);
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: buildEcadTheme(app.appearance),
-          home: EditorWorkspace(controller: app, workspace: workspace),
-        ),
-      );
+      final app = await mountEditor(tester, _remoteDevices());
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      app.setSheet('north');
       await tester.pumpAndSettle();
-      await _open(tester);
-      final commands =
-          tester.widget<CommandPalette>(find.byType(CommandPalette)).commands;
-      expect(
-        commands.map((c) => c.title),
-        unorderedEquals([
-          l10n.newProject,
-          l10n.openProjectLabel,
-          l10n.interfacePreferencesMenu,
-          l10n.keyboardShortcuts,
-          l10n.drawingCursor,
-        ]),
+      for (final tab in workspace.tabs) {
+        workspace.closeTab(tab);
+      }
+      await tester.pumpAndSettle();
+      expect(workspace.activeTab, isNull);
+      await _launch(
+        tester,
+        l10n.devices,
+        l10n.goToSheet(fullPageDesignation(app.sheet)),
       );
-      await _search(tester, l10n.keyboardShortcuts);
-      await _click(tester, _item(l10n.keyboardShortcuts));
-      expect(find.byKey(const ValueKey('shortcuts-search')), findsOneWidget);
+      final id = app.project.components.first.id;
+      await _click(tester, find.byKey(ValueKey(('choose-component', id))));
+      expect(workspace.activeTab?.sheetId, 'north');
     },
   );
 
@@ -1099,6 +1204,51 @@ void main() {
     },
   );
 
+  for (final ports in [true, false]) {
+    testWidgets(
+      'nested ${ports ? 'port' : 'component'} editor from search rejects a changed target',
+      (tester) async {
+        final project = editing.editingProject();
+        final app = await mountEditor(tester, project);
+        app.select({'symbol'});
+        await tester.pumpAndSettle();
+        await _open(tester);
+        final title = ports ? l10n.deviceProperties : l10n.selectionProperties;
+        await _search(tester, title);
+        await _click(tester, _item(title));
+        await editing.click(
+          tester,
+          ports
+              ? l10n.functionBlockAndTerminals
+              : l10n.componentArticleAndAvailability,
+        );
+        await tester.enterText(
+          editing.field(ports ? l10n.functionName : l10n.designation).last,
+          ports ? 'New function' : '-K7',
+        );
+        final workspace =
+            tester
+                .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+                .workspace!;
+        if (ports) {
+          app.setSheet('other');
+        } else {
+          workspace.add(
+            EditorController(
+              initialProject: project.copyWith(name: 'Other'),
+              autosaveEnabled: false,
+            ),
+          );
+        }
+        await tester.pumpAndSettle();
+        await editing.click(tester, l10n.save);
+        expect(find.text(l10n.commandTargetChanged), findsOneWidget);
+        expect(app.project, same(project));
+        expect(workspace.documents.any((doc) => doc.canUndo), isFalse);
+      },
+    );
+  }
+
   testWidgets('canvas commands stay available after closing search', (
     tester,
   ) async {
@@ -1169,12 +1319,31 @@ void main() {
   testWidgets('a project without a tab cannot modify its last sheet', (
     tester,
   ) async {
-    final app = await mountEditor(tester, _project());
+    final app = await mountEditor(tester, wiredPoles());
     final workspace =
         tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    app
+      ..renameSheet('Renamed')
+      ..select({'q'});
+    expect(app.canUndo, isTrue);
     workspace.closeTab(workspace.activeTab!);
     await tester.pumpAndSettle();
     await _click(tester, _button);
+    final commands =
+        tester.widget<CommandPalette>(find.byType(CommandPalette)).commands;
+    for (final title in [
+      l10n.showAssistant,
+      l10n.undo,
+      l10n.editHistory,
+      l10n.wireNumberPreview,
+      l10n.referenceFunction,
+    ]) {
+      expect(
+        commands.singleWhere((c) => c.title == title).reason,
+        l10n.openASheetFromTheProjectTree,
+        reason: title,
+      );
+    }
     await _search(tester, l10n.sheetLocked);
     expect(tester.widget<ListTile>(_item(l10n.sheetLocked)).enabled, isFalse);
     expect(find.text(l10n.openASheetFromTheProjectTree), findsWidgets);

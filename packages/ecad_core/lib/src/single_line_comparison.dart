@@ -63,7 +63,7 @@ final class LineComparison {
 
   Iterable<SingleLinePreview?> previewSteps() sync* {
     if (sheet.locked || source.locked) {
-      throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+      throw lockedSheetError(sheet.locked ? sheet : source);
     }
     if (problem case final failure?) throw failure;
     if (count == 0) {

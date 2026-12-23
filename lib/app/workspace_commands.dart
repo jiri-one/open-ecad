@@ -4,8 +4,7 @@ part of 'workspace.dart';
 extension _WorkspaceCommands on _EditorWorkspaceState {
   Future<void> _searchCommands() async {
     final catalog = CommandCatalog(context, workspace, keyboardShortcuts.value);
-    final navigation = workspace.navigationGeneration;
-    final owner = workspace.documents.isEmpty ? null : app;
+    final owner = catalog.guard.document?.app;
     final mode = owner?.mode;
     final preview = owner?.showingProposal;
     final proposal = owner?.proposal;
@@ -24,22 +23,18 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
     }
 
     final command = await showCommandPalette(context, catalog.commands);
-    if (command == null || !mounted) return;
-    if (workspace.navigationGeneration != navigation ||
-        (owner == null
-            ? workspace.documents.isNotEmpty
-            : workspace.documents.isEmpty ||
-                app != owner ||
-                !catalog.target.current ||
-                owner.mode != mode ||
-                owner.showingProposal != preview ||
-                owner.proposal != proposal ||
-                owner.ioBusy != busy ||
-                owner.pastePreview != paste)) {
-      continuationStale();
-      return;
+    if (command == null) return;
+    if (catalog.guard.accepts(
+      mounted &&
+          workspace.activeOrNull == owner &&
+          owner?.mode == mode &&
+          owner?.showingProposal == preview &&
+          owner?.proposal == proposal &&
+          owner?.ioBusy == busy &&
+          owner?.pastePreview == paste,
+    )) {
+      command.run();
     }
-    command.run();
   }
 
   void _commonCommands(CommandCatalog c, EditorController? owner) {
@@ -52,6 +47,13 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       icon: Icons.folder_open_outlined,
       key: EditorCommand.openProject,
       reason: owner?.ioBusy == true ? l10n.commandBusy : null,
+    );
+    add(
+      l10n.file,
+      owner == null ? l10n.recentProjects : l10n.localProjects,
+      _showRecovery,
+      item: l10n.localProjects,
+      keywords: l10n.recentProjects,
     );
     final settings = l10n.applicationSettings;
     add(
@@ -72,7 +74,6 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       () => _settingsAction('cursor'),
       icon: Icons.mouse_outlined,
     );
-    if (owner == null) return;
     for (final theme in EcadAppearance.values) {
       add(
         settings,
@@ -82,6 +83,8 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
         icon: Icons.contrast,
       );
     }
+    if (owner == null) return;
+    final editor = c.openSheet ?? c.editable;
     add(
       settings,
       l10n.showGrid,
@@ -93,28 +96,30 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       settings,
       l10n.wireNumberPreview,
       () => _settingsAction('wireSeries'),
-      reason: c.editable,
+      reason: editor,
       keywords: l10n.wireNumberSettings,
     );
     final book = owner.project.wireNumbers;
+    final locked =
+        book == null ? null : WireNumbering(owner.project).visibilityLockedBy;
     add(
       settings,
       l10n.wireShowNumbers,
       () => _settingsAction('wireNumbers'),
       reason:
-          c.editable ??
+          editor ??
           (book == null
               ? l10n.commandWireSeries
-              : WireNumbering(owner.project).visibilityLocked
-              ? l10n.wireVisibilityLocked
-              : null),
+              : locked == null
+              ? null
+              : lockedSheetError(locked).message),
     );
     add(
       settings,
       l10n.wireEndMove,
       () => _settingsAction('endWireMove'),
       reason:
-          c.editable ??
+          editor ??
           (book?.pendingMoves.isNotEmpty == true
               ? null
               : l10n.commandNoReservedNumbers),
@@ -126,7 +131,6 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
     final add = c.add;
     final file = l10n.file;
     add(file, l10n.projectTemplates, () => _fileAction('fromTemplate'));
-    add(file, l10n.localProjects, () => _fileAction('recovery'));
     add(file, l10n.importPdfAsGraphics, importPdf, reason: c.busy);
     add(
       file,
@@ -151,6 +155,9 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       reason: c.editable,
     );
     add(file, l10n.closeActiveProject, () => closeProject(app), reason: c.busy);
+    if (workspace.multipleProjects) {
+      add(file, l10n.closeAllProjects, closeAllProjects, reason: c.busy);
+    }
     add(
       '${l10n.sheets} → ${l10n.project}',
       l10n.closeProject,
@@ -280,7 +287,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       l10n.showAssistant,
       focusAssistant,
       availability: c.inspectorReason,
-      reason: c.editable,
+      reason: c.openSheet ?? c.editable,
       keywords: l10n.enterAssistantCommand,
       key: EditorCommand.focusAssistant,
     );
@@ -300,7 +307,8 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
     final add = c.add;
     final gesture =
         app.viewport.hasActiveGesture ? l10n.commandFinishTool : null;
-    final active = c.openSheet ?? c.editable ?? gesture;
+    final editor = c.openSheet ?? c.editable;
+    final active = editor ?? gesture;
     final editing = l10n.editing,
         electrical = l10n.electrical,
         drawing = l10n.drawingLabel;
@@ -431,7 +439,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       key: EditorCommand.undo,
       icon: Icons.undo,
       keywords: l10n.undoLastChange(app.undoLabel ?? ''),
-      reason: c.editable ?? (app.canUndo ? null : l10n.commandNoUndo),
+      reason: editor ?? (app.canUndo ? null : l10n.commandNoUndo),
     );
     add(
       editing,
@@ -440,14 +448,14 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       key: EditorCommand.redo,
       icon: Icons.redo,
       keywords: l10n.redoChange(app.redoLabel ?? ''),
-      reason: c.editable ?? (app.canRedo ? null : l10n.commandNoRedo),
+      reason: editor ?? (app.canRedo ? null : l10n.commandNoRedo),
     );
     add(
       editing,
       l10n.editHistory,
       editHistory,
       icon: Icons.history,
-      reason: c.editable,
+      reason: editor,
     );
     add(
       editing,
@@ -538,7 +546,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       l10n.selectionProperties,
       () =>
           marker == null
-              ? editSelectedDevice()
+              ? editSelectedDevice(commandTarget: c.target)
               : editContinuationMarker(marker),
       item: l10n.editSelectedObject,
       key: EditorCommand.editProperties,

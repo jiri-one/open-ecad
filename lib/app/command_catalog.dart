@@ -6,21 +6,24 @@ import '../l10n/language.dart';
 import '../services/keyboard_shortcuts.dart';
 import '../widgets/frame_settings_draft.dart';
 import '../widgets/occurrence_dialog.dart' show electricalSheet;
+import '../widgets/project_menu.dart';
 import '../widgets/workspace_panels.dart';
 import 'command_palette.dart';
 import 'controller.dart';
 import 'workspace_controller.dart';
 
 class CommandCatalog {
-  CommandCatalog(this.context, this.workspace, this.shortcuts);
+  CommandCatalog(this.context, this.workspace, this.shortcuts)
+    : guard = ProjectMenuGuard(context, workspace.activeOrNull, workspace);
 
   final BuildContext context;
   final WorkspaceController workspace;
   final KeyboardShortcuts shortcuts;
   final commands = <PaletteCommand>[];
-  late final target = FrameEditGuard(app);
+  final ProjectMenuGuard guard;
 
-  EditorController get app => workspace.active;
+  FrameEditGuard get target => guard.document!;
+  EditorController get app => target.app;
   Sheet get sheet => app.sheet;
 
   String? get busy => app.ioBusy ? l10n.commandBusy : null;

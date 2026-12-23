@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 // OpenECraft 7161e099a33c281091e9a100e5ff5dd0612219a3 (MIT), see THIRD_PARTY_NOTICES.md.
 import '../l10n/language.dart';
+import '../widgets/project_menu.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data' show Float32List;
@@ -162,6 +163,17 @@ class SchematicViewportController extends ChangeNotifier {
   double? _incrementMm;
   bool _gridUnits = false;
   final _cursorReading = ValueNotifier<_CursorReading?>(null);
+  void reportMountingPoint(Sheet sheet, Vec2? point) {
+    _cursorReading.value = (
+      mountingSheet: sheet,
+      point: point,
+      keyboard: false,
+      fromBase: false,
+      gridMm: null,
+      picking: false,
+    );
+  }
+
   Vec2? get keyboardPoint => _canvas?._keyboardPoint;
   Vec2? get basePoint => _basePoints[_canvas?.widget.sheet.id];
   bool get pickingBase => _canvas?._pickingBase ?? false;
@@ -178,7 +190,11 @@ class SchematicViewportController extends ChangeNotifier {
     _canvas?._resetCursor();
   }
 
-  final _transform = ValueNotifier<(Offset, double)>((Offset.zero, 1));
+  final _transform = ValueNotifier<(Offset, double, Vec2?)>((
+    Offset.zero,
+    1,
+    null,
+  ));
   Listenable get transformChanges => _transform;
 
   final _history = ViewHistory();
@@ -309,9 +325,8 @@ class SchematicViewportController extends ChangeNotifier {
       (_externalHasActiveGesture?.call() ?? false) ||
       (_canvas?._hasActiveGesture ?? false);
   bool get canInteract => _canvas?._canInteract ?? false;
-  String? get hoveredContinuationId {
-    return _canvas?._hoveredContinuationId;
-  }
+  String? get hoveredContinuationId => _canvas?._hoveredContinuation?.source;
+  void followContinuation() => _canvas?._followContinuation();
 
   CornerOrientation? get junctionOrientation => _canvas?._junctionOrientation;
   Vec2? get continuationFocus => _canvas?._continuationFocus;
@@ -321,7 +336,11 @@ class SchematicViewportController extends ChangeNotifier {
   bool get acceptsPoints => _canvas?._acceptsPoints ?? false;
   bool get canChooseOverlap => _canvas?._canChooseOverlap ?? false;
   void chooseOverlap() => _canvas?._chooseOverlap();
-  void cancelGesture() => _canvas?._cancelActiveGesture();
+  void cancelGesture() {
+    _canvas?._cancelActiveGesture();
+    _externalDismissHover?.call();
+  }
+
   bool rotateDrag(int steps) => _canvas?._rotateDrag(steps) ?? false;
   Offset workingPoint(Offset local) => _canvas?._workingPoint(local) ?? local;
   List<String> hitIds(Vec2 point) =>
@@ -463,6 +482,7 @@ class SchematicViewportController extends ChangeNotifier {
   VoidCallback? _externalFit;
   ValueChanged<double>? _externalZoom;
   bool Function()? _externalHasActiveGesture;
+  VoidCallback? _externalDismissHover;
   VoidCallback? Function(bool)? _reportPage;
   VoidCallback? reportPage(bool forward) => _reportPage?.call(forward);
 
@@ -474,6 +494,7 @@ class SchematicViewportController extends ChangeNotifier {
     ValueChanged<SheetView>? restore,
     bool Function()? hasActiveGesture,
     VoidCallback? Function(bool)? reportPage,
+    VoidCallback? dismissHover,
   }) {
     _navigationOwner = owner;
     _externalView = capture;
@@ -482,6 +503,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalZoom = zoom;
     _externalHasActiveGesture = hasActiveGesture;
     _reportPage = reportPage;
+    _externalDismissHover = dismissHover;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_navigationOwner == owner) _update(1, 0, 0);
     });
@@ -496,6 +518,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalZoom = null;
     _externalHasActiveGesture = null;
     _reportPage = null;
+    _externalDismissHover = null;
   }
 
   void reportZoom(double zoom) => _update(zoom, 0, 0);
@@ -803,10 +826,12 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return _junctionChoices.firstOrNull;
   }
 
+  (Offset, Vec2?)? _placementInput;
   Device? _placement;
   MovePreview? _placementPreview;
   WireEndpoint? _wireStart;
   List<Vec2> _via = const [];
+  final _hover = HoverFrame();
   WireEndpoint? _hoverPort;
   String? _hoverDevice;
   List<SelectionTarget> _choices = const [];
@@ -976,6 +1001,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   @override
   void didUpdateWidget(covariant SchematicCanvas oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _pointerTarget = null;
     if (oldWidget.sheet.id != widget.sheet.id ||
         !identical(oldWidget.documentIdentity, widget.documentIdentity) ||
         oldWidget.controller != widget.controller ||
@@ -1054,6 +1080,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     FocusManager.instance.removeListener(_dismissHover);
     _cancelGesture();
     if (widget.controller._canvas == this) widget.controller._canvas = null;
+    _hover.dispose();
     _focus.dispose();
     _drawingBatch?.cancel();
     _drawingBatch = null;
@@ -1067,14 +1094,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   Vec2? get _pastePosition {
     if (widget.pastePreview == null) return null;
     if (_keyboardPoint case final p?) return p;
-    final box = context.findRenderObject();
-    final global = _lastPointerGlobal;
-    if (box is RenderBox && global != null) {
-      final local = box.globalToLocal(global);
-      if (box.size.contains(local)) return _pastePoint(_toWorld(local));
-    }
     return _pastePoint(
-      _lastClickWorld ?? _toWorld(_viewport.center(Offset.zero)),
+      _mouseWorld ?? _lastClickWorld ?? _toWorld(_viewport.center(Offset.zero)),
     );
   }
 
@@ -1084,6 +1105,9 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   Device _placementAt(Offset world) {
+    final input = (world, _keyboardPoint);
+    if (_placement != null && _placementInput == input) return _placement!;
+    _placementInput = input;
     final template = widget.placingDevice!;
     final raw = template.copyWith(position: Vec2(world.dx, world.dy));
     final point = _keyboardPoint ?? _scene.snap.snapPlacement(raw);
@@ -1228,30 +1252,47 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       previewPositions: const {},
       marquee: null,
       wireStart: null,
-      hoverPort: null,
-      pointerWorld: null,
-      placement: null,
       wireMode: false,
       onSelectDevice: (_) {},
       images: _images,
-      drawingPreview: null,
-      placingCorner: null,
       overlay: true,
     );
   }
 
   Offset _toWorld(Offset local) => (local - _pan) / _zoom;
 
-  String? get _hoveredContinuationId {
+  Offset? get _mouseWorld {
     final pointer = _lastPointerGlobal;
+    if (pointer == null) return null;
     final box = context.findRenderObject();
-    if (pointer == null || box is! RenderBox || !box.hasSize) return null;
+    if (box is! RenderBox || !box.hasSize) return null;
     final local = box.globalToLocal(pointer);
-    if (!box.size.contains(local)) return null;
+    return box.size.contains(local) ? _toWorld(local) : null;
+  }
+
+  _PointerTarget? get _mouseTarget {
+    final world = _mouseWorld;
+    return world == null ? null : _targetAt(world);
+  }
+
+  _ContinuationHit? get _hoveredContinuation {
+    final world = _mouseWorld;
+    if (world == null) return null;
+    final link = _continuationLinkAt(world);
+    if (link != null) return link;
+    final id = _deviceAt(world);
+    return id != null && _scene.markers.containsKey(id)
+        ? (source: id, target: null)
+        : null;
+  }
+
+  void _followContinuation() {
+    if (!_canInteract) return;
+    final hovered = _hoveredContinuation;
     final id =
-        _continuationLinkAt(_toWorld(local))?.source ??
-        _deviceAt(_toWorld(local));
-    return _scene.markers.containsKey(id) ? id : null;
+        hovered?.source ??
+        widget.selectedIds.where(_scene.markers.containsKey).singleOrNull;
+    if (id != null) widget.onFollowContinuation?.call(id, hovered?.target);
   }
 
   void _imagesChanged() {
@@ -1280,8 +1321,18 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       final area = _worldViewport.inflate(60);
       final visible =
           _scene.index.query(area).length + _scene.drawings.query(area).length;
-      _reportCursor(_mousePoint);
-      widget.controller._transform.value = (_pan, _zoom);
+      final target = _mouseTarget;
+      final mouse = target?.position;
+      final (pan, zoom, _) = widget.controller._transform.value;
+      final viewChanged = pan != _pan || zoom != _zoom;
+      if (target != null &&
+          _keyboardPoint == null &&
+          (viewChanged || _pointerWorld != null) &&
+          _updateToolPreview(target)) {
+        _hover.refresh();
+      }
+      _reportCursor(mouse);
+      widget.controller._transform.value = (_pan, _zoom, mouse);
       widget.controller._update(
         _zoom,
         visible,
@@ -1405,11 +1456,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         (_hoverLocal != null ||
             _hoverReference != null ||
             _hoverContinuationLink != null)) {
-      setState(_clearHover);
+      _clearHover();
+      _hover.refresh();
     }
   }
 
   void _clearHover() {
+    _hover.cancel();
+    _pointerTarget = null;
     _overrideDrawingCursor?.call(_keyboardPoint != null);
     _hoverReference = null;
     _hoverContinuationLink = null;
@@ -1529,28 +1583,59 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       (item.warning! - point).distance <= wireWarningRadius;
 
   Offset _workingPoint(Offset local) {
-    if (widget.readOnly || _drag == _DragKind.pan) return local;
-    final point = _toolPoint(_toWorld(local));
+    final point = _targetAt(_toWorld(local)).point;
     return point == null ? local : _offset(point) * _zoom + _pan;
   }
 
-  Vec2? _toolPoint(Offset world) {
-    if (_pickingBase) return _drawingPoint(world);
-    return widget.pastePreview != null
-        ? _pastePoint(world)
-        : switch (widget.mode) {
-          final mode when mode.isDrawing => _graphicPoint(world),
-          CanvasMode.place when widget.placingDevice != null =>
-            _placementAt(world).position,
-          CanvasMode.corner => _snap(world),
-          CanvasMode.continuation => _drawingPoint(world),
-          CanvasMode.wire =>
-            SheetRouting(
-                  widget.sheet,
-                ).ports[_portsAt(world).singleOrNull]?.point ??
-                _snap(world),
-          _ => null,
-        };
+  // The cursor overlay and the tool consume the same hit, in either callback order.
+  _PointerTarget? _pointerTarget;
+
+  _PointerTarget _targetAt(Offset world) {
+    if (_drag == _DragKind.pan ||
+        _temporaryPanPressed ||
+        widget.readOnly && !_pickingBase) {
+      return (
+        world: world,
+        zoom: _zoom,
+        point: null,
+        ports: const <WireEndpoint>{},
+      );
+    }
+    final cached = _pointerTarget;
+    if (cached != null && cached.world == world && cached.zoom == _zoom) {
+      return cached;
+    }
+    Set<WireEndpoint> ports = const {};
+    Vec2? point;
+    if (_pickingBase) {
+      point = _drawingPoint(world);
+    } else if (widget.pastePreview != null) {
+      point = _pastePoint(world);
+    } else if (widget.mode == CanvasMode.wire) {
+      ports = _portsAt(world);
+      point =
+          SheetRouting(widget.sheet).ports[ports.singleOrNull]?.point ??
+          _snap(world);
+    } else {
+      point = switch (widget.mode) {
+        final mode when mode.isDrawing => _graphicPoint(world),
+        CanvasMode.place when widget.placingDevice != null =>
+          _placementAt(world).position,
+        CanvasMode.corner =>
+          (_junctionAt(world)?.commands.single as InsertJunction?)
+                  ?.corner
+                  .position ??
+              _snap(world),
+        CanvasMode.continuation => _drawingPoint(world),
+        _ => null,
+      };
+    }
+    return _pointerTarget = (
+      world: world,
+      zoom: _zoom,
+      point: point,
+      ports: ports,
+    );
   }
 
   Vec2 _graphicPoint(Offset point) {
@@ -1562,9 +1647,6 @@ class _SchematicCanvasState extends State<SchematicCanvas>
 
   String _nextGraphicId() =>
       'graphic_${DateTime.now().microsecondsSinceEpoch}_${_creationSerial++}';
-
-  DrawingElement _newDrawing(Offset start, Offset end) =>
-      _drawingBetween(_graphicPoint(start), _graphicPoint(end));
 
   DrawingElement _drawingBetween(Vec2 a, Vec2 b) {
     if (widget.mode != CanvasMode.drawText) {
@@ -1728,13 +1810,19 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             : _scene.wires[id];
     final actions = _canvasActions(id, wire, label);
     if (actions.isEmpty) return;
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<VoidCallback>(
+    final scene = _scene;
+    final owner = widget.documentIdentity;
+    final selection = {...widget.selectedIds};
+    final action = await showProjectMenu<VoidCallback>(
       context: context,
-      position: RelativeRect.fromSize(
-        overlay.globalToLocal(event.globalPosition) & Size.zero,
-        overlay.size,
-      ),
+      globalPosition: event.globalPosition,
+      isCurrent:
+          () =>
+              identical(owner, widget.documentIdentity) &&
+              scene == _scene &&
+              !widget.readOnly &&
+              mode == widget.mode &&
+              setEquals(selection, widget.selectedIds),
       items: [
         for (final (index, action) in actions.indexed) ...[
           if (action.group != null &&
@@ -1749,8 +1837,8 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     action?.call();
   }
 
-  void _wirePoint(Offset world, Vec2 point) {
-    final hits = _portsAt(world);
+  void _wirePoint(Offset world, Vec2 point, {Set<WireEndpoint>? ports}) {
+    final hits = ports ?? _portsAt(world);
     if (hits.length > 1 ||
         (hits.isEmpty &&
             _hits(world).where((t) => t.route != null).length > 1)) {
@@ -1803,6 +1891,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _pointerDown(PointerDownEvent event) {
+    _hover.cancel();
     if (event.kind == PointerDeviceKind.mouse) {
       _lastPointerGlobal = event.position;
     }
@@ -1820,10 +1909,11 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _pickBaseAt(world);
       return;
     }
+    final target = _targetAt(world);
+    final point = target.position;
     if (event.buttons == kPrimaryMouseButton &&
         !_temporaryPanPressed &&
         widget.mode != CanvasMode.pan) {
-      final point = _toolPoint(world) ?? Vec2(world.dx, world.dy);
       _reportCursor(point);
       if (widget.mode == CanvasMode.select && widget.pastePreview == null) {
         _lastPoint = point;
@@ -1883,19 +1973,20 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (!widget.readOnly && widget.mode == CanvasMode.continuation) return;
 
     if (!widget.readOnly && widget.mode == CanvasMode.wire) {
-      _wirePoint(world, _snap(world));
+      _wirePoint(world, point, ports: target.ports);
       return;
     }
 
     if (!widget.readOnly && _drawingTool) {
       if (widget.mode.multiplePoints) {
-        _addPoint(_graphicPoint(world));
+        _addPoint(point);
       } else if (widget.mode == CanvasMode.drawText) {
-        _confirmDrawingPoint(_graphicPoint(world));
+        _confirmDrawingPoint(point);
       } else {
         setState(() {
           _drag = _DragKind.draw;
-          _drawingPreview = _newDrawing(world, world);
+          _downWorld = _offset(point);
+          _drawingPreview = _drawingBetween(point, point);
         });
       }
       return;
@@ -2103,6 +2194,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     required Offset? at,
   }) async {
     final scene = _scene;
+    final owner = widget.documentIdentity;
     final mode = widget.mode;
     final original = {...widget.selectedIds};
     if (at != null && choices.where((t) => t.route != null).length > 1) {
@@ -2114,13 +2206,15 @@ class _SchematicCanvasState extends State<SchematicCanvas>
                 : l10n.severalWiresMeetHereSelectTheWire,
       );
     }
-    final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final id = await showMenu<String>(
+    final id = await showProjectMenu<String>(
       context: context,
-      position: RelativeRect.fromSize(
-        overlay.globalToLocal(global) & Size.zero,
-        overlay.size,
-      ),
+      globalPosition: global,
+      isCurrent:
+          () =>
+              identical(owner, widget.documentIdentity) &&
+              scene == _scene &&
+              mode == widget.mode &&
+              setEquals(original, widget.selectedIds),
       items: [
         for (final item in choices)
           PopupMenuItem(
@@ -2134,13 +2228,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           ),
       ],
     );
-    if (!mounted ||
-        id == null ||
-        scene != _scene ||
-        mode != widget.mode ||
-        !setEquals(original, widget.selectedIds)) {
-      return;
-    }
+    if (!mounted || id == null) return;
     final selection = extend ? original : <String>{};
     if (!selection.remove(id)) selection.add(id);
     widget.onSelectionChanged(selection);
@@ -2250,7 +2338,13 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       _pressedContinuationLink = null;
     }
     final world = _toWorld(event.localPosition);
-    _reportCursor(Vec2(world.dx, world.dy));
+    final target = _targetAt(world);
+    _reportCursor(target.position);
+    if (_drag == _DragKind.draw) {
+      _updateToolPreview(target);
+      _hover.refresh();
+      return;
+    }
     setState(() {
       _pointerWorld = world;
       if (_wireDrag case final drag?) {
@@ -2301,7 +2395,6 @@ class _SchematicCanvasState extends State<SchematicCanvas>
             ..._selection.window(_downWorld!, world),
           };
         case _DragKind.draw:
-          _drawingPreview = _newDrawing(_downWorld!, world);
         case _DragKind.none:
           break;
       }
@@ -2594,18 +2687,13 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       ),
     );
     final preview = _pendingConfirmation;
-    final diagnostics = _scene.documentPage?.diagnostics;
     return Stack(
       fit: StackFit.expand,
       children: [
         // Keep hover and marquee announcements from rebuilding every object node.
         Semantics(container: true, explicitChildNodes: true, child: canvas),
-        if (diagnostics != null && diagnostics.isNotEmpty)
-          Positioned(
-            right: 8,
-            bottom: 8,
-            child: LayoutDiagnostics(diagnostics),
-          ),
+        if (_scene.documentPage case final page? when !page.pending)
+          Positioned(right: 8, bottom: 8, child: CanvasDiagnostics(page)),
         if (preview != null)
           Positioned(
             left: 12,
@@ -2688,27 +2776,55 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   }
 
   void _pointerHover(PointerHoverEvent event) {
-    if (_keyboardPoint != null) setState(_hideCursor);
     _lastPointerGlobal = event.position;
-    final world = _toWorld(event.localPosition);
-    final point = _toolPoint(world) ?? Vec2(world.dx, world.dy);
-    _reportCursor(point);
-    if (_pickingBase) {
-      _clearHover();
-      return;
+    if (_keyboardPoint != null) {
+      _hideCursor();
+      _hover.refresh();
     }
-    if (_keyboardStart case final start?) {
-      setState(() => _drawingPreview = _drawingBetween(start, point));
-      return;
-    }
-    if (_continuationFocus != null || _deviceFocus != null) {
-      setState(() {
-        _continuationFocus = null;
-        _deviceFocus = null;
-      });
+    _hover.schedule(() => _updateHover(event.localPosition));
+  }
+
+  bool _updateToolPreview(_PointerTarget target) {
+    if (_pickingBase || _choosingJunction || widget.readOnly) return false;
+    final start =
+        _drag == _DragKind.draw
+            ? Vec2(_downWorld!.dx, _downWorld!.dy)
+            : _keyboardStart;
+    if (start != null) {
+      _drawingPreview = _drawingBetween(start, target.position);
+      return true;
     }
     if (_drawingPoints.isNotEmpty) {
-      setState(() => _previewPoints(point));
+      _previewPoints(target.position);
+      return true;
+    }
+    if (widget.pastePreview == null &&
+        widget.mode != CanvasMode.wire &&
+        widget.mode != CanvasMode.corner &&
+        widget.mode != CanvasMode.place) {
+      return false;
+    }
+    final pointer =
+        widget.mode == CanvasMode.wire
+            ? _offset(target.position)
+            : target.world;
+    final port = target.ports.singleOrNull;
+    if (pointer == _pointerWorld && _samePort(port, _hoverPort)) return false;
+    _pointerWorld = pointer;
+    _hoverPort = port;
+    return true;
+  }
+
+  void _updateHover(Offset local) {
+    final hadFocus = _continuationFocus != null || _deviceFocus != null;
+    _continuationFocus = null;
+    _deviceFocus = null;
+    final world = _toWorld(local);
+    final target = _targetAt(world);
+    _reportCursor(target.position);
+    final previewChanged = _updateToolPreview(target);
+    if (_pickingBase || _keyboardStart != null || _drawingPoints.isNotEmpty) {
+      if (hadFocus || previewChanged) _hover.refresh();
       return;
     }
     final hoverAllowed = _canInspect;
@@ -2729,42 +2845,39 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         infoDevice == null
             ? hits.where((t) => t.route != null).singleOrNull?.id
             : null;
-    final hoverLocal =
-        wire != null || infoDevice != null ? event.localPosition : null;
-    final port =
-        !widget.readOnly && widget.mode == CanvasMode.wire
-            ? _portsAt(world).singleOrNull
-            : null;
-    final tracksPointer =
-        !widget.readOnly &&
-        (widget.pastePreview != null ||
-            widget.mode == CanvasMode.wire ||
-            widget.mode == CanvasMode.corner ||
-            widget.mode == CanvasMode.place);
-    if ((!tracksPointer || world == _pointerWorld) &&
+    final hoverLocal = wire != null || infoDevice != null ? local : null;
+    if (!hadFocus &&
+        !previewChanged &&
         wire == _hoverWire &&
         infoDevice == _hoverInfoDevice &&
         hoverLocal == _hoverLocal &&
         reference == _hoverReference &&
         continuationLink == _hoverContinuationLink &&
-        device == _hoverDevice &&
-        _samePort(port, _hoverPort)) {
+        device == _hoverDevice) {
       return;
     }
-    setState(() {
-      _hoverWire = wire;
-      _hoverReference = reference;
-      _hoverContinuationLink = continuationLink;
-      _hoverInfoDevice = infoDevice;
-      _hoverLocal = hoverLocal;
-      _pointerWorld = world;
-      _hoverDevice = device;
-      _hoverPort = port;
-      _overrideDrawingCursor?.call(_linkCursor);
-    });
+    _hoverWire = wire;
+    _hoverReference = reference;
+    _hoverContinuationLink = continuationLink;
+    _hoverInfoDevice = infoDevice;
+    _hoverLocal = hoverLocal;
+    _hoverDevice = device;
+    _overrideDrawingCursor?.call(_linkCursor);
+    _hover.refresh();
+  }
+
+  void _pointerExit(PointerExitEvent event) {
+    _clearHover();
+    if (_keyboardPoint == null) _pointerWorld = null;
+    _lastPointerGlobal = null;
+    _reportCursor();
+    _hoverDevice = null;
+    _hoverPort = null;
+    _hover.refresh();
   }
 
   DeviceCrossReference? _referenceAt(Offset world) {
+    if (_scene.references.isEmpty) return null;
     final ids =
         _scene.index
             .query(Rect.fromCircle(center: world, radius: 1))
@@ -2807,7 +2920,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
   bool _modifiersChanged(KeyEvent event) {
     if (event.logicalKey == LogicalKeyboardKey.controlLeft ||
         event.logicalKey == LogicalKeyboardKey.controlRight) {
-      if (mounted) setState(() {});
+      if (mounted) _hover.refresh();
       _overrideDrawingCursor?.call(_linkCursor);
     }
     return false;
@@ -2917,6 +3030,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         _temporaryPanPressed = false;
         _temporaryPanKey = null;
       });
+      _scheduleStats();
       return KeyEventResult.handled;
     }
     if (event is! KeyDownEvent || ModalRoute.isCurrentOf(context) == false) {
@@ -2965,20 +3079,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
       return KeyEventResult.handled;
     }
     if (command == EditorCommand.followContinuation) {
-      if (_canInteract) {
-        final selected =
-            widget.selectedIds.where(_scene.markers.containsKey).toList();
-        final hovered = _hoveredContinuationId;
-        final id = hovered ?? (selected.length == 1 ? selected.single : null);
-        if (id != null) {
-          widget.onFollowContinuation?.call(
-            id,
-            _hoverContinuationLink?.source == id
-                ? _hoverContinuationLink?.target
-                : null,
-          );
-        }
-      }
+      _followContinuation();
       return KeyEventResult.handled;
     }
     if (command == EditorCommand.cancelTool) {
@@ -3024,7 +3125,7 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     if (_hoverDevice != null || _drag == _DragKind.move) {
       return SystemMouseCursors.move;
     }
-    return SystemMouseCursors.basic;
+    return SystemMouseCursors.precise;
   }
 
   @override
@@ -3050,330 +3151,146 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         }
         final selected =
             _drag == _DragKind.marquee ? _marqueeSelection : widget.selectedIds;
-        final placement =
-            !_pickingBase &&
-                    !widget.readOnly &&
-                    widget.mode == CanvasMode.place &&
-                    widget.placingDevice != null &&
-                    _pointerWorld != null
-                ? _placementAt(_pointerWorld!)
-                : null;
-        final move = placement != null ? _placementPreview : _selectionPreview;
-        final target = move?.insertion?.original;
-        final blocked = _blockedPreview(placement, target);
-        final junction = _pickingBase ? null : _junctionAt(_pointerWorld);
-        final connections =
-            junction == null
-                ? _connectionHint(move)
-                : [
-                  if (junction.problem case final problem?)
-                    problem.message
-                  else if (junction.state == PreviewState.unverified)
-                    l10n.routeCheckPending
-                  else if (junction.added.isNotEmpty)
-                    l10n.moveNewConnections(junction.added.length),
-                ].join('   ');
-        final state =
-            junction != null
-                ? junction.state
-                : move == null || connections.isEmpty && !blocked
-                ? null
-                : blocked ||
-                    move.problem != null ||
-                    _scene.nets?.accepts(move, placement: placement) == false
-                ? PreviewState.rejected
-                : move.unverified
-                ? PreviewState.unverified
-                : PreviewState.proposed;
-        return CanvasHoverOverlay(
-          contextIdentity: widget.documentIdentity ?? widget.controller,
-          info:
-              _hoverInfoDevice == null || _scene.resolver == null
-                  ? null
-                  : resolveDeviceHoverInfo(
-                    resolver: _scene.resolver!,
-                    sheetId: widget.sheet.id,
-                    deviceId: _hoverInfoDevice!,
-                  ),
-          localPosition: _hoverLocal,
-          maxWidth: 360,
-          maxLines: 12,
-          suppressed:
-              widget.pastePreview != null ||
-              widget.mode != CanvasMode.select ||
-              _hasActiveGesture,
-          child: WireHoverOverlay(
-            contextIdentity: widget.documentIdentity ?? widget.controller,
-            info:
-                _hoverWire == null || _scene.resolver == null
-                    ? null
-                    : resolveWireRouteHoverInfo(
-                      resolver: _scene.resolver!,
-                      sheet: widget.sheet,
-                      wireId: _hoverWire!,
-                    ),
-            localPosition: _hoverLocal,
-            active: _hoverLocal != null,
-            suppressed:
-                widget.pastePreview != null ||
-                widget.mode != CanvasMode.select ||
-                _hasActiveGesture,
-            child: Semantics(
-              label: '${widget.sheet.type.label}, ${widget.sheet.name}',
-              customSemanticsActions:
-                  _canInteract
-                      ? {
-                        CustomSemanticsAction(
-                              label: l10n.chooseOverlappingObjects,
-                            ):
-                            _chooseOverlap,
-                      }
-                      : null,
-              hint:
-                  widget.readOnly
-                      ? l10n.readOnlyPreviewClickToSelectA(
-                        widget.shortcuts.labelFor(EditorCommand.temporaryPan),
-                      )
-                      : l10n.doubleClickOrUseToEditThe(
-                        widget.shortcuts.labelFor(EditorCommand.editProperties),
-                        widget.shortcuts.labelFor(
-                          EditorCommand.followContinuation,
-                        ),
-                        widget.shortcuts.labelFor(EditorCommand.fitSheet),
-                        widget.shortcuts.labelFor(EditorCommand.temporaryPan),
-                        widget.shortcuts.labelFor(EditorCommand.cancelTool),
+        final move = _selectionPreview;
+        final drawing = _SchematicPainter(
+          scene: _scene,
+          turned: _turned,
+          palette: _canvasPalette,
+          images: _images,
+          editingGraphic: _gripVisual?.element.id,
+          showGrips:
+              !widget.readOnly &&
+              widget.mode == CanvasMode.select &&
+              widget.onUpdateGraphic != null &&
+              widget.pastePreview == null,
+          pan: _pan,
+          zoom: _zoom,
+          showGrid: widget.showGrid,
+          selectedIds: selected,
+          committedSelection: widget.selectedIds,
+          onEditGrip: _editGrip,
+          previewPositions: _displayPositions(move),
+          dragLabel: _dragLabel,
+          labelDelta:
+              _dragLabel != null && _pointerWorld != null
+                  ? _pointerWorld! - _downWorld!
+                  : Offset.zero,
+          move: move,
+          marquee: _marquee,
+          previewWires:
+              !widget.readOnly &&
+              (widget.mode == CanvasMode.place ||
+                  widget.mode == CanvasMode.corner &&
+                      widget.junctionKind != JunctionKind.corner),
+          wireStart: _wireStart,
+          wireMode: !widget.readOnly && widget.mode == CanvasMode.wire,
+          onSelectDevice: (id) => widget.onSelectionChanged({id}),
+        );
+        return ListenableBuilder(
+          listenable: _hover,
+          builder: _buildHover,
+          child: Semantics(
+            label: '${widget.sheet.type.label}, ${widget.sheet.name}',
+            customSemanticsActions:
+                _canInteract
+                    ? {
+                      CustomSemanticsAction(
+                            label: l10n.chooseOverlappingObjects,
+                          ):
+                          _chooseOverlap,
+                    }
+                    : null,
+            hint:
+                widget.readOnly
+                    ? l10n.readOnlyPreviewClickToSelectA(
+                      widget.shortcuts.labelFor(EditorCommand.temporaryPan),
+                    )
+                    : l10n.doubleClickOrUseToEditThe(
+                      widget.shortcuts.labelFor(EditorCommand.editProperties),
+                      widget.shortcuts.labelFor(
+                        EditorCommand.followContinuation,
                       ),
-              child: Focus(
-                focusNode: _focus,
-                onKeyEvent: _onKey,
-                onFocusChange: (focused) {
-                  if (!focused) {
-                    _heldArrow = null;
-                    setState(() {
-                      if (!_typingCoordinates && _hasPendingEdit) {
-                        _cancelGesture();
-                      }
-                      _clearHover();
-                      _temporaryPanPressed = false;
-                      _temporaryPanKey = null;
-                    });
+                      widget.shortcuts.labelFor(EditorCommand.fitSheet),
+                      widget.shortcuts.labelFor(EditorCommand.temporaryPan),
+                      widget.shortcuts.labelFor(EditorCommand.cancelTool),
+                    ),
+            child: Focus(
+              focusNode: _focus,
+              onKeyEvent: _onKey,
+              onFocusChange: (focused) {
+                if (!focused) {
+                  _heldArrow = null;
+                  setState(() {
+                    if (!_typingCoordinates && _hasPendingEdit) {
+                      _cancelGesture();
+                    }
+                    _clearHover();
+                    _temporaryPanPressed = false;
+                    _temporaryPanKey = null;
+                  });
+                }
+              },
+              child: Listener(
+                onPointerDown: (event) {
+                  if (event.buttons == kMiddleMouseButton) {
+                    _pointerDown(event);
                   }
                 },
-                child: MouseRegion(
-                  cursor:
-                      _linkCursor
-                          ? SystemMouseCursors.click
-                          : DrawingCursorRegion.cursorOf(
-                            context,
-                            fallback: _cursor,
-                          ),
-                  onExit:
-                      (_) => setState(() {
-                        _clearHover();
-                        if (_keyboardPoint == null) _pointerWorld = null;
-                        _lastPointerGlobal = null;
-                        _reportCursor();
-                        _hoverDevice = null;
-                        _hoverPort = null;
-                      }),
-                  child: Listener(
-                    onPointerDown: (event) {
-                      if (event.buttons == kMiddleMouseButton) {
-                        _pointerDown(event);
-                      }
-                    },
-                    onPointerMove: _pointerMove,
-                    onPointerUp: _pointerUp,
-                    onPointerCancel: (_) {
-                      if (mounted) setState(_cancelGesture);
-                    },
-                    onPointerSignal: (event) {
-                      _middleDoubleClick.reset();
-                      if (event is PointerScrollEvent) {
-                        GestureBinding.instance.pointerSignalResolver.register(
-                          event,
-                          (resolved) {
-                            final scroll = resolved as PointerScrollEvent;
-                            _zoomAt(
-                              scroll.localPosition,
-                              math.exp(-scroll.scrollDelta.dy * 0.0015),
-                              continuous: true,
-                            );
-                          },
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerUp,
+                onPointerCancel: (_) {
+                  if (mounted) setState(_cancelGesture);
+                },
+                onPointerSignal: (event) {
+                  _middleDoubleClick.reset();
+                  if (event is PointerScrollEvent) {
+                    GestureBinding.instance.pointerSignalResolver.register(
+                      event,
+                      (resolved) {
+                        final scroll = resolved as PointerScrollEvent;
+                        _zoomAt(
+                          scroll.localPosition,
+                          math.exp(-scroll.scrollDelta.dy * 0.0015),
+                          continuous: true,
                         );
-                      }
-                    },
-                    onPointerPanZoomStart: (_) {
-                      widget.controller.remember();
-                      _middleDoubleClick.reset();
-                      setState(() {
-                        _clearHover();
-                        _panZoomActive = true;
-                      });
-                      _panZoomStartScale = _zoom;
-                    },
-                    onPointerPanZoomEnd:
-                        (_) => setState(() => _panZoomActive = false),
-                    onPointerPanZoomUpdate: (event) {
-                      if (!mounted) return;
-                      final factor =
-                          _clampZoom(_panZoomStartScale * event.scale) / _zoom;
-                      final anchor = event.localPosition;
-                      final world = _toWorld(anchor);
-                      setState(() {
-                        _clearHover();
-                        _fitted = false;
-                        _zoom *= factor;
-                        _pan = anchor - world * _zoom + event.panDelta;
-                      });
-                      _scheduleStats();
-                    },
-                    child: _withCanvasControls(
-                      RepaintBoundary(
-                        child: CustomPaint(
-                          foregroundPainter: _pastePainter,
-                          painter: _SchematicPainter(
-                            scene: _scene,
-                            turned: _turned,
-                            palette: _canvasPalette,
-                            images: _images,
-                            drawingPreview: _drawingPreview,
-                            drawingPoints: List.of(_drawingPoints),
-                            showGrips:
-                                !widget.readOnly &&
-                                widget.mode == CanvasMode.select &&
-                                widget.onUpdateGraphic != null &&
-                                widget.pastePreview == null,
-                            pan: _pan,
-                            zoom: _zoom,
-                            showGrid: widget.showGrid,
-                            selectedIds: selected,
-                            committedSelection: widget.selectedIds,
-                            onEditGrip: _editGrip,
-                            previewPositions: _displayPositions(move),
-                            dragLabel: _dragLabel,
-                            labelDelta:
-                                _dragLabel != null && _pointerWorld != null
-                                    ? _pointerWorld! - _downWorld!
-                                    : Offset.zero,
-                            move: move,
-                            marquee: _marquee,
-                            junction: junction,
-                            placingCorner:
-                                !_pickingBase &&
-                                        !widget.readOnly &&
-                                        widget.junctionKind ==
-                                            JunctionKind.corner &&
-                                        widget.mode == CanvasMode.corner
-                                    ? widget.cornerOrientation
-                                    : null,
-                            insertionWire: target?.id,
-                            wireStart: _wireStart,
-                            via: _via,
-                            hoverPort: _hoverPort,
-                            pointerWorld:
-                                widget.mode == CanvasMode.corner &&
-                                        _keyboardPoint == null &&
-                                        _pointerWorld != null
-                                    ? _offset(_snap(_pointerWorld!))
-                                    : _pointerWorld,
-                            placement: placement,
-                            placementBlocked: blocked,
-                            wireMode:
-                                !widget.readOnly &&
-                                widget.mode == CanvasMode.wire,
-                            onSelectDevice:
-                                (id) => widget.onSelectionChanged({id}),
-                            activeReference: _hoverReference,
-                            activeContinuationLink:
-                                _hoverContinuationLink?.source,
-                            activeContinuationTarget:
-                                _hoverContinuationLink?.target,
-                          ),
-                          child: Stack(
-                            clipBehavior: Clip.hardEdge,
-                            children: [
-                              const SizedBox.expand(),
-                              if (widget.controller.basePoint case final base?)
-                                _cursorMarker(
-                                  base,
-                                  Icons.add_location_alt_outlined,
-                                  l10n.cursorPointBase,
-                                  'sheet-base-point',
-                                ),
-                              if (_keyboardPoint case final p?)
-                                _cursorMarker(
-                                  p,
-                                  Icons.gps_fixed,
-                                  l10n.keyboardCursor,
-                                  'keyboard-cursor',
-                                ),
-                              if (_pickingBase)
-                                Positioned(
-                                  left: 8,
-                                  bottom: 8,
-                                  child: IgnorePointer(
-                                    child: Card(
-                                      child: Padding(
-                                        padding: const EdgeInsets.all(8),
-                                        child: Text(l10n.cursorBasePrompt),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (widget.pastePreview != null ||
-                                  blocked ||
-                                  connections.isNotEmpty ||
-                                  target != null)
-                                _placementHint(
-                                  context,
-                                  blocked,
-                                  inserting: target != null,
-                                  connections: connections,
-                                  state: state,
-                                ),
-                              if (_continuationFocus != null)
-                                Positioned(
-                                  left:
-                                      _continuationFocus!.x * _zoom +
-                                      _pan.dx -
-                                      22,
-                                  top:
-                                      _continuationFocus!.y * _zoom +
-                                      _pan.dy -
-                                      22,
-                                  child: IgnorePointer(
-                                    child: Semantics(
-                                      label:
-                                          l10n.continuationTargetDrawingFocus,
-                                      child: Icon(
-                                        Icons.center_focus_strong,
-                                        key: const ValueKey(
-                                          'continuation-focus',
-                                        ),
-                                        size: 44,
-                                        color: widget.palette.selection,
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              if (_deviceFocus != null)
-                                Positioned(
-                                  left: _deviceFocus!.x * _zoom + _pan.dx - 22,
-                                  top: _deviceFocus!.y * _zoom + _pan.dy - 22,
-                                  child: IgnorePointer(
-                                    child: Icon(
-                                      Icons.center_focus_strong,
-                                      key: const ValueKey('device-focus'),
-                                      size: 44,
-                                      color: widget.palette.selection,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ),
+                      },
+                    );
+                  }
+                },
+                onPointerPanZoomStart: (_) {
+                  widget.controller.remember();
+                  _middleDoubleClick.reset();
+                  setState(() {
+                    _clearHover();
+                    _panZoomActive = true;
+                  });
+                  _panZoomStartScale = _zoom;
+                },
+                onPointerPanZoomEnd:
+                    (_) => setState(() => _panZoomActive = false),
+                onPointerPanZoomUpdate: (event) {
+                  if (!mounted) return;
+                  final factor =
+                      _clampZoom(_panZoomStartScale * event.scale) / _zoom;
+                  final anchor = event.localPosition;
+                  final world = _toWorld(anchor);
+                  setState(() {
+                    _clearHover();
+                    _fitted = false;
+                    _zoom *= factor;
+                    _pan = anchor - world * _zoom + event.panDelta;
+                  });
+                  _scheduleStats();
+                },
+                child: _withCanvasControls(
+                  ListenableBuilder(
+                    listenable: _hover,
+                    builder:
+                        (context, sheet) =>
+                            _buildOverlay(context, drawing, sheet!),
+                    child: RepaintBoundary(
+                      key: const ValueKey('schematic-scene'),
+                      child: CustomPaint(painter: drawing, isComplex: true),
                     ),
                   ),
                 ),
@@ -3382,6 +3299,214 @@ class _SchematicCanvasState extends State<SchematicCanvas>
           ),
         );
       },
+    );
+  }
+
+  Widget _buildHover(BuildContext context, Widget? child) {
+    return CanvasHoverOverlay(
+      contextIdentity: widget.documentIdentity ?? widget.controller,
+      info:
+          _hoverInfoDevice == null || _scene.resolver == null
+              ? null
+              : resolveDeviceHoverInfo(
+                resolver: _scene.resolver!,
+                sheetId: widget.sheet.id,
+                deviceId: _hoverInfoDevice!,
+              ),
+      localPosition: _hoverLocal,
+      maxWidth: 360,
+      maxLines: 12,
+      suppressed:
+          widget.pastePreview != null ||
+          widget.mode != CanvasMode.select ||
+          _hasActiveGesture,
+      child: WireHoverOverlay(
+        contextIdentity: widget.documentIdentity ?? widget.controller,
+        info:
+            _hoverWire == null || _scene.resolver == null
+                ? null
+                : resolveWireRouteHoverInfo(
+                  resolver: _scene.resolver!,
+                  sheet: widget.sheet,
+                  wireId: _hoverWire!,
+                ),
+        localPosition: _hoverLocal,
+        active: _hoverLocal != null,
+        suppressed:
+            widget.pastePreview != null ||
+            widget.mode != CanvasMode.select ||
+            _hasActiveGesture,
+        child: MouseRegion(
+          cursor:
+              _linkCursor
+                  ? SystemMouseCursors.click
+                  : DrawingCursorRegion.cursorOf(context, fallback: _cursor),
+          onExit: _pointerExit,
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildOverlay(
+    BuildContext context,
+    _SchematicPainter drawing,
+    Widget sheet,
+  ) {
+    final placement =
+        !_pickingBase &&
+                !widget.readOnly &&
+                widget.mode == CanvasMode.place &&
+                widget.placingDevice != null &&
+                _pointerWorld != null
+            ? _placementAt(_pointerWorld!)
+            : null;
+    final move = placement != null ? _placementPreview : _selectionPreview;
+    final target = move?.insertion?.original;
+    final blocked = _blockedPreview(placement, target);
+    final junction = _pickingBase ? null : _junctionAt(_pointerWorld);
+    final connections =
+        junction == null
+            ? _connectionHint(move)
+            : [
+              if (junction.problem case final problem?)
+                problem.message
+              else if (junction.state == PreviewState.unverified)
+                l10n.routeCheckPending
+              else if (junction.added.isNotEmpty)
+                l10n.moveNewConnections(junction.added.length),
+            ].join('   ');
+    final state =
+        junction != null
+            ? junction.state
+            : move == null || connections.isEmpty && !blocked
+            ? null
+            : blocked ||
+                move.problem != null ||
+                _scene.nets?.accepts(move, placement: placement) == false
+            ? PreviewState.rejected
+            : move.unverified
+            ? PreviewState.unverified
+            : PreviewState.proposed;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        sheet,
+        if (drawing.previewWires)
+          IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(
+                key: const ValueKey('schematic-wires'),
+                painter: _PreviewWires(drawing, move, junction),
+                isComplex: true,
+              ),
+            ),
+          ),
+        IgnorePointer(
+          child: RepaintBoundary(
+            child: CustomPaint(
+              key: const ValueKey('schematic-overlay'),
+              foregroundPainter: _pastePainter,
+              painter: _SchematicOverlay(
+                drawing: drawing,
+                drawingPreview: _drawingPreview,
+                drawingPoints: List.of(_drawingPoints),
+                junction: junction,
+                placingCorner:
+                    !_pickingBase &&
+                            !widget.readOnly &&
+                            widget.junctionKind == JunctionKind.corner &&
+                            widget.mode == CanvasMode.corner
+                        ? widget.cornerOrientation
+                        : null,
+                move: move,
+                via: _via,
+                hoverPort: _hoverPort,
+                pointerWorld:
+                    widget.mode == CanvasMode.corner &&
+                            _keyboardPoint == null &&
+                            _pointerWorld != null
+                        ? _offset(_snap(_pointerWorld!))
+                        : widget.mode == CanvasMode.corner || _wireStart != null
+                        ? _pointerWorld
+                        : null,
+                placement: placement,
+                placementBlocked: blocked,
+                activeReference: _hoverReference,
+                activeContinuationLink: _hoverContinuationLink?.source,
+                activeContinuationTarget: _hoverContinuationLink?.target,
+              ),
+            ),
+          ),
+        ),
+        if (widget.controller.basePoint case final base?)
+          _cursorMarker(
+            base,
+            Icons.add_location_alt_outlined,
+            l10n.cursorPointBase,
+            'sheet-base-point',
+          ),
+        if (_keyboardPoint case final p?)
+          _cursorMarker(
+            p,
+            Icons.gps_fixed,
+            l10n.keyboardCursor,
+            'keyboard-cursor',
+          ),
+        if (_pickingBase)
+          Positioned(
+            left: 8,
+            bottom: 8,
+            child: IgnorePointer(
+              child: Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Text(l10n.cursorBasePrompt),
+                ),
+              ),
+            ),
+          ),
+        if (widget.pastePreview != null ||
+            blocked ||
+            connections.isNotEmpty ||
+            target != null)
+          _placementHint(
+            context,
+            blocked,
+            inserting: target != null,
+            connections: connections,
+            state: state,
+          ),
+        if (_continuationFocus != null)
+          Positioned(
+            left: _continuationFocus!.x * _zoom + _pan.dx - 22,
+            top: _continuationFocus!.y * _zoom + _pan.dy - 22,
+            child: IgnorePointer(
+              child: Semantics(
+                label: l10n.continuationTargetDrawingFocus,
+                child: Icon(
+                  Icons.center_focus_strong,
+                  key: const ValueKey('continuation-focus'),
+                  size: 44,
+                  color: widget.palette.selection,
+                ),
+              ),
+            ),
+          ),
+        if (_deviceFocus != null)
+          Positioned(
+            left: _deviceFocus!.x * _zoom + _pan.dx - 22,
+            top: _deviceFocus!.y * _zoom + _pan.dy - 22,
+            child: IgnorePointer(
+              child: Icon(
+                Icons.center_focus_strong,
+                key: const ValueKey('device-focus'),
+                size: 44,
+                color: widget.palette.selection,
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -3411,6 +3536,13 @@ Offset _portPosition(
   final actual = worldPortPosition(device, portId);
   final preview = positions[device.id];
   return _offset(preview == null ? actual : actual + preview - device.position);
+}
+
+typedef _PointerTarget =
+    ({Offset world, double zoom, Vec2? point, Set<WireEndpoint> ports});
+
+extension on _PointerTarget {
+  Vec2 get position => point ?? Vec2(world.dx, world.dy);
 }
 
 typedef _ContinuationHit = ({String source, ContinuationTarget? target});
@@ -3480,8 +3612,8 @@ class _Scene {
       if (layout case final annotations?) {
         final links =
             annotations.references[device.id] ?? const <DeviceCrossReference>[];
-        references[device.id] = links;
         if (links.isNotEmpty) {
+          references[device.id] = links;
           index.insert(
             'r:${device.id}',
             links.map((l) => l.bounds).reduce((a, b) => a.expandToInclude(b)),
@@ -3605,6 +3737,294 @@ class _Scene {
   void dispose() => drawings.dispose();
 }
 
+// Insertion and junction previews can replace existing routes and crossings.
+class _PreviewWires extends CustomPainter {
+  _PreviewWires(this.drawing, MovePreview? preview, SchematicPreview? junction)
+    : move =
+          preview != null &&
+                  (preview.insertion != null ||
+                      preview.removed.isNotEmpty ||
+                      preview.changedRoutes.isNotEmpty)
+              ? preview
+              : null,
+      draft = junction != null && junction.routes.isNotEmpty ? junction : null;
+
+  final _SchematicPainter drawing;
+  final MovePreview? move;
+  final SchematicPreview? draft;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final zoom = drawing.zoom;
+    final pan = drawing.pan;
+    final visible = Rect.fromLTWH(
+      -pan.dx / zoom,
+      -pan.dy / zoom,
+      size.width / zoom,
+      size.height / zoom,
+    );
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(pan.dx, pan.dy);
+    canvas.scale(zoom);
+    drawing._drawWires(
+      canvas,
+      visible,
+      drawing.scene.index.query(visible.inflate(50)),
+      move,
+      draft,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_PreviewWires oldDelegate) =>
+      drawing != oldDelegate.drawing ||
+      move != oldDelegate.move ||
+      draft != oldDelegate.draft;
+}
+
+class _SchematicOverlay extends CustomPainter {
+  _SchematicOverlay({
+    required this.drawing,
+    required this.move,
+    required this.drawingPreview,
+    required this.drawingPoints,
+    required this.junction,
+    required this.placingCorner,
+    required this.via,
+    required this.hoverPort,
+    required this.pointerWorld,
+    required this.placement,
+    required this.placementBlocked,
+    required this.activeReference,
+    required this.activeContinuationLink,
+    required this.activeContinuationTarget,
+  });
+
+  final _SchematicPainter drawing;
+  final MovePreview? move;
+  final DrawingElement? drawingPreview;
+  final List<Vec2> drawingPoints;
+  final SchematicPreview? junction;
+  final CornerOrientation? placingCorner;
+  final List<Vec2> via;
+  final WireEndpoint? hoverPort;
+  final Offset? pointerWorld;
+  final Device? placement;
+  final bool placementBlocked;
+  final DeviceCrossReference? activeReference;
+  final String? activeContinuationLink;
+  final ContinuationTarget? activeContinuationTarget;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final scene = drawing.scene;
+    final palette = drawing.palette;
+    final zoom = drawing.zoom;
+    final pan = drawing.pan;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    canvas.translate(pan.dx, pan.dy);
+    canvas.scale(zoom);
+    final draft = junction;
+    void underline(Rect area) {
+      canvas.drawLine(
+        area.bottomLeft,
+        area.bottomRight,
+        Paint()
+          ..color = palette.selection
+          ..strokeWidth = 1 / zoom,
+      );
+    }
+
+    if (activeReference case final reference?) {
+      _label(
+        canvas,
+        reference.text,
+        reference.bounds.topLeft,
+        color: palette.selection,
+        size: 8.5,
+      );
+      underline(reference.bounds);
+    }
+    if (scene.continuationReferences[activeContinuationLink] case final link?) {
+      for (final run in link.references) {
+        if (run.target == null ||
+            activeContinuationTarget != null &&
+                run.target != activeContinuationTarget) {
+          continue;
+        }
+        canvas.save();
+        canvas.translate(run.center.dx, run.center.dy);
+        canvas.rotate(run.radians);
+        underline(run.origin & run.size);
+        canvas.restore();
+      }
+    }
+    if (hoverPort case TerminalRef(
+      :final deviceId,
+      :final portId,
+    ) when hoverPort != drawing.wireStart) {
+      final device = scene.devices[deviceId]!;
+      drawing._drawPort(
+        canvas,
+        _portPosition(device, portId, drawing.previewPositions),
+        device,
+        portId,
+        true,
+      );
+    }
+    if (drawingPreview case final preview?) {
+      final layer = scene.sheet.drawingLayer(preview.layerId);
+      final visual = DrawingVisual(
+        layer?.resolve(preview) ?? preview,
+        language: scene.project?.documentLanguage,
+      );
+      visual.paint(
+        canvas,
+        ink: palette.selection,
+        paper: palette.paper,
+        highContrast: true,
+        displayScale: zoom,
+        image: drawing.images.imageFor(visual.element),
+      );
+      if (drawing.selectedIds.contains(preview.id) && drawing.showGrips) {
+        drawing._drawGrips(canvas, preview, Offset.zero);
+      }
+      visual.dispose();
+    }
+
+    for (final point in drawingPoints) {
+      canvas.drawCircle(
+        _offset(point),
+        3 / zoom,
+        Paint()..color = palette.selection,
+      );
+    }
+    final wireStart = drawing.wireStart;
+    if (wireStart != null && pointerWorld != null) {
+      final route = SheetRouting.previewConnection(
+        scene.sheet,
+        wireStart,
+        Vec2(pointerWorld!.dx, pointerWorld!.dy),
+        to: hoverPort,
+        via: via,
+      );
+      if (route.points.isNotEmpty) {
+        final path = _pathFromPoints(route.points.map(_offset).toList());
+        for (final point in via) {
+          canvas.drawCircle(
+            _offset(point),
+            2.5 / zoom,
+            Paint()..color = palette.selection,
+          );
+        }
+        _drawDashedPath(
+          canvas,
+          path,
+          Paint()
+            ..color =
+                route.unverified
+                    ? const Color(0xffbf6500)
+                    : route.conflict != null
+                    ? const Color(0xffc62828)
+                    : palette.selection
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.6,
+          dashLength: 6,
+          gapLength: 4,
+        );
+      }
+    }
+
+    if (draft != null) {
+      drawing._drawCorner(
+        canvas,
+        (draft.commands.single as InsertJunction).corner,
+        true,
+        rejected: draft.problem != null,
+      );
+    } else if (placingCorner != null && pointerWorld != null) {
+      drawing._drawCorner(
+        canvas,
+        ConnectionCorner(
+          id: 'preview',
+          position: Vec2(pointerWorld!.dx, pointerWorld!.dy),
+          orientation: placingCorner!,
+        ),
+        true,
+      );
+    }
+
+    if (placement case final device?) {
+      final snapped = device.position;
+      final blocked = placementBlocked;
+      final box = symbolBounds(device).inflate(2);
+      final color = blocked ? const Color(0xffcf3939) : palette.selection;
+      _drawDashedPath(
+        canvas,
+        Path()..addRect(box),
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 / zoom,
+      );
+      if (!blocked) {
+        canvas.save();
+        canvas.translate(snapped.x, snapped.y);
+        if (device.symbol case TerminalSymbolSpec(:final sides)) {
+          paintTerminalSymbol(
+            canvas,
+            TerminalSymbolGeometry(
+              sides: sides,
+              quarterTurns: device.rotation ~/ 90,
+              mirrored: device.mirrored,
+            ),
+            ink: color,
+          );
+        } else {
+          _paintSymbol(
+            canvas,
+            orientSymbol(device.symbolDrawing.graphics, device.transform),
+            color,
+          );
+        }
+        canvas.restore();
+      }
+      _label(
+        canvas,
+        blocked
+            ? l10n.occupied
+            : move?.insertion == null
+            ? l10n.clickToInsert
+            : l10n.insertIntoWire,
+        Offset(box.left, box.top - 15),
+        color: color,
+        size: 9,
+        weight: FontWeight.w600,
+      );
+    }
+
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_SchematicOverlay oldDelegate) =>
+      drawing != oldDelegate.drawing ||
+      move != oldDelegate.move ||
+      drawingPreview != oldDelegate.drawingPreview ||
+      junction != oldDelegate.junction ||
+      placingCorner != oldDelegate.placingCorner ||
+      hoverPort != oldDelegate.hoverPort ||
+      pointerWorld != oldDelegate.pointerWorld ||
+      placement != oldDelegate.placement ||
+      placementBlocked != oldDelegate.placementBlocked ||
+      activeReference != oldDelegate.activeReference ||
+      activeContinuationLink != oldDelegate.activeContinuationLink ||
+      activeContinuationTarget != oldDelegate.activeContinuationTarget;
+}
+
 enum _PreviewStroke { added, removed, unverified }
 
 class _SchematicPainter extends CustomPainter {
@@ -3624,26 +4044,19 @@ class _SchematicPainter extends CustomPainter {
     this.move,
     required this.marquee,
     required this.wireStart,
-    this.via = const [],
-    this.insertionWire,
-    required this.hoverPort,
-    required this.pointerWorld,
-    required this.placement,
-    this.placementBlocked = false,
     required this.wireMode,
     required this.onSelectDevice,
     required this.images,
-    required this.drawingPreview,
-    this.drawingPoints = const [],
+    this.editingGraphic,
     this.showGrips = false,
-    required this.placingCorner,
-    this.junction,
+    this.previewWires = false,
     this.overlay = false,
-    this.activeReference,
-    this.activeContinuationLink,
-    this.activeContinuationTarget,
-  }) : super(repaint: overlay ? null : scene.frame.repaint);
+  }) : page = scene.documentPage,
+       super(
+         repaint: Listenable.merge([if (!overlay) scene.frame.repaint, images]),
+       );
 
+  final DocumentPage? page;
   final _Scene scene;
   final _Scene? turned;
   final CanvasPalette palette;
@@ -3667,24 +4080,13 @@ class _SchematicPainter extends CustomPainter {
   final MovePreview? move;
   final Rect? marquee;
   final WireEndpoint? wireStart;
-  final List<Vec2> via;
-  final String? insertionWire;
-  final WireEndpoint? hoverPort;
-  final Offset? pointerWorld;
-  final Device? placement;
-  final bool placementBlocked;
   final bool wireMode;
   final ValueChanged<String> onSelectDevice;
   final DrawingImageCache images;
-  final DrawingElement? drawingPreview;
-  final List<Vec2> drawingPoints;
+  final String? editingGraphic;
   final bool showGrips;
-  final CornerOrientation? placingCorner;
-  final SchematicPreview? junction;
+  final bool previewWires;
   final bool overlay;
-  final DeviceCrossReference? activeReference;
-  final String? activeContinuationLink;
-  final ContinuationTarget? activeContinuationTarget;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -3723,7 +4125,7 @@ class _SchematicPainter extends CustomPainter {
       images: images,
       positions: previewPositions,
       turned: turned?.graphics,
-      previewId: drawingPreview?.id,
+      previewId: editingGraphic,
     );
     final visibleDevices =
         visible
@@ -3812,19 +4214,6 @@ class _SchematicPainter extends CustomPainter {
               color: color,
               background: palette.paper,
             );
-            if (marker.id == activeContinuationLink &&
-                run.target != null &&
-                (activeContinuationTarget == null ||
-                    run.target == activeContinuationTarget)) {
-              final area = run.origin & run.size;
-              canvas.drawLine(
-                area.bottomLeft,
-                area.bottomRight,
-                Paint()
-                  ..color = palette.selection
-                  ..strokeWidth = 1 / zoom,
-              );
-            }
             canvas.restore();
           }
         }
@@ -3843,7 +4232,65 @@ class _SchematicPainter extends CustomPainter {
       );
       _drawCorner(canvas, corner, selectedIds.contains(c.id));
     }
-    final draft = junction;
+    if (!previewWires) _drawWires(canvas, visibleRect, visible, move);
+    // Selection affordances stay above the document without recoloring the
+    // imported content, which would obscure the source line and fill styles.
+    for (final id in selectedIds) {
+      if (editingGraphic == id) continue;
+      final visual = turned?.graphics[id] ?? scene.graphics[id];
+      if (visual == null ||
+          !previewPositions.containsKey(id) &&
+              !area.overlaps(visual.searchBounds)) {
+        continue;
+      }
+      final preview = previewPositions[id] ?? visual.element.position;
+      final delta = _offset(preview) - _offset(visual.element.position);
+      // Measuring every stroke here would undo the enclosure shortcut for a group.
+      final bounds =
+          selectedIds.length == 1 ? visual.inkBounds : visual.searchBounds;
+      final box = bounds.shift(delta).inflate(3 / zoom);
+      canvas.drawRect(
+        box,
+        Paint()
+          ..color = palette.selection
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 / zoom,
+      );
+      if (selectedIds.length == 1 && showGrips) {
+        _drawGrips(canvas, visual.element, delta);
+      }
+    }
+
+    if (marquee != null) {
+      if (!palette.highContrast) {
+        canvas.drawRect(
+          marquee!,
+          Paint()..color = palette.selection.withValues(alpha: 0.055),
+        );
+      }
+      _drawDashedPath(
+        canvas,
+        Path()..addRect(marquee!),
+        Paint()
+          ..color = palette.selection
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1 / zoom,
+        dashLength: 5 / zoom,
+        gapLength: 3 / zoom,
+      );
+    }
+    canvas.restore();
+    if (overlay) canvas.restore();
+  }
+
+  void _drawWires(
+    Canvas canvas,
+    Rect visibleRect,
+    Set<String> visible,
+    MovePreview? move, [
+    SchematicPreview? draft,
+  ]) {
+    final insertionWire = move?.insertion?.original.id;
     if (draft != null && draft.routes.isNotEmpty) {
       final jumps = WireJumps.forRoutes(scene.sheet, draft.routes);
       for (final MapEntry(key: wire, value: route) in draft.routes.entries) {
@@ -3910,184 +4357,6 @@ class _SchematicPainter extends CustomPainter {
         );
       }
     }
-    // Selection affordances stay above the document without recoloring the
-    // imported content, which would obscure the source line and fill styles.
-    for (final id in selectedIds) {
-      if (drawingPreview?.id == id) continue;
-      final visual = turned?.graphics[id] ?? scene.graphics[id];
-      if (visual == null ||
-          !previewPositions.containsKey(id) &&
-              !area.overlaps(visual.searchBounds)) {
-        continue;
-      }
-      final preview = previewPositions[id] ?? visual.element.position;
-      final delta = _offset(preview) - _offset(visual.element.position);
-      // Measuring every stroke here would undo the enclosure shortcut for a group.
-      final bounds =
-          selectedIds.length == 1 ? visual.inkBounds : visual.searchBounds;
-      final box = bounds.shift(delta).inflate(3 / zoom);
-      canvas.drawRect(
-        box,
-        Paint()
-          ..color = palette.selection
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1 / zoom,
-      );
-      if (selectedIds.length == 1 && showGrips) {
-        _drawGrips(canvas, visual.element, delta);
-      }
-    }
-
-    if (drawingPreview case final preview?) {
-      final layer = scene.sheet.drawingLayer(preview.layerId);
-      final visual = DrawingVisual(
-        layer?.resolve(preview) ?? preview,
-        language: scene.project?.documentLanguage,
-      );
-      visual.paint(
-        canvas,
-        ink: palette.selection,
-        paper: palette.paper,
-        highContrast: true,
-        displayScale: zoom,
-        image: images.imageFor(visual.element),
-      );
-      if (selectedIds.contains(preview.id) && showGrips) {
-        _drawGrips(canvas, preview, Offset.zero);
-      }
-      visual.dispose();
-    }
-
-    for (final point in drawingPoints) {
-      canvas.drawCircle(
-        _offset(point),
-        3 / zoom,
-        Paint()..color = palette.selection,
-      );
-    }
-    if (wireStart != null && pointerWorld != null) {
-      final route = SheetRouting.previewConnection(
-        scene.sheet,
-        wireStart!,
-        Vec2(pointerWorld!.dx, pointerWorld!.dy),
-        to: hoverPort,
-        via: via,
-      );
-      if (route.points.isNotEmpty) {
-        final path = _pathFromPoints(route.points.map(_offset).toList());
-        for (final point in via) {
-          canvas.drawCircle(
-            _offset(point),
-            2.5 / zoom,
-            Paint()..color = palette.selection,
-          );
-        }
-        _drawDashedPath(
-          canvas,
-          path,
-          Paint()
-            ..color =
-                route.unverified
-                    ? const Color(0xffbf6500)
-                    : route.conflict != null
-                    ? const Color(0xffc62828)
-                    : palette.selection
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.6,
-          dashLength: 6,
-          gapLength: 4,
-        );
-      }
-    }
-
-    if (draft != null) {
-      _drawCorner(
-        canvas,
-        (draft.commands.single as InsertJunction).corner,
-        true,
-        rejected: draft.problem != null,
-      );
-    } else if (placingCorner != null && pointerWorld != null) {
-      _drawCorner(
-        canvas,
-        ConnectionCorner(
-          id: 'preview',
-          position: Vec2(pointerWorld!.dx, pointerWorld!.dy),
-          orientation: placingCorner!,
-        ),
-        true,
-      );
-    }
-
-    if (placement case final device?) {
-      final snapped = device.position;
-      final blocked = placementBlocked;
-      final box = symbolBounds(device).inflate(2);
-      final color = blocked ? const Color(0xffcf3939) : palette.selection;
-      _drawDashedPath(
-        canvas,
-        Path()..addRect(box),
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1 / zoom,
-      );
-      if (!blocked) {
-        canvas.save();
-        canvas.translate(snapped.x, snapped.y);
-        if (device.symbol case TerminalSymbolSpec(:final sides)) {
-          paintTerminalSymbol(
-            canvas,
-            TerminalSymbolGeometry(
-              sides: sides,
-              quarterTurns: device.rotation ~/ 90,
-              mirrored: device.mirrored,
-            ),
-            ink: color,
-          );
-        } else {
-          _paintSymbol(
-            canvas,
-            orientSymbol(device.symbolDrawing.graphics, device.transform),
-            color,
-          );
-        }
-        canvas.restore();
-      }
-      _label(
-        canvas,
-        blocked
-            ? l10n.occupied
-            : insertionWire == null
-            ? l10n.clickToInsert
-            : l10n.insertIntoWire,
-        Offset(box.left, box.top - 15),
-        color: color,
-        size: 9,
-        weight: FontWeight.w600,
-      );
-    }
-
-    if (marquee != null) {
-      if (!palette.highContrast) {
-        canvas.drawRect(
-          marquee!,
-          Paint()..color = palette.selection.withValues(alpha: 0.055),
-        );
-      }
-      _drawDashedPath(
-        canvas,
-        Path()..addRect(marquee!),
-        Paint()
-          ..color = palette.selection
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1 / zoom,
-        dashLength: 5 / zoom,
-        gapLength: 3 / zoom,
-      );
-    }
-    canvas.restore();
-    if (overlay) canvas.restore();
   }
 
   void _drawCorner(
@@ -4616,23 +4885,13 @@ class _SchematicPainter extends CustomPainter {
                     : LabelPart.caption,
               ),
         );
-        final active = identical(reference, activeReference);
         _label(
           canvas,
           reference.text,
           rect.topLeft,
-          color: active ? palette.selection : palette.muted,
+          color: palette.muted,
           size: 8.5,
         );
-        if (active) {
-          canvas.drawLine(
-            rect.bottomLeft,
-            rect.bottomRight,
-            Paint()
-              ..color = palette.selection
-              ..strokeWidth = 1 / zoom,
-          );
-        }
       }
     }
 
@@ -4652,41 +4911,65 @@ class _SchematicPainter extends CustomPainter {
     for (final port in definition.ports) {
       final reference = TerminalRef(deviceId: device.id, portId: port.id);
       final point = _portPosition(device, port.id, previewPositions);
-      final highlighted =
-          _samePort(reference, hoverPort) || _samePort(reference, wireStart);
+      final highlighted = _samePort(reference, wireStart);
       if (wireMode || selected || highlighted) {
-        canvas.drawCircle(
-          point,
-          highlighted ? 5 / zoom : 2.8 / zoom,
-          Paint()..color = palette.paper,
-        );
-        canvas.drawCircle(
-          point,
-          highlighted ? 5 / zoom : 2.8 / zoom,
-          Paint()
-            ..color = highlighted ? palette.selection : palette.muted
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = (highlighted ? 1.5 : 1) / zoom,
-        );
-        if (highlighted) {
-          _label(
-            canvas,
-            scene.portAddress(device, port.id),
-            point + Offset(9 / zoom, -15 / zoom),
-            color: palette.selection,
-            background: palette.paper,
-            size: 9 / zoom,
-            weight: FontWeight.w500,
-          );
-        }
+        _drawPort(canvas, point, device, port.id, highlighted);
       } else if (zoom >= 0.45) {
         canvas.drawCircle(point, 1.8, Paint()..color = palette.wire);
       }
     }
   }
 
+  void _drawPort(
+    Canvas canvas,
+    Offset point,
+    Device device,
+    String id,
+    bool highlighted,
+  ) {
+    canvas.drawCircle(
+      point,
+      highlighted ? 5 / zoom : 2.8 / zoom,
+      Paint()..color = palette.paper,
+    );
+    canvas.drawCircle(
+      point,
+      highlighted ? 5 / zoom : 2.8 / zoom,
+      Paint()
+        ..color = highlighted ? palette.selection : palette.muted
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = (highlighted ? 1.5 : 1) / zoom,
+    );
+    if (highlighted) {
+      _label(
+        canvas,
+        scene.portAddress(device, id),
+        point + Offset(9 / zoom, -15 / zoom),
+        color: palette.selection,
+        background: palette.paper,
+        size: 9 / zoom,
+        weight: FontWeight.w500,
+      );
+    }
+  }
+
   @override
-  bool shouldRepaint(covariant _SchematicPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _SchematicPainter oldDelegate) =>
+      shouldRebuildSemantics(oldDelegate) ||
+      page != oldDelegate.page ||
+      palette != oldDelegate.palette ||
+      showGrid != oldDelegate.showGrid ||
+      wireMode != oldDelegate.wireMode ||
+      wireStart != oldDelegate.wireStart ||
+      previewWires != oldDelegate.previewWires ||
+      editingGraphic != oldDelegate.editingGraphic ||
+      turned != oldDelegate.turned ||
+      dragLabel != oldDelegate.dragLabel ||
+      labelDelta != oldDelegate.labelDelta ||
+      move != oldDelegate.move ||
+      marquee != oldDelegate.marquee ||
+      !mapEquals(previewPositions, oldDelegate.previewPositions) ||
+      !setEquals(selectedIds, oldDelegate.selectedIds);
 
   @override
   bool shouldRebuildSemantics(covariant _SchematicPainter oldDelegate) =>

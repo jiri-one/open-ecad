@@ -107,6 +107,11 @@ class EcadException implements Exception {
 EcadException missingSheet(String id) =>
     EcadException(Msg.sheetDoesNotExist(id), code: 'missing_sheet');
 
+EcadException lockedSheetError(Sheet sheet) => EcadException(
+  Msg.lockedSheetEdit(fullPageDesignation(sheet)),
+  code: 'locked_sheet',
+);
+
 class Vec2 {
   const Vec2(this.x, this.y);
   final double x;

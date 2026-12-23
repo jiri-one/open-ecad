@@ -56,6 +56,28 @@ Future<McpBroker> _pair(WidgetTester tester, EditorController app) async {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('closing the last project disconnects its live MCP session', (
+    tester,
+  ) async {
+    final doc = await mountEditor(tester, wiredPoles());
+    final workspace =
+        tester.widget<EditorWorkspace>(find.byType(EditorWorkspace)).workspace!;
+    await _pair(tester, doc);
+    final host = doc.mcp!;
+    expect(host.session, isNotNull);
+    expect(await tester.runAsync(() => workspace.closeDocument(doc)), isTrue);
+    await tester.pumpAndSettle();
+    expect(host.closed, isTrue);
+    expect(host.session, isNull);
+    expect(doc.mcp, isNull);
+    expect(workspace.activeOrNull, isNull);
+    expect(findTooltip(l10n.mcpTitle), findsNothing);
+    workspace.create();
+    await tester.pumpAndSettle();
+    expect(workspace.active.mcp, isNull);
+    expect(findTooltip(l10n.mcpTitle), findsOneWidget);
+  }, skip: !McpHost.supported);
+
   testWidgets('window destruction waits for every unused pairing code', (
     tester,
   ) async {

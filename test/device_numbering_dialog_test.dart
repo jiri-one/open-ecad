@@ -48,12 +48,14 @@ Future<EditorController> _open(
   WidgetTester tester,
   String language, {
   bool literalOnly = false,
+  EcadProject? project,
 }) async {
   final previous = Languages.current;
   addTearDown(() => Languages.current = previous);
   Languages.current = language;
   final app = EditorController(
-    initialProject: literalOnly ? DemoProject.create() : _project(),
+    initialProject:
+        project ?? (literalOnly ? DemoProject.create() : _project()),
     autosaveEnabled: false,
   )..select({'dev_coil'});
   addTearDown(app.dispose);
@@ -68,6 +70,56 @@ Future<EditorController> _open(
 }
 
 void main() {
+  testWidgets(
+    'profile edits refresh the open preview and keep reserved numbers and scope',
+    (tester) async {
+      tester.view.physicalSize = const Size(1100, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final base = _project();
+      final book = base.copyWith(
+        components: [
+          base.components.first.copyWith(designationClass: SymbolFunction.coil),
+          ...base.components.skip(1),
+          Component(
+            id: 'reserved',
+            reference: ComponentReference(localDesignation: 'RY1'),
+            designationProtected: true,
+          ),
+        ],
+      );
+      final app = await _open(tester, 'cs', project: book);
+      await _tap(tester, l10n.onlyCurrentSheet);
+      Future<void> changeLetters(String value) async {
+        await _tap(tester, l10n.designationProfile);
+        await tester.enterText(
+          find.byKey(const ValueKey('prefix-coil')),
+          value,
+        );
+        await _tap(tester, l10n.save);
+      }
+
+      await changeLetters('B');
+      expect(find.text('Cívka → B'), findsOneWidget);
+      expect(find.textContaining(l10n.numberingOnlyNumbers), findsOneWidget);
+      expect(find.text('-K8 → -K2'), findsOneWidget);
+      await _tap(tester, l10n.convertDesignationProfile);
+      expect(find.text('-K8 → -B1'), findsOneWidget);
+      await changeLetters('RY');
+      expect(find.text('Cívka → RY'), findsOneWidget);
+      expect(find.text('-K8 → -RY2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('other')), findsNothing);
+      final saved = app.project;
+      expect(saved.components.first.designation, '-K8');
+      await _tap(tester, l10n.applyChanges);
+      expect(app.project.components.first.designation, '-RY2');
+      expect(app.project.componentById('reserved')!.designation, '-RY1');
+      app.undo();
+      expect(app.project.sameContent(saved), isTrue);
+    },
+  );
+
   testWidgets(
     'saving a draft profile leaves drawings alone until the preview is accepted',
     (tester) async {

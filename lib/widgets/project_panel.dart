@@ -8,6 +8,7 @@ import '../app/workspace_controller.dart';
 import '../services/keyboard_shortcuts.dart';
 import 'components.dart';
 import 'frame_settings_draft.dart';
+import 'project_heading.dart';
 import 'inventory.dart';
 import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
@@ -192,6 +193,9 @@ class ProjectPanelState extends State<ProjectPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                if (widget.workspace case final workspace?
+                    when workspace.multipleProjects)
+                  ProjectHeading(workspace),
                 SizedBox(
                   height: tabHeight,
                   child: TabBar(
@@ -227,12 +231,14 @@ class ProjectPanelState extends State<ProjectPanel> {
                           ProjectTab.symbols => _buildLibrary(app, c),
                           ProjectTab.devices => InventoryPanel(
                             app: app,
+                            workspace: widget.workspace,
                             group: _group,
                             onGroupChanged: groupDevices,
                           ),
                           ProjectTab.articles => InventoryPanel(
                             key: _articles,
                             app: app,
+                            workspace: widget.workspace,
                             articles: true,
                           ),
                         },
@@ -344,8 +350,43 @@ class ProjectPanelState extends State<ProjectPanel> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        LayoutBuilder(
+          builder: (context, box) {
+            final font = MediaQuery.textScalerOf(context).scale(14);
+            Widget action(String label, IconData icon, VoidCallback open) {
+              final glyph = Icon(icon, size: 18);
+              if (box.maxWidth < 44 + 8 * font) {
+                return IconButton(tooltip: label, icon: glyph, onPressed: open);
+              }
+              return Tooltip(
+                message: label,
+                child: TextButton.icon(
+                  onPressed: open,
+                  icon: glyph,
+                  label: Text(label),
+                ),
+              );
+            }
+
+            return Wrap(
+              alignment: WrapAlignment.spaceEvenly,
+              children: [
+                action(
+                  l10n.projectSymbols,
+                  Icons.library_books_outlined,
+                  () => showCustomSymbols(context, app),
+                ),
+                action(
+                  l10n.linkedBlocks,
+                  Icons.account_tree_outlined,
+                  () => showLinkedBlocks(context, app),
+                ),
+              ],
+            );
+          },
+        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
           child: TextField(
             focusNode: symbolSearch,
             controller: searchController,
@@ -429,37 +470,6 @@ class ProjectPanelState extends State<ProjectPanel> {
             selected: {_poleFilter},
             onSelectionChanged: (value) => filterPoles(value.single),
           ),
-        ),
-        Row(
-          children: [
-            Expanded(
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  void open() => showCustomSymbols(context, app);
-                  const icon = Icon(Icons.library_books_outlined, size: 18);
-                  final font = MediaQuery.textScalerOf(context).scale(14);
-                  if (box.maxWidth < 44 + 8 * font) {
-                    return IconButton(
-                      onPressed: open,
-                      tooltip: l10n.projectSymbols,
-                      icon: icon,
-                    );
-                  }
-                  return TextButton.icon(
-                    onPressed: open,
-                    icon: icon,
-                    label: Text(l10n.projectSymbols),
-                  );
-                },
-              ),
-            ),
-            IconButton(
-              onPressed: () => showLinkedBlocks(context, app),
-              tooltip: l10n.linkedBlocks,
-              icon: const Icon(Icons.account_tree_outlined, size: 19),
-            ),
-            const SizedBox(width: 8),
-          ],
         ),
         Expanded(
           child:

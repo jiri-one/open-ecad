@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/controller.dart';
 import 'package:open_ecad/app/workspace.dart';
 import 'package:open_ecad/editor/schematic_canvas.dart' show CanvasMode;
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/cabinet_guides.dart';
 import 'package:open_ecad/services/report_layout.dart';
 import 'package:open_ecad/services/project_persistence.dart';
@@ -227,6 +228,69 @@ Offset _navigationPoint(WidgetTester tester, EditorController app) {
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   testWidgets(
+    'inventory distinguishes drawing sheets, mounting and unplaced parts',
+    (tester) async {
+      final base = navigationProject();
+      final project = base.copyWith(
+        components: [
+          ...base.components,
+          Component(
+            id: 'spare',
+            reference: ComponentReference(localDesignation: 'U9'),
+            designationProtected: true,
+          ),
+        ],
+        pages: [
+          for (final sheet in base.pages)
+            if (sheet.id == 'terminals-0')
+              sheet.copyWith(devices: [])
+            else
+              sheet,
+        ],
+      );
+      await mount(tester, project: project);
+      await tester.tap(find.widgetWithText(Tab, l10n.devices));
+      await tester.pumpAndSettle();
+      final mounting = '1 Panel (${l10n.inventoryMounting})';
+      expect(
+        find.textContaining('${l10n.sheets} 2, 3 · $mounting'),
+        findsOneWidget,
+      );
+      expect(find.textContaining(mounting), findsNWidgets(3));
+      expect(find.textContaining(l10n.occurrences(0)), findsNothing);
+      expect(
+        find.textContaining(
+          '${l10n.inventoryBomOnly} · ${l10n.inventoryProtected}',
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'inventory keeps the mounting plate for a DIN rail outside the only view',
+    (tester) async {
+      final base = cabinetProject(rails: [benchRail()], stockMm: 240);
+      final sheet = base.pages.first;
+      final project = base.copyWith(
+        pages: [
+          sheet.copyWith(
+            mountingView: sheet.mountingView!.copyWith(
+              originMm: const Vec2(0, 120),
+            ),
+          ),
+        ],
+      );
+      await mount(tester, project: project, sheetId: sheet.id);
+      await tester.tap(find.widgetWithText(Tab, l10n.devices));
+      await tester.pumpAndSettle();
+      final stock = tester.widget<Text>(find.textContaining('Test profile'));
+      expect(stock.data, contains('Test plate (${l10n.inventoryMounting})'));
+      expect(stock.data, isNot(contains(l10n.inventoryBomOnly)));
+    },
+  );
+
+  testWidgets(
     'a component report offers a choice without inventing a PDF destination',
     (tester) async {
       final app = await mount(
@@ -415,7 +479,7 @@ void main() {
           await mouse.addPointer(location: point - const Offset(1, 0));
           await mouse.moveTo(point);
           await tester.pump();
-          expect(painter(tester, '_MountingPainter').activeLink, id);
+          expect(painter(tester, '_MountingHighlight').activeLink, id);
           expect(
             tester.binding.mouseTracker.debugDeviceActiveCursor(1),
             isNot(SystemMouseCursors.click),
@@ -428,7 +492,7 @@ void main() {
           );
           await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
           await tester.pump();
-          expect(painter(tester, '_MountingPainter').activeLink, id);
+          expect(painter(tester, '_MountingHighlight').activeLink, id);
           await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
           await mouse.down(point);
           await mouse.up();
@@ -471,7 +535,7 @@ void main() {
         await mouse.moveTo(point);
         await tester.pump();
         expect(
-          painter(tester, '_MountingPainter').activeLink,
+          painter(tester, '_MountingHighlight').activeLink,
           missing ? isNull : 'placement-relay',
         );
         await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
@@ -613,6 +677,56 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('mounting hover retains the sheet and a drag marks the rail snap', (
+    tester,
+  ) async {
+    final app = await mount(
+      tester,
+      project: cabinetProject(),
+      sheetId: 'front',
+    );
+    final start = placementPoint(tester, app, 'first');
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: start - const Offset(50, 0));
+    final original = painter(tester, '_MountingPainter');
+    await mouse.moveTo(start);
+    await tester.pump();
+    expect(painter(tester, '_MountingPainter'), same(original));
+    await mouse.down(start);
+    await mouse.moveBy(const Offset(85, 55));
+    await tester.pump();
+    final tracker = tester.binding.mouseTracker;
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.move);
+    final preview =
+        painter(tester, '_MountingPainter').layout as MountingLayout;
+    final target = preview.placements.single.centerMm;
+    expect(target.y, 50);
+    final sheet = app.sheet;
+    final point = MountingTransform(sheet, sheet.mountingView!).toSheet(target);
+    final surface = tester.renderObject<RenderBox>(
+      find.byKey(const ValueKey('mounting-surface')),
+    );
+    final overlay = find.byKey(const ValueKey('drawing-cursor-overlay'));
+    final local =
+        surface.localToGlobal(
+          Offset(point.x, point.y) * (surface.size.width / sheet.width),
+        ) -
+        tester.getTopLeft(overlay);
+    expect(overlay, paints..circle(x: local.dx, y: local.dy, radius: 4));
+    expect(
+      find.text(
+        'X ${SheetCoordinates.shown(target.x)}  Y ${SheetCoordinates.shown(target.y)} mm',
+      ),
+      findsOneWidget,
+    );
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(app.activeLayout!.placements.single.centerMm, target);
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.precise);
+    await mouse.removePointer();
+    await finish(tester);
+  });
+
   testWidgets('a drag follows its rail and rejects the reserved end', (
     tester,
   ) async {
@@ -643,6 +757,30 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('Escape dismisses a mounting link until the mouse moves', (
+    tester,
+  ) async {
+    final app = await mount(tester);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    final point = placementPoint(tester, app, 'placement-relay');
+    await mouse.addPointer(location: Offset.zero);
+    await mouse.moveTo(point);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    final tracker = tester.binding.mouseTracker;
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.click);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+    expect(painter(tester, '_MountingHighlight').activeLink, isNull);
+    expect(tracker.debugDeviceActiveCursor(1), SystemMouseCursors.precise);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await mouse.removePointer();
+    await finish(tester);
+  });
+
   testWidgets('mounting hover clears on exit and after switching sheets', (
     tester,
   ) async {
@@ -652,15 +790,15 @@ void main() {
     await mouse.addPointer(location: point);
     await mouse.moveTo(point);
     await tester.pump();
-    expect(painter(tester, '_MountingPainter').activeLink, 'placement-relay');
+    expect(painter(tester, '_MountingHighlight').activeLink, 'placement-relay');
     await mouse.moveTo(const Offset(5, 5));
     await tester.pump();
-    expect(painter(tester, '_MountingPainter').activeLink, isNull);
+    expect(painter(tester, '_MountingHighlight').activeLink, isNull);
     app.setSheet('schematic');
     await tester.pumpAndSettle();
     app.setSheet('mounting');
     await tester.pumpAndSettle();
-    expect(painter(tester, '_MountingPainter').activeLink, isNull);
+    expect(painter(tester, '_MountingHighlight').activeLink, isNull);
     await mouse.removePointer();
     await finish(tester);
   });

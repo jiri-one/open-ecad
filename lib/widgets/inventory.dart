@@ -1,7 +1,9 @@
 import '../l10n/language.dart';
+import 'project_menu.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import '../app/workspace_controller.dart';
 import 'frame_settings_draft.dart';
 import 'article_details.dart';
 import 'menu_command.dart';
@@ -60,10 +62,64 @@ double? dimension(String value) {
   return number;
 }
 
+String _componentSubtitle(
+  ComponentRow row,
+  ProjectResolver resolver,
+  Set<String>? supportLayouts,
+) {
+  final component = row.component;
+  final article = row.article?.name ?? l10n.missingArticle;
+  if (component.cable case final cable?) {
+    return '${cable.type} · ${l10n.cableCoreCount} ${cable.coreCount}\n${decimal(component.quantity.amount ?? l10n.unspecifiedLabel)} m · $article';
+  }
+
+  final drawings = row.occurrences.map((o) => o.sheetId).toSet();
+  String compact(Iterable<String> names) =>
+      [...names.take(3), if (names.length > 3) '…'].join(', ');
+
+  String sheets(Iterable<String> ids) {
+    if (ids.length == 1) {
+      final sheet = resolver.sheets[ids.single]!;
+      return '${fullPageDesignation(sheet)} ${sheet.name}'.trim();
+    }
+    return compact(ids.map((id) => fullPageDesignation(resolver.sheets[id]!)));
+  }
+
+  final summary = [
+    if (component.auxiliaryOnly)
+      l10n.auxiliaryFunction
+    else ...[
+      '$article\n${quantityText(component.quantity)}',
+      component.usage == ComponentUsage.spare
+          ? l10n.spareUsage
+          : l10n.installedUsage,
+    ],
+    if (drawings.length == 1)
+      l10n.sheetIdentifier(sheets(drawings))
+    else if (drawings.isNotEmpty)
+      '${l10n.sheets} ${sheets(drawings)}',
+    if (row.occurrences.length > drawings.length)
+      l10n.occurrences(row.occurrences.length),
+    if (row.mountingSheetIds.isNotEmpty)
+      '${sheets(row.mountingSheetIds)} (${l10n.inventoryMounting})'
+    else if (row.layoutId case final id?)
+      '${resolver.layouts[id]!.name} (${l10n.inventoryMounting})'
+    else if (supportLayouts != null)
+      '${compact(supportLayouts)} (${l10n.inventoryMounting})'
+    else if (drawings.isEmpty && !component.auxiliaryOnly)
+      l10n.inventoryBomOnly,
+    if (component.designationProtected) l10n.inventoryProtected,
+  ].join(' · ');
+  return row.article?.complete == false && !component.auxiliaryOnly
+      ? '$summary${l10n.incompleteArticle}'
+      : summary;
+}
+
 class InventoryPanel extends StatefulWidget {
   const InventoryPanel({
     super.key,
     required this.app,
+    this.workspace,
     this.articles = false,
     this.group = StructureAspect.function,
     this.onGroupChanged,
@@ -71,6 +127,7 @@ class InventoryPanel extends StatefulWidget {
   final StructureAspect group;
   final ValueChanged<StructureAspect>? onGroupChanged;
   final EditorController app;
+  final WorkspaceController? workspace;
   final bool articles;
   @override
   State<InventoryPanel> createState() => InventoryPanelState();
@@ -134,6 +191,13 @@ class InventoryPanelState extends State<InventoryPanel> {
     final app = widget.app;
     if (widget.articles) return _articles(app);
     final bom = app.bom;
+    final resolver = app.resolver;
+    final supportLayouts = <String, Set<String>>{};
+    for (final layout in resolver.layouts.values) {
+      for (final id in layout.supportIds) {
+        (supportLayouts[id] ??= {}).add(layout.name);
+      }
+    }
     final needle = foldForSearch(query);
     bool matches(String text) => foldForSearch(text).contains(needle);
     return Column(
@@ -264,14 +328,14 @@ class InventoryPanelState extends State<InventoryPanel> {
                     bom.components
                         .where(
                           (r) => matches(
-                            '${app.resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''} ${r.component.cable?.type ?? ''}',
+                            '${resolver.fullDesignation(r.component)} ${r.component.description} ${r.article?.name ?? ''} ${r.component.cable?.type ?? ''}',
                           ),
                         )
                         .toList(),
-                contextFor: (r) => app.resolver.contextFor(r.component),
+                contextFor: (r) => resolver.contextFor(r.component),
                 compare: (a, b) {
-                  final left = app.resolver.fullDesignation(a.component),
-                      right = app.resolver.fullDesignation(b.component);
+                  final left = resolver.fullDesignation(a.component),
+                      right = resolver.fullDesignation(b.component);
                   final n = naturalCompare(left, right);
                   return n != 0
                       ? n
@@ -290,23 +354,23 @@ class InventoryPanelState extends State<InventoryPanel> {
                       dense: true,
                       title: ListTile(
                         dense: true,
+                        titleAlignment: ListTileTitleAlignment.top,
+                        contentPadding: EdgeInsets.zero,
                         title: Text(
                           row.component.cable != null
                               ? l10n.cableName(
-                                app.resolver.fullDesignation(row.component),
+                                resolver.fullDesignation(row.component),
                               )
-                              : app.resolver
-                                  .fullDesignation(row.component)
-                                  .isEmpty
+                              : resolver.fullDesignation(row.component).isEmpty
                               ? row.article?.name ?? l10n.undesignatedMaterial
-                              : app.resolver.fullDesignation(row.component),
+                              : resolver.fullDesignation(row.component),
                         ),
                         subtitle: Text(
-                          row.component.cable != null
-                              ? '${row.component.cable!.type} · ${l10n.cableCoreCount} ${row.component.cable!.coreCount}\n${decimal(row.component.quantity.amount ?? l10n.unspecifiedLabel)} m · ${row.article?.name ?? l10n.missingArticle}'
-                              : row.component.auxiliaryOnly
-                              ? l10n.auxiliaryFunction
-                              : '${row.article?.name ?? l10n.missingArticle}\n${quantityText(row.component.quantity)} · ${row.component.usage == ComponentUsage.spare ? l10n.spareUsage : l10n.installedUsage} · ${row.hasRepresentation ? l10n.occurrences(row.occurrences.length) : l10n.noOccurrencesLabel}${row.article?.complete == false ? l10n.incompleteArticle : ''}',
+                          _componentSubtitle(
+                            row,
+                            resolver,
+                            supportLayouts[row.component.id],
+                          ),
                         ),
                         onTap:
                             () => editComponent(
@@ -314,7 +378,10 @@ class InventoryPanelState extends State<InventoryPanel> {
                               app,
                               component: row.component,
                             ),
-                        trailing: PopupMenuButton<String>(
+                        trailing: ProjectMenuButton<String>(
+                          controller: app,
+                          workspace: widget.workspace,
+                          target: row.component.id,
                           onSelected:
                               (value) =>
                                   runComponentAction(context, app, row, value),
@@ -346,11 +413,11 @@ class InventoryPanelState extends State<InventoryPanel> {
                             dense: true,
                             title: Text(
                               fullPageDesignation(
-                                app.project.sheetById(occurrence.sheetId)!,
+                                resolver.sheets[occurrence.sheetId]!,
                               ),
                             ),
                             subtitle: Text(
-                              app.project.sheetById(occurrence.sheetId)!.name,
+                              resolver.sheets[occurrence.sheetId]!.name,
                             ),
                             onTap: () {
                               app.setSheet(occurrence.sheetId);
@@ -519,7 +586,10 @@ class InventoryPanelState extends State<InventoryPanel> {
                   title: Text(article.name),
                   subtitle: Text(details.join(' · ')),
                   onTap: () => editArticle(context, app, article: article),
-                  trailing: PopupMenuButton<String>(
+                  trailing: ProjectMenuButton<String>(
+                    controller: app,
+                    workspace: widget.workspace,
+                    target: article.id,
                     onSelected:
                         (value) =>
                             runArticleAction(context, app, article, value),
@@ -1233,6 +1303,7 @@ Future<void> editComponent(
   EditorController app, {
   Component? component,
   bool newCable = false,
+  FrameEditGuard? target,
 }) {
   final resolver = app.resolver;
   final current = component == null ? null : resolver.components[component.id];
@@ -1265,7 +1336,7 @@ Future<void> editComponent(
       app,
       resolver,
       initial,
-      guard,
+      target ?? guard,
       initialContext,
       current?.articleId,
       cable,

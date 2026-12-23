@@ -5,6 +5,7 @@
 import 'model_fixtures.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -246,6 +247,47 @@ void main() {
       expect(ports.single, (sheet.wires.single.from, sheet.wires.single.to));
     },
   );
+
+  testWidgets('hover keeps the recorded sheet picture in each tool', (
+    tester,
+  ) async {
+    final viewport = SchematicViewportController();
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await mouse.addPointer(location: Offset.zero);
+    for (final mode in [
+      CanvasMode.select,
+      CanvasMode.wire,
+      CanvasMode.place,
+      CanvasMode.corner,
+      CanvasMode.drawLine,
+    ]) {
+      await _mount(
+        tester,
+        controller: viewport,
+        mode: mode,
+        placingKind: mode == CanvasMode.place ? DeviceKind.lamp : null,
+      );
+      await tester.pumpAndSettle();
+      final scene = find.byKey(const ValueKey('schematic-scene'));
+      final boundary = tester.renderObject<RenderRepaintBoundary>(scene);
+      final layer = boundary.debugLayer! as OffsetLayer;
+      final original = (layer.firstChild! as PictureLayer).picture!;
+      var recordings = 0;
+      for (final pos in [
+        const Offset(400, 310),
+        const Offset(400, 300),
+        const Offset(550, 274),
+      ]) {
+        await mouse.moveTo(pos);
+        await tester.pump();
+        if ((layer.firstChild! as PictureLayer).picture != original) {
+          recordings++;
+        }
+      }
+      expect(recordings, 0, reason: mode.name);
+    }
+    await mouse.removePointer();
+  });
 
   testWidgets(
     'the crosshair follows the working point and selection stays free',

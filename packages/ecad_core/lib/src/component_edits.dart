@@ -28,8 +28,12 @@ final class ComponentRemoval {
         _layouts.add(layout);
       }
     }
-    if (lockedComponentIds(project).contains(componentId)) {
-      blocker = const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+    final locked =
+        lockedComponents(
+          project,
+        ).where((item) => item.componentId == componentId).firstOrNull;
+    if (locked != null) {
+      blocker = lockedSheetError(locked.sheet);
     } else if (_resolver.hasDependentComponents(componentId) ||
         project.mountingLayouts.any(
           (l) => l.surfaceComponentId == componentId,
@@ -137,8 +141,9 @@ List<EcadCommand> _transfer(EcadProject project, TransferFunction operation) {
       !to.terminals.map((t) => t.id).toSet().containsAll(destinations))
     throw invalid;
   final involved = {source.id: mapping.keys.toSet(), target.id: destinations};
-  if (lockedComponentIds(project).any(involved.containsKey)) {
-    throw const EcadException(Msg.lockedSheetEdit, code: 'locked_sheet');
+  for (final item in lockedComponents(project)) {
+    if (involved.containsKey(item.componentId))
+      throw lockedSheetError(item.sheet);
   }
   if (project.electricalLinks.pairs.any(
         (p) => involved.keys.any((id) => p.other(id) != null),

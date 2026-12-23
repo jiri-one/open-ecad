@@ -106,6 +106,16 @@ class _FindingsPanelState extends State<FindingsPanel> {
                           scrollDirection: Axis.horizontal,
                           child: Row(
                             children: [
+                              if (widget.workspace.multipleProjects) ...[
+                                Text(
+                                  widget.workspace.projectTitle(app),
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                              ],
                               Text(
                                 valid
                                     ? l10n.projectValidationWithDetails(

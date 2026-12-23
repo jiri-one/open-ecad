@@ -478,7 +478,7 @@ void main() {
       final toggle = tester.widget<CheckedPopupMenuItem<String>>(item);
       expect(toggle.enabled, isFalse);
       expect(toggle.checked, visible);
-      expect(find.text(l10n.wireVisibilityLocked), findsOneWidget);
+      expect(find.text(lockedSheetError(app.sheet).message), findsOneWidget);
       await tester.tap(item, warnIfMissed: false);
       await tester.pumpAndSettle();
       expect(app.project.wireNumbers!.visible, visible);

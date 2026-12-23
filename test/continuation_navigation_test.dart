@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:open_ecad/app/workspace_controller.dart';
+import 'package:open_ecad/l10n/language.dart';
 import 'package:open_ecad/services/schematic_annotations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -416,7 +417,7 @@ void main() {
       expect(b.project, same(before));
       expect(b.selectedIds, isEmpty);
       expect(b.viewport.continuationFocus, isNull);
-      expect(find.textContaining('Zopakujte akci'), findsOneWidget);
+      expect(find.text(l10n.menuContextChanged), findsOneWidget);
       await unmountContinuations(tester);
     },
   );

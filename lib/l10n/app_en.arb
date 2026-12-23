@@ -1,6 +1,5 @@
 {
   "@@locale": "en",
-  "wireVisibilityLocked": "Locked sheets with wire numbers prevent this change.",
   "wireNumberOutside": "On sheet {sheet}, number {number} on wire {wire} extends beyond the paper edge and is omitted from print.",
   "wireNumberSearch": "Wire number",
   "wireNumberSettings": "Numbering settings",
@@ -1162,7 +1161,7 @@
   "aFileOperationIsInProgressCloseLabel": "A file operation is in progress. Close the project once it finishes.",
   "projectName": "Project name",
   "thisHistoryIsOutOfDateOpen": "This history is out of date. Open it again.",
-  "openASheetFromTheProjectTree": "Open a sheet from the project tree",
+  "openASheetFromTheProjectTree": "Click a sheet in the Sheets panel to open it.",
   "proposalPreview": "PROPOSAL PREVIEW",
   "showOriginalSchematic": "Show original schematic",
   "clickTheFirstAndSecondConnectionPoints": "Click the first and second connection points",
@@ -1195,6 +1194,9 @@
   "importPdfAsGraphics": "Import PDF as graphics…",
   "continueWithLocalProject": "Continue with local project",
   "renameProject": "Rename project…",
+  "closeAllProjects": "Close all projects",
+  "recentProjects": "Recent projects",
+  "noOpenProject": "No project open",
   "closeActiveProject": "Close active project",
   "exportPdfLabel": "Export PDF…",
   "exportSvgLabel": "Export SVG…",
@@ -2303,6 +2305,21 @@
     }
   },
   "empty": "(empty)",
+  "unappliedProperties": "Unapplied properties",
+  "closeWithProperties": "Project “{project}”, sheet {sheet}. Apply the property changes before closing?",
+  "@closeWithProperties": {
+    "placeholders": {
+      "project": {
+        "type": "String"
+      },
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "discard": "Discard",
+  "staleProperties": "The object being edited changed. Check its properties before closing.",
+  "menuContextChanged": "The project or selection changed. Open the menu again.",
   "projectOrSheetChangedCloseThisDialog": "Project or sheet changed. Close this dialog and reopen settings.",
   "templateInUseChangeTheProjectDefault": "Template in use. Change the project default and any sheets using this template first.",
   "basicFrame": "Basic frame",
@@ -2492,6 +2509,9 @@
     }
   },
   "noOccurrencesLabel": "no occurrences",
+  "inventoryMounting": "mounting",
+  "inventoryBomOnly": "Bill of materials only",
+  "inventoryProtected": "Protected designation",
   "incompleteArticle": "\n⚠ Incomplete article",
   "componentStillUsedInADrawingMounting": "This item is used in a drawing, mounting layout, cable or another component’s supply. Remove these links first.",
   "componentRemoved": "Component removed",
@@ -3394,6 +3414,24 @@
   "endOfSheets": "End of document",
   "sheetOrder": "Document order",
   "sheetStructureOrder": "Group by structure",
+  "sheetIsLocked": "Locked",
+  "unlock": "Unlock",
+  "sheetLockedStatus": "Sheet {sheet} is locked.",
+  "@sheetLockedStatus": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
+  "sheetUnlockedStatus": "Sheet {sheet} is unlocked.",
+  "@sheetUnlockedStatus": {
+    "placeholders": {
+      "sheet": {
+        "type": "String"
+      }
+    }
+  },
   "sheetLocked": "Lock sheet",
   "unlockSheet": "Unlock sheet",
   "sheetLockChanged": "Sheet lock changed",
@@ -3414,7 +3452,7 @@
   "renumberDevices": "Renumber devices",
   "devicesRenumbered": "Devices renumbered",
   "numberingOutdated": "The project changed. Reopen the numbering preview.",
-  "deviceNumberingHint": "Numbering restarts for each structure and letter prefix. Clear a checkbox to keep that device’s current designation.",
+  "deviceNumberingHint": "Numbering restarts for each structure and letter prefix. Designations already in use are skipped.",
   "noNumberedDevices": "No devices in this selection can be renumbered.",
   "sheetNumbers": "Sheet numbering…",
   "sheetNumbersChanged": "Sheets renumbered",
@@ -3497,7 +3535,7 @@
       }
     }
   },
-  "propertyLocked": "Skipped because a sheet is locked",
+  "propertyLocked": "Skipped.",
   "propertyStale": "The project changed. Reopen the property search.",
   "propertyReplaced": "Replaced text in component properties",
   "fromArticleMm": "Article dimension · {value} mm",
@@ -3729,12 +3767,13 @@
     }
   },
   "designationEdition": "Proposed standard edition (optional)",
-  "designationDefaultLetters": "Leave a class blank to keep the current letters. Exceptions apply to new components. Converting existing designations requires a separate preview.",
+  "designationDefaultLetters": "These letters apply to new components. For existing components, select “Convert letters using the profile” when renumbering. Leave a class blank to keep its current letters.",
   "designationClass": "Component class for designation",
   "designationClassUnset": "Keep current letters",
   "designationProtected": "Protect designation from renumbering",
   "designationAboveMaximum": "Always start above the highest number in each series",
-  "convertDesignationProfile": "Convert letters using the saved class exceptions",
+  "convertDesignationProfile": "Convert letters using the profile",
+  "numberingOnlyNumbers": "Only numbers will change",
   "designationProfileSaved": "Designation profile saved",
   "numberingReferenceMain": "Main occurrence is a reference. Select explicitly to include.",
   "unplacedFunctions": "Unplaced functions",
@@ -3909,6 +3948,7 @@
   },
   "symbolPinKey": "Pin key",
   "symbolPinLabel": "Pin label",
+  "symbolPinMappingHint": "Choose a replacement key for each connected pin to keep its connection.",
   "symbolPinRoute": "Connect {pin} to",
   "@symbolPinRoute": {
     "placeholders": {
@@ -3938,6 +3978,7 @@
   "libraryIncoming": "New version",
   "copyIecUses": "Also review all occurrences of the IEC symbol",
   "linkedBlocks": "Linked blocks",
+  "noLinkedBlocks": "This project has no linked blocks yet. Select connected objects in the drawing, then choose “Create from selection” here. You can also load a block from a file.",
   "blockPlace": "Place linked block",
   "blockCapture": "Create from selection",
   "blockSaveBack": "Save instance as a new revision",
@@ -3967,6 +4008,8 @@
   "blockCurrent": "Current revision",
   "blockOutdated": "New revision available",
   "blockDefinitionSaved": "Block definition saved",
+  "blockDefinitionPreview": "Save block definition",
+  "blockInstanceUpdateHint": "Placed blocks will stay unchanged. After saving, reopen Linked blocks and choose “Update all instances”.",
   "blockWhich": "Select instance",
   "blockImportNew": "Import as a new family",
   "blockReview": "Review before applying",
