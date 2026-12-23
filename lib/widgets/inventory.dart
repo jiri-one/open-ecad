@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import 'article_details.dart';
+import 'menu_command.dart';
 import 'article_search.dart';
 import 'cable_fields.dart';
 import 'cable_cores.dart';
@@ -59,14 +60,22 @@ double? dimension(String value) {
 }
 
 class InventoryPanel extends StatefulWidget {
-  const InventoryPanel({super.key, required this.app, this.articles = false});
+  const InventoryPanel({
+    super.key,
+    required this.app,
+    this.articles = false,
+    this.group = StructureAspect.function,
+    this.onGroupChanged,
+  });
+  final StructureAspect group;
+  final ValueChanged<StructureAspect>? onGroupChanged;
   final EditorController app;
   final bool articles;
   @override
-  State<InventoryPanel> createState() => _InventoryPanelState();
+  State<InventoryPanel> createState() => InventoryPanelState();
 }
 
-class _InventoryPanelState extends State<InventoryPanel> {
+class InventoryPanelState extends State<InventoryPanel> {
   String query = '';
   final _search = TextEditingController();
   ArticleFilter _filter = const ArticleFilter();
@@ -248,6 +257,8 @@ class _InventoryPanelState extends State<InventoryPanel> {
                                 showHarnessEditor(context, app, previous: h),
                   ),
               StructureTree<ComponentRow>(
+                initialFirst: widget.group,
+                onFirstChanged: widget.onGroupChanged,
                 items:
                     bom.components
                         .where(
@@ -303,181 +314,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
                               component: row.component,
                             ),
                         trailing: PopupMenuButton<String>(
-                          onSelected: (v) {
-                            if (v == 'article') {
-                              replaceArticle(context, app, row.component);
-                            }
-                            if (v == 'show') {
-                              showOccurrenceDialog(
-                                context,
-                                app,
-                                component: row.component,
-                              );
-                            }
-                            if (v == 'mount') {
-                              showMountPlacementDialog(
-                                context,
-                                app,
-                                component: row.component,
-                              );
-                            }
-                            if (v == 'cores' || v == 'mark') {
-                              showCableCores(
-                                context,
-                                app,
-                                row.component.id,
-                                across: v == 'mark',
-                              );
-                            }
-                            if (v == 'copy') {
-                              if (row.component.cable != null) {
-                                editComponent(
-                                  context,
-                                  app,
-                                  newCable: true,
-                                  component: row.component,
-                                );
-                                return;
-                              }
-                              final copy = app.duplicateInventoryComponent(
-                                row.component,
-                              );
-                              if (copy == null) return;
-                              editComponent(context, app, component: copy);
-                            }
-                            switch (v) {
-                              case 'deleteAll':
-                                confirmComponentRemoval(
-                                  context,
-                                  app,
-                                  row.component,
-                                );
-                              case 'transfer':
-                                showFunctionTransfer(
-                                  context,
-                                  app,
-                                  row.component,
-                                );
-                              case 'navigate':
-                                navigateToComponent(
-                                  context,
-                                  app,
-                                  row.component.id,
-                                );
-                              case 'mounting':
-                                navigateToMounting(context, app, row);
-                            }
-                            if (v == 'delete') {
-                              if (app.resolver.componentInUse(
-                                row.component.id,
-                              )) {
-                                app.reportLocalized(
-                                  () =>
-                                      l10n.componentStillUsedInADrawingMounting,
-                                );
-                                return;
-                              }
-                              confirmComponentRemoval(
-                                context,
-                                app,
-                                row.component,
-                              );
-                            }
-                            if (v.startsWith('goto:')) {
-                              final id = v.substring(5);
-                              app.setSheet(id);
-                            }
-                          },
+                          onSelected:
+                              (value) =>
+                                  runComponentAction(context, app, row, value),
                           itemBuilder:
-                              (_) => [
-                                PopupMenuItem(
-                                  value: 'article',
-                                  child: Text(
-                                    row.article == null
-                                        ? l10n.articleAssign
-                                        : l10n.articleReplace,
-                                  ),
-                                ),
-                                if (row.component.cable != null) ...[
-                                  PopupMenuItem(
-                                    value: 'cores',
-                                    child: Text(l10n.cableSchedule),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'mark',
-                                    child: Text(l10n.cableMark),
-                                  ),
-                                ],
-                                if (row.component.kind ==
-                                        ComponentKind.physical &&
-                                    row.component.usage !=
-                                        ComponentUsage.spare) ...[
-                                  PopupMenuItem(
-                                    value: 'show',
-                                    child: Text(
-                                      l10n.anotherElectricalOccurrence,
-                                    ),
-                                  ),
-                                  PopupMenuItem(
-                                    value: 'mount',
-                                    child: Text(l10n.placeInMountingLayout),
-                                  ),
-                                ],
-                                if (app.resolver.canNavigateToComponent(
-                                  row.component.id,
-                                ))
-                                  PopupMenuItem(
-                                    value: 'navigate',
-                                    child: Text(l10n.chooseSchematicOccurrence),
-                                  ),
-                                if (row.placementId != null &&
-                                    row.mountingSheetIds.isNotEmpty)
-                                  PopupMenuItem(
-                                    value: 'mounting',
-                                    child: Text(l10n.chooseMountingView),
-                                  ),
-                                if (row.component.terminal == null &&
-                                    row
-                                            .component
-                                            .electrical
-                                            ?.functions
-                                            .isNotEmpty ==
-                                        true)
-                                  PopupMenuItem(
-                                    value: 'transfer',
-                                    child: Text(l10n.transferFunction),
-                                  ),
-                                for (final id in {
-                                  ...row.occurrences.map((o) => o.sheetId),
-                                  ...row.mountingSheetIds,
-                                })
-                                  PopupMenuItem(
-                                    value: 'goto:$id',
-                                    child: Text(
-                                      l10n.goToSheet(
-                                        fullPageDesignation(
-                                          app.project.sheetById(id)!,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                PopupMenuItem(
-                                  value: 'copy',
-                                  child: Text(
-                                    row.component.cable != null
-                                        ? l10n.copyCable
-                                        : l10n.newPhysicalComponentBasedOnThis,
-                                  ),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text(l10n.deleteUnusedComponent),
-                                ),
-                                PopupMenuItem(
-                                  value: 'deleteAll',
-                                  child: Text(l10n.deleteWholeComponent),
-                                ),
-                              ],
+                              (_) => menuItems(componentMenu(app, row)),
                         ),
                       ),
                       children: [
@@ -536,62 +377,28 @@ class _InventoryPanelState extends State<InventoryPanel> {
     );
   }
 
-  Future<void> _removeArticle(EditorController app, Article article) async {
-    final source = app.project;
-    final changes = <String>[];
-    for (final use in source.blockArticleUses({article.id})) {
-      final replacement = use.replacement;
-      if (replacement == null && use.parameter.required) {
-        app.reportLocalized(
-          () =>
-              Msg.blockNeedsArticle(
-                use.parameter.key,
-                use.definition.name,
-                use.page.number,
-              ).render(),
-        );
-        return;
-      }
-      final name =
-          replacement == null
-              ? l10n.blockUnassigned
-              : source.articleById(replacement)!.name;
-      changes.add(
-        '${fullPageDesignation(use.page)} · ${use.definition.name} · ${use.definition.variant} · ${use.parameter.key} · ${article.name} → $name',
-      );
+  bool get hasFilter =>
+      _filter.manufacturer != null ||
+      _filter.unit != null ||
+      _filter.duplicate != null ||
+      _filter.incomplete != null ||
+      _search.text.isNotEmpty;
+
+  Future<void> articleFilter({bool clear = false}) async {
+    if (clear) {
+      _search.clear();
+      _setFilter(const ArticleFilter());
+      return;
     }
-    if (changes.isNotEmpty) {
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder:
-            (context) => AlertDialog(
-              title: Text(l10n.deleteUnusedArticle),
-              content: SingleChildScrollView(
-                child: Text([l10n.blockArticleChanges, ...changes].join('\n')),
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(context, false),
-                  child: Text(l10n.cancel),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(context, true),
-                  child: Text(l10n.apply),
-                ),
-              ],
-            ),
-      );
-      if (!mounted || accepted != true) return;
-      if (!identical(source, app.project)) {
-        app.reportLocalized(() => l10n.replacementStale);
-        return;
-      }
+    final app = widget.app;
+    final generation = app.documentGeneration;
+    final next = await _showFilter(_catalog!);
+    if (mounted &&
+        next != null &&
+        identical(app, widget.app) &&
+        app.isDocumentCurrent(generation)) {
+      _setFilter(next);
     }
-    app.executeEdit(
-      [DeleteArticle(article.id)],
-      () => l10n.articleRemoved,
-      expectedRevision: source.revision,
-    );
   }
 
   Widget _articles(EditorController app) {
@@ -623,14 +430,11 @@ class _InventoryPanelState extends State<InventoryPanel> {
                       child: const Icon(Icons.search),
                     ),
                     suffixIcon:
-                        active || _search.text.isNotEmpty
+                        hasFilter
                             ? IconButton(
                               tooltip: l10n.clearCriteria,
                               icon: const Icon(Icons.close, size: 18),
-                              onPressed: () {
-                                _search.clear();
-                                _setFilter(const ArticleFilter());
-                              },
+                              onPressed: () => articleFilter(clear: true),
                             )
                             : null,
                   ),
@@ -652,16 +456,7 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   Icons.filter_list,
                   color: active ? Theme.of(context).colorScheme.primary : null,
                 ),
-                onPressed: () async {
-                  final generation = app.documentGeneration;
-                  final next = await _showFilter(catalog);
-                  if (mounted &&
-                      next != null &&
-                      identical(app, widget.app) &&
-                      app.isDocumentCurrent(generation)) {
-                    _setFilter(next);
-                  }
-                },
+                onPressed: articleFilter,
               ),
             ],
           ),
@@ -724,58 +519,10 @@ class _InventoryPanelState extends State<InventoryPanel> {
                   subtitle: Text(details.join(' · ')),
                   onTap: () => editArticle(context, app, article: article),
                   trailing: PopupMenuButton<String>(
-                    onSelected: (v) {
-                      if (v == 'copy') {
-                        editArticle(
-                          context,
-                          app,
-                          article: article.copyWith(
-                            id: newId('article'),
-                            name: translations(
-                              app.project.documentLanguage,
-                            ).articleCopy(article.name),
-                          ),
-                        );
-                      }
-                      if (v == 'assign') {
-                        assignArticle(context, app, article);
-                      }
-                      if (v == 'delete') {
-                        if (app.project.articles.any(
-                          (other) => other.composition.parts.any(
-                            (p) => p.articleId == article.id,
-                          ),
-                        )) {
-                          app.reportLocalized(() => l10n.articlePartInUse);
-                          return;
-                        }
-                        if (app.project.components.any(
-                          (c) => c.articleId == article.id,
-                        )) {
-                          app.reportLocalized(
-                            () =>
-                                l10n.articleAssignedToAComponentUnassignBefore,
-                          );
-                          return;
-                        }
-                        _removeArticle(app, article);
-                      }
-                    },
-                    itemBuilder:
-                        (_) => [
-                          PopupMenuItem(
-                            value: 'copy',
-                            child: Text(l10n.copyArticle),
-                          ),
-                          PopupMenuItem(
-                            value: 'assign',
-                            child: Text(l10n.assignToComponent),
-                          ),
-                          PopupMenuItem(
-                            value: 'delete',
-                            child: Text(l10n.deleteUnusedArticle),
-                          ),
-                        ],
+                    onSelected:
+                        (value) =>
+                            runArticleAction(context, app, article, value),
+                    itemBuilder: (_) => menuItems(articleMenu()),
                   ),
                 );
               },
@@ -934,6 +681,201 @@ class _InventoryPanelState extends State<InventoryPanel> {
         widget.articles ? l10n.newArticle : l10n.newComponentMaterial,
       ),
     ),
+  );
+}
+
+List<MenuCommand<String>> componentMenu(
+  EditorController app,
+  ComponentRow? row,
+) {
+  final component = row?.component;
+  final cable = component?.cable != null;
+  final physical =
+      component?.kind == ComponentKind.physical &&
+      component?.usage != ComponentUsage.spare;
+  return [
+    MenuCommand('article', l10n.articleAssign, visible: row?.article == null),
+    MenuCommand('replace', l10n.articleReplace, visible: row?.article != null),
+    MenuCommand('cores', l10n.cableSchedule, visible: cable),
+    MenuCommand('mark', l10n.cableMark, visible: cable),
+    MenuCommand('show', l10n.anotherElectricalOccurrence, visible: physical),
+    MenuCommand('mount', l10n.placeInMountingLayout, visible: physical),
+    MenuCommand(
+      'navigate',
+      l10n.chooseSchematicOccurrence,
+      visible:
+          component != null &&
+          app.resolver.canNavigateToComponent(component.id),
+    ),
+    MenuCommand(
+      'mounting',
+      l10n.chooseMountingView,
+      visible: row?.placementId != null && row!.mountingSheetIds.isNotEmpty,
+    ),
+    MenuCommand(
+      'transfer',
+      l10n.transferFunction,
+      visible:
+          component?.terminal == null &&
+          component?.electrical?.functions.isNotEmpty == true,
+    ),
+    if (row != null)
+      for (final id in {
+        ...row.occurrences.map((o) => o.sheetId),
+        ...row.mountingSheetIds,
+      })
+        MenuCommand(
+          'goto:$id',
+          l10n.goToSheet(fullPageDesignation(app.project.sheetById(id)!)),
+        ),
+    MenuCommand('copy', l10n.newPhysicalComponentBasedOnThis, visible: !cable),
+    MenuCommand('copyCable', l10n.copyCable, visible: cable),
+    MenuCommand('delete', l10n.deleteUnusedComponent),
+    MenuCommand('deleteAll', l10n.deleteWholeComponent),
+  ];
+}
+
+void runComponentAction(
+  BuildContext context,
+  EditorController app,
+  ComponentRow row,
+  String action,
+) {
+  final component = row.component;
+  switch (action) {
+    case 'article' || 'replace':
+      replaceArticle(context, app, component);
+    case 'show':
+      showOccurrenceDialog(context, app, component: component);
+    case 'mount':
+      showMountPlacementDialog(context, app, component: component);
+    case 'cores' || 'mark':
+      showCableCores(context, app, component.id, across: action == 'mark');
+    case 'copyCable':
+      editComponent(context, app, newCable: true, component: component);
+    case 'copy':
+      final copy = app.duplicateInventoryComponent(component);
+      if (copy != null) editComponent(context, app, component: copy);
+    case 'deleteAll' || 'delete':
+      if (action == 'delete' && app.resolver.componentInUse(component.id)) {
+        app.reportLocalized(() => l10n.componentStillUsedInADrawingMounting);
+        return;
+      }
+      confirmComponentRemoval(context, app, component);
+    case 'transfer':
+      showFunctionTransfer(context, app, component);
+    case 'navigate':
+      navigateToComponent(context, app, component.id);
+    case 'mounting':
+      navigateToMounting(context, app, row);
+    default:
+      if (action.startsWith('goto:')) app.setSheet(action.substring(5));
+  }
+}
+
+List<MenuCommand<String>> articleMenu() => [
+  MenuCommand('copy', l10n.copyArticle),
+  MenuCommand('assign', l10n.assignToComponent),
+  MenuCommand('delete', l10n.deleteUnusedArticle),
+];
+
+void runArticleAction(
+  BuildContext context,
+  EditorController app,
+  Article article,
+  String action,
+) {
+  switch (action) {
+    case 'copy':
+      editArticle(
+        context,
+        app,
+        article: article.copyWith(
+          id: newId('article'),
+          name: translations(
+            app.project.documentLanguage,
+          ).articleCopy(article.name),
+        ),
+      );
+    case 'assign':
+      assignArticle(context, app, article);
+    case 'delete':
+      if (app.project.articles.any(
+        (other) =>
+            other.composition.parts.any((p) => p.articleId == article.id),
+      )) {
+        app.reportLocalized(() => l10n.articlePartInUse);
+        return;
+      }
+      if (app.project.components.any((c) => c.articleId == article.id)) {
+        app.reportLocalized(
+          () => l10n.articleAssignedToAComponentUnassignBefore,
+        );
+        return;
+      }
+      _removeArticle(context, app, article);
+  }
+}
+
+Future<void> _removeArticle(
+  BuildContext context,
+  EditorController app,
+  Article article,
+) async {
+  final source = app.project;
+  final changes = <String>[];
+  for (final use in source.blockArticleUses({article.id})) {
+    final replacement = use.replacement;
+    if (replacement == null && use.parameter.required) {
+      app.reportLocalized(
+        () =>
+            Msg.blockNeedsArticle(
+              use.parameter.key,
+              use.definition.name,
+              use.page.number,
+            ).render(),
+      );
+      return;
+    }
+    final name =
+        replacement == null
+            ? l10n.blockUnassigned
+            : source.articleById(replacement)!.name;
+    changes.add(
+      '${fullPageDesignation(use.page)} · ${use.definition.name} · ${use.definition.variant} · ${use.parameter.key} · ${article.name} → $name',
+    );
+  }
+  if (changes.isNotEmpty) {
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder:
+          (context) => AlertDialog(
+            title: Text(l10n.deleteUnusedArticle),
+            content: SingleChildScrollView(
+              child: Text([l10n.blockArticleChanges, ...changes].join('\n')),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: Text(l10n.cancel),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(context, true),
+                child: Text(l10n.apply),
+              ),
+            ],
+          ),
+    );
+    if (!context.mounted || accepted != true) return;
+    if (!identical(source, app.project)) {
+      app.reportLocalized(() => l10n.replacementStale);
+      return;
+    }
+  }
+  app.executeEdit(
+    [DeleteArticle(article.id)],
+    () => l10n.articleRemoved,
+    expectedRevision: source.revision,
   );
 }
 

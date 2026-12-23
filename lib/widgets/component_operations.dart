@@ -218,7 +218,7 @@ Future<void> showFunctionTransfer(
   );
 }
 
-Future<T?> _choose<T extends Object>(
+Future<T?> chooseInventoryItem<T extends Object>(
   BuildContext context,
   String title,
   List<T> items,
@@ -267,21 +267,26 @@ Future<void> navigateToComponent(
   if (targets.isEmpty) return;
   final selected =
       targets.singleOrNull ??
-      await _choose(context, l10n.chooseSchematicOccurrence, targets, (item) {
-        final d = item.device;
-        return Text(
-          [
-            model?.functionById(d.functionId)?.name ?? d.functionId,
-            occurrenceAddress(resolver, item),
-            if (!resolver.project.analyses(item.sheet)) l10n.onlyDrafts,
-            d.mode == OccurrenceMode.wiring
-                ? l10n.wiringOccurrence
-                : l10n.referenceOccurrenceNoWires,
-            '(${decimal(d.position.x)}, ${decimal(d.position.y)})',
-          ].join(' · '),
-          key: ValueKey('target-${d.id}'),
-        );
-      });
+      await chooseInventoryItem(
+        context,
+        l10n.chooseSchematicOccurrence,
+        targets,
+        (item) {
+          final d = item.device;
+          return Text(
+            [
+              model?.functionById(d.functionId)?.name ?? d.functionId,
+              occurrenceAddress(resolver, item),
+              if (!resolver.project.analyses(item.sheet)) l10n.onlyDrafts,
+              d.mode == OccurrenceMode.wiring
+                  ? l10n.wiringOccurrence
+                  : l10n.referenceOccurrenceNoWires,
+              '(${decimal(d.position.x)}, ${decimal(d.position.y)})',
+            ].join(' · '),
+            key: ValueKey('target-${d.id}'),
+          );
+        },
+      );
   if (selected != null && context.mounted && guard.current) {
     app.navigateToDevice(selected.sheet.id, selected.device.id);
   }
@@ -297,7 +302,9 @@ Future<void> navigateToMounting(
   final id =
       views.length == 1
           ? views.single
-          : await _choose(context, l10n.chooseMountingView, views, (id) {
+          : await chooseInventoryItem(context, l10n.chooseMountingView, views, (
+            id,
+          ) {
             final sheet = guard.project.sheetById(id)!;
             return Text('${fullPageDesignation(sheet)} · ${sheet.name}');
           });

@@ -19,6 +19,20 @@ import '../app/theme.dart';
 import '../app/typography.dart';
 import '../editor/schematic_canvas.dart';
 
+enum ProjectTab {
+  sheets,
+  symbols,
+  devices,
+  articles;
+
+  String get label => switch (this) {
+    sheets => l10n.sheets,
+    symbols => l10n.symbols,
+    devices => l10n.devices,
+    articles => l10n.articles,
+  };
+}
+
 class ProjectPanel extends StatefulWidget {
   const ProjectPanel({
     super.key,
@@ -36,10 +50,46 @@ class ProjectPanel extends StatefulWidget {
   final VoidCallback onRenameSheet;
   final VoidCallback onAddSheet;
   @override
-  State<ProjectPanel> createState() => _ProjectPanelState();
+  State<ProjectPanel> createState() => ProjectPanelState();
 }
 
-class _ProjectPanelState extends State<ProjectPanel> {
+class ProjectPanelState extends State<ProjectPanel> {
+  final _tabs = GlobalKey();
+  final _articles = GlobalKey<InventoryPanelState>();
+
+  void show(ProjectTab tab) {
+    DefaultTabController.of(_tabs.currentContext!).index = tab.index;
+  }
+
+  void articleFilter({bool clear = false}) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _articles.currentState?.articleFilter(clear: clear);
+    });
+  }
+
+  bool get hasArticleFilter => _articles.currentState?.hasFilter ?? false;
+
+  void toggleUsed() => setState(() => _usedOnly = !_usedOnly);
+
+  void filterPoles(int? poles) {
+    final app = widget.controller;
+    setState(() => _poleFilter = poles);
+    if (poles != null &&
+        app.mode == CanvasMode.place &&
+        (app.placingKind == null ||
+            definitionFor(app.placingKind!).poles != poles)) {
+      app.cancelTool();
+    }
+  }
+
+  final symbolSearch = FocusNode();
+  final sheetSearch = FocusNode();
+  StructureAspect _group = StructureAspect.function;
+
+  void groupDevices(StructureAspect aspect) => setState(() => _group = aspect);
+  void filterCategory(SymbolCategory? value) =>
+      setState(() => _category = value);
+
   String search = '';
   int? _poleFilter;
   SymbolCategory? _category;
@@ -105,6 +155,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
   @override
   void dispose() {
     _filterState?.removeListener(_filterChanged);
+    symbolSearch.dispose();
+    sheetSearch.dispose();
     searchController.dispose();
     sheetSearchController.dispose();
     super.dispose();
@@ -116,7 +168,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
     final app = widget.controller;
     final tabHeight = interfaceRowHeight(context, minimum: 46);
     return DefaultTabController(
-      length: 4,
+      length: ProjectTab.values.length,
       animationDuration: Duration.zero,
       child: Builder(
         builder: (context) {
@@ -129,6 +181,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 SizedBox(
                   height: tabHeight,
                   child: TabBar(
+                    key: _tabs,
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
                     labelColor: c.foreground,
@@ -146,13 +199,8 @@ class _ProjectPanelState extends State<ProjectPanel> {
                     indicatorSize: TabBarIndicatorSize.tab,
                     dividerColor: c.border,
                     tabs: [
-                      for (final label in [
-                        l10n.sheets,
-                        l10n.symbols,
-                        l10n.devices,
-                        l10n.articles,
-                      ])
-                        Tab(text: label, height: tabHeight - 2),
+                      for (final tab in ProjectTab.values)
+                        Tab(text: tab.label, height: tabHeight - 2),
                     ],
                   ),
                 ),
@@ -160,11 +208,19 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   child: ListenableBuilder(
                     listenable: tabs,
                     builder:
-                        (context, _) => switch (tabs.index) {
-                          0 => _buildSheets(app),
-                          1 => _buildLibrary(app, c),
-                          2 => InventoryPanel(app: app),
-                          _ => InventoryPanel(app: app, articles: true),
+                        (context, _) => switch (ProjectTab.values[tabs.index]) {
+                          ProjectTab.sheets => _buildSheets(app),
+                          ProjectTab.symbols => _buildLibrary(app, c),
+                          ProjectTab.devices => InventoryPanel(
+                            app: app,
+                            group: _group,
+                            onGroupChanged: groupDevices,
+                          ),
+                          ProjectTab.articles => InventoryPanel(
+                            key: _articles,
+                            app: app,
+                            articles: true,
+                          ),
                         },
                   ),
                 ),
@@ -176,7 +232,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
     );
   }
 
-  Future<void> _editSheetFilter() async {
+  Future<void> editSheetFilter() async {
     final state = _filterState!;
     final workspace = widget.workspace;
     final controller = widget.controller;
@@ -192,7 +248,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
     if (result != null) state.value = result;
   }
 
-  void _clearSheetFilter() {
+  void clearSheetFilter() {
     sheetSearchController.clear();
     _setSheetFilter(SheetFilter.empty);
   }
@@ -202,6 +258,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
       Padding(
         padding: const EdgeInsets.all(10),
         child: TextField(
+          focusNode: sheetSearch,
           controller: sheetSearchController,
           decoration: InputDecoration(
             hintText: l10n.findSheetOrType,
@@ -212,7 +269,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 if (sheetFilter.isActive)
                   IconButton(
                     tooltip: l10n.clearSheetFilter,
-                    onPressed: _clearSheetFilter,
+                    onPressed: clearSheetFilter,
                     icon: const Icon(Icons.close, size: 18),
                   ),
                 IconButton(
@@ -221,7 +278,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                       sheetFilter.isActive
                           ? l10n.editSheetFilter
                           : l10n.filterSheets,
-                  onPressed: _editSheetFilter,
+                  onPressed: editSheetFilter,
                   isSelected: sheetFilter.isActive,
                   selectedIcon: const Icon(Icons.filter_alt, size: 20),
                   icon: const Icon(Icons.filter_alt_outlined, size: 20),
@@ -276,6 +333,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
           child: TextField(
+            focusNode: symbolSearch,
             controller: searchController,
             onChanged: (value) => setState(() => search = value),
             cursorOpacityAnimates: false,
@@ -287,7 +345,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                 isSelected: _usedOnly,
                 icon: const Icon(Icons.filter_alt_outlined, size: 18),
                 selectedIcon: const Icon(Icons.filter_alt, size: 18),
-                onPressed: () => setState(() => _usedOnly = !_usedOnly),
+                onPressed: toggleUsed,
               ),
               prefixIcon: Icon(Icons.search, size: 17),
               contentPadding: EdgeInsets.symmetric(
@@ -312,7 +370,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
                   child: Text(category.label, overflow: TextOverflow.ellipsis),
                 ),
             ],
-            onChanged: (value) => setState(() => _category = value),
+            onChanged: filterCategory,
           ),
         ),
         Padding(
@@ -355,15 +413,7 @@ class _ProjectPanelState extends State<ProjectPanel> {
               ),
             ],
             selected: {_poleFilter},
-            onSelectionChanged: (value) {
-              setState(() => _poleFilter = value.single);
-              if (_poleFilter != null &&
-                  app.mode == CanvasMode.place &&
-                  (app.placingKind == null ||
-                      definitionFor(app.placingKind!).poles != _poleFilter)) {
-                app.cancelTool();
-              }
-            },
+            onSelectionChanged: (value) => filterPoles(value.single),
           ),
         ),
         Row(

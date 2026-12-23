@@ -50,10 +50,17 @@ import '../widgets/export_dialog.dart';
 import '../widgets/project_panel.dart';
 import '../widgets/workspace_panels.dart';
 import '../widgets/properties_panel.dart';
+import '../widgets/sheet_types.dart';
+import 'command_catalog.dart';
+import 'command_palette.dart';
+import 'panel_commands.dart';
+import 'selection_commands.dart';
 import 'controller.dart';
 import 'dialogs.dart';
 import 'theme.dart';
 import 'typography.dart';
+
+part 'workspace_commands.dart';
 
 class OpenEcadApp extends StatefulWidget {
   const OpenEcadApp({super.key, required this.controller});
@@ -707,53 +714,33 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     app.validate();
   }
 
-  void commandPalette() {
-    final markerId =
-        app.viewport.hoveredContinuationId ??
-        (app.selectedMarkers.length == 1
-            ? app.selectedMarkers.single.id
-            : null);
-    final guard = continuationContext(markerId: markerId);
-    void current(VoidCallback action) {
-      if (guard.current) {
-        action();
-      } else {
-        continuationStale();
-      }
-    }
+  final _projectPanel = GlobalKey<ProjectPanelState>();
 
-    showCommandPalette(
-      context,
-      app,
-      openProject: openProject,
-      exportProjectCopy: workspace.exportProjectCopy,
-      focusAssistant: focusAssistant,
-      addSheet: addSheet,
-      addContinuation: () => current(startContinuation),
-      followContinuation:
-          () => current(() {
-            if (markerId != null) followContinuation(markerId);
-          }),
-      editHistory: () => current(editHistory),
-      undoEdit: () => current(undoEdit),
-      redoEdit: () => current(redoEdit),
-      cutSelection: () => current(() => copySelection(cut: true)),
-      pasteInPlace: () => current(() => pasteSelection(inPlace: true)),
-      pasteIndependentBlock: () => current(() => pasteSelection(asBlock: true)),
-      multipleCopies: () => current(multipleCopies),
-      copySelection: () => current(copySelection),
-      pasteSelection: () => current(pasteSelection),
-      editSelection:
-          () => current(() {
-            if (markerId != null) {
-              editContinuationMarker(markerId);
-            } else {
-              editSelectedDevice();
-            }
-          }),
-      shortcuts: keyboardShortcuts.value,
-    );
+  void _openPanel(ProjectTab tab, [void Function(ProjectPanelState)? action]) {
+    final owner = app;
+    final navigation = workspace.navigationGeneration;
+    setState(() => showProject = true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          navigation != workspace.navigationGeneration ||
+          app != owner) {
+        return;
+      }
+      final panel = _projectPanel.currentState;
+      if (panel == null) return;
+      panel.show(tab);
+      action?.call(panel);
+    });
   }
+
+  void _showProperties() {
+    setState(() => showAssistant = true);
+    app.setPanel(SidePanel.properties);
+  }
+
+  void _toggleProject() => setState(() => showProject = !showProject);
+
+  void commandPalette() => _searchCommands();
 
   void undoEdit() {
     _continuationNavigationRequest++;
@@ -879,7 +866,9 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     if (command == null || ModalRoute.isCurrentOf(context) == false) {
       return KeyEventResult.ignored;
     }
-    if (app.readOnly && command != EditorCommand.openProject) {
+    if (command != EditorCommand.commandPalette &&
+        command != EditorCommand.openProject &&
+        app.readOnly) {
       return KeyEventResult.ignored;
     }
     if (_editingText) {
@@ -1048,6 +1037,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                           showProject: showProject,
                           showInspector: showAssistant && !app.readOnly,
                           project: ProjectPanel(
+                            key: _projectPanel,
                             controller: app,
                             workspace: workspace,
                             onCloseProject: closeProject,
@@ -1582,9 +1572,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             _toolGroupMenu(
               showLabel:
                   width >= 1280 ||
-                  MediaQuery.textScalerOf(context).scale(13) <= 26,
+                  (width >= 900 &&
+                      !DesktopWindow.enabled &&
+                      MediaQuery.textScalerOf(context).scale(13) <= 20),
             ),
-            if (width >= 1120) ..._groupTools(),
+            if (width >= (DesktopWindow.enabled ? 1240 : 1120))
+              ..._groupTools(),
           ],
           _toolbarDivider(c),
           Expanded(child: _sheetTabs(c)),
@@ -1595,22 +1588,18 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
             actionLabel(l10n.pasteFromClipboardLabel, EditorCommand.paste),
             pasteSelection,
           ),
-          if (width >= 800)
-            _barButton(
-              Icons.search,
-              actionLabel(l10n.commands, EditorCommand.commandPalette),
-              commandPalette,
-            ),
           _barButton(
             Icons.vertical_split_outlined,
             l10n.showProjectAndLibrary,
-            () => setState(() => showProject = !showProject),
+            _toggleProject,
             selected: showProject,
           ),
-          _barButton(Icons.tune, l10n.showProperties, () {
-            setState(() => showAssistant = true);
-            app.setPanel(SidePanel.properties);
-          }, selected: showAssistant && app.sidePanel == SidePanel.properties),
+          _barButton(
+            Icons.tune,
+            l10n.showProperties,
+            _showProperties,
+            selected: showAssistant && app.sidePanel == SidePanel.properties,
+          ),
           _barButton(Icons.auto_awesome_outlined, l10n.showAssistant, () {
             if (showAssistant && app.sidePanel == SidePanel.assistant) {
               setState(() => showAssistant = false);
@@ -1633,47 +1622,49 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
+  void _fileAction(String value) {
+    switch (value) {
+      case 'new':
+        newProject();
+      case 'fromTemplate':
+        projectTemplatesDialog(context, workspace);
+      case 'saveTemplate':
+        saveTemplateDialog(context, app);
+      case 'demo':
+        newProject(demo: true);
+      case 'open':
+        openProject();
+      case 'recovery':
+        showRecoveryDialog(context, workspace);
+      case 'importPdf':
+        importPdf();
+      case 'useLocal':
+        app.continueLocally();
+      case 'copyProject':
+        workspace.exportProjectCopy();
+      case 'rename':
+        renameProject();
+      case 'close':
+        closeProject(app);
+      case 'pdf':
+        showExportDialog(context, app, pdf: true);
+      case 'svg':
+        showExportDialog(context, app, pdf: false);
+      case 'csv':
+        app.exportReportCsv();
+      case 'validate':
+        validate();
+      case 'commands':
+        commandPalette();
+    }
+  }
+
   Widget _fileMenu() => PopupMenuButton<String>(
     tooltip: l10n.file,
     padding: EdgeInsets.zero,
     constraints: const BoxConstraints(minWidth: 280),
     offset: const Offset(0, 40),
-    onSelected: (value) {
-      switch (value) {
-        case 'new':
-          newProject();
-        case 'fromTemplate':
-          projectTemplatesDialog(context, workspace);
-        case 'saveTemplate':
-          saveTemplateDialog(context, app);
-        case 'demo':
-          newProject(demo: true);
-        case 'open':
-          openProject();
-        case 'recovery':
-          showRecoveryDialog(context, workspace);
-        case 'importPdf':
-          importPdf();
-        case 'useLocal':
-          app.continueLocally();
-        case 'copyProject':
-          workspace.exportProjectCopy();
-        case 'rename':
-          renameProject();
-        case 'close':
-          closeProject(app);
-        case 'pdf':
-          showExportDialog(context, app, pdf: true);
-        case 'svg':
-          showExportDialog(context, app, pdf: false);
-        case 'csv':
-          app.exportReportCsv();
-        case 'validate':
-          validate();
-        case 'commands':
-          commandPalette();
-      }
-    },
+    onSelected: _fileAction,
     itemBuilder:
         (_) => [
           PopupMenuItem<String>(
@@ -1806,58 +1797,60 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
+  void _toolAction(Object value) {
+    if (value is _ToolGroup) {
+      setState(() => toolGroup = value);
+    } else if (value is SelectionArrangement) {
+      app.arrangeSelection(value);
+    } else if (value is CanvasMode) {
+      app.setMode(value);
+    } else if (value is CornerOrientation ||
+        value is JunctionKind ||
+        value == 'crossingStyle') {
+      _selectJunction(value);
+    } else {
+      switch (value) {
+        case 'layers':
+          showDrawingLayers(context, app);
+        case 'terminal':
+          chooseTerminalTool(context, app);
+        case 'continuation':
+          startContinuation();
+        case 'follow':
+          followSelectedContinuation();
+        case 'rotate':
+          app.rotateSelection();
+        case 'mirror':
+          app.mirrorSelection();
+        case 'duplicate':
+          app.duplicateSelection();
+        case 'cut':
+          copySelection(cut: true);
+        case 'pasteInPlace':
+          pasteSelection(inPlace: true);
+        case 'pasteIndependentBlock':
+          pasteSelection(asBlock: true);
+        case 'multipleCopies':
+          multipleCopies();
+        case 'copy':
+          copySelection();
+        case 'paste':
+          pasteSelection();
+        case 'delete':
+          app.deleteSelection(review: reviewDrawingChanges(context, app));
+        case 'edit':
+          editSelectedDevice();
+        case 'history':
+          editHistory();
+      }
+    }
+  }
+
   Widget _toolGroupMenu({bool showLabel = true}) => PopupMenuButton<Object>(
     tooltip: l10n.toolGroup,
     padding: EdgeInsets.zero,
     offset: const Offset(0, 36),
-    onSelected: (value) {
-      if (value is _ToolGroup) {
-        setState(() => toolGroup = value);
-      } else if (value is SelectionArrangement) {
-        app.arrangeSelection(value);
-      } else if (value is CanvasMode) {
-        app.setMode(value);
-      } else if (value is CornerOrientation ||
-          value is JunctionKind ||
-          value == 'crossingStyle') {
-        _selectJunction(value);
-      } else {
-        switch (value) {
-          case 'layers':
-            showDrawingLayers(context, app);
-          case 'terminal':
-            chooseTerminalTool(context, app);
-          case 'continuation':
-            startContinuation();
-          case 'follow':
-            followSelectedContinuation();
-          case 'rotate':
-            app.rotateSelection();
-          case 'mirror':
-            app.mirrorSelection();
-          case 'duplicate':
-            app.duplicateSelection();
-          case 'cut':
-            copySelection(cut: true);
-          case 'pasteInPlace':
-            pasteSelection(inPlace: true);
-          case 'pasteIndependentBlock':
-            pasteSelection(asBlock: true);
-          case 'multipleCopies':
-            multipleCopies();
-          case 'copy':
-            copySelection();
-          case 'paste':
-            pasteSelection();
-          case 'delete':
-            app.deleteSelection(review: reviewDrawingChanges(context, app));
-          case 'edit':
-            editSelectedDevice();
-          case 'history':
-            editHistory();
-        }
-      }
-    },
+    onSelected: _toolAction,
     itemBuilder:
         (_) => [
           for (final group in _ToolGroup.values)
@@ -2177,43 +2170,62 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
   }
 
-  Widget _settingsMenu() => SizedBox(
+  void _settingsAction(String value) {
+    switch (value) {
+      case 'typography':
+        final preferences = InterfacePreferencesScope.maybeOf(context);
+        if (preferences != null) {
+          showInterfaceSettingsDialog(context, preferences: preferences);
+        }
+      case 'keyboard':
+        showKeyboardShortcutsDialog(context, preferences: keyboardShortcuts);
+      case 'cursor':
+        showDrawingCursorDialog(context, preferences: drawingCursor);
+      case 'grid':
+        app.toggleGrid();
+      case 'wireSeries':
+        showWireNumbering(context, app, null);
+      case 'endWireMove':
+        app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
+      case 'wireNumbers':
+        if (app.project.wireNumbers case final book?) {
+          app.executeEdit([
+            SetWireNumberVisibility(!book.visible),
+          ], () => l10n.wireShowNumbers);
+        }
+      default:
+        app.setAppearance(EcadAppearance.values.byName(value));
+    }
+  }
+
+  Widget _settingsMenu() {
+    final width = MediaQuery.sizeOf(context).width;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CommandSearchButton(
+          shortcuts: keyboardShortcuts.value,
+          onPressed: commandPalette,
+          maxWidth:
+              width >= 1120
+                  ? 230
+                  : width >= 900
+                  ? 190
+                  : 145,
+        ),
+        _settingsPopup(),
+      ],
+    );
+  }
+
+  Widget _settingsPopup() => SizedBox(
     width: 30,
     height: 30,
     child: PopupMenuButton<String>(
       tooltip: l10n.applicationSettings,
       padding: EdgeInsets.zero,
       icon: const Icon(Icons.settings_outlined, size: 18),
-      onSelected: (value) {
-        switch (value) {
-          case 'typography':
-            final preferences = InterfacePreferencesScope.maybeOf(context);
-            if (preferences != null) {
-              showInterfaceSettingsDialog(context, preferences: preferences);
-            }
-          case 'keyboard':
-            showKeyboardShortcutsDialog(
-              context,
-              preferences: keyboardShortcuts,
-            );
-          case 'cursor':
-            showDrawingCursorDialog(context, preferences: drawingCursor);
-          case 'grid':
-            app.toggleGrid();
-          case 'wireSeries':
-            showWireNumbering(context, app, null);
-          case 'endWireMove':
-            app.executeEdit([const EndWireMove()], () => l10n.wireEndMove);
-          case 'wireNumbers':
-            if (app.project.wireNumbers case final book?) {
-              app.executeEdit([
-                SetWireNumberVisibility(!book.visible),
-              ], () => l10n.wireShowNumbers);
-            }
-          default:
-            app.setAppearance(EcadAppearance.values.byName(value));
-        }
-      },
+      onSelected: _settingsAction,
       itemBuilder:
           (_) => [
             PopupMenuItem(
@@ -2288,51 +2300,57 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     selected: app.mode == mode,
   );
 
-  Widget _sheetTabs(EcadColors c) => SizedBox(
+  Widget _sheetTabs(EcadColors c) =>
+      LayoutBuilder(builder: (_, box) => _tabStrip(c, box.maxWidth));
+
+  Widget _tabStrip(EcadColors c, double width) => SizedBox(
     height: interfaceRowHeight(context) - 1,
     child: Row(
       children: [
-        ListenableBuilder(
-          listenable: app.viewport,
-          builder:
-              (_, _) => Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final forward in [false, true])
-                    _pageButton(
-                      forward ? Icons.arrow_forward : Icons.arrow_back,
-                      forward ? l10n.nextView : l10n.previousView,
-                      app.ioBusy ||
-                              app.showingProposal ||
-                              !app.viewport.canStep(forward, app.project)
-                          ? null
-                          : () => app.stepView(forward: forward),
-                    ),
-                ],
-              ),
-        ),
-        _pageButton(
-          Icons.chevron_left,
-          actionLabel(l10n.previousSheet, EditorCommand.previousSheet),
-          workspace.adjacentSheet(-1) == null || app.ioBusy
-              ? null
-              : () {
-                if (!app.viewport.hasActiveGesture && !app.ioBusy) {
-                  workspace.navigateSheet(-1);
-                }
-              },
-        ),
-        _pageButton(
-          Icons.chevron_right,
-          actionLabel(l10n.nextSheet, EditorCommand.nextSheet),
-          workspace.adjacentSheet(1) == null || app.ioBusy
-              ? null
-              : () {
-                if (!app.viewport.hasActiveGesture && !app.ioBusy) {
-                  workspace.navigateSheet(1);
-                }
-              },
-        ),
+        if (width >= 280)
+          ListenableBuilder(
+            listenable: app.viewport,
+            builder:
+                (_, _) => Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final forward in [false, true])
+                      _pageButton(
+                        forward ? Icons.arrow_forward : Icons.arrow_back,
+                        forward ? l10n.nextView : l10n.previousView,
+                        app.ioBusy ||
+                                app.showingProposal ||
+                                !app.viewport.canStep(forward, app.project)
+                            ? null
+                            : () => app.stepView(forward: forward),
+                      ),
+                  ],
+                ),
+          ),
+        if (width >= 175) ...[
+          _pageButton(
+            Icons.chevron_left,
+            actionLabel(l10n.previousSheet, EditorCommand.previousSheet),
+            workspace.adjacentSheet(-1) == null || app.ioBusy
+                ? null
+                : () {
+                  if (!app.viewport.hasActiveGesture && !app.ioBusy) {
+                    workspace.navigateSheet(-1);
+                  }
+                },
+          ),
+          _pageButton(
+            Icons.chevron_right,
+            actionLabel(l10n.nextSheet, EditorCommand.nextSheet),
+            workspace.adjacentSheet(1) == null || app.ioBusy
+                ? null
+                : () {
+                  if (!app.viewport.hasActiveGesture && !app.ioBusy) {
+                    workspace.navigateSheet(1);
+                  }
+                },
+          ),
+        ],
         Expanded(
           child: LayoutBuilder(
             builder:
@@ -2440,7 +2458,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
                 ),
           ),
         ),
-        _barButton(Icons.add, l10n.addSheetLabel, addSheet),
+        if (width >= 60) _barButton(Icons.add, l10n.addSheetLabel, addSheet),
       ],
     ),
   );

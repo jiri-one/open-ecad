@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 part of 'cabinet_editor.dart';
 
-Future<void> showCabinetMechanics(BuildContext context, EditorController app) {
+Future<void> showCabinetMechanics(
+  BuildContext context,
+  EditorController app, {
+  bool breakdown = false,
+}) {
   final layout = app.activeLayout;
   if (layout == null) {
     app.reportLocalized(() => l10n.configureAMountingViewOnACabinet);
@@ -10,7 +14,7 @@ Future<void> showCabinetMechanics(BuildContext context, EditorController app) {
   final snapshot = _Snapshot(app, layout);
   return showDialog<void>(
     context: context,
-    builder: (_) => _MechanicsEditor(snapshot),
+    builder: (_) => _MechanicsEditor(snapshot, breakdown),
   );
 }
 
@@ -55,7 +59,8 @@ enum _Detail {
 }
 
 class _MechanicsEditor extends StatefulWidget {
-  const _MechanicsEditor(this.source);
+  const _MechanicsEditor(this.source, this.breakdown);
+  final bool breakdown;
   final _Snapshot source;
   @override
   State<_MechanicsEditor> createState() => _MechanicsEditorState();
@@ -66,6 +71,7 @@ String _quantity(double? value, String unit) =>
     '${value == null ? '?' : _mm(value)} $unit';
 
 class _MechanicsEditorState extends _Form<_MechanicsEditor> {
+  late final _target = widget.breakdown ? revealDialogSection() : null;
   @override
   _Snapshot get source => widget.source;
   late MountingLayout draft = source.layout;
@@ -259,6 +265,8 @@ class _MechanicsEditorState extends _Form<_MechanicsEditor> {
           '${l10n.cabinetHeatTotal} · ${subtotal(totals.knownLossWatts, totals.missingLoss.length, "W")}',
         ),
         ExpansionTile(
+          key: _target,
+          initiallyExpanded: widget.breakdown,
           tilePadding: EdgeInsets.zero,
           title: Text(l10n.cabinetBreakdown),
           children: [

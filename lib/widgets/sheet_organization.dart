@@ -169,6 +169,20 @@ Future<void> editSheetNumbering(
 String sectionTitle(SectionTree tree, SheetSection section) =>
     '${tree.fullNumber(section.id)}  ${section.name}'.trim();
 
+Future<void> removeSectionDialog(
+  BuildContext context,
+  EditorController doc,
+  SheetSection section,
+) => _arrangementDialog(
+  context,
+  doc,
+  title: l10n.removeSection,
+  saveLabel: l10n.removeSection,
+  fields: (_) => [Text(l10n.promoteContents)],
+  build: (o) => o.deleteSection(section.id),
+  label: () => l10n.sectionRemoved,
+);
+
 Future<void> moveSectionDialog(
   BuildContext context,
   EditorController doc,
@@ -408,15 +422,7 @@ class DocumentSheets extends StatelessWidget {
                 case 'move':
                   moveSectionDialog(context, doc, section!);
                 case 'remove':
-                  _arrangementDialog(
-                    context,
-                    doc,
-                    title: l10n.removeSection,
-                    saveLabel: l10n.removeSection,
-                    fields: (_) => [Text(l10n.promoteContents)],
-                    build: (o) => o.deleteSection(id),
-                    label: () => l10n.sectionRemoved,
-                  );
+                  removeSectionDialog(context, doc, section!);
               }
             },
           ),

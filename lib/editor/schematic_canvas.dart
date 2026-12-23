@@ -43,6 +43,7 @@ import 'spatial_index.dart';
 import 'schematic_selection.dart';
 
 part 'keyboard_cursor.dart';
+part 'canvas_menu.dart';
 
 enum CanvasMode {
   select,
@@ -460,6 +461,9 @@ class SchematicViewportController extends ChangeNotifier {
   VoidCallback? _externalFit;
   ValueChanged<double>? _externalZoom;
   bool Function()? _externalHasActiveGesture;
+  VoidCallback? Function(bool)? _reportPage;
+  VoidCallback? reportPage(bool forward) => _reportPage?.call(forward);
+
   void bindNavigation(
     Object owner, {
     required VoidCallback fit,
@@ -467,6 +471,7 @@ class SchematicViewportController extends ChangeNotifier {
     SheetView? Function()? capture,
     ValueChanged<SheetView>? restore,
     bool Function()? hasActiveGesture,
+    VoidCallback? Function(bool)? reportPage,
   }) {
     _navigationOwner = owner;
     _externalView = capture;
@@ -474,6 +479,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalFit = fit;
     _externalZoom = zoom;
     _externalHasActiveGesture = hasActiveGesture;
+    _reportPage = reportPage;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_navigationOwner == owner) _update(1, 0, 0);
     });
@@ -487,6 +493,7 @@ class SchematicViewportController extends ChangeNotifier {
     _externalFit = null;
     _externalZoom = null;
     _externalHasActiveGesture = null;
+    _reportPage = null;
   }
 
   void reportZoom(double zoom) => _update(zoom, 0, 0);
@@ -1717,164 +1724,27 @@ class _SchematicCanvasState extends State<SchematicCanvas>
         chosen.isEmpty && targets.where((t) => t.route != null).length > 1
             ? null
             : _scene.wires[id];
-    final source = widget.project;
-    final manual =
-        source != null &&
-        wire?.isAutomatic == true &&
-        widget.onMakeWireManual != null;
-    final straighten =
-        source == null || wire == null || widget.onEditWire == null
-            ? null
-            : WireEdit.straighten(widget.sheet, wire);
-    final restack =
-        label == null &&
-        id != null &&
-        widget.onRestack != null &&
-        _scene.wires[id]?.isAutomatic != true;
-    final device = _scene.devices[id];
-    final hidden =
-        widget.onEditLabel != null &&
-        device != null &&
-        device.labels.pins.values.any((p) => p.hidden);
-    final mirror =
-        widget.onMirror != null &&
-        (mode == CanvasMode.place || _scene.devices.containsKey(id));
-    final reset = label?.hasAnchor(widget.sheet) ?? false;
-    final cableLine =
-        id != null &&
-                source != null &&
-                widget.onEditLabel != null &&
-                !widget.sheet.protectedGraphics.contains(id) &&
-                widget.sheet.graphicById(id)?.cableId != null
-            ? widget.sheet.graphicById(id)
-            : null;
-    if (!manual &&
-        cableLine == null &&
-        straighten == null &&
-        !restack &&
-        !mirror &&
-        !reset &&
-        label?.part != LabelPart.pin &&
-        !hidden) {
-      return;
-    }
-    final scene = _scene;
-    final selection = widget.selectedIds;
+    final actions = _canvasActions(id, wire, label);
+    if (actions.isEmpty) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
-    final action = await showMenu<Object>(
+    final action = await showMenu<VoidCallback>(
       context: context,
       position: RelativeRect.fromSize(
         overlay.globalToLocal(event.globalPosition) & Size.zero,
         overlay.size,
       ),
       items: [
-        if (manual)
-          PopupMenuItem(value: 'manual', child: Text(l10n.makeWireManual)),
-        if (straighten != null)
-          PopupMenuItem(value: 'straighten', child: Text(l10n.straightenWire)),
-        if (restack) ...[
-          PopupMenuItem(value: 'front', child: Text(l10n.bringToFront)),
-          PopupMenuItem(value: 'back', child: Text(l10n.sendToBack)),
-        ],
-        if (mirror)
-          PopupMenuItem(value: 'mirror', child: Text(l10n.mirrorSymbols)),
-        if (hidden)
-          PopupMenuItem(value: 'show', child: Text(l10n.showPinLabels)),
-        if (reset) PopupMenuItem(value: 'reset', child: Text(l10n.resetLabel)),
-        if (cableLine != null) ...[
-          PopupMenuItem(
-            value: 'alignCores',
-            child: Text(l10n.alignCableLabels),
-          ),
-          if (cableLine.cableAnchors.isNotEmpty)
-            PopupMenuItem(
-              value: 'resetCores',
-              child: Text(l10n.resetCableLabels),
-            ),
-        ],
-        if (label?.part == LabelPart.pin) ...[
-          PopupMenuItem(value: 'hide', child: Text(l10n.hidePinLabel)),
-          const PopupMenuDivider(),
-          PopupMenuItem(enabled: false, child: Text(l10n.pinLabelSide)),
-          PopupMenuItem(value: 'auto', child: Text(l10n.autoLabelSide)),
-          for (final side in PortSide.values)
-            PopupMenuItem(
-              value: side,
-              child: Text(switch (side) {
-                PortSide.left => l10n.left,
-                PortSide.right => l10n.right,
-                PortSide.top => l10n.top,
-                PortSide.bottom => l10n.bottom,
-              }),
-            ),
+        for (final (index, action) in actions.indexed) ...[
+          if (action.group != null &&
+              (index == 0 || actions[index - 1].group != action.group)) ...[
+            const PopupMenuDivider(),
+            PopupMenuItem(enabled: false, child: Text(action.group!)),
+          ],
+          PopupMenuItem(value: action.run, child: Text(action.title)),
         ],
       ],
     );
-    if (!mounted ||
-        scene != _scene ||
-        widget.readOnly ||
-        mode != widget.mode ||
-        !setEquals(selection, widget.selectedIds)) {
-      return;
-    }
-    if (action == 'manual' && wire != null) {
-      widget.onMakeWireManual?.call(source!, wire);
-    } else if (action == 'straighten' && straighten != null) {
-      if (!selection.contains(wire!.id)) widget.onSelectionChanged({wire.id});
-      widget.onEditWire?.call(source!, straighten);
-    } else if ((action == 'front' || action == 'back') && id != null) {
-      if (!selection.contains(id)) widget.onSelectionChanged({id});
-      widget.onRestack?.call(action == 'front');
-    } else if (action == 'mirror') {
-      if (id != null && !selection.contains(id)) {
-        widget.onSelectionChanged({id});
-      }
-      widget.onMirror?.call();
-    } else if (action == 'show' && device != null) {
-      widget.onEditLabel?.call(
-        UpdateDevice(
-          widget.sheet.id,
-          device.copyWith(
-            labels: device.labels.copyWith(
-              pins: device.labels.pins.map(
-                (id, pin) => MapEntry(id, pin.copyWith(hidden: false)),
-              ),
-            ),
-          ),
-        ),
-      );
-    } else if (cableLine != null &&
-        (action == 'alignCores' || action == 'resetCores') &&
-        identical(source, widget.project)) {
-      try {
-        final next =
-            action == 'resetCores'
-                ? cableLine.copyWith(cableAnchors: const {})
-                : PrintedDocument(
-                  source!,
-                ).sheet(widget.sheet).alignCableLabels(cableLine.id);
-        widget.onEditLabel?.call(UpdateGraphic(widget.sheet.id, next));
-      } on EcadException catch (e) {
-        widget.onPlacementError?.call(() => e.message);
-      }
-    } else if (label != null && action == 'reset') {
-      widget.onEditLabel?.call(label.move(widget.sheet, null));
-    } else if (label != null && action == 'hide') {
-      widget.onEditLabel?.call(
-        label.editPin(widget.sheet, (pin) => pin.copyWith(hidden: true)),
-      );
-    } else if (label != null && (action is PortSide || action == 'auto')) {
-      final side =
-          action is PortSide ? device!.transform.localSide(action) : null;
-      final previous = device!.labels.pins[label.portId];
-      if (previous?.side == side && previous?.anchor == null) return;
-      widget.onEditLabel?.call(
-        label.editPin(
-          widget.sheet,
-          (pin) => pin.copyWith(side: side, anchor: null),
-        ),
-      );
-    }
+    action?.call();
   }
 
   void _wirePoint(Offset world, Vec2 point) {

@@ -1,0 +1,221 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+import 'package:ecad_core/ecad_core.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../l10n/language.dart';
+import '../services/keyboard_shortcuts.dart';
+import '../widgets/components.dart';
+import 'theme.dart';
+
+class PaletteCommand {
+  PaletteCommand(
+    String menu,
+    this.title,
+    this.run, {
+    String? item,
+    this.reason,
+    this.icon = Icons.arrow_forward,
+    this.shortcut = '',
+    String keywords = '',
+  }) : path = '$menu → ${item ?? title}',
+       _name = foldForSearch(title),
+       _index = foldForSearch('$title $menu ${item ?? ''} $keywords $shortcut');
+
+  final String title, path, shortcut;
+  final String? reason;
+  final IconData icon;
+  final VoidCallback run;
+  final String _name, _index;
+
+  bool get enabled => reason == null;
+}
+
+class CommandSearchButton extends StatelessWidget {
+  const CommandSearchButton({
+    super.key,
+    required this.shortcuts,
+    required this.onPressed,
+    required this.maxWidth,
+  });
+
+  final KeyboardShortcuts shortcuts;
+  final VoidCallback onPressed;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = EcadColors.of(context);
+    final shortcut =
+        shortcuts.bindings(EditorCommand.commandPalette).firstOrNull;
+    final label = [
+      l10n.searchCommands,
+      if (shortcut != null) '(${shortcut.label.replaceAll(' ', '+')})',
+    ].join(' ');
+    return Tooltip(
+      message: label,
+      child: Semantics(
+        button: true,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(5),
+          child: Container(
+            constraints: BoxConstraints(maxWidth: maxWidth, minHeight: 30),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(color: colors.border),
+              color: colors.subtle,
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.search, size: 17),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label, style: const TextStyle(fontSize: 13)),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<PaletteCommand?> showCommandPalette(
+  BuildContext context,
+  List<PaletteCommand> commands,
+) => showDialog<PaletteCommand>(
+  context: context,
+  builder: (_) => CommandPalette(commands),
+);
+
+class CommandPalette extends StatefulWidget {
+  const CommandPalette(this.commands, {super.key});
+  final List<PaletteCommand> commands;
+
+  @override
+  State<CommandPalette> createState() => _CommandPaletteState();
+}
+
+class _CommandPaletteState extends State<CommandPalette> {
+  String query = '';
+
+  List<PaletteCommand> _results() {
+    if (query.isEmpty) return widget.commands;
+    final words = query.split(RegExp(r'[\s+]+'));
+    final exact = <PaletteCommand>[], names = <PaletteCommand>[];
+    final other = <PaletteCommand>[], disabled = <PaletteCommand>[];
+    for (final command in widget.commands) {
+      if (!words.every(command._index.contains)) continue;
+      if (command._name == query) {
+        exact.add(command);
+      } else if (words.every(command._name.contains)) {
+        names.add(command);
+      } else if (command.enabled) {
+        other.add(command);
+      } else {
+        disabled.add(command);
+      }
+    }
+    return [...exact, ...names, ...other, ...disabled];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final results = _results();
+    final colors = EcadColors.of(context);
+    return Dialog(
+      child: SizedBox(
+        width: 650,
+        height: 520,
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(14),
+              child: TextField(
+                autofocus: true,
+                cursorOpacityAnimates: false,
+                onChanged:
+                    (value) =>
+                        setState(() => query = foldForSearch(value.trim())),
+                onEditingComplete: () {},
+                onSubmitted: (_) {
+                  if (results.isNotEmpty && results.first.enabled) {
+                    Navigator.pop(context, results.first);
+                  }
+                },
+                decoration: InputDecoration(
+                  hintText: l10n.searchCommands,
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                ),
+              ),
+            ),
+            const Divider(),
+            Expanded(
+              child:
+                  results.isEmpty
+                      ? Center(child: Text(l10n.noMatchingCommand))
+                      : ListView.builder(
+                        key: ValueKey(query),
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        itemCount: results.length,
+                        itemBuilder: (context, index) {
+                          final command = results[index];
+                          return ListTile(
+                            dense: true,
+                            enabled: command.enabled,
+                            leading: Icon(command.icon, size: 18),
+                            title: Text(
+                              command.title,
+                              style: const TextStyle(fontSize: 14),
+                            ),
+                            subtitle: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(command.path),
+                                if (command.reason case final reason?)
+                                  Text(
+                                    reason,
+                                    style: TextStyle(color: colors.muted),
+                                  ),
+                              ],
+                            ),
+                            trailing:
+                                command.shortcut.isEmpty
+                                    ? null
+                                    : ConstrainedBox(
+                                      constraints: const BoxConstraints(
+                                        maxWidth: 170,
+                                      ),
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        child: Keycap(command.shortcut),
+                                      ),
+                                    ),
+                            onTap:
+                                command.enabled
+                                    ? () => Navigator.pop(context, command)
+                                    : null,
+                          );
+                        },
+                      ),
+            ),
+            const Divider(),
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                l10n.enterRunsTheFirstResultEscCloses,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

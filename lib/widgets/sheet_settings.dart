@@ -5,6 +5,7 @@ import '../app/controller.dart';
 import '../services/mounting_annotations.dart';
 import '../services/document_layout.dart';
 import 'inventory.dart';
+import 'dialog_section.dart';
 import 'structure_fields.dart';
 import 'structure_areas.dart';
 import 'frame_settings.dart';
@@ -47,10 +48,15 @@ enum _Field {
   };
 }
 
+enum SheetSettingsSection { structure, areas, adopt, paper, report, template }
+
 Future<void> editSheetSettings(
   BuildContext context,
-  EditorController app,
-) async {
+  EditorController app, {
+  SheetSettingsSection? section,
+}) async {
+  final target = section == null ? null : revealDialogSection();
+  Key? anchor(SheetSettingsSection part) => part == section ? target : null;
   final sheet = app.sheet;
   final generation = app.documentGeneration;
   final guard = FrameEditGuard(app, sheetId: sheet.id);
@@ -172,7 +178,10 @@ Future<void> editSheetSettings(
                             l10n.sheetNumber,
                             fields[_Field.sheetNumber]!,
                           ),
-                          StructureFields(controller: structure),
+                          StructureFields(
+                            key: anchor(SheetSettingsSection.structure),
+                            controller: structure,
+                          ),
                           formField(
                             l10n.documentCode,
                             fields[_Field.documentCode]!,
@@ -201,12 +210,18 @@ Future<void> editSheetSettings(
                             l10n.changingSheetStructureKeepsExistingPhysicalDevice,
                           ),
                           if (app.project.analyses(sheet)) ...[
+                            Text(
+                              l10n.structureAreas,
+                              key: anchor(SheetSettingsSection.areas),
+                              style: Theme.of(ctx).textTheme.titleMedium,
+                            ),
                             StructureAreaEditor(
                               sheet,
                               areas,
                               (list) => refresh(() => areas = list),
                             ),
                             OutlinedButton(
+                              key: anchor(SheetSettingsSection.adopt),
                               onPressed: () async {
                                 final command = await confirmStructure(
                                   ctx,
@@ -221,6 +236,7 @@ Future<void> editSheetSettings(
                             ),
                           ],
                           DropdownButtonFormField<String>(
+                            key: anchor(SheetSettingsSection.paper),
                             itemHeight: null,
                             initialValue:
                                 paper.width == SizeMm.a4Landscape.width
@@ -279,6 +295,7 @@ Future<void> editSheetSettings(
                           ),
                           if (sheet.type == SheetType.billOfMaterials) ...[
                             DropdownButtonFormField<BomReportKind>(
+                              key: anchor(SheetSettingsSection.report),
                               itemHeight: null,
                               isExpanded: true,
                               initialValue: report.kind,
@@ -329,6 +346,7 @@ Future<void> editSheetSettings(
                                     ),
                               ),
                             OutlinedButton.icon(
+                              key: anchor(SheetSettingsSection.template),
                               onPressed: () async {
                                 final draft = proposedProject();
                                 final result = await showDialog<BomTableSpec>(

@@ -33,14 +33,14 @@ class ReplaceSymbolButton extends StatelessWidget {
     return OutlinedButton(
       onPressed: () {
         if (beforeOpen?.call() == false) return;
-        _chooseReplacement(context, controller, ids, choices);
+        chooseReplacement(context, controller, ids, choices);
       },
       child: Text(l10n.replaceSymbols),
     );
   }
 }
 
-Future<void> _chooseReplacement(
+Future<void> chooseReplacement(
   BuildContext context,
   EditorController app,
   List<String> ids,

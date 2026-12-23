@@ -177,6 +177,7 @@ class _ReportViewState extends State<ReportView> {
         }
         transformation.restore(view);
       },
+      reportPage: _pageStep,
       fit: _fit,
       zoom: (factor) {
         final current = transformation.value.getMaxScaleOnAxis();
@@ -186,6 +187,28 @@ class _ReportViewState extends State<ReportView> {
               ..scaleByDouble(next / current, next / current, 1, 1);
       },
     );
+  }
+
+  VoidCallback? _pageStep(bool forward) {
+    final target = index + (forward ? 1 : -1);
+    if (!identical(snapshot, widget.app.project) ||
+        sheetId != widget.app.activeSheetId ||
+        target < 0 ||
+        target >= documentPages.length ||
+        documentPages.first.layoutError != null) {
+      return null;
+    }
+    return () {
+      if (!mounted) return;
+      setState(() {
+        widget.app.viewport.remember();
+        index = target;
+        _middleDoubleClick.reset();
+        _clearHover();
+        _pressedLink?.guard.dispose();
+        _pressedLink = null;
+      });
+    };
   }
 
   void _fit() {
@@ -272,33 +295,13 @@ class _ReportViewState extends State<ReportView> {
               children: [
                 IconButton(
                   tooltip: l10n.previousReportPage,
-                  onPressed:
-                      index == 0
-                          ? null
-                          : () => setState(() {
-                            app.viewport.remember();
-                            index--;
-                            _middleDoubleClick.reset();
-                            _clearHover();
-                            _pressedLink?.guard.dispose();
-                            _pressedLink = null;
-                          }),
+                  onPressed: _pageStep(false),
                   icon: const Icon(Icons.chevron_left),
                 ),
                 Text('${page.number} · ${index + 1}/${layout.pages.length}'),
                 IconButton(
                   tooltip: l10n.nextReportPage,
-                  onPressed:
-                      index + 1 == layout.pages.length
-                          ? null
-                          : () => setState(() {
-                            app.viewport.remember();
-                            index++;
-                            _middleDoubleClick.reset();
-                            _clearHover();
-                            _pressedLink?.guard.dispose();
-                            _pressedLink = null;
-                          }),
+                  onPressed: _pageStep(true),
                   icon: const Icon(Icons.chevron_right),
                 ),
                 LayoutDiagnostics(documentPage.diagnostics),

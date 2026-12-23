@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import 'sheet_settings.dart';
+import 'menu_command.dart';
 import 'property_mapping.dart';
 import 'sheet_profile.dart';
 import 'sheet_document_files.dart';
@@ -33,104 +34,161 @@ class SheetContextMenu extends StatelessWidget {
   final Widget? child;
   final String? tooltip;
 
-  List<PopupMenuEntry<String>> _items() {
-    final navigation = <PopupMenuEntry<String>>[
-      PopupMenuItem(value: 'open', child: Text(l10n.openSheet)),
-      if (workspace != null)
-        PopupMenuItem(value: 'newTab', child: Text(l10n.openInNewTab)),
-      if (workspace?.tabs.contains(
-            SheetTab(controller.documentSessionId, sheet.id),
-          ) ==
-          true)
-        PopupMenuItem(value: 'closeTab', child: Text(l10n.closeTabLabel)),
-    ];
-    if (controller.readOnly) return navigation;
+  SheetActions get _actions =>
+      SheetActions(controller, sheet, workspace, onRenameSheet);
+
+  @override
+  Widget build(BuildContext context) {
+    if (child == null) {
+      FrameEditGuard? menuGuard;
+      return PopupMenuButton<String>(
+        onOpened:
+            () => menuGuard = FrameEditGuard(controller, sheetId: sheet.id),
+        tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
+        onSelected: (action) {
+          if (menuGuard?.current ?? false) _actions.select(context, action);
+        },
+        itemBuilder: (_) => menuItems(_actions.commands()),
+        icon: const Icon(Icons.more_vert, size: 16),
+      );
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onSecondaryTapUp: (details) async {
+        final guard = FrameEditGuard(controller, sheetId: sheet.id);
+        final overlay =
+            Overlay.of(context).context.findRenderObject() as RenderBox;
+        final action = await showMenu<String>(
+          context: context,
+          position: RelativeRect.fromSize(
+            overlay.globalToLocal(details.globalPosition) & Size.zero,
+            overlay.size,
+          ),
+          items: menuItems(_actions.commands()),
+        );
+        if (action != null && context.mounted && guard.current) {
+          _actions.select(context, action);
+        }
+      },
+      child: child,
+    );
+  }
+}
+
+class SheetActions {
+  const SheetActions(
+    this.controller,
+    this.sheet,
+    this.workspace,
+    this.onRenameSheet,
+  );
+  final EditorController controller;
+  final Sheet sheet;
+  final WorkspaceController? workspace;
+  final VoidCallback onRenameSheet;
+
+  List<MenuCommand<String>> commands({bool includeUnavailable = false}) {
+    final tab = SheetTab(controller.documentSessionId, sheet.id);
+    final tabOpen = workspace?.tabs.contains(tab) == true;
+    final locked = sheet.locked ? l10n.commandLocked : null;
+    final only =
+        controller.project.pages.length == 1 ? l10n.commandTwoSheets : null;
+    final otherProject =
+        workspace?.documents.any((d) => d != controller && !d.readOnly) == true;
+    final restricted = sheet.harnessId != null;
+    final unsupported = l10n.commandSheetType;
+    final noDocument =
+        sheet.document == null ? l10n.commandMissingDocument : null;
+    final noSection =
+        controller.project.sections.isEmpty ? l10n.commandNoSection : null;
     return [
-      ...navigation,
-      const PopupMenuDivider(),
-      PopupMenuItem(
-        value: 'rename',
-        enabled: !sheet.locked,
-        child: Text(l10n.renameSheet),
-      ),
-      PopupMenuItem(value: 'duplicate', child: Text(l10n.duplicateSheet)),
-      if (workspace != null && workspace!.documents.length > 1)
-        PopupMenuItem(
-          value: 'copyToProject',
-          enabled:
-              sheet.type != SheetType.cabinetLayout &&
-              sheet.harnessId == null &&
-              workspace!.documents.any((d) => d != controller && !d.readOnly),
-          child: Text(l10n.copySheetToProject),
+      MenuCommand('open', l10n.openSheet),
+      if (workspace != null) MenuCommand('newTab', l10n.openInNewTab),
+      if (workspace != null)
+        MenuCommand(
+          'closeTab',
+          l10n.closeTabLabel,
+          visible: tabOpen,
+          reason: tabOpen ? null : l10n.openASheetFromTheProjectTree,
         ),
-      PopupMenuItem(
-        value: 'profile',
-        enabled: !sheet.locked,
-        child: Text(l10n.editSheetProfile),
-      ),
-      if (sheet.document != null) ...[
-        PopupMenuItem(
-          value: 'replaceDocument',
-          enabled: !sheet.locked,
-          child: Text(l10n.replaceSheetDocument),
+      if (includeUnavailable || !controller.readOnly) ...[
+        MenuCommand('rename', l10n.renameSheet, reason: locked, divider: true),
+        MenuCommand('duplicate', l10n.duplicateSheet),
+        MenuCommand(
+          'copyToProject',
+          l10n.copySheetToProject,
+          visible: workspace != null && workspace!.documents.length > 1,
+          reason:
+              sheet.type == SheetType.cabinetLayout || restricted
+                  ? unsupported
+                  : otherProject
+                  ? null
+                  : l10n.commandSecondProject,
         ),
-        PopupMenuItem(
-          value: 'saveDocument',
-          child: Text(l10n.saveSheetDocument),
+        MenuCommand('profile', l10n.editSheetProfile, reason: locked),
+        MenuCommand(
+          'replaceDocument',
+          l10n.replaceSheetDocument,
+          visible: noDocument == null,
+          reason: locked ?? noDocument,
         ),
-      ],
-      if (sheet.harnessId == null)
-        PopupMenuItem(value: 'template', child: Text(l10n.saveSheetTemplate)),
-      PopupMenuItem(
-        value: 'subpage',
-        enabled: sheet.report == null && sheet.harnessId == null,
-        child: Text(l10n.addSubsheet),
-      ),
-      PopupMenuItem(
-        value: 'move',
-        enabled: !sheet.locked && controller.project.pages.length > 1,
-        child: Text(l10n.moveSheet),
-      ),
-      if (controller.project.sections.isNotEmpty)
-        PopupMenuItem(
-          value: 'section',
-          enabled: !sheet.locked,
-          child: Text(l10n.moveToSection),
+        MenuCommand(
+          'saveDocument',
+          l10n.saveSheetDocument,
+          visible: noDocument == null,
+          reason: noDocument,
         ),
-      PopupMenuItem(
-        value: 'lock',
-        child: Text(sheet.locked ? l10n.unlockSheet : l10n.sheetLocked),
-      ),
-      PopupMenuItem(
-        value: 'settings',
-        enabled: !sheet.locked,
-        child: Text(l10n.numberPaperAndProperties),
-      ),
-      PopupMenuItem(
-        value: 'frame',
-        enabled: !sheet.locked,
-        child: Text(l10n.sheetFrameAndFieldsLabel),
-      ),
-      PopupMenuItem(
-        value: 'delete',
-        enabled: !sheet.locked && controller.project.pages.length > 1,
-        child: Text(l10n.deleteSheet),
-      ),
-      const PopupMenuDivider(),
-      if (sheet.harnessId == null)
+        MenuCommand(
+          'template',
+          l10n.saveSheetTemplate,
+          visible: !restricted,
+          reason: restricted ? unsupported : null,
+        ),
+        MenuCommand(
+          'subpage',
+          l10n.addSubsheet,
+          reason: sheet.report != null || restricted ? unsupported : null,
+        ),
+        MenuCommand('move', l10n.moveSheet, reason: locked ?? only),
+        MenuCommand(
+          'section',
+          l10n.moveToSection,
+          visible: noSection == null,
+          reason: locked ?? noSection,
+        ),
+        MenuCommand(
+          'lock',
+          l10n.sheetLocked,
+          visible: !sheet.locked,
+          reason: locked,
+        ),
+        MenuCommand(
+          'unlock',
+          l10n.unlockSheet,
+          visible: sheet.locked,
+          reason: sheet.locked ? null : l10n.commandUnlocked,
+        ),
+        MenuCommand('settings', l10n.numberPaperAndProperties, reason: locked),
+        MenuCommand('frame', l10n.sheetFrameAndFieldsLabel, reason: locked),
+        MenuCommand('delete', l10n.deleteSheet, reason: locked ?? only),
         for (final type in SheetType.values.where(
           (t) => t != SheetType.nailboard,
         ))
-          CheckedPopupMenuItem(
-            value: type.name,
+          MenuCommand(
+            type.name,
+            type.label,
+            visible: !restricted,
             checked: sheet.type == type,
-            enabled: !sheet.locked && sheet.document == null,
-            child: Text(type.label),
+            divider: type == SheetType.values.first,
+            reason:
+                locked ??
+                (restricted || sheet.document != null ? unsupported : null),
           ),
+      ],
     ];
   }
 
-  void _select(BuildContext context, String action) {
+  void select(BuildContext context, String action) {
     if (!context.mounted ||
         controller.project.sheetById(sheet.id) == null ||
         (workspace != null &&
@@ -161,7 +219,7 @@ class SheetContextMenu extends StatelessWidget {
       moveSheetDialog(context, controller, sheet);
       return;
     }
-    if (action == 'lock') {
+    if (action == 'lock' || action == 'unlock') {
       controller.toggleSheetLock(sheet.id);
       return;
     }
@@ -296,43 +354,6 @@ class SheetContextMenu extends StatelessWidget {
         context,
       ).showSnackBar(SnackBar(content: Text(target.status)));
     }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    if (child == null) {
-      FrameEditGuard? menuGuard;
-      return PopupMenuButton<String>(
-        onOpened:
-            () => menuGuard = FrameEditGuard(controller, sheetId: sheet.id),
-        tooltip: tooltip ?? l10n.sheetOptions(fullPageDesignation(sheet)),
-        onSelected: (action) {
-          if (menuGuard?.current ?? false) _select(context, action);
-        },
-        itemBuilder: (_) => _items(),
-        icon: const Icon(Icons.more_vert, size: 16),
-      );
-    }
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onSecondaryTapUp: (details) async {
-        final guard = FrameEditGuard(controller, sheetId: sheet.id);
-        final overlay =
-            Overlay.of(context).context.findRenderObject() as RenderBox;
-        final action = await showMenu<String>(
-          context: context,
-          position: RelativeRect.fromSize(
-            overlay.globalToLocal(details.globalPosition) & Size.zero,
-            overlay.size,
-          ),
-          items: _items(),
-        );
-        if (action != null && context.mounted && guard.current) {
-          _select(context, action);
-        }
-      },
-      child: child,
-    );
   }
 }
 

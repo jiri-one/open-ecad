@@ -25,7 +25,7 @@ String _template(ArticleFunctionTemplate f) =>
 Future<Article?> chooseArticle(
   BuildContext context,
   EcadProject project,
-  QuantityUnit unit, {
+  QuantityUnit? unit, {
   Set<String> exclude = const {},
 }) {
   return showDialog<Article>(
@@ -37,7 +37,7 @@ Future<Article?> chooseArticle(
 class _ArticlePicker extends StatefulWidget {
   const _ArticlePicker(this.catalog, this.unit, this.exclude);
   final ArticleCatalog catalog;
-  final QuantityUnit unit;
+  final QuantityUnit? unit;
   final Set<String> exclude;
 
   @override

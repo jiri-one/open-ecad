@@ -6,6 +6,7 @@ import '../app/controller.dart';
 import '../l10n/language.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart';
+import 'dialog_section.dart';
 
 part 'mechanics_editor.dart';
 
@@ -48,7 +49,13 @@ class _Snapshot {
   );
 }
 
-Future<void> showCabinetSetup(BuildContext context, EditorController app) {
+enum CabinetSection { wiring, rail, zone }
+
+Future<void> showCabinetSetup(
+  BuildContext context,
+  EditorController app, {
+  CabinetSection? section,
+}) {
   final layout = app.activeLayout;
   if (layout == null) {
     app.reportLocalized(() => l10n.configureAMountingViewOnACabinet);
@@ -57,7 +64,7 @@ Future<void> showCabinetSetup(BuildContext context, EditorController app) {
   final snapshot = _Snapshot(app, layout);
   return showDialog<void>(
     context: context,
-    builder: (_) => _CabinetEditor(snapshot),
+    builder: (_) => _CabinetEditor(snapshot, section),
   );
 }
 
@@ -250,13 +257,17 @@ abstract class _Form<T extends StatefulWidget> extends State<T> {
 }
 
 class _CabinetEditor extends StatefulWidget {
-  const _CabinetEditor(this.source);
+  const _CabinetEditor(this.source, this.section);
+  final CabinetSection? section;
   final _Snapshot source;
   @override
   State<_CabinetEditor> createState() => _CabinetEditorState();
 }
 
 class _CabinetEditorState extends _Form<_CabinetEditor> {
+  late final _target = widget.section == null ? null : revealDialogSection();
+  Key? _anchor(CabinetSection section) =>
+      widget.section == section ? _target : null;
   @override
   _Snapshot get source => widget.source;
   MountingLayout get original => source.layout;
@@ -432,6 +443,8 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
         field('depth', l10n.cabinetDepth, original.usableDepthMm),
         field('floor', l10n.cabinetFloor, original.floorOffsetMm),
         ExpansionTile(
+          key: _anchor(CabinetSection.wiring),
+          initiallyExpanded: widget.section == CabinetSection.wiring,
           tilePadding: EdgeInsets.zero,
           title: Text(Msg.cabinetWiring.render()),
           children: [
@@ -460,6 +473,7 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
         edges(original.marginsMm),
         const Divider(),
         OutlinedButton.icon(
+          key: _anchor(CabinetSection.rail),
           onPressed: () => edit(),
           icon: const Icon(Icons.add),
           label: Text(l10n.cabinetRailAdd),
@@ -512,6 +526,7 @@ class _CabinetEditorState extends _Form<_CabinetEditor> {
         if (unknown > 0) Text(l10n.cabinetLossUnknown('$unknown')),
         const Divider(),
         OutlinedButton.icon(
+          key: _anchor(CabinetSection.zone),
           onPressed: () => editZone(),
           icon: const Icon(Icons.block),
           label: Text(l10n.cabinetZoneAdd),

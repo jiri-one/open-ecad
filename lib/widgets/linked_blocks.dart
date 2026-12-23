@@ -93,6 +93,7 @@ Future<void> showLinkedBlocks(
   BuildContext context,
   EditorController app, {
   String? reviewInstanceId,
+  bool capture = false,
 }) {
   final project = app.project;
   final sheet = app.sheet;
@@ -100,8 +101,15 @@ Future<void> showLinkedBlocks(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) =>
-        _Blocks(app, project, sheet, selection, generation, reviewInstanceId),
+    (generation) => _Blocks(
+      app,
+      project,
+      sheet,
+      selection,
+      generation,
+      reviewInstanceId,
+      capture,
+    ),
   );
 }
 
@@ -113,7 +121,9 @@ class _Blocks extends StatefulWidget {
     this.selection,
     this.generation,
     this.reviewInstanceId,
+    this.capture,
   );
+  final bool capture;
   final String? reviewInstanceId;
   final EditorController app;
   final EcadProject project;
@@ -262,7 +272,11 @@ class _BlocksState extends State<_Blocks> {
   @override
   void initState() {
     super.initState();
-    if (widget.reviewInstanceId case final id?) {
+    if (widget.capture) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) start();
+      });
+    } else if (widget.reviewInstanceId case final id?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         attempt(() {
