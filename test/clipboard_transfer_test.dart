@@ -1617,6 +1617,8 @@ void main() {
       final original = app.project;
       await shortcut(tester, LogicalKeyboardKey.keyK);
       await tester.pumpAndSettle();
+      tester.testTextInput.enterText(l10n.pasteIndependentBlock);
+      await tester.pumpAndSettle();
       await continuationClick(tester, l10n.pasteIndependentBlock);
       final preview = app.pastePreview;
       expect(preview, isNotNull, reason: app.status);
