@@ -507,10 +507,8 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byTooltip(l10n.linkedBlocks));
       await tester.pumpAndSettle();
-      final button = tester.widget<IconButton>(
-        find.byWidgetPredicate(
-          (w) => w is IconButton && w.tooltip == l10n.blockRefreshAll,
-        ),
+      final button = tester.widget<TextButton>(
+        find.widgetWithText(TextButton, l10n.blockRefreshAll),
       );
       final event = await tester.runAsync(() => _nextEvent(button.onPressed!));
       debugPrint('Bulk update button, next event $event ms');

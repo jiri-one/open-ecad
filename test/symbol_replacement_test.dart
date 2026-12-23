@@ -75,6 +75,61 @@ class _MissingSymbolFile extends ContinuationMemoryPersistence {
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
+  testWidgets(
+    'a renamed automatic pin requires a replacement and clears the warning when mapped',
+    (tester) async {
+      final app = await _mount(tester, {});
+      Future<void> tap(Finder item) async {
+        await tester.ensureVisible(item);
+        await tester.pumpAndSettle();
+        await tester.tap(item);
+        await tester.pumpAndSettle();
+      }
+
+      final library = find.descendant(
+        of: find.byType(ProjectPanel),
+        matching: find.text(l10n.projectSymbols),
+      );
+      await tap(find.widgetWithText(Tab, l10n.symbols));
+      await tap(library);
+      await tap(find.text(l10n.newProjectSymbol));
+      await tester.enterText(find.byType(TextFormField).first, 'Relay');
+      await tap(find.text(l10n.copyIecUses));
+      await tap(find.text(l10n.libraryChanges));
+      await tap(find.widgetWithText(FilledButton, l10n.apply));
+      final before = app.project;
+      expect(app.sheet.devices.map((d) => d.snapshot!.revision), [1, 1]);
+      await tap(library);
+      await tap(find.text(l10n.editProjectSymbol));
+      final key = find.byWidgetPredicate(
+        (w) => w is TextField && w.controller?.text == 'a2',
+      );
+      await tester.enterText(key, 'return');
+      await tap(find.text(l10n.libraryChanges));
+      expect(find.text(l10n.symbolPinMappingHint), findsOneWidget);
+      await tap(find.widgetWithText(FilledButton, l10n.apply));
+      final warning = find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(Msg.mapSymbolPin('a2', 'a').render()),
+      );
+      expect(warning, findsOneWidget);
+      expect(app.project, same(before));
+      await tap(find.byType(DropdownButton<String>));
+      await tap(find.text('return').last);
+      expect(warning, findsNothing);
+      await tap(find.widgetWithText(FilledButton, l10n.apply));
+      final wire = AutoConnect.wires(app.sheet).single;
+      expect([
+        wire.from,
+        wire.to,
+      ], contains(const TerminalRef(deviceId: 'a', portId: 'return')));
+      expect(app.sheet.devices.map((d) => d.snapshot!.revision), [2, 2]);
+      app.undo();
+      expect(app.project.sameContent(before), isTrue);
+      await unmountContinuations(tester);
+    },
+  );
+
   testWidgets('a file with an unknown symbol opens for validation only', (
     tester,
   ) async {
