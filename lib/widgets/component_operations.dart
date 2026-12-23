@@ -287,7 +287,7 @@ Future<void> navigateToComponent(
           );
         },
       );
-  if (selected != null && context.mounted && guard.current) {
+  if (selected != null && context.mounted && guard.check(context)) {
     app.navigateToDevice(selected.sheet.id, selected.device.id);
   }
 }
@@ -308,7 +308,7 @@ Future<void> navigateToMounting(
             final sheet = guard.project.sheetById(id)!;
             return Text('${fullPageDesignation(sheet)} · ${sheet.name}');
           });
-  if (id == null || !context.mounted || !guard.current) return;
+  if (id == null || !context.mounted || !guard.check(context)) return;
   if (ModalRoute.of(context) is DialogRoute) Navigator.pop(context);
   app.setSheet(id);
   app.select({row.placementId!});

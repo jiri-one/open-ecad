@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import 'frame_settings_draft.dart';
 import '../l10n/language.dart';
 import 'article_search.dart';
 import 'inventory.dart'
@@ -375,15 +376,15 @@ Future<void> replaceArticle(
   EditorController app,
   Component component,
 ) async {
-  final project = app.project;
+  final guard = FrameEditGuard(app);
+  final project = guard.project;
   final selected = await chooseArticle(
     context,
     project,
     component.quantity.unit,
   );
-  if (!context.mounted || selected == null) return;
-  if (!identical(project, app.project) ||
-      !identical(component, project.componentById(component.id))) {
+  if (!context.mounted || selected == null || !guard.check(context)) return;
+  if (!identical(component, project.componentById(component.id))) {
     app.reportLocalized(() => Msg.articleAssignmentChanged.render());
     return;
   }
@@ -424,7 +425,7 @@ Future<bool> assignArticle(
   await showDocumentEditorDialog(
     context,
     app,
-    (generation) => StatefulBuilder(
+    (guard) => StatefulBuilder(
       builder: (ctx, refresh) {
         final plan = preview;
         final c = plan?.fit.component;
@@ -507,8 +508,8 @@ Future<bool> assignArticle(
               plan == null
                   ? null
                   : () {
-                    if (!app.isDocumentCurrent(generation)) {
-                      refresh(() => error = l10n.originalProjectIsNoLongerOpen);
+                    if (!guard.active) {
+                      refresh(() => error = l10n.commandTargetChanged);
                       return;
                     }
                     try {

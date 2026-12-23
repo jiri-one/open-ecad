@@ -318,6 +318,8 @@ class SchematicViewportController extends ChangeNotifier {
   Vec2? get deviceFocus => _canvas?._deviceFocus;
   Vec2? get pastePosition => _canvas?._pastePosition;
   void focus() => _canvas?._focus.requestFocus();
+  bool get acceptsPoints => _canvas?._acceptsPoints ?? false;
+  bool get canChooseOverlap => _canvas?._canChooseOverlap ?? false;
   void chooseOverlap() => _canvas?._chooseOverlap();
   void cancelGesture() => _canvas?._cancelActiveGesture();
   bool rotateDrag(int steps) => _canvas?._rotateDrag(steps) ?? false;
@@ -2050,8 +2052,14 @@ class _SchematicCanvasState extends State<SchematicCanvas>
     return '$name · $id';
   }
 
+  bool get _canChooseOverlap {
+    if (!_canInteract || _viewport.isEmpty) return false;
+    final view = _worldViewport;
+    return _selection.nearby(view).any((item) => item.crosses(view));
+  }
+
   void _chooseOverlap() {
-    if (!_canInteract || _viewport.isEmpty) return;
+    if (!_canChooseOverlap) return;
     final view = _worldViewport;
     final box = context.findRenderObject() as RenderBox;
     void show(

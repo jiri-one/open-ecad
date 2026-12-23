@@ -2,6 +2,7 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import 'frame_settings_draft.dart';
 import 'article_details.dart';
 import 'menu_command.dart';
 import 'article_search.dart';
@@ -684,54 +685,59 @@ class InventoryPanelState extends State<InventoryPanel> {
   );
 }
 
+Set<String> componentSheetIds(ComponentRow row) => {
+  for (final o in row.occurrences) o.sheetId,
+  ...row.mountingSheetIds,
+};
+
+bool hasComponentAction(EditorController app, ComponentRow row, String action) {
+  final component = row.component;
+  return switch (action) {
+    'article' => row.article == null,
+    'replace' => row.article != null,
+    'cores' || 'mark' || 'copyCable' => component.cable != null,
+    'show' || 'mount' =>
+      component.kind == ComponentKind.physical &&
+          component.usage != ComponentUsage.spare,
+    'navigate' => app.resolver.canNavigateToComponent(component.id),
+    'mounting' => row.placementId != null && row.mountingSheetIds.isNotEmpty,
+    'transfer' =>
+      component.terminal == null &&
+          component.electrical?.functions.isNotEmpty == true,
+    'copy' => component.cable == null,
+    _ => true,
+  };
+}
+
 List<MenuCommand<String>> componentMenu(
   EditorController app,
-  ComponentRow? row,
-) {
-  final component = row?.component;
-  final cable = component?.cable != null;
-  final physical =
-      component?.kind == ComponentKind.physical &&
-      component?.usage != ComponentUsage.spare;
+  ComponentRow? row, {
+  Iterable<String> destinations = const [],
+}) {
+  MenuCommand<String> item(String value, String label) => MenuCommand(
+    value,
+    label,
+    visible: row == null || hasComponentAction(app, row, value),
+  );
   return [
-    MenuCommand('article', l10n.articleAssign, visible: row?.article == null),
-    MenuCommand('replace', l10n.articleReplace, visible: row?.article != null),
-    MenuCommand('cores', l10n.cableSchedule, visible: cable),
-    MenuCommand('mark', l10n.cableMark, visible: cable),
-    MenuCommand('show', l10n.anotherElectricalOccurrence, visible: physical),
-    MenuCommand('mount', l10n.placeInMountingLayout, visible: physical),
-    MenuCommand(
-      'navigate',
-      l10n.chooseSchematicOccurrence,
-      visible:
-          component != null &&
-          app.resolver.canNavigateToComponent(component.id),
-    ),
-    MenuCommand(
-      'mounting',
-      l10n.chooseMountingView,
-      visible: row?.placementId != null && row!.mountingSheetIds.isNotEmpty,
-    ),
-    MenuCommand(
-      'transfer',
-      l10n.transferFunction,
-      visible:
-          component?.terminal == null &&
-          component?.electrical?.functions.isNotEmpty == true,
-    ),
-    if (row != null)
-      for (final id in {
-        ...row.occurrences.map((o) => o.sheetId),
-        ...row.mountingSheetIds,
-      })
-        MenuCommand(
-          'goto:$id',
-          l10n.goToSheet(fullPageDesignation(app.project.sheetById(id)!)),
-        ),
-    MenuCommand('copy', l10n.newPhysicalComponentBasedOnThis, visible: !cable),
-    MenuCommand('copyCable', l10n.copyCable, visible: cable),
-    MenuCommand('delete', l10n.deleteUnusedComponent),
-    MenuCommand('deleteAll', l10n.deleteWholeComponent),
+    item('article', l10n.articleAssign),
+    item('replace', l10n.articleReplace),
+    item('cores', l10n.cableSchedule),
+    item('mark', l10n.cableMark),
+    item('show', l10n.anotherElectricalOccurrence),
+    item('mount', l10n.placeInMountingLayout),
+    item('navigate', l10n.chooseSchematicOccurrence),
+    item('mounting', l10n.chooseMountingView),
+    item('transfer', l10n.transferFunction),
+    for (final id in row == null ? destinations : componentSheetIds(row))
+      item(
+        'goto:$id',
+        l10n.goToSheet(fullPageDesignation(app.project.sheetById(id)!)),
+      ),
+    item('copy', l10n.newPhysicalComponentBasedOnThis),
+    item('copyCable', l10n.copyCable),
+    item('delete', l10n.deleteUnusedComponent),
+    item('deleteAll', l10n.deleteWholeComponent),
   ];
 }
 
@@ -822,7 +828,8 @@ Future<void> _removeArticle(
   EditorController app,
   Article article,
 ) async {
-  final source = app.project;
+  final guard = FrameEditGuard(app);
+  final source = guard.project;
   final changes = <String>[];
   for (final use in source.blockArticleUses({article.id})) {
     final replacement = use.replacement;
@@ -866,11 +873,7 @@ Future<void> _removeArticle(
             ],
           ),
     );
-    if (!context.mounted || accepted != true) return;
-    if (!identical(source, app.project)) {
-      app.reportLocalized(() => l10n.replacementStale);
-      return;
-    }
+    if (!context.mounted || accepted != true || !guard.check(context)) return;
   }
   app.executeEdit(
     [DeleteArticle(article.id)],
@@ -886,10 +889,10 @@ Future<void> editArticle(
 }) => showDocumentEditorDialog(
   context,
   app,
-  (generation) => _ArticleDialog(
+  (guard) => _ArticleDialog(
     app,
     article,
-    generation,
+    guard,
     article != null && app.project.articleById(article.id) != null,
   ),
 );
@@ -897,15 +900,15 @@ Future<void> editArticle(
 Future<void> showDocumentEditorDialog(
   BuildContext context,
   EditorController owner,
-  Widget Function(int generation) builder,
+  Widget Function(FrameEditGuard guard) builder,
 ) {
-  final generation = owner.documentGeneration;
+  final guard = FrameEditGuard(owner);
   return showDialog<void>(
     context: context,
     builder:
         (context) =>
-            owner.isDocumentCurrent(generation)
-                ? builder(generation)
+            owner.isDocumentCurrent(guard.generation)
+                ? builder(guard)
                 : AlertDialog(
                   content: Text(l10n.originalProjectIsNoLongerOpen),
                   actions: [
@@ -957,15 +960,10 @@ enum _Field {
 }
 
 class _ArticleDialog extends StatefulWidget {
-  const _ArticleDialog(
-    this.app,
-    this.article,
-    this.generation,
-    this.wasExisting,
-  );
+  const _ArticleDialog(this.app, this.article, this.guard, this.wasExisting);
   final EditorController app;
   final Article? article;
-  final int generation;
+  final FrameEditGuard guard;
   final bool wasExisting;
   @override
   State<_ArticleDialog> createState() => _ArticleDialogState();
@@ -1031,11 +1029,14 @@ class _ArticleDialogState extends State<_ArticleDialog> {
     super.dispose();
   }
 
-  bool get current =>
-      mounted && widget.app.isDocumentCurrent(widget.generation);
+  bool get current => mounted && widget.guard.active;
 
   Future<void> attach() async {
-    if (!current || picking) return;
+    if (picking) return;
+    if (!current) {
+      setState(() => error = l10n.commandTargetChanged);
+      return;
+    }
     setState(() => picking = true);
     try {
       final file = await selectDocumentFile(() => current);
@@ -1045,7 +1046,12 @@ class _ArticleDialogState extends State<_ArticleDialog> {
     } on Exception catch (e) {
       if (current) error = errorText(e);
     } finally {
-      if (mounted) setState(() => picking = false);
+      if (mounted) {
+        setState(() {
+          picking = false;
+          if (!current) error = l10n.commandTargetChanged;
+        });
+      }
     }
   }
 
@@ -1055,8 +1061,8 @@ class _ArticleDialogState extends State<_ArticleDialog> {
       if (value(_Field.articleName).isEmpty) {
         throw FormatException(l10n.enterArticleName);
       }
-      if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw FormatException(l10n.originalProjectIsNoLongerOpen);
+      if (!widget.guard.active) {
+        throw FormatException(l10n.commandTargetChanged);
       }
       if (widget.article case final original?) {
         final stored = widget.app.project.articleById(original.id);
@@ -1066,6 +1072,9 @@ class _ArticleDialogState extends State<_ArticleDialog> {
         if (!identical(stored, widget.wasExisting ? original : null)) {
           throw FormatException(l10n.articleChanged);
         }
+      }
+      if (!widget.guard.current) {
+        throw FormatException(l10n.commandTargetChanged);
       }
       final amount = optionalText(packSize.text);
       final kg = optionalText(mass.text);
@@ -1252,11 +1261,11 @@ Future<void> editComponent(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _ComponentDialog(
+    (guard) => _ComponentDialog(
       app,
       resolver,
       initial,
-      generation,
+      guard,
       initialContext,
       current?.articleId,
       cable,
@@ -1269,7 +1278,7 @@ class _ComponentDialog extends StatefulWidget {
     this.app,
     this.resolver,
     this.component,
-    this.generation,
+    this.guard,
     this.initialContext,
     this.initialArticleId,
     this.cable,
@@ -1279,7 +1288,7 @@ class _ComponentDialog extends StatefulWidget {
   bool get isCable => cable != null;
   final EditorController app;
   final Component? component;
-  final int generation;
+  final FrameEditGuard guard;
   final StructureContext initialContext;
   final String? initialArticleId;
   bool get wasExisting => component != null;
@@ -1361,8 +1370,8 @@ class _ComponentDialogState extends State<_ComponentDialog> {
 
   Future<void> save() async {
     try {
-      if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw FormatException(l10n.originalProjectIsNoLongerOpen);
+      if (!widget.guard.active) {
+        throw FormatException(l10n.commandTargetChanged);
       }
       if (cable != null &&
           !identical(cable!.resolver.project, widget.app.project)) {
@@ -1474,6 +1483,7 @@ class _ComponentDialogState extends State<_ComponentDialog> {
         try {
           bool stale() =>
               !mounted ||
+              !widget.guard.active ||
               !identical(widget.app.project, _inventory) ||
               widget.app.activeSheetId != markSheet.id;
           final index = CableAssignments(_inventory);

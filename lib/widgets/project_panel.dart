@@ -7,6 +7,7 @@ import '../app/controller.dart';
 import '../app/workspace_controller.dart';
 import '../services/keyboard_shortcuts.dart';
 import 'components.dart';
+import 'frame_settings_draft.dart';
 import 'inventory.dart';
 import 'sheet_navigator.dart';
 import 'sheet_filter.dart';
@@ -62,8 +63,21 @@ class ProjectPanelState extends State<ProjectPanel> {
   }
 
   void articleFilter({bool clear = false}) {
+    final guard = FrameEditGuard(widget.controller);
+    final messenger = ScaffoldMessenger.of(context);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _articles.currentState?.articleFilter(clear: clear);
+      final articles = _articles.currentState;
+      if (mounted && guard.current && articles != null) {
+        articles.articleFilter(clear: clear);
+      } else if (messenger.mounted) {
+        messenger.showSnackBar(
+          SnackBar(
+            content: Text(
+              mounted ? l10n.commandTargetChanged : l10n.commandWideWindow,
+            ),
+          ),
+        );
+      }
     });
   }
 

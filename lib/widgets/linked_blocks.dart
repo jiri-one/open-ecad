@@ -5,6 +5,8 @@ import 'package:flutter/foundation.dart' show kIsWeb, listEquals;
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import 'dialog_section.dart';
+import 'frame_settings_draft.dart';
 import '../l10n/language.dart';
 import '../services/block_review.dart';
 import '../services/library_files.dart';
@@ -59,7 +61,7 @@ BlockEditReview reviewDrawingChanges(
   showDocumentEditorDialog(
     context,
     app,
-    (_) => Builder(
+    (guard) => Builder(
       builder:
           (context) => AlertDialog(
             title: Text(l10n.blockReview),
@@ -79,7 +81,7 @@ BlockEditReview reviewDrawingChanges(
               FilledButton(
                 onPressed: () {
                   Navigator.pop(context);
-                  apply();
+                  if (guard.check(context)) apply();
                 },
                 child: Text(l10n.apply),
               ),
@@ -89,47 +91,69 @@ BlockEditReview reviewDrawingChanges(
   );
 };
 
+enum BlockAction {
+  edit,
+  template,
+  refresh;
+
+  String get label => switch (this) {
+    edit => l10n.editBlockDefinition,
+    template => l10n.blockTemplateEditor,
+    refresh => l10n.blockRefreshAll,
+  };
+}
+
+String blockTitle(BlockDefinition d) => '${d.name} · ${d.variant}';
+
+Map<String, List<({Sheet sheet, BlockInstance instance})>> blockUpdates(
+  EcadProject project,
+) {
+  final updates = <String, List<({Sheet sheet, BlockInstance instance})>>{};
+  final latest = project.latestBlocks;
+  final outdated = {
+    for (final d in project.blockDefinitions)
+      if (latest[d.variantId] != d) d.revisionId: d.variantId,
+  };
+  if (outdated.isEmpty) return updates;
+  for (final sheet in project.pages) {
+    for (final instance in sheet.blocks) {
+      if (outdated[instance.revisionId] case final id?) {
+        (updates[id] ??= []).add((sheet: sheet, instance: instance));
+      }
+    }
+  }
+  return updates;
+}
+
 Future<void> showLinkedBlocks(
   BuildContext context,
   EditorController app, {
   String? reviewInstanceId,
   bool capture = false,
+  (BlockAction, BlockDefinition)? action,
 }) {
-  final project = app.project;
   final sheet = app.sheet;
-  final selection = app.selectedIds.toSet();
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _Blocks(
-      app,
-      project,
-      sheet,
-      selection,
-      generation,
-      reviewInstanceId,
-      capture,
-    ),
+    (guard) => _Blocks(guard, sheet, reviewInstanceId, capture, action),
   );
 }
 
 class _Blocks extends StatefulWidget {
   const _Blocks(
-    this.app,
-    this.project,
+    this.guard,
     this.page,
-    this.selection,
-    this.generation,
     this.reviewInstanceId,
     this.capture,
+    this.action,
   );
+  final (BlockAction, BlockDefinition)? action;
   final bool capture;
   final String? reviewInstanceId;
-  final EditorController app;
-  final EcadProject project;
   final Sheet page;
-  final Set<String> selection;
-  final int generation;
+  final FrameEditGuard guard;
+  Set<String> get selection => guard.selection;
   @override
   State<_Blocks> createState() => _BlocksState();
 }
@@ -269,10 +293,25 @@ class _TemplateEditor extends StatelessWidget {
 }
 
 class _BlocksState extends State<_Blocks> {
+  GlobalKey? templateSection;
+  late final updates = blockUpdates(project);
+
   @override
   void initState() {
     super.initState();
-    if (widget.capture) {
+    if (widget.action case (final action, final d)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (action == BlockAction.refresh) {
+          refresh(d);
+        } else {
+          if (action == BlockAction.template) {
+            templateSection = revealDialogSection();
+          }
+          start(d: d);
+        }
+      });
+    } else if (widget.capture) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) start();
       });
@@ -287,7 +326,7 @@ class _BlocksState extends State<_Blocks> {
                 [SaveBlock(sheet.id, id)],
                 () => l10n.blockSaveBack,
                 info: [
-                  title(project.blockRevision(instance.revisionId)),
+                  blockTitle(project.blockRevision(instance.revisionId)),
                   sheet.number,
                 ],
               );
@@ -300,13 +339,10 @@ class _BlocksState extends State<_Blocks> {
     }
   }
 
-  EditorController get app => widget.app;
-  EcadProject get project => widget.project;
+  EditorController get app => widget.guard.app;
+  EcadProject get project => widget.guard.project;
   Sheet get page => widget.page;
-  bool get current =>
-      app.isDocumentCurrent(widget.generation) &&
-      identical(project, app.project) &&
-      app.activeSheetId == page.id;
+  bool get current => widget.guard.current;
   final parameters = <_Parameter>[];
   final templates = <String, _TemplateDraft>{};
   final pins = <TerminalRef, String>{};
@@ -332,7 +368,6 @@ class _BlocksState extends State<_Blocks> {
   Map<String, String> initialOverrides = const {};
   Map<String, BlockTextOrigin> textOrigins = const {};
   Map<String, BlockRendering> initialRenderings = const {};
-  String title(BlockDefinition d) => '${d.name} · ${d.variant}';
   String tag(EcadProject data, String id) =>
       ProjectResolver(data).components[id]?.designation ?? id;
   String endpoint(EcadProject data, TerminalRef pin) {
@@ -342,7 +377,14 @@ class _BlocksState extends State<_Blocks> {
 
   void attempt(VoidCallback action) {
     if (!current) {
-      setState(() => error = () => l10n.replacementStale);
+      setState(
+        () =>
+            error =
+                () =>
+                    widget.guard.active
+                        ? l10n.replacementStale
+                        : l10n.commandTargetChanged,
+      );
       return;
     }
     try {
@@ -718,7 +760,7 @@ class _BlocksState extends State<_Blocks> {
     );
   });
   List<String> summary(BlockDefinition d) => [
-    title(d),
+    blockTitle(d),
     l10n.blockChangesCount('${d.source.objectIds.length}'),
     for (final p in d.parameters)
       '${p.key} · ${_type(p.type)}${p.required ? ' *' : ''}',
@@ -812,7 +854,7 @@ class _BlocksState extends State<_Blocks> {
           }),
         );
       } else {
-        await saveLibrary(title(d), blockExtension, d.encode());
+        await saveLibrary(blockTitle(d), blockExtension, d.encode());
       }
     } catch (e) {
       if (mounted) {
@@ -998,7 +1040,10 @@ class _BlocksState extends State<_Blocks> {
           field(endpoint(data, e.key), e.value, (v) => pins[e.key] = v),
       ],
       if (templates.isNotEmpty) ...[
-        heading(l10n.blockTemplateEditor),
+        KeyedSubtree(
+          key: templateSection,
+          child: heading(l10n.blockTemplateEditor),
+        ),
         Text(l10n.blockTemplateHint),
         for (final e in templates.entries) ...[
           heading(tag(data, e.key)),
@@ -1019,7 +1064,7 @@ class _BlocksState extends State<_Blocks> {
     final b = instance;
     final old = b == null ? null : project.blockRevision(b.revisionId);
     return [
-      heading(title(d)),
+      heading(blockTitle(d)),
       if (d.parameters.isNotEmpty) heading(l10n.blockValues),
       for (final p in d.parameters) ...[
         if (p.type == BlockValue.article && p.initial is String)
@@ -1120,18 +1165,29 @@ class _BlocksState extends State<_Blocks> {
     Text(l10n.blockCaptureHelp),
     for (final d in project.latestBlocks.values) ...group(d),
   ];
+  void refresh(BlockDefinition d) => attempt(() {
+    final stale = updates[d.variantId]!;
+    check(
+      [UpdateBlock(stale.map((u) => u.instance.id).toList())],
+      () => l10n.blockRefreshAll,
+      info: [
+        blockTitle(d),
+        l10n.blockAffected,
+        stale.map((u) => u.sheet.number).toSet().join(', '),
+      ],
+    );
+  });
+
   List<Widget> group(BlockDefinition d) {
     final uses = project.blockUses(d.variantId).toList();
     final affected = uses.map((u) => u.sheet.number).toSet().join(', ');
-    final stale = uses.where((u) => u.instance.revisionId != d.revisionId);
-    final outdated = stale.map((u) => u.instance.id).toList();
     final count =
         project.blockDefinitions
             .where((v) => v.variantId == d.variantId)
             .length;
     return [
       const Divider(),
-      heading(title(d)),
+      heading(blockTitle(d)),
       Text('${l10n.blockRevisionList} · $count'),
       Wrap(
         crossAxisAlignment: WrapCrossAlignment.center,
@@ -1151,22 +1207,8 @@ class _BlocksState extends State<_Blocks> {
             () => start(d: d, variantCopy: true),
           ),
           icon(l10n.librarySave, Icons.save_alt, () => file(d)),
-          if (outdated.isNotEmpty)
-            icon(
-              l10n.blockRefreshAll,
-              Icons.sync,
-              () => attempt(
-                () => check(
-                  [UpdateBlock(outdated)],
-                  () => l10n.blockRefreshAll,
-                  info: [
-                    title(d),
-                    l10n.blockAffected,
-                    stale.map((u) => u.sheet.number).toSet().join(', '),
-                  ],
-                ),
-              ),
-            ),
+          if (updates.containsKey(d.variantId))
+            icon(l10n.blockRefreshAll, Icons.sync, () => refresh(d)),
           icon(
             l10n.libraryRemove,
             Icons.delete_outline,
@@ -1175,7 +1217,7 @@ class _BlocksState extends State<_Blocks> {
                 [DeleteBlock(d.variantId, detach: uses.isNotEmpty)],
                 () => uses.isEmpty ? l10n.libraryRemove : l10n.blockDeleteUsed,
                 info: [
-                  title(d),
+                  blockTitle(d),
                   if (uses.isNotEmpty) Msg.blockInUse(affected).render(),
                 ],
               ),
@@ -1227,7 +1269,7 @@ class _BlocksState extends State<_Blocks> {
                   [SaveBlock(sheet.id, b.id, members: extra)],
                   () => l10n.blockSaveBack,
                   info: [
-                    title(d),
+                    blockTitle(d),
                     if (extra.isNotEmpty) l10n.blockSaveMore,
                     ...tags,
                   ],
@@ -1241,7 +1283,7 @@ class _BlocksState extends State<_Blocks> {
               () => check(
                 [DetachBlock(sheet.id, b.id)],
                 () => l10n.blockDetach,
-                info: [title(d), sheet.number, ...tags],
+                info: [blockTitle(d), sheet.number, ...tags],
               ),
             ),
           ),
@@ -1369,7 +1411,7 @@ class _BlocksState extends State<_Blocks> {
                   check(
                     [DetachBlock(sheet.id, b.id)],
                     () => l10n.blockDetach,
-                    info: [title(proposed!), sheet.number],
+                    info: [blockTitle(proposed!), sheet.number],
                   );
                 }),
             child: Text(l10n.blockDetach),

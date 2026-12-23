@@ -21,6 +21,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../packages/ecad_core/test/cabinet_fixture.dart';
 import '../packages/ecad_core/test/support.dart';
+import 'linked_block_fixture.dart';
 import 'mirror_test.dart' show mountEditor;
 import 'tooltip_finder.dart';
 
@@ -72,6 +73,66 @@ Future<void> _cancel(WidgetTester tester) async {
   await tester.pump(const Duration(milliseconds: 500));
 }
 
+Future<void> _launch(
+  WidgetTester tester,
+  String menu,
+  String title, {
+  String? query,
+}) async {
+  await _click(tester, _button);
+  await _search(tester, query ?? title);
+  final item = find.descendant(
+    of: find.byType(CommandPalette),
+    matching: find.widgetWithText(ListTile, '$menu → $title'),
+  );
+  final tile = tester.widget<ListTile>(item);
+  expect((tile.title! as Text).data, title);
+  expect(tile.enabled, isTrue);
+  await _click(tester, item);
+}
+
+EcadProject _remoteDevices() {
+  final first = syntheticDevice(
+    id: 'L1',
+    kind: DeviceKind.coil,
+    position: const Vec2(200, 300),
+  );
+  final second = syntheticDevice(
+    id: 'L2',
+    kind: DeviceKind.coil,
+    position: const Vec2(200, 400),
+  );
+  return _project().copyWith(
+    components: [
+      syntheticComponent(first).copyWith(
+        designation: null,
+        reference: ComponentReference(
+          context: StructureContext(locationPath: ['Bay', 'Row']),
+          localDesignation: 'L1',
+        ),
+      ),
+      syntheticComponent(second),
+    ],
+    pages: [
+      _project().pages.first,
+      Sheet(id: 'north', name: 'North', number: '2', devices: [first]),
+      Sheet(
+        id: 'south',
+        name: 'South',
+        number: '3',
+        devices: [
+          second,
+          first.copyWith(
+            id: 'alias',
+            mode: OccurrenceMode.reference,
+            isMainFunction: false,
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
 void _language(String value) {
   final old = Languages.current;
   Languages.current = value;
@@ -118,6 +179,98 @@ void main() {
   );
 
   for (final language in ['cs', 'en']) {
+    testWidgets(
+      'row actions retain their path and destination without selection ($language)',
+      (tester) async {
+        _language(language);
+        final app = await mountEditor(tester, _remoteDevices());
+        await _click(tester, find.widgetWithText(Tab, l10n.devices));
+        expect(app.selectedIds, isEmpty);
+        final destinations = <(String, String, String)>{};
+        for (final c in app.project.components) {
+          final menu = find.descendant(
+            of: find.byKey(PageStorageKey('${app.documentSessionId}-${c.id}')),
+            matching: find.byType(PopupMenuButton<String>),
+          );
+          final popup = tester.widget<PopupMenuButton<String>>(menu);
+          for (final item
+              in popup
+                  .itemBuilder(tester.element(menu))
+                  .whereType<PopupMenuItem<String>>()) {
+            final action = item.value!;
+            if (action.startsWith('goto:') || action == 'transfer') {
+              destinations.add((c.id, action, (item.child! as Text).data!));
+            }
+          }
+        }
+        expect(destinations, hasLength(5));
+        for (final (id, action, title) in destinations) {
+          await _launch(tester, l10n.devices, title);
+          final targets = destinations
+              .where((item) => item.$2 == action)
+              .map((item) => item.$1);
+          for (final c in app.project.components) {
+            final choice = find.byKey(ValueKey(('choose-component', c.id)));
+            expect(
+              choice,
+              targets.contains(c.id) ? findsOneWidget : findsNothing,
+            );
+          }
+          await _click(tester, find.byKey(ValueKey(('choose-component', id))));
+          if (action == 'transfer') {
+            final source = app.project.componentById(id)!;
+            expect(find.text(l10n.transferFunctionHint), findsOneWidget);
+            expect(
+              find.widgetWithText(
+                AlertDialog,
+                app.resolver.fullDesignation(source),
+              ),
+              findsOneWidget,
+            );
+            await _cancel(tester);
+          } else {
+            expect(app.activeSheetId, action.substring(5));
+            app.setSheet('sheet');
+            await tester.pumpAndSettle();
+          }
+        }
+        expect(app.canUndo, isFalse);
+      },
+    );
+
+    testWidgets(
+      'the device branch picker opens move mode and guards its preview ($language)',
+      (tester) async {
+        _language(language);
+        final project = _remoteDevices();
+        final app = await mountEditor(tester, project);
+        expect(app.selectedIds, isEmpty);
+        await _launch(
+          tester,
+          '${l10n.devices} → ${l10n.renameBranch}',
+          l10n.moveStructureBranch,
+        );
+        await _click(tester, find.text('+Bay+Row'));
+        final parent = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.labelText == l10n.branchParent,
+        );
+        expect(tester.widget<TextField>(parent).controller!.text, 'Bay');
+        await tester.enterText(parent, 'Spare');
+        await _click(
+          tester,
+          find.widgetWithText(FilledButton, '${l10n.moveStructureBranch}…'),
+        );
+        expect(find.textContaining('+Spare+Row'), findsWidgets);
+        app.setSheet('south');
+        await tester.pumpAndSettle();
+        await _click(tester, find.widgetWithText(FilledButton, l10n.save));
+        expect(find.text(l10n.commandTargetChanged), findsOneWidget);
+        expect(app.project, same(project));
+        expect(app.canUndo, isFalse);
+        await _cancel(tester);
+      },
+    );
+
     testWidgets(
       'the palette covers the workspace menus and all project tabs ($language)',
       (tester) async {
@@ -297,6 +450,236 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'reference commands reveal the intended controls on a small screen',
+    (tester) async {
+      final app = await mountEditor(tester, _remoteDevices());
+      tester.view.physicalSize = const Size(960, 640);
+      app.setSheet('north');
+      await tester.pumpAndSettle();
+      await _open(tester);
+      await _search(tester, 'textove odkazy u teto funkce');
+      expect(
+        tester.widget<ListTile>(_item(l10n.referenceFunction)).enabled,
+        isFalse,
+      );
+      await _cancel(tester);
+      app.select({'L1'});
+      await tester.pumpAndSettle();
+      await _launch(
+        tester,
+        '${l10n.properties} → ${l10n.referenceSettings}',
+        l10n.referenceFunction,
+      );
+      expect(find.text(l10n.referenceFunction).hitTestable(), findsOneWidget);
+      await _cancel(tester);
+      final menu = '${l10n.properties} → ${l10n.referenceSettings}';
+      await _launch(tester, menu, l10n.preferredOccurrence);
+      expect(
+        find.byKey(const ValueKey('preferred-occurrence')).hitTestable(),
+        findsOneWidget,
+      );
+      await _cancel(tester);
+      await _launch(
+        tester,
+        '$menu → ${l10n.referenceOrder}',
+        l10n.referenceOrderNumber,
+      );
+      expect(
+        find.byKey(const ValueKey('reference-order')).hitTestable(),
+        findsOneWidget,
+      );
+      await _cancel(tester);
+      await _launch(tester, menu, l10n.automaticContactImages);
+      expect(
+        find.text(l10n.automaticContactImages).hitTestable(),
+        findsOneWidget,
+      );
+      await _cancel(tester);
+      app.setSheet('south');
+      app.select({'L2'});
+      await tester.pumpAndSettle();
+      await _click(tester, _button);
+      await _search(tester, l10n.preferredOccurrence);
+      expect(find.text(l10n.commandNoOtherOccurrence), findsOneWidget);
+      expect(app.canUndo, isFalse);
+    },
+  );
+
+  testWidgets('custom properties open the requested tab or a new caption', (
+    tester,
+  ) async {
+    final app = await mountEditor(
+      tester,
+      _project().copyWith(
+        propertyBook: PropertyBook(
+          specs: [
+            PropertySpec(
+              id: 'limit',
+              key: 'limit',
+              name: 'Limit',
+              scope: PropertyScope.component,
+              type: CustomType.text,
+            ),
+          ],
+        ),
+      ),
+    );
+    final menu = '${l10n.devices} → ${l10n.customProperties}';
+    for (final (query, title) in [
+      ('pristroje vlastni vlastnosti hodnoty', l10n.propertyValues),
+      ('zrusit vyjimku', l10n.propertyValues),
+      ('definice vlastni vlastnosti', l10n.propertyDefinitions),
+      ('schemata popisu', l10n.captionSchemes),
+    ]) {
+      await _click(tester, _button);
+      await _search(tester, query);
+      final result =
+          find
+              .descendant(
+                of: find.byType(CommandPalette),
+                matching: find.byType(ListTile),
+              )
+              .first;
+      expect(
+        find.descendant(of: result, matching: find.text('$menu → $title')),
+        findsOneWidget,
+      );
+      expect(_item(l10n.referenceSettings), findsNothing);
+      await _click(tester, result);
+      expect(
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, title))
+            .selected,
+        isTrue,
+      );
+      if (title == l10n.propertyValues) {
+        expect(find.text(l10n.propertyOwner), findsOneWidget);
+      }
+      await _cancel(tester);
+    }
+    await _launch(
+      tester,
+      '$menu → ${l10n.captionSchemes}',
+      l10n.captionNew,
+      query: 'nove schema popisu',
+    );
+    expect(
+      find.widgetWithText(FilledButton, l10n.captionPreview),
+      findsOneWidget,
+    );
+    await _cancel(tester);
+    expect(
+      tester
+          .widget<ChoiceChip>(
+            find.widgetWithText(ChoiceChip, l10n.captionSchemes),
+          )
+          .selected,
+      isTrue,
+    );
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets('IEC copy and project symbol editing open the intended form', (
+    tester,
+  ) async {
+    final symbol = CustomSymbol(
+      key: 'winding',
+      name: 'Winding',
+      library: 'Local',
+      revision: 1,
+      drawing: definitionFor(DeviceKind.coil),
+    );
+    final app = await mountEditor(
+      tester,
+      _project().copyWith(customSymbols: [symbol]),
+    );
+    final menu = '${l10n.symbols} → ${l10n.projectSymbols}';
+    await _launch(tester, menu, l10n.newProjectSymbol);
+    expect(find.text(l10n.copyIecUses), findsOneWidget);
+    expect(find.byType(DropdownButton<DeviceKind>), findsOneWidget);
+    await _cancel(tester);
+    await _launch(tester, menu, l10n.editProjectSymbol);
+    await _click(tester, find.text('Local / Winding').hitTestable());
+    expect(
+      find.widgetWithText(AlertDialog, l10n.editProjectSymbol),
+      findsOneWidget,
+    );
+    expect(find.widgetWithText(TextFormField, symbol.name), findsOneWidget);
+    expect(find.text(l10n.copyIecUses), findsNothing);
+    expect(app.canUndo, isFalse);
+  });
+
+  testWidgets(
+    'block commands open a definition, a visible template and an update preview',
+    (tester) async {
+      final base = placedTextBlock().project;
+      final d = base.blockDefinitions.single;
+      final project = base.copyWith(blockDefinitions: [d, d.revise()]);
+      final app = await mountEditor(tester, project);
+      final menu = '${l10n.symbols} → ${l10n.linkedBlocks}';
+      final pick = find.text('${d.name} · ${d.variant}').hitTestable();
+      await _launch(tester, menu, l10n.editBlockDefinition);
+      await _click(tester, pick);
+      expect(find.text(l10n.blockVariant).hitTestable(), findsOneWidget);
+      await _cancel(tester);
+      await _click(tester, _button);
+      await _search(tester, 'upravit sablonu');
+      final result =
+          find
+              .descendant(
+                of: find.byType(CommandPalette),
+                matching: find.byType(ListTile),
+              )
+              .first;
+      expect(
+        find.descendant(
+          of: result,
+          matching: find.text(
+            '$menu → ${l10n.editBlockDefinition} → ${l10n.blockTemplateEditor}',
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        tester.widget<ListTile>(_item(l10n.reportTemplateEdit)).enabled,
+        isFalse,
+      );
+      await _click(tester, result);
+      await _click(tester, pick);
+      expect(find.text(l10n.blockTemplateEditor).hitTestable(), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey(('blockText', 'coil', 0))),
+        findsOneWidget,
+      );
+      await _cancel(tester);
+
+      await _launch(tester, menu, l10n.blockRefreshAll);
+      await _click(tester, pick);
+      expect(find.text(l10n.blockReview), findsOneWidget);
+      expect(app.project, same(project));
+      app.select({app.sheet.devices.single.id});
+      await tester.pumpAndSettle();
+      await _click(tester, find.widgetWithText(FilledButton, l10n.apply));
+      expect(find.text(l10n.commandTargetChanged), findsOneWidget);
+      expect(app.project, same(project));
+      expect(app.canUndo, isFalse);
+      await _cancel(tester);
+
+      await _launch(tester, menu, l10n.blockRefreshAll);
+      await _click(tester, pick);
+      await _click(tester, find.widgetWithText(FilledButton, l10n.apply));
+      expect(
+        app.sheet.blocks.single.revisionId,
+        project.blockDefinitions.last.revisionId,
+      );
+      expect(app.undoHistory, hasLength(1));
+      await _click(tester, _button);
+      await _search(tester, l10n.blockRefreshAll);
+      expect(find.text(l10n.commandNoBlockUpdate), findsOneWidget);
+    },
+  );
 
   testWidgets(
     'a disabled action cannot be submitted, lock aliases follow the active sheet',
@@ -578,6 +961,8 @@ void main() {
     await _search(tester, l10n.renameSheet);
     expect(tester.widget<ListTile>(_item(l10n.renameSheet)).enabled, isFalse);
     expect(find.text(l10n.commandReadOnly), findsOneWidget);
+    await _search(tester, l10n.devices);
+    expect(tester.widget<ListTile>(_item(l10n.devices)).enabled, isFalse);
     await _search(tester, l10n.openProjectLabel);
     expect(
       tester.widget<ListTile>(_item(l10n.openProjectLabel)).enabled,
@@ -607,8 +992,178 @@ void main() {
     await tester.pumpAndSettle();
     await _click(tester, find.byKey(const ValueKey(('choose-article', 'a'))));
     expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text(l10n.commandTargetChanged), findsOneWidget);
     expect(app.project.articles, hasLength(1));
     expect(other.project.articles, isEmpty);
+  });
+
+  for (final change in ['project', 'sheet', 'selection', 'assignment']) {
+    testWidgets(
+      'a stale article draft cannot be saved after a change of $change',
+      (tester) async {
+        final base = wiredPoles();
+        final project = base.copyWith(
+          pages: [
+            ...base.pages,
+            Sheet(id: 'second', name: 'Other', number: '2'),
+          ],
+          articles: const [
+            Article(id: 'a', name: 'Relay', unit: QuantityUnit.piece),
+          ],
+        );
+        final app = await mountEditor(tester, project);
+        final workspace =
+            tester
+                .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+                .workspace!;
+        app.select({'q'});
+        await tester.pumpAndSettle();
+        await _open(tester);
+        final command =
+            change == 'assignment' ? l10n.articleAssign : l10n.copyArticle;
+        await _search(tester, command);
+        await _click(tester, _item(command));
+        await _click(
+          tester,
+          find.byKey(const ValueKey(('choose-article', 'a'))),
+        );
+        final save = find.widgetWithText(FilledButton, l10n.save);
+        expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+        switch (change) {
+          case 'sheet':
+            workspace.openSheet(app, 'second');
+          case 'selection':
+            app.select({'d0'});
+          default:
+            workspace.add(
+              EditorController(
+                initialProject: _project(),
+                autosaveEnabled: false,
+              ),
+            );
+        }
+        await tester.pumpAndSettle();
+        final other = workspace.active.project;
+        await _click(tester, save);
+        expect(find.text(l10n.commandTargetChanged), findsOneWidget);
+        expect(app.project, same(project));
+        expect(workspace.active.project, same(other));
+        expect(app.canUndo || workspace.active.canUndo, isFalse);
+      },
+    );
+  }
+
+  testWidgets(
+    'forms from search do not change a project after switching away',
+    (tester) async {
+      final project = _remoteDevices();
+      final app = await mountEditor(tester, project);
+      final workspace =
+          tester
+              .widget<EditorWorkspace>(find.byType(EditorWorkspace))
+              .workspace!;
+      final other = EditorController(
+        initialProject: _project(),
+        autosaveEnabled: false,
+      );
+      workspace.add(other);
+      for (final (title, confirm) in [
+        (l10n.renameProject, l10n.saveName),
+        (l10n.renameSheet, l10n.saveName),
+        (l10n.addSheet, l10n.createSheet),
+        (l10n.deleteSheet, l10n.deleteSheetLabel),
+      ]) {
+        workspace.openSheet(app, 'sheet');
+        await tester.pumpAndSettle();
+        await _click(tester, _button);
+        await _search(tester, title);
+        await _click(tester, _item(title));
+        if (title != l10n.deleteSheet) {
+          await tester.enterText(
+            find.descendant(
+              of: find.byType(AlertDialog),
+              matching: find.byType(TextField),
+            ),
+            'Edited',
+          );
+        }
+        workspace.openSheet(other, 'sheet');
+        await tester.pumpAndSettle();
+        await _click(tester, find.widgetWithText(FilledButton, confirm));
+        expect(find.text(l10n.commandTargetChanged), findsOneWidget);
+        expect(app.project, same(project));
+        expect(app.canUndo || other.canUndo, isFalse);
+        await tester.pump(const Duration(seconds: 5));
+        await tester.pumpAndSettle();
+      }
+    },
+  );
+
+  testWidgets('canvas commands stay available after closing search', (
+    tester,
+  ) async {
+    await mountEditor(tester, wiredPoles());
+    await _launch(tester, l10n.navigation, l10n.coordinateEntry);
+    expect(
+      find.widgetWithText(AlertDialog, l10n.coordinateEntry),
+      findsOneWidget,
+    );
+    await _cancel(tester);
+    await _launch(tester, l10n.navigation, l10n.chooseOverlappingObjects);
+    expect(find.byType(PopupMenuItem<String>), findsWidgets);
+  });
+
+  testWidgets('panel commands recheck the width on activation', (tester) async {
+    await mountEditor(tester, _project());
+    tester.view.physicalSize = const Size(960, 640);
+    await tester.pumpAndSettle();
+    await _open(tester);
+    await _search(tester, l10n.devices);
+    expect(tester.widget<ListTile>(_item(l10n.devices)).enabled, isTrue);
+    tester.view.physicalSize = const Size(900, 640);
+    await tester.pumpAndSettle();
+    await _click(tester, _item(l10n.devices));
+    expect(find.byType(ProjectPanel), findsNothing);
+    expect(find.text(l10n.commandWideWindow), findsOneWidget);
+  });
+
+  testWidgets('an empty drawing has no overlap picker', (tester) async {
+    await mountEditor(tester, _project());
+    await _open(tester);
+    final title = EditorCommand.chooseOverlap.label;
+    await _search(tester, title);
+    expect(tester.widget<ListTile>(_item(title)).enabled, isFalse);
+    expect(find.text(l10n.commandNoVisibleObject), findsOneWidget);
+  });
+
+  testWidgets('rotation needs an origin and mounting needs a placement', (
+    tester,
+  ) async {
+    final app = await mountEditor(tester, wiredPoles(automatic: true));
+    app.select({AutoConnect.automaticWires(app.sheet).first.id});
+    await tester.pumpAndSettle();
+    await _open(tester);
+    await _search(tester, l10n.rotateSelection);
+    expect(
+      tester.widget<ListTile>(_item(l10n.rotateSelection)).enabled,
+      isFalse,
+    );
+    expect(find.text(l10n.commandNoRotation), findsOneWidget);
+    await _cancel(tester);
+    app.select({'q'});
+    await tester.pumpAndSettle();
+    await _open(tester);
+    await _search(tester, l10n.rotateSelection);
+    expect(
+      tester.widget<ListTile>(_item(l10n.rotateSelection)).enabled,
+      isTrue,
+    );
+    await _search(tester, l10n.chooseMountingView);
+    expect(
+      tester.widget<ListTile>(_item(l10n.chooseMountingView)).enabled,
+      isFalse,
+    );
+    expect(find.text(l10n.commandNoMounting), findsOneWidget);
   });
 
   testWidgets('a project without a tab cannot modify its last sheet', (

@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later AND MIT
 import 'package:ecad_core/ecad_core.dart';
-import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../app/theme.dart';
@@ -48,7 +47,6 @@ Future<void> chooseReplacement(
 ) {
   final project = app.project;
   final sheetId = app.activeSheetId;
-  final selection = app.selectedIds.toSet();
   var query = '';
   SymbolDefinition? target;
   var changeFunction = false;
@@ -75,14 +73,11 @@ Future<void> chooseReplacement(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => StatefulBuilder(
+    (guard) => StatefulBuilder(
       builder: (context, setState) {
         final matches = searchSymbols(choices, query).toList();
         void apply() {
-          if (!app.isDocumentCurrent(generation) ||
-              !identical(app.project, project) ||
-              app.activeSheetId != sheetId ||
-              !setEquals(app.selectedIds, selection)) {
+          if (!guard.current) {
             setState(() => error = () => l10n.replacementStale);
             return;
           }

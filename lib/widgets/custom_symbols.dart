@@ -3,33 +3,44 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import 'frame_settings_draft.dart';
 import '../app/theme.dart';
 import '../editor/schematic_canvas.dart';
 import '../l10n/language.dart';
 import '../services/library_files.dart';
 import 'inventory.dart';
 
-Future<void> showCustomSymbols(BuildContext context, EditorController app) {
-  final project = app.project;
+Future<void> showCustomSymbols(
+  BuildContext context,
+  EditorController app, {
+  bool create = false,
+  CustomSymbol? definition,
+}) {
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _Symbols(app, project, generation),
+    (guard) => _Symbols(guard, create, definition),
   );
 }
 
 class _Symbols extends StatefulWidget {
-  const _Symbols(this.app, this.project, this.generation);
-  final EditorController app;
-  final EcadProject project;
-  final int generation;
+  const _Symbols(this.guard, this.create, this.definition);
+  final bool create;
+  final CustomSymbol? definition;
+  final FrameEditGuard guard;
   @override
   State<_Symbols> createState() => _SymbolsState();
 }
 
 class _SymbolsState extends State<_Symbols> {
-  EditorController get app => widget.app;
-  EcadProject get project => widget.project;
+  @override
+  void initState() {
+    super.initState();
+    if (widget.create || widget.definition != null) edit(widget.definition);
+  }
+
+  EditorController get app => widget.guard.app;
+  EcadProject get project => widget.guard.project;
   CustomSymbol? candidate, editing;
   var editor = false;
   var drawing = definitionFor(DeviceKind.coil);
@@ -40,9 +51,7 @@ class _SymbolsState extends State<_Symbols> {
   final selected = <String>{};
   final mapping = <String, String>{};
   LocalizedText? error;
-  bool get current =>
-      app.isDocumentCurrent(widget.generation) &&
-      identical(project, app.project);
+  bool get current => widget.guard.current;
   void reset() {
     setState(() {
       candidate = null;
@@ -92,6 +101,10 @@ class _SymbolsState extends State<_Symbols> {
   var copyBuiltin = false;
 
   void review() {
+    if (!current) {
+      setState(() => error = () => l10n.commandTargetChanged);
+      return;
+    }
     try {
       final pins = [
         for (final (i, p) in drawing.ports.indexed)

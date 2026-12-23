@@ -5,30 +5,46 @@ import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
 import '../l10n/language.dart';
 import 'component_operations.dart' show occurrenceAddress;
+import 'dialog_section.dart';
 import 'frame_settings_draft.dart';
 import 'inventory.dart' show decimal, editorDialog;
 
 enum _Choice { inherit, on, off }
 
+enum ReferenceSection { function, order, images }
+
+List<DeviceOccurrence> functionViews(
+  ProjectResolver resolver,
+  Device? source,
+) =>
+    source == null
+        ? const []
+        : resolver
+            .occurrencesOf(source.componentId)
+            .where((o) => o.device.functionId == source.functionId)
+            .toList();
+
+bool canChoosePreferred(List<DeviceOccurrence> views) =>
+    views.length > 1 ||
+    views.any((o) => o.device.preferred && !o.device.isMainFunction);
+
 Future<void> showReferenceSettings(
   BuildContext context,
   EditorController app, {
   Device? source,
+  ReferenceSection? section,
 }) {
   final guard = FrameEditGuard(app);
+  final anchor = section == null ? null : revealDialogSection();
+  Widget reveal(ReferenceSection part, Widget field) =>
+      section == part ? KeyedSubtree(key: anchor, child: field) : field;
   final resolver = app.resolver;
   final settings = guard.project.referenceSettings;
   final component = resolver.components[source?.componentId];
   final model = component?.electrical;
   final function =
       source == null ? null : model?.functionById(source.functionId);
-  final views =
-      source == null
-          ? const <DeviceOccurrence>[]
-          : resolver
-              .occurrencesOf(source.componentId)
-              .where((o) => o.device.functionId == source.functionId)
-              .toList();
+  final views = functionViews(resolver, source);
   final explicit = views.where((o) => o.device.preferred).firstOrNull;
   final initial = explicit?.device.id ?? '';
   var preferred = initial;
@@ -180,9 +196,7 @@ Future<void> showReferenceSettings(
                   Text(
                     '${resolver.fullDesignation(component, functionId: function.id)} · ${function.name}',
                   ),
-                  if (views.length > 1 ||
-                      (explicit != null &&
-                          !explicit.device.isMainFunction)) ...[
+                  if (canChoosePreferred(views)) ...[
                     DropdownButtonFormField<String>(
                       key: const ValueKey('preferred-occurrence'),
                       isExpanded: true,
@@ -220,11 +234,14 @@ Future<void> showReferenceSettings(
                     visible,
                     (v) => componentText = v,
                   ),
-                  choice(
-                    l10n.referenceFunction,
-                    functionText,
-                    componentText ?? visible,
-                    (v) => functionText = v,
+                  reveal(
+                    ReferenceSection.function,
+                    choice(
+                      l10n.referenceFunction,
+                      functionText,
+                      componentText ?? visible,
+                      (v) => functionText = v,
+                    ),
                   ),
                   choice(
                     l10n.referenceOccurrence,
@@ -244,29 +261,36 @@ Future<void> showReferenceSettings(
                   l10n.project,
                   style: Theme.of(context).textTheme.titleSmall,
                 ),
-                DropdownButtonFormField<ReferenceOrder>(
-                  key: const ValueKey('reference-order'),
-                  isExpanded: true,
-                  decoration: InputDecoration(labelText: l10n.referenceOrder),
-                  initialValue: order,
-                  items: [
-                    for (final value in ReferenceOrder.values)
-                      DropdownMenuItem(
-                        value: value,
-                        child: Text(switch (value) {
-                          ReferenceOrder.drawing => l10n.referenceOrderDrawing,
-                          ReferenceOrder.definition =>
-                            l10n.referenceOrderDefinition,
-                          ReferenceOrder.number => l10n.referenceOrderNumber,
-                        }),
-                      ),
-                  ],
-                  onChanged: (v) => change(() => order = v!),
+                reveal(
+                  ReferenceSection.order,
+                  DropdownButtonFormField<ReferenceOrder>(
+                    key: const ValueKey('reference-order'),
+                    isExpanded: true,
+                    decoration: InputDecoration(labelText: l10n.referenceOrder),
+                    initialValue: order,
+                    items: [
+                      for (final value in ReferenceOrder.values)
+                        DropdownMenuItem(
+                          value: value,
+                          child: Text(switch (value) {
+                            ReferenceOrder.drawing =>
+                              l10n.referenceOrderDrawing,
+                            ReferenceOrder.definition =>
+                              l10n.referenceOrderDefinition,
+                            ReferenceOrder.number => l10n.referenceOrderNumber,
+                          }),
+                        ),
+                    ],
+                    onChanged: (v) => change(() => order = v!),
+                  ),
                 ),
                 flag(l10n.showTextReferences, visible, (v) => visible = v),
                 flag(l10n.referenceFirstOnly, first, (v) => first = v),
                 flag(l10n.referenceIncludeDrafts, drafts, (v) => drafts = v),
-                flag(l10n.automaticContactImages, images, (v) => images = v),
+                reveal(
+                  ReferenceSection.images,
+                  flag(l10n.automaticContactImages, images, (v) => images = v),
+                ),
               ],
             );
           },

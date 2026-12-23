@@ -2,6 +2,7 @@ import '../l10n/language.dart';
 import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 import '../app/controller.dart';
+import 'frame_settings_draft.dart';
 import 'inventory.dart';
 export 'cabinet_editor.dart';
 
@@ -25,13 +26,13 @@ Future<void> showOccurrenceDialog(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _OccurrenceDialog(
+    (guard) => _OccurrenceDialog(
       app,
       initial,
       component,
       replace,
       targetSheetId,
-      generation,
+      guard,
       functionId,
     ),
   );
@@ -44,7 +45,7 @@ class _OccurrenceDialog extends StatefulWidget {
     this.component,
     this.replace,
     this.sheetId,
-    this.generation,
+    this.guard,
     this.functionId,
   );
   final EditorController app;
@@ -53,7 +54,7 @@ class _OccurrenceDialog extends StatefulWidget {
   final Device? replace;
   final String sheetId;
   final String? functionId;
-  final int generation;
+  final FrameEditGuard guard;
   @override
   State<_OccurrenceDialog> createState() => _OccurrenceDialogState();
 }
@@ -162,8 +163,8 @@ class _OccurrenceDialogState extends State<_OccurrenceDialog> {
       error: error,
       saveLabel: l10n.apply,
       save: () {
-        if (!app.isDocumentCurrent(widget.generation)) {
-          setState(() => error = l10n.originalProjectIsNoLongerOpen);
+        if (!widget.guard.active) {
+          setState(() => error = l10n.commandTargetChanged);
           return;
         }
         final sheet = app.project.sheetById(widget.sheetId);
@@ -446,7 +447,7 @@ Future<void> editPorts(
   return showDocumentEditorDialog(
     context,
     app,
-    (generation) => _PortsDialog(app, device, sheetId, generation),
+    (guard) => _PortsDialog(app, device, sheetId, guard),
   );
 }
 
@@ -491,11 +492,11 @@ class _PortDraft {
 }
 
 class _PortsDialog extends StatefulWidget {
-  const _PortsDialog(this.app, this.device, this.sheetId, this.generation);
+  const _PortsDialog(this.app, this.device, this.sheetId, this.guard);
   final EditorController app;
   final Device device;
   final String sheetId;
-  final int generation;
+  final FrameEditGuard guard;
   @override
   State<_PortsDialog> createState() => _PortsDialogState();
 }
@@ -595,8 +596,8 @@ class _PortsDialogState extends State<_PortsDialog> {
 
   void save() {
     try {
-      if (!widget.app.isDocumentCurrent(widget.generation)) {
-        throw FormatException(l10n.originalProjectIsNoLongerOpen);
+      if (!widget.guard.active) {
+        throw FormatException(l10n.commandTargetChanged);
       }
       final current = widget.app.project.componentById(component.id);
       final currentDevice = widget.app.project

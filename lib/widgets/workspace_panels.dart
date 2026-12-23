@@ -22,6 +22,8 @@ class WorkspacePanels extends StatefulWidget {
 
   static const projectWidthKey = 'open_ecad.project_panel_width';
   static const inspectorWidthKey = 'open_ecad.inspector_panel_width';
+  static const minProjectWidth = 950.0;
+  static const minInspectorWidth = 680.0;
   final Widget project, editor, inspector;
   final bool showProject, showInspector;
   final ValueChanged<bool>? onResizeActiveChanged;
@@ -104,8 +106,12 @@ class _WorkspacePanelsState extends State<WorkspacePanels> {
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, bounds) {
       final compact = bounds.maxWidth < 1120;
-      final projectVisible = widget.showProject && bounds.maxWidth >= 950;
-      final inspectorVisible = widget.showInspector && bounds.maxWidth >= 680;
+      final projectVisible =
+          widget.showProject &&
+          bounds.maxWidth >= WorkspacePanels.minProjectWidth;
+      final inspectorVisible =
+          widget.showInspector &&
+          bounds.maxWidth >= WorkspacePanels.minInspectorWidth;
       final viewport = (
         width: bounds.maxWidth,
         project: projectVisible,

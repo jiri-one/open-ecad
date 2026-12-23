@@ -276,22 +276,47 @@ Iterable<_TargetRow> _objects(
   }
 }
 
-Future<void> showCustomProperties(BuildContext context, EditorController app) =>
-    showDialog<void>(context: context, builder: (_) => _PropertyEditor(app));
+enum PropertyPanel {
+  definitions,
+  valuesTab,
+  captions;
+
+  String get label => switch (this) {
+    definitions => l10n.propertyDefinitions,
+    valuesTab => l10n.propertyValues,
+    captions => l10n.captionSchemes,
+  };
+}
+
+Future<void> showCustomProperties(
+  BuildContext context,
+  EditorController app, {
+  PropertyPanel panel = PropertyPanel.definitions,
+  bool newCaption = false,
+}) {
+  final guard = FrameEditGuard(app);
+  return showDialog<void>(
+    context: context,
+    builder: (_) => _PropertyEditor(guard, panel, newCaption),
+  );
+}
 
 class _PropertyEditor extends StatefulWidget {
-  const _PropertyEditor(this.app);
-  final EditorController app;
+  const _PropertyEditor(this.guard, this.panel, this.newCaption);
+  final FrameEditGuard guard;
+  final PropertyPanel panel;
+  final bool newCaption;
+  EditorController get app => guard.app;
   @override
   State<_PropertyEditor> createState() => _PropertyEditorState();
 }
 
 class _PropertyEditorState extends State<_PropertyEditor> {
-  late FrameEditGuard guard = FrameEditGuard(widget.app);
+  late FrameEditGuard guard = widget.guard;
   EcadProject get project => guard.project;
   PropertyBook get book => project.propertyBook;
   late PropertyTable table = PropertyTable(ProjectResolver(project));
-  var panel = 0;
+  late PropertyPanel panel = widget.panel;
   String? selected;
   PropertyScope? owner;
   String? error;
@@ -299,6 +324,17 @@ class _PropertyEditorState extends State<_PropertyEditor> {
   final search = TextEditingController();
   (PropertyTable, PropertyScope, String?, String)? _query;
   var _matches = <_TargetRow>[];
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.newCaption) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && guard.check(context)) _caption();
+      });
+    }
+  }
+
   List<_TargetRow> _rows(PropertyScope scope, [String? id]) {
     final query = (table, scope, id, filter);
     if (_query != query) {
@@ -406,7 +442,11 @@ class _PropertyEditorState extends State<_PropertyEditor> {
         }
 
         final items = await collectPropertyPreview(rows(), current: current);
-        if (!mounted || items == null || !current()) return;
+        if (!mounted || request != _previewRequest) return;
+        if (items == null || !current()) {
+          setState(() => error = l10n.commandTargetChanged);
+          return;
+        }
         final confirmed = await showDialog<bool>(
           context: context,
           builder:
@@ -719,19 +759,14 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           Wrap(
             spacing: 8,
             children: [
-              for (final (i, name)
-                  in [
-                    l10n.propertyDefinitions,
-                    l10n.propertyValues,
-                    l10n.captionSchemes,
-                  ].indexed)
+              for (final tab in PropertyPanel.values)
                 ChoiceChip(
-                  label: Text(name),
-                  selected: panel == i,
+                  label: Text(tab.label),
+                  selected: panel == tab,
                   onSelected:
                       (_) => setState(() {
                         _previewRequest++;
-                        panel = i;
+                        panel = tab;
                         _query = null;
                         error = null;
                         filter = '';
@@ -742,9 +777,9 @@ class _PropertyEditorState extends State<_PropertyEditor> {
           ),
           Expanded(
             child: switch (panel) {
-              0 => _definitions(),
-              1 => _values(),
-              _ => _captions(),
+              PropertyPanel.definitions => _definitions(),
+              PropertyPanel.valuesTab => _values(),
+              PropertyPanel.captions => _captions(),
             },
           ),
           if (error != null)

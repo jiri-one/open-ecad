@@ -318,8 +318,9 @@ Future<void> renameStructureBranchDialog(
   BuildContext context,
   EditorController owner,
   StructureAspect aspect,
-  List<String> prefix,
-) async {
+  List<String> prefix, {
+  bool moving = false,
+}) async {
   final project = owner.project;
   final resolver = owner.resolver;
   bool matches(StructureContext value) =>
@@ -329,8 +330,8 @@ Future<void> renameStructureBranchDialog(
       project.components.where((c) => matches(resolver.contextFor(c))).length;
   final strips =
       project.terminalStrips.where((s) => matches(s.reference.context)).length;
-  final name = TextEditingController(text: prefix.last);
-  var moving = false;
+  final parent = prefix.take(prefix.length - 1).join('\n');
+  final name = TextEditingController(text: moving ? parent : prefix.last);
   List<(String, String)>? preview;
   MoveStructureBranch move() => MoveStructureBranch(aspect, prefix, [
     ...name.text.split('\n').map((v) => v.trim()).where((v) => v.isNotEmpty),
@@ -340,7 +341,7 @@ Future<void> renameStructureBranchDialog(
   await showDocumentEditorDialog(
     context,
     owner,
-    (generation) => StatefulBuilder(
+    (guard) => StatefulBuilder(
       builder:
           (context, refresh) => editorDialog(
             context,
@@ -384,10 +385,7 @@ Future<void> renameStructureBranchDialog(
                 onPressed:
                     () => refresh(() {
                       moving = !moving;
-                      name.text =
-                          moving
-                              ? prefix.take(prefix.length - 1).join('\n')
-                              : prefix.last;
+                      name.text = moving ? parent : prefix.last;
                       preview = null;
                       error = null;
                     }),
@@ -401,8 +399,8 @@ Future<void> renameStructureBranchDialog(
                     ? '${l10n.moveStructureBranch}…'
                     : null,
             save: () {
-              if (!owner.isDocumentCurrent(generation)) {
-                refresh(() => error = l10n.originalProjectIsNoLongerOpen);
+              if (!guard.active) {
+                refresh(() => error = l10n.commandTargetChanged);
                 return;
               }
               if (moving) {

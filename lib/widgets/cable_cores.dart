@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
 import '../l10n/language.dart';
+import 'frame_settings_draft.dart';
 
 Future<void> showCableCores(
   BuildContext context,
@@ -11,7 +12,8 @@ Future<void> showCableCores(
   String id, {
   bool across = false,
 }) async {
-  final project = app.project;
+  final guard = FrameEditGuard(app);
+  final project = guard.project;
   final cable = project.componentById(id);
   if (cable?.cable == null) {
     app.reportLocalized(() => l10n.cableDraftExpired);
@@ -25,14 +27,15 @@ Future<void> showCableCores(
   final sheet = app.sheet;
   await showDialog<void>(
     context: context,
-    builder: (_) => _CoreTable(app, project, cable!, sheet, line),
+    builder: (_) => _CoreTable(guard, cable!, sheet, line),
   );
 }
 
 class _CoreTable extends StatefulWidget {
-  const _CoreTable(this.app, this.project, this.cable, this.sheet, this.line);
-  final EditorController app;
-  final EcadProject project;
+  const _CoreTable(this.guard, this.cable, this.sheet, this.line);
+  final FrameEditGuard guard;
+  EditorController get app => guard.app;
+  EcadProject get project => guard.project;
   final Component cable;
   final Sheet sheet;
   final DrawingElement? line;
@@ -50,9 +53,7 @@ class _CoreTableState extends State<_CoreTable> {
   CableEdit? mark;
   String? failure;
   bool ready = false;
-  bool get current =>
-      identical(widget.app.project, widget.project) &&
-      (widget.line == null || widget.app.activeSheetId == widget.sheet.id);
+  bool get current => widget.guard.current;
   @override
   void initState() {
     super.initState();

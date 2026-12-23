@@ -554,7 +554,7 @@ Future<void> confirmDeleteSheet(
           ],
         ),
   );
-  if (yes == true && guard.current) {
+  if (yes == true && context.mounted && guard.check(context)) {
     app.confirmBlockEdit([
       DeleteSheet(sheet.id),
     ], () => l10n.sheetRemovedComponentsRetained);

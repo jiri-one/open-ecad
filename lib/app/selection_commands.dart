@@ -247,44 +247,61 @@ void _canvas(CommandCatalog c, String? reason) {
 void _inventory(CommandCatalog c, String? id, String? selection) {
   final app = c.app, context = c.context;
   final project = app.project;
-  final row = id == null ? null : app.bom.componentsById[id];
-  final navigation = c.workspace.navigationGeneration;
-  bool current() =>
-      context.mounted &&
-      c.workspace.navigationGeneration == navigation &&
-      c.workspace.active == app &&
-      identical(app.project, project);
+  final rows = app.readOnly ? const <ComponentRow>[] : app.bom.components;
+  final row = id == null || app.readOnly ? null : app.bom.componentsById[id];
+  final guard = c.target;
   final resolver = app.resolver;
-  bool unused(Component item) =>
-      resolver.occurrencesOf(item.id).isEmpty &&
-      !resolver.componentInUse(item.id);
-  for (final action in componentMenu(app, row)) {
+  final destinations = <String, List<ComponentRow>>{};
+  if (row == null) {
+    for (final item in rows) {
+      for (final sheetId in componentSheetIds(item)) {
+        (destinations[sheetId] ??= []).add(item);
+      }
+    }
+  }
+  for (final action in componentMenu(
+    app,
+    row,
+    destinations: destinations.keys,
+  )) {
     final value = action.value;
     final cable = value == 'cores' || value == 'mark' || value == 'copyCable';
-    final bool Function(Component)? pick = switch (value) {
-      'delete' => unused,
-      _ when cable && row?.component.cable == null =>
-        (item) => item.cable != null,
-      'article' when row == null => (item) => item.articleId == null,
-      'replace' when row == null => (item) => item.articleId != null,
-      'copy' when row == null => (item) => item.cable == null,
-      'deleteAll' when row == null => (item) => true,
-      _ => null,
-    };
+    final pick = row == null || value == 'delete' || cable && !action.visible;
+    final candidates =
+        value.startsWith('goto:')
+            ? destinations[value.substring(5)]
+            : pick
+            ? rows.where((item) {
+              if (value == 'delete') {
+                final id = item.component.id;
+                return resolver.occurrencesOf(id).isEmpty &&
+                    !resolver.componentInUse(id);
+              }
+              return hasComponentAction(app, item, value);
+            })
+            : null;
     final reason = switch (value) {
       'article' ||
       'replace' when project.articles.isEmpty => l10n.commandNoArticle,
-      _ when pick != null && !project.components.any(pick) =>
+      _ when candidates?.isEmpty == true =>
         value == 'delete'
             ? l10n.commandNoUnused
             : cable
             ? l10n.commandNoCable
             : l10n.commandNoComponent,
-      _ when pick == null && (row == null || !action.visible) =>
-        l10n.commandSelectDevice,
+      'mounting' when row != null && !action.visible =>
+        row.placementId == null
+            ? l10n.commandNoMounting
+            : l10n.mountingViewNotConfigured,
+      'mark'
+          when app.selectedGraphics.singleOrNull?.geometry?.shape !=
+              DrawingShape.line =>
+        l10n.cableMarkHint,
+      _ when !pick && !action.visible => l10n.commandSelectDevice,
       'mount' => c.mounting,
       'mark' || 'show' => c.electrical,
       'navigate' || 'mounting' => null,
+      _ when value.startsWith('goto:') => null,
       _ => c.writableSheet,
     };
     c.add(
@@ -292,23 +309,22 @@ void _inventory(CommandCatalog c, String? id, String? selection) {
       action.label,
       () async {
         var target = row;
-        if (pick != null) {
-          final rows =
-              app.bom.components.where((r) => pick(r.component)).toList();
+        if (candidates != null) {
           target = await chooseInventoryItem(
             context,
             action.label,
-            rows,
+            candidates.toList(),
             (r) => Text(
               [
                 resolver.fullDesignation(r.component),
                 r.component.description,
                 r.article?.name ?? '',
               ].where((text) => text.isNotEmpty).join(' · '),
+              key: ValueKey(('choose-component', r.component.id)),
             ),
           );
         }
-        if (!current() || !context.mounted || target == null) return;
+        if (target == null || !context.mounted || !guard.check(context)) return;
         runComponentAction(context, app, target, value);
       },
       reason: selection ?? reason,
@@ -322,7 +338,7 @@ void _inventory(CommandCatalog c, String? id, String? selection) {
       action.label,
       () async {
         final article = await chooseArticle(context, project, null);
-        if (context.mounted && current() && article != null) {
+        if (article != null && context.mounted && guard.check(context)) {
           runArticleAction(context, app, article, action.value);
         }
       },

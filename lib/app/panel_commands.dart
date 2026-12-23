@@ -3,6 +3,7 @@ import 'package:ecad_core/ecad_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/language.dart';
+import '../widgets/component_operations.dart';
 import '../widgets/custom_properties.dart';
 import '../widgets/custom_symbols.dart';
 import '../widgets/device_numbering.dart';
@@ -33,14 +34,17 @@ void addPanelCommands(
 ) {
   final add = c.add;
   final app = c.app, context = c.context;
-  final tooNarrow =
-      MediaQuery.sizeOf(context).width < 950 ? l10n.commandWideWindow : null;
+  final inventory = app.readOnly ? l10n.commandReadOnly : null;
   for (final tab in ProjectTab.values) {
     add(
       l10n.showProjectAndLibrary,
       tab.label,
       () => open(tab),
-      reason: tooNarrow,
+      reason:
+          tab == ProjectTab.devices || tab == ProjectTab.articles
+              ? inventory
+              : null,
+      availability: c.projectPanelReason,
       icon: Icons.tab,
     );
   }
@@ -48,13 +52,13 @@ void addPanelCommands(
     l10n.sheets,
     l10n.findSheetOrType,
     () => open(ProjectTab.sheets, (p) => p.sheetSearch.requestFocus()),
-    reason: tooNarrow,
+    availability: c.projectPanelReason,
   );
   add(
     l10n.symbols,
     l10n.findSymbol,
     () => open(ProjectTab.symbols, (p) => p.symbolSearch.requestFocus()),
-    reason: tooNarrow,
+    availability: c.projectPanelReason,
   );
   for (final (aspect, label) in [
     (StructureAspect.function, l10n.functionDesignation),
@@ -65,20 +69,21 @@ void addPanelCommands(
       '${l10n.devices} → ${l10n.groupBy}',
       label,
       () => open(ProjectTab.devices, (p) => p.groupDevices(aspect)),
-      reason: tooNarrow,
+      reason: inventory,
+      availability: c.projectPanelReason,
     );
     add('${l10n.sheets} → ${l10n.groupBy}', label, () {
       app.showDocumentOrder(false);
       c.workspace.setSheetNavigationAspect(app, aspect);
       open(ProjectTab.sheets);
-    }, reason: tooNarrow);
+    }, availability: c.projectPanelReason);
   }
   for (final category in [null, ...SymbolCategory.values]) {
     add(
       l10n.symbols,
       category?.label ?? l10n.allCategories,
       () => open(ProjectTab.symbols, (p) => p.filterCategory(category)),
-      reason: tooNarrow,
+      availability: c.projectPanelReason,
       keywords: l10n.allCategories,
     );
   }
@@ -86,22 +91,21 @@ void addPanelCommands(
     l10n.sheets,
     l10n.filterSheets,
     () => open(ProjectTab.sheets, (p) => p.editSheetFilter()),
-    reason: tooNarrow,
+    availability: c.projectPanelReason,
     keywords: '${l10n.editSheetFilter} ${l10n.sheetFilter}',
   );
   add(
     l10n.sheets,
     l10n.clearSheetFilter,
     () => open(ProjectTab.sheets, (p) => p.clearSheetFilter()),
-    reason:
-        tooNarrow ??
-        (panel?.sheetFilter.isActive == true ? null : l10n.commandNoFilter),
+    availability: c.projectPanelReason,
+    reason: (panel?.sheetFilter.isActive == true ? null : l10n.commandNoFilter),
   );
   add(
     l10n.symbols,
     l10n.usedSymbolsOnly,
     () => open(ProjectTab.symbols, (p) => p.toggleUsed()),
-    reason: tooNarrow,
+    availability: c.projectPanelReason,
   );
   for (final (poles, title, label) in [
     (null, l10n.allSymbols, l10n.all),
@@ -114,34 +118,11 @@ void addPanelCommands(
       l10n.symbols,
       title,
       () => open(ProjectTab.symbols, (p) => p.filterPoles(poles)),
-      reason: tooNarrow,
+      availability: c.projectPanelReason,
       item: label,
     );
   }
-  add(
-    l10n.symbols,
-    l10n.projectSymbols,
-    () => showCustomSymbols(context, app),
-    reason: c.editable,
-    keywords:
-        '${l10n.newProjectSymbol} ${l10n.editProjectSymbol} ${l10n.libraryLoad}',
-    icon: Icons.library_books_outlined,
-  );
-  add(
-    l10n.symbols,
-    l10n.linkedBlocks,
-    () => showLinkedBlocks(context, app),
-    reason: c.openSheet ?? c.editable,
-    icon: Icons.account_tree_outlined,
-    keywords:
-        '${l10n.editBlockDefinition} ${l10n.blockTemplateEditor} ${l10n.blockInstances} ${l10n.blockDetach}',
-  );
-  add(
-    '${l10n.symbols} → ${l10n.linkedBlocks}',
-    l10n.blockCapture,
-    () => showLinkedBlocks(context, app, capture: true),
-    reason: c.drawing ?? (app.selectedIds.isEmpty ? l10n.selectAnObject : null),
-  );
+  _libraries(c);
   add(
     l10n.articles,
     l10n.newArticle,
@@ -152,14 +133,16 @@ void addPanelCommands(
     l10n.articles,
     l10n.articleFilter,
     () => open(ProjectTab.articles, (p) => p.articleFilter()),
-    reason: tooNarrow,
+    reason: inventory,
+    availability: c.projectPanelReason,
   );
   add(
     l10n.articles,
     l10n.clearCriteria,
     () => open(ProjectTab.articles, (p) => p.articleFilter(clear: true)),
+    availability: c.projectPanelReason,
     reason:
-        tooNarrow ??
+        inventory ??
         (panel?.hasArticleFilter == true ? null : l10n.commandNoFilter),
   );
   add(
@@ -205,6 +188,91 @@ void addPanelCommands(
   _settings(c);
 }
 
+void _libraries(CommandCatalog c) {
+  final app = c.app, context = c.context;
+  final guard = c.target;
+  final symbols = guard.project.customSymbols;
+  final symbolMenu = '${l10n.symbols} → ${l10n.projectSymbols}';
+  c.add(
+    l10n.symbols,
+    l10n.projectSymbols,
+    () => showCustomSymbols(context, app),
+    reason: c.editable,
+    keywords: l10n.libraryLoad,
+    icon: Icons.library_books_outlined,
+  );
+  c.add(
+    symbolMenu,
+    l10n.newProjectSymbol,
+    () => showCustomSymbols(context, app, create: true),
+    reason: c.editable,
+    keywords: l10n.copyIecUses,
+  );
+  c.add(symbolMenu, l10n.editProjectSymbol, () async {
+    final symbol = await chooseInventoryItem(
+      context,
+      l10n.editProjectSymbol,
+      symbols,
+      (s) => Text([if (s.library.isNotEmpty) s.library, s.name].join(' / ')),
+    );
+    if (symbol == null || !context.mounted || !guard.check(context)) return;
+    await showCustomSymbols(context, app, definition: symbol);
+  }, reason: c.editable ?? (symbols.isEmpty ? l10n.commandNoSymbol : null));
+  final blocks = '${l10n.symbols} → ${l10n.linkedBlocks}';
+  final reason = c.openSheet ?? c.editable;
+  c.add(
+    l10n.symbols,
+    l10n.linkedBlocks,
+    () => showLinkedBlocks(context, app),
+    reason: reason,
+    icon: Icons.account_tree_outlined,
+    keywords: '${l10n.blockInstances} ${l10n.blockDetach}',
+  );
+  c.add(
+    blocks,
+    l10n.blockCapture,
+    () => showLinkedBlocks(context, app, capture: true),
+    reason: c.drawing ?? (app.selectedIds.isEmpty ? l10n.selectAnObject : null),
+  );
+  final definitions = guard.project.latestBlocks.values;
+  final updates = blockUpdates(guard.project);
+  for (final action in BlockAction.values) {
+    final choices = definitions.where(
+      (d) => switch (action) {
+        BlockAction.edit => true,
+        BlockAction.template =>
+          BlockDefinition.textFields(d.source.data).isNotEmpty,
+        BlockAction.refresh => updates.containsKey(d.variantId),
+      },
+    );
+    c.add(
+      action == BlockAction.template
+          ? '$blocks → ${l10n.editBlockDefinition}'
+          : blocks,
+      action.label,
+      () async {
+        final d = await chooseInventoryItem(
+          context,
+          action.label,
+          choices.toList(),
+          (d) => Text(blockTitle(d)),
+        );
+        if (d == null || !context.mounted || !guard.check(context)) return;
+        await showLinkedBlocks(context, app, action: (action, d));
+      },
+      reason:
+          reason ??
+          (definitions.isEmpty
+              ? l10n.commandNoBlock
+              : choices.isNotEmpty
+              ? null
+              : action == BlockAction.refresh
+              ? l10n.commandNoBlockUpdate
+              : l10n.commandNoTemplate),
+    );
+  }
+}
+
 void _devices(CommandCatalog c) {
   final app = c.app, context = c.context;
   void entry(String title, VoidCallback run, IconData icon) =>
@@ -224,10 +292,16 @@ void _devices(CommandCatalog c) {
     () => showHarnessEditor(context, app),
     Icons.hub_outlined,
   );
-  entry(
+  c.add(
+    l10n.devices,
     l10n.renumberDevices,
     () => showDeviceNumbering(context, app),
-    Icons.format_list_numbered,
+    icon: Icons.format_list_numbered,
+    reason: c.editable,
+    keywords:
+        app.project.designationProfile.overrides.isEmpty
+            ? ''
+            : l10n.convertDesignationProfile,
   );
   entry(
     l10n.designationProfile,
@@ -243,6 +317,33 @@ void _devices(CommandCatalog c) {
     l10n.customProperties,
     () => showCustomProperties(context, app),
     Icons.tune,
+  );
+  final properties = '${l10n.devices} → ${l10n.customProperties}';
+  for (final tab in PropertyPanel.values) {
+    c.add(
+      properties,
+      tab.label,
+      () => showCustomProperties(context, app, panel: tab),
+      reason: c.editable,
+      keywords: switch (tab) {
+        PropertyPanel.definitions =>
+          '${l10n.propertyNew} ${l10n.propertyDelete} ${l10n.propertyImport}',
+        PropertyPanel.valuesTab =>
+          '${l10n.propertyOwner} ${l10n.propertyReset}',
+        PropertyPanel.captions => l10n.captionLocal,
+      },
+    );
+  }
+  c.add(
+    '$properties → ${l10n.captionSchemes}',
+    l10n.captionNew,
+    () => showCustomProperties(
+      context,
+      app,
+      panel: PropertyPanel.captions,
+      newCaption: true,
+    ),
+    reason: c.editable,
   );
   entry(
     l10n.compareLineViews,
@@ -351,33 +452,54 @@ void _sheets(CommandCatalog c) {
     reason: reason,
   );
 
-  final device = app.selectedDevices.singleOrNull;
-  final branch =
-      device == null
-          ? app.sheet.structure
-          : app.resolver.contextFor(app.componentFor(device));
-  final tree = device == null ? l10n.sheets : l10n.devices;
-  if (branch.isEmpty) {
-    add(
-      tree,
-      l10n.renameBranch,
-      () {},
-      reason: c.openSheet ?? l10n.commandNoBranch,
-      keywords: l10n.moveStructureBranch,
+  final resolver = app.resolver;
+  _branches(c, l10n.devices, app.project.components.map(resolver.contextFor));
+  _branches(c, l10n.sheets, app.project.pages.map((s) => s.structure));
+}
+
+void _branches(
+  CommandCatalog c,
+  String tree,
+  Iterable<StructureContext> items,
+) {
+  final app = c.app, context = c.context;
+  final guard = c.target;
+  final exists = items.any((item) => !item.isEmpty);
+  for (final moving in [false, true]) {
+    final title = moving ? l10n.moveStructureBranch : l10n.renameBranch;
+    c.add(
+      moving ? '$tree → ${l10n.renameBranch}' : tree,
+      title,
+      () async {
+        final branches = <String, (StructureAspect, List<String>)>{};
+        for (final item in items) {
+          for (final aspect in StructureAspect.values) {
+            final path = item.paths[aspect.index];
+            for (var i = 1; i <= path.length; i++) {
+              final prefix = path.take(i).toList();
+              branches[aspect.label(prefix)] = (aspect, prefix);
+            }
+          }
+        }
+        final choice = await chooseInventoryItem(
+          context,
+          title,
+          branches.keys.toList()..sort(naturalCompare),
+          Text.new,
+        );
+        if (choice == null || !context.mounted || !guard.check(context)) return;
+        final (aspect, prefix) = branches[choice]!;
+        await renameStructureBranchDialog(
+          context,
+          app,
+          aspect,
+          prefix,
+          moving: moving,
+        );
+      },
+      reason: c.editable ?? (exists ? null : l10n.commandNoBranchAvailable),
+      keywords: moving ? l10n.branchParent : '',
     );
-  }
-  for (final aspect in StructureAspect.values) {
-    final path = branch.paths[aspect.index];
-    for (var i = 1; i <= path.length; i++) {
-      final prefix = path.take(i).toList();
-      add(
-        '$tree → ${aspect.label(prefix)}',
-        l10n.renameBranch,
-        () => renameStructureBranchDialog(context, app, aspect, prefix),
-        reason: c.openSheet ?? c.editable,
-        keywords: l10n.moveStructureBranch,
-      );
-    }
   }
 }
 
@@ -421,16 +543,46 @@ void _settings(CommandCatalog c) {
     reason: c.writableSheet,
     keywords: '${l10n.a3Landscape} ${l10n.a4Landscape}',
   );
+  final source =
+      app.selectedIds.length == 1 ? app.selectedDevices.singleOrNull : null;
+  final function =
+      source == null
+          ? null
+          : app.resolver.components[source.componentId]?.electrical
+              ?.functionById(source.functionId);
+  void references([ReferenceSection? part]) =>
+      showReferenceSettings(context, app, source: source, section: part);
+  final referenceMenu = '${l10n.properties} → ${l10n.referenceSettings}';
+  final missing =
+      c.editable ?? (function == null ? l10n.commandSelectDevice : null);
+  add(l10n.properties, l10n.referenceSettings, references, reason: c.editable);
   add(
-    l10n.properties,
-    l10n.referenceSettings,
-    () => showReferenceSettings(
-      context,
-      app,
-      source: app.selectedDevices.singleOrNull,
-    ),
+    referenceMenu,
+    l10n.referenceFunction,
+    () => references(ReferenceSection.function),
+    reason: missing,
+  );
+  add(
+    referenceMenu,
+    l10n.preferredOccurrence,
+    references,
+    reason:
+        missing ??
+        (canChoosePreferred(functionViews(app.resolver, source))
+            ? null
+            : l10n.commandNoOtherOccurrence),
+  );
+  add(
+    '$referenceMenu → ${l10n.referenceOrder}',
+    l10n.referenceOrderNumber,
+    () => references(ReferenceSection.order),
     reason: c.editable,
-    keywords: l10n.captionSchemes,
+  );
+  add(
+    referenceMenu,
+    l10n.automaticContactImages,
+    () => references(ReferenceSection.images),
+    reason: c.editable,
   );
   add(
     l10n.properties,

@@ -18,14 +18,15 @@ class PaletteCommand {
     this.shortcut = '',
     String keywords = '',
   }) : path = '$menu → ${item ?? title}',
-       _name = foldForSearch(title),
        _index = foldForSearch('$title $menu ${item ?? ''} $keywords $shortcut');
 
   final String title, path, shortcut;
   final String? reason;
   final IconData icon;
   final VoidCallback run;
-  final String _name, _index;
+  final String _index;
+  late final _name = foldForSearch(title);
+  late final _path = foldForSearch('$title $path');
 
   bool get enabled => reason == null;
 }
@@ -107,22 +108,32 @@ class _CommandPaletteState extends State<CommandPalette> {
 
   List<PaletteCommand> _results() {
     if (query.isEmpty) return widget.commands;
-    final words = query.split(RegExp(r'[\s+]+'));
+    final words = query.split(RegExp(r'[\s+→]+'));
     final exact = <PaletteCommand>[], names = <PaletteCommand>[];
+    final unavailable = <PaletteCommand>[], paths = <PaletteCommand>[];
     final other = <PaletteCommand>[], disabled = <PaletteCommand>[];
     for (final command in widget.commands) {
       if (!words.every(command._index.contains)) continue;
-      if (command._name == query) {
+      if (!command.enabled) {
+        (command._name == query ? unavailable : disabled).add(command);
+      } else if (command._name == query) {
         exact.add(command);
       } else if (words.every(command._name.contains)) {
         names.add(command);
-      } else if (command.enabled) {
-        other.add(command);
+      } else if (words.every(command._path.contains)) {
+        paths.add(command);
       } else {
-        disabled.add(command);
+        other.add(command);
       }
     }
-    return [...exact, ...names, ...other, ...disabled];
+    return [
+      ...exact,
+      ...names,
+      ...unavailable,
+      ...paths,
+      ...other,
+      ...disabled,
+    ];
   }
 
   @override

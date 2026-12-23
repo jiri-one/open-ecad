@@ -6,10 +6,6 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
     final catalog = CommandCatalog(context, workspace, keyboardShortcuts.value);
     final navigation = workspace.navigationGeneration;
     final owner = workspace.documents.isEmpty ? null : app;
-    final generation = owner?.documentGeneration;
-    final project = owner?.project;
-    final selection = owner?.selectedIds.toSet();
-    final sheetId = owner?.activeSheetId;
     final mode = owner?.mode;
     final preview = owner?.showingProposal;
     final proposal = owner?.proposal;
@@ -34,15 +30,12 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
             ? workspace.documents.isNotEmpty
             : workspace.documents.isEmpty ||
                 app != owner ||
-                !owner.isDocumentCurrent(generation!) ||
-                !identical(owner.project, project) ||
-                owner.activeSheetId != sheetId ||
+                !catalog.target.current ||
                 owner.mode != mode ||
                 owner.showingProposal != preview ||
                 owner.proposal != proposal ||
                 owner.ioBusy != busy ||
-                owner.pastePreview != paste ||
-                !setEquals(owner.selectedIds, selection))) {
+                owner.pastePreview != paste)) {
       continuationStale();
       return;
     }
@@ -129,6 +122,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
   }
 
   void _projectCommands(CommandCatalog c) {
+    final guard = c.target;
     final add = c.add;
     final file = l10n.file;
     add(file, l10n.projectTemplates, () => _fileAction('fromTemplate'));
@@ -150,7 +144,12 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       () => _fileAction('saveTemplate'),
       reason: c.editable,
     );
-    add(file, l10n.renameProject, renameProject, reason: c.editable);
+    add(
+      file,
+      l10n.renameProject,
+      () => renameProject(guard: guard),
+      reason: c.editable,
+    );
     add(file, l10n.closeActiveProject, () => closeProject(app), reason: c.busy);
     add(
       '${l10n.sheets} → ${l10n.project}',
@@ -200,7 +199,12 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       icon: Icons.help_outline,
     );
 
-    final actions = SheetActions(app, app.sheet, workspace, renameSheet);
+    final actions = SheetActions(
+      app,
+      app.sheet,
+      workspace,
+      () => renameSheet(guard: guard),
+    );
     final menu = '${l10n.sheets} → ${l10n.commandMenu}';
     for (final entry in actions.commands(includeUnavailable: true)) {
       final action = entry.value;
@@ -238,7 +242,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
     add(
       l10n.sheets,
       l10n.addSheet,
-      addSheet,
+      () => addSheet(null, guard),
       item: l10n.addSheetLabel,
       reason: c.editable,
       icon: Icons.note_add_outlined,
@@ -249,7 +253,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       add(
         '${l10n.sheets} → ${l10n.addSheetLabel}',
         l10n.newSheetWithDetails(type.label),
-        () => addSheet(type),
+        () => addSheet(type, guard),
         item: type.label,
         keywords: type == SheetType.billOfMaterials ? l10n.commandReports : '',
         reason: c.editable,
@@ -257,29 +261,26 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       );
     }
 
-    final tooNarrow =
-        MediaQuery.sizeOf(context).width < 680 ? l10n.commandWideWindow : null;
     add(
       l10n.commandToolbar,
       l10n.showProjectAndLibrary,
       _toggleProject,
-      reason:
-          MediaQuery.sizeOf(context).width < 950
-              ? l10n.commandWideWindow
-              : null,
+      availability: c.projectPanelReason,
     );
     add(
       l10n.commandToolbar,
       l10n.showProperties,
       _showProperties,
-      reason: tooNarrow ?? c.openSheet ?? c.editable,
+      availability: c.inspectorReason,
+      reason: c.openSheet ?? c.editable,
       icon: Icons.tune,
     );
     add(
       l10n.commandToolbar,
       l10n.showAssistant,
       focusAssistant,
-      reason: tooNarrow ?? c.editable,
+      availability: c.inspectorReason,
+      reason: c.editable,
       keywords: l10n.enterAssistantCommand,
       key: EditorCommand.focusAssistant,
     );
@@ -453,7 +454,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       l10n.selectAll,
       app.selectAll,
       key: EditorCommand.selectAll,
-      reason: active,
+      reason: active ?? (app.canSelectAll ? null : l10n.commandNoVisibleObject),
     );
     add(
       editing,
@@ -462,13 +463,7 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
       key: EditorCommand.rotate,
       icon: Icons.rotate_right,
       keywords: l10n.rotate90,
-      reason:
-          edit ??
-          (app.mode == CanvasMode.corner ||
-                  app.mode == CanvasMode.place ||
-                  app.pastePreview != null
-              ? null
-              : selection),
+      reason: edit ?? (app.canRotate ? null : l10n.commandNoRotation),
     );
     add(
       editing,
@@ -677,6 +672,15 @@ extension _WorkspaceCommands on _EditorWorkspaceState {
         action,
         key: key,
         reason: active ?? c.drawing,
+        availability: () {
+          if (key == EditorCommand.chooseOverlap) {
+            if (!viewport.canInteract) return l10n.commandFinishTool;
+            return viewport.canChooseOverlap
+                ? null
+                : l10n.commandNoVisibleObject;
+          }
+          return viewport.acceptsPoints ? null : l10n.commandFinishTool;
+        },
       );
     }
   }

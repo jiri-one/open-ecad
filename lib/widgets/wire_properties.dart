@@ -81,7 +81,11 @@ class _PropertiesState extends State<_Properties> {
   String? _label(String text) => text.trim().isEmpty ? null : text.trim();
 
   void _save() {
-    if (!current || !editable || !form.currentState!.validate()) return;
+    if (!current) {
+      setState(() {});
+      return;
+    }
+    if (!editable || !form.currentState!.validate()) return;
     final updated = widget.wire.copyWith(
       crossSectionMm2: section.trim().isEmpty ? null : size,
       colorCode: _label(color),

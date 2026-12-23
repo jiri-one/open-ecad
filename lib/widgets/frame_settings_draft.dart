@@ -1,30 +1,53 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-import '../l10n/language.dart';
 import 'dart:convert';
 
 import 'package:ecad_core/ecad_core.dart';
+import 'package:flutter/foundation.dart' show setEquals;
+import 'package:material_ui/material_ui.dart';
 
 import '../app/controller.dart';
+import '../l10n/language.dart';
 
 class FrameEditGuard {
   FrameEditGuard(this.app, {this.sheetId})
     : generation = app.documentGeneration,
       sessionId = app.documentSessionId,
+      navigation = app.workspaceNavigation?.call(),
+      activeSheet = app.activeSheetId,
+      selection = app.selectedIds.toSet(),
       project = app.project;
 
   final EditorController app;
   final int generation;
   final String sessionId;
+  final int? navigation;
+  final String activeSheet;
+  final Set<String> selection;
   final String? sheetId;
   final EcadProject project;
 
-  bool get current =>
+  bool get active =>
       app.isDocumentCurrent(generation) &&
       app.documentSessionId == sessionId &&
+      app.workspaceNavigation?.call() == navigation &&
+      app.activeSheetId == activeSheet &&
+      setEquals(app.selectedIds, selection);
+
+  bool get current =>
+      active &&
       app.project.id == project.id &&
       app.project.revision == project.revision &&
       identical(app.project, project) &&
       (sheetId == null || app.project.sheetById(sheetId!) != null);
+
+  bool check(BuildContext context) {
+    if (!context.mounted) return false;
+    if (current) return true;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.commandTargetChanged)));
+    return false;
+  }
 
   static String get staleMessage => l10n.projectOrSheetChangedCloseThisDialog;
 }

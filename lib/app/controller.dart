@@ -250,6 +250,7 @@ class EditorController extends ChangeNotifier {
   DocumentFileHandle? get currentFile => _session.currentFile;
   String get documentSessionId => _session.sessionId;
   int get documentGeneration => _documentGeneration;
+  int Function()? workspaceNavigation;
   bool isDocumentCurrent(int generation) => _isCurrentDocument(generation);
   int? get savedRevision => _session.savedRevision;
   _SaveState _saveState = _SaveState.saving;
@@ -540,6 +541,8 @@ class EditorController extends ChangeNotifier {
   };
 
   void selectAll() => select(_selectableIds);
+
+  bool get canSelectAll => _selectableIds.isNotEmpty;
 
   void restackSelection(bool front) {
     var changed = false;
@@ -1695,9 +1698,18 @@ class EditorController extends ChangeNotifier {
     }
   }
 
+  bool get canRotate =>
+      mode == CanvasMode.place ||
+      mode == CanvasMode.corner ||
+      pastePreview != null ||
+      (selectedIds.isNotEmpty &&
+          (movableCount > 0 || selectedPlacements.isNotEmpty));
+
   void rotateSelection({bool reverse = false}) {
     final steps = reverse ? -1 : 1;
-    if (viewport.rotateDrag(steps) || viewport.hasActiveGesture) return;
+    if (viewport.rotateDrag(steps) || viewport.hasActiveGesture || !canRotate) {
+      return;
+    }
     final turn = SymbolTransform(rotation: steps * 90.0);
     if (pastePreview case final paste?) {
       _transformPaste(paste, turn);

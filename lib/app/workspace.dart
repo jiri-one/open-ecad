@@ -27,6 +27,7 @@ import '../widgets/report_view.dart';
 import '../widgets/recovery_dialog.dart';
 import '../widgets/pdf_frame_import_dialog.dart';
 import '../widgets/inventory.dart';
+import '../widgets/frame_settings_draft.dart';
 import '../widgets/cable_cores.dart';
 import '../widgets/harness_editor.dart';
 import '../widgets/property_mapping.dart';
@@ -666,19 +667,22 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     }
   }
 
-  Future<void> renameProject() async {
+  Future<void> renameProject({FrameEditGuard? guard}) async {
     final owner = app, sessionId = app.documentSessionId;
     final name = await editNameDialog(
       context,
       title: l10n.projectName,
       value: owner.project.name,
     );
-    if (name != null && mounted && workspace.document(sessionId) == owner) {
+    if (name != null &&
+        mounted &&
+        (guard?.check(context) ?? true) &&
+        workspace.document(sessionId) == owner) {
       owner.renameProject(name);
     }
   }
 
-  Future<void> renameSheet() async {
+  Future<void> renameSheet({FrameEditGuard? guard}) async {
     final owner = app, sessionId = app.documentSessionId;
     final sheet = owner.sheet;
     final name = await editNameDialog(
@@ -688,20 +692,24 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
     );
     if (name != null &&
         mounted &&
+        (guard?.check(context) ?? true) &&
         workspace.document(sessionId) == owner &&
         owner.project.sheetById(sheet.id) != null) {
       owner.renameSheet(name, sheetId: sheet.id);
     }
   }
 
-  Future<void> addSheet([SheetType? type]) async {
+  Future<void> addSheet([SheetType? type, FrameEditGuard? guard]) async {
     final owner = app, sessionId = app.documentSessionId;
     final request = await showNewSheetDialog(
       context,
       initialType: type ?? owner.sheet.type,
       documentLanguage: owner.project.documentLanguage,
     );
-    if (request != null && mounted && workspace.document(sessionId) == owner) {
+    if (request != null &&
+        mounted &&
+        (guard?.check(context) ?? true) &&
+        workspace.document(sessionId) == owner) {
       owner.addSheet(
         type: request.type,
         name: request.name,
@@ -717,17 +725,17 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
   final _projectPanel = GlobalKey<ProjectPanelState>();
 
   void _openPanel(ProjectTab tab, [void Function(ProjectPanelState)? action]) {
-    final owner = app;
-    final navigation = workspace.navigationGeneration;
+    final guard = FrameEditGuard(app);
     setState(() => showProject = true);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted ||
-          navigation != workspace.navigationGeneration ||
-          app != owner) {
+      if (!mounted || !guard.check(context)) return;
+      final panel = _projectPanel.currentState;
+      if (panel == null) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(l10n.commandWideWindow)));
         return;
       }
-      final panel = _projectPanel.currentState;
-      if (panel == null) return;
       panel.show(tab);
       action?.call(panel);
     });
@@ -993,8 +1001,10 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
 
     canvasOwner.reviewNumbers = (review) async {
       if (!canvasContextCurrent()) return null;
+      final guard = FrameEditGuard(canvasOwner);
       final approval = await reviewWireNumbers(context, review);
-      return canvasContextCurrent() ? approval : null;
+      if (approval == null || !mounted || !guard.check(context)) return null;
+      return approval;
     };
 
     void followDevice(String sourceId, DeviceOccurrence target) {
@@ -1899,10 +1909,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
           if (toolGroup == _ToolGroup.editing) ...[
             PopupMenuItem(
               value: 'rotate',
-              enabled:
-                  app.selectedIds.isNotEmpty ||
-                  app.mode == CanvasMode.corner ||
-                  app.mode == CanvasMode.place,
+              enabled: app.canRotate,
               child: Text(
                 actionLabel(l10n.rotateSelection, EditorCommand.rotate),
               ),
@@ -2015,10 +2022,12 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       !app.showingProposal &&
       (app.selectedDevices.length == 1 ||
           app.selectedPlacements.length == 1 ||
-          app.selectedMarkers.length == 1 ||
-          app.selectedGraphics.length == 1 ||
           (app.selectedIds.length == 1 &&
-              app.sheet.corners.any((c) => app.selectedIds.contains(c.id))));
+              (app.selectedMarkers.length == 1 ||
+                  app.selectedGraphics.length == 1 ||
+                  app.sheet.corners.any(
+                    (c) => app.selectedIds.contains(c.id),
+                  ))));
 
   List<Widget> _groupTools() => switch (toolGroup) {
     _ToolGroup.electrical => [
@@ -2110,11 +2119,7 @@ class _EditorWorkspaceState extends State<EditorWorkspace> with WindowListener {
       _barButton(
         Icons.rotate_right,
         actionLabel(l10n.rotateSelection, EditorCommand.rotate),
-        app.selectedIds.isEmpty &&
-                app.mode != CanvasMode.corner &&
-                app.mode != CanvasMode.place
-            ? null
-            : app.rotateSelection,
+        app.canRotate ? app.rotateSelection : null,
       ),
       _barButton(
         Icons.flip,

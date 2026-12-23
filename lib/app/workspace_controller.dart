@@ -45,6 +45,7 @@ class WorkspaceController extends ChangeNotifier {
       return;
     }
     _documents.add(document);
+    document.workspaceNavigation = () => navigationGeneration;
     if (owned) _owned.add(document);
     void changed() {
       final next = SheetTab(document.documentSessionId, document.activeSheetId);
@@ -167,6 +168,7 @@ class WorkspaceController extends ChangeNotifier {
     }
     _tabs.removeWhere((t) => t.sessionId == doc.documentSessionId);
     doc.removeListener(_listeners.remove(doc)!);
+    doc.workspaceNavigation = null;
     _lastSheets.remove(doc);
     _sheetNavigationAspects.remove(doc);
     _documents.remove(doc);
@@ -354,6 +356,7 @@ class WorkspaceController extends ChangeNotifier {
     _disposed = true;
     for (final doc in _documents) {
       doc.removeListener(_listeners[doc]!);
+      doc.workspaceNavigation = null;
       if (_owned.contains(doc)) doc.dispose();
     }
     super.dispose();

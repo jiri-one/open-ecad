@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../l10n/language.dart';
 import '../services/keyboard_shortcuts.dart';
+import '../widgets/frame_settings_draft.dart';
 import '../widgets/occurrence_dialog.dart' show electricalSheet;
+import '../widgets/workspace_panels.dart';
 import 'command_palette.dart';
 import 'controller.dart';
 import 'workspace_controller.dart';
@@ -16,6 +18,7 @@ class CommandCatalog {
   final WorkspaceController workspace;
   final KeyboardShortcuts shortcuts;
   final commands = <PaletteCommand>[];
+  late final target = FrameEditGuard(app);
 
   EditorController get app => workspace.active;
   Sheet get sheet => app.sheet;
@@ -52,12 +55,23 @@ class CommandCatalog {
   String? get report =>
       openSheet ?? (sheet.report == null ? l10n.commandReport : null);
 
+  String? projectPanelReason() =>
+      MediaQuery.sizeOf(context).width < WorkspacePanels.minProjectWidth
+          ? l10n.commandWideWindow
+          : null;
+
+  String? inspectorReason() =>
+      MediaQuery.sizeOf(context).width < WorkspacePanels.minInspectorWidth
+          ? l10n.commandWideWindow
+          : null;
+
   void add(
     String menu,
     String title,
     VoidCallback run, {
     String? item,
     String? reason,
+    String? Function()? availability,
     IconData icon = Icons.arrow_forward,
     EditorCommand? key,
     String keywords = '',
@@ -66,9 +80,20 @@ class CommandCatalog {
       PaletteCommand(
         menu,
         title,
-        run,
+        availability == null
+            ? run
+            : () {
+              final message = availability();
+              if (message == null) {
+                run();
+              } else {
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text(message)));
+              }
+            },
         item: item,
-        reason: reason,
+        reason: reason ?? availability?.call(),
         icon: icon,
         shortcut: key == null ? '' : shortcuts.labelFor(key),
         keywords: key == null ? keywords : '$keywords ${key.label}',

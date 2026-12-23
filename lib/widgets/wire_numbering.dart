@@ -150,7 +150,10 @@ class _WireNumbersState extends State<_WireNumbers> {
 
   void _apply(EcadCommand command, LocalizedText label) {
     final guard = widget.guard;
-    if (!guard.current) return;
+    if (!guard.current) {
+      setState(() => failure = l10n.numberingOutdated);
+      return;
+    }
     if (guard.app.executeEdit(
       [command],
       label,

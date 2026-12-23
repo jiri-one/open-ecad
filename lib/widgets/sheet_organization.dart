@@ -284,7 +284,7 @@ Future<void> chooseSection(
           ],
         ),
   );
-  if (target == null || !guard.current) return;
+  if (target == null || !context.mounted || !guard.check(context)) return;
   doc.moveSheet(sheet.id, sectionId: target);
 }
 

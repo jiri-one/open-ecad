@@ -397,7 +397,7 @@ Future<void> moveSheetDialog(
           ],
         ),
   );
-  if (before != null && guard.current) {
+  if (before != null && context.mounted && guard.check(context)) {
     doc.moveSheet(sheet.id, before: before.isEmpty ? null : before);
   }
 }
