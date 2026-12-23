@@ -504,6 +504,40 @@ void main() {
   });
 
   testWidgets(
+    'cancelling a draft during close all keeps every project and tab open',
+    (tester) async {
+      final first = EditorController(
+        initialProject: syntheticProject('First'),
+        persistence: _Files(),
+      );
+      final workspace = await _mount(tester, first);
+      first
+        ..select({'q'})
+        ..setPanel(SidePanel.properties);
+      await tester.pumpAndSettle();
+      final description = _field(l10n.descriptionLabel);
+      await tester.enterText(description, 'Main switch');
+      await _file(tester, l10n.newProject);
+      final projects = workspace.documents;
+      final tabs = workspace.tabs;
+      expect(projects, hasLength(2));
+      expect(tabs, hasLength(2));
+
+      await _file(tester, l10n.closeAllProjects);
+      expect(find.text(l10n.unappliedProperties), findsOneWidget);
+      expect(workspace.documents, projects);
+      expect(workspace.tabs, tabs);
+      await _tap(tester, find.widgetWithText(TextButton, l10n.cancel));
+      expect(workspace.documents, projects);
+      expect(workspace.tabs, tabs);
+      expect(
+        tester.widget<TextField>(description).controller!.text,
+        'Main switch',
+      );
+    },
+  );
+
+  testWidgets(
     'close all leaves only workspace actions, settings and recoverable projects',
     (tester) async {
       final doc = EditorController(initialProject: syntheticProject('First'));
